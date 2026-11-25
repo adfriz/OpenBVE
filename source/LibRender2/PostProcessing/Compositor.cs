@@ -48,6 +48,7 @@ namespace LibRender2.PostProcessing
 		private int height;
 		private bool disposed;
 		private bool loggedFrame;
+		private bool loggedUpscalerBypass;
 
 		/// <summary>Whether the compositor's targets were created successfully.</summary>
 		public bool Available { get; private set; }
@@ -66,6 +67,9 @@ namespace LibRender2.PostProcessing
 
 		/// <summary>The ordered pass chain. Insert plugins/effects here.</summary>
 		public IList<PostProcessPass> Passes => passes;
+
+		/// <summary>The ambient-occlusion pass, used by the upscaler to apply AO before scaling.</summary>
+		public AoPass AmbientOcclusion { get; private set; }
 
 		/// <summary>Texture unit reserved for the pass chain's source texture.</summary>
 		public const int SourceTextureUnit = 0;
@@ -263,6 +267,7 @@ namespace LibRender2.PostProcessing
 				// BeginFrame and writes its result into this chain. Enable it from the
 				// saved AoMode so the pass is active without requiring the options dialog.
 				AoPass aoPass = new AoPass(renderer);
+				AmbientOcclusion = aoPass;
 				passes.Add(aoPass);
 				aoPass.Enabled = renderer.currentOptions.AoMode != OpenBveApi.Graphics.AmbientOcclusionMode.Off
 					&& renderer.Capabilities != null && renderer.Capabilities.IsAtLeast(4, 3);
@@ -366,6 +371,18 @@ namespace LibRender2.PostProcessing
 		/// <summary>Binds the offscreen scene target. Call before the scene is drawn.</summary>
 		public void BeginFrame(int frameWidth, int frameHeight)
 		{
+			// The upscaler owns the scene target while active: it renders low-res, applies
+			// AO before EASU/RCAS and presents to the window itself. Running the chain here
+			// would read an empty scene target (and break the upscaler's target restore).
+			if (renderer.Upscaler != null && renderer.Upscaler.Active)
+			{
+				if (!loggedUpscalerBypass)
+				{
+					loggedUpscalerBypass = true;
+					renderer.fileSystem?.AppendToLogFile("[PostFX] Compositor bypassed while the spatial upscaler is active (AO runs in the upscaler).");
+				}
+				return;
+			}
 			if (!Enabled || frameWidth < 1 || frameHeight < 1)
 			{
 				return;
@@ -436,7 +453,7 @@ namespace LibRender2.PostProcessing
 		/// <summary>Runs the pass chain and presents the result to the default framebuffer.</summary>
 		public void EndFrame()
 		{
-			if (!Enabled)
+			if (!Enabled || (renderer.Upscaler != null && renderer.Upscaler.Active))
 			{
 				return;
 			}

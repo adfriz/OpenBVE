@@ -18,9 +18,10 @@ namespace LibRender2.PostProcessing.Passes
 	/// to bind the scene colour as a writable image.
 	///
 	/// Fallbacks: GL &lt; 4.3, failed smoke test, missing kernels, unsupported float
-	/// image formats, a missing scene depth texture and an active spatial upscaler
-	/// (its depth is a renderbuffer) all bypass to a plain copy. A per-frame dispatch
-	/// failure bypasses only that frame. Nothing here changes scene state permanently.
+	/// image formats and a missing scene depth texture bypass to a plain copy. The
+	/// upscaler's low-resolution depth texture is used when upscaling is active, so AO
+	/// and spatial upscaling compose correctly. A per-frame dispatch failure bypasses
+	/// only that frame. Nothing here changes scene state permanently.
 	///
 	/// AZDO: uniform locations are cached once, uniforms go through ProgramUniform*
 	/// (no program rebinding for writes), sampler binds use the GL 4.5 DSA path with a
@@ -50,6 +51,8 @@ namespace LibRender2.PostProcessing.Passes
 		private PostMaterial material;
 		private PostMaterial copyMaterial;
 		private FullScreenTriangle quad;
+		// Low-resolution colour target used by the AO-before-upscale path.
+		private RenderTarget sceneColorTarget;
 
 		private int linearDepthTexture;
 		private int normalTexture;
@@ -164,17 +167,17 @@ namespace LibRender2.PostProcessing.Passes
 				return;
 			}
 			EnsureInitialized();
-			if (!Available || failed || renderer.currentOptions.AoMode == AmbientOcclusionMode.Off)
+			if (!Available || failed)
 			{
 				Passthrough(source);
 				return;
 			}
+			// When upscaling is active AO is applied inside the upscaler (before EASU/RCAS),
+			// following AMD's pipeline guidance, so this compositor pass is not used then.
 			int depthTexture = renderer.Compositor == null ? 0 : renderer.Compositor.SceneDepthTexture;
-			// The upscaler renders the world into its own FBO with a depth *renderbuffer*,
-			// so there is nothing sampleable at composite time. Stay pixel-identical.
-			if (depthTexture == 0 || (renderer.Upscaler != null && renderer.Upscaler.Active))
+			if (depthTexture == 0)
 			{
-				LogBypass("scene depth unavailable (upscaler active?)");
+				LogBypass("scene depth unavailable");
 				Passthrough(source);
 				return;
 			}
@@ -209,6 +212,86 @@ namespace LibRender2.PostProcessing.Passes
 				{
 					// ignored: blit must not throw
 				}
+			}
+			finally
+			{
+				ComputeShader.Deactivate();
+				UnbindImages();
+				TextureBinder.ResetActiveUnit();
+			}
+		}
+
+		/// <summary>
+		/// Applies AO to the low-resolution scene colour *before* the spatial upscaler runs.
+		/// AMD places screen-space ambient occlusion in "Post processing A", i.e. at render
+		/// resolution ahead of FSR. The returned texture must be used as the upscaler source.
+		/// Returns the untouched input when AO is unavailable, so this is always safe to call.
+		/// </summary>
+		public int ApplyBeforeUpscale(BaseRenderer host, int inputTexture, int depthTexture, int width, int height)
+		{
+			if (disposed || inputTexture == 0 || depthTexture == 0)
+			{
+				return inputTexture;
+			}
+			EnsureInitialized();
+			if (!Available || failed)
+			{
+				return inputTexture;
+			}
+			try
+			{
+				// The source is already the upscaler's lower internal resolution. Sampling AO at
+				// half of *that* loses the rail/sleeper detail the upscaled image shows and produces
+				// vertical banding, so run AO at the full render resolution here.
+				AoUniformState state = BuildState(host, width, height, true);
+				EnsureTextures(state);
+				bool write = NeedUniforms(state);
+
+				GL.MemoryBarrier(MemoryBarrierFlags.TextureFetchBarrierBit);
+				DispatchDepth(depthTexture, state, write);
+				DispatchOcclusion(state, write);
+				DispatchDenoise(true, state, write);
+				DispatchDenoise(false, state, write);
+
+				if (sceneColorTarget == null || sceneColorTarget.Width != width || sceneColorTarget.Height != height)
+				{
+					sceneColorTarget?.Dispose();
+					sceneColorTarget = new RenderTarget(width, height, false, RenderTargetFormat.Sdr, false, true);
+				}
+				GL.GetInteger(GetPName.FramebufferBinding, out int savedFbo);
+				int[] savedViewport = new int[4];
+				GL.GetInteger(GetPName.Viewport, savedViewport);
+				bool depthTest = GL.IsEnabled(EnableCap.DepthTest);
+				bool cullFace = GL.IsEnabled(EnableCap.CullFace);
+				bool blend = GL.IsEnabled(EnableCap.Blend);
+				try
+				{
+					// The scene pass left depth/cull/blend enabled; a fullscreen triangle must
+					// not inherit them or the AO composite is silently discarded.
+					GL.Disable(EnableCap.DepthTest);
+					GL.Disable(EnableCap.CullFace);
+					GL.Disable(EnableCap.Blend);
+					sceneColorTarget.Bind();
+					material.Activate(inputTexture, 0.0f);
+					TextureBinder.Bind(aoUnit, aoDenoisedTexture);
+					TextureBinder.Bind(DepthUnit, depthTexture);
+					SetCompositeUniforms(state, write);
+					quad.Draw();
+				}
+				finally
+				{
+					GL.BindFramebuffer(FramebufferTarget.Framebuffer, savedFbo);
+					GL.Viewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
+					if (depthTest) GL.Enable(EnableCap.DepthTest); else GL.Disable(EnableCap.DepthTest);
+					if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
+					if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
+				}
+				return sceneColorTarget.ColorTexture;
+			}
+			catch (Exception ex)
+			{
+				Log("[AO] before-upscale dispatch failed, using original colour: " + ex.Message);
+				return inputTexture;
 			}
 			finally
 			{
@@ -257,7 +340,7 @@ namespace LibRender2.PostProcessing.Passes
 					return;
 				}
 				Available = true;
-				Log("[AO] GL 4.3 compute kernels ready (SAO + GTAO, half-res, compositor pass).");
+				Log("[AO] GL 4.3 compute kernels ready (SAO + GTAO; compositor and before-upscale paths).");
 			}
 			catch (Exception ex)
 			{
@@ -321,6 +404,11 @@ namespace LibRender2.PostProcessing.Passes
 
 		private AoUniformState BuildState(BaseRenderer host, RenderTarget source)
 		{
+			return BuildState(host, source.Width, source.Height);
+		}
+
+		private AoUniformState BuildState(BaseRenderer host, int width, int height, bool fullScale = false)
+		{
 			AoUniformState state = new AoUniformState();
 			state.IsGtao = host.currentOptions.AoMode == AmbientOcclusionMode.Gtao;
 			state.Near = (float)Math.Max(0.01, host.currentOptions.NearClipScenery);
@@ -328,12 +416,12 @@ namespace LibRender2.PostProcessing.Passes
 			state.Radius = Clamp(host.currentOptions.AoRadius, 0.1f, 5.0f);
 			state.Power = Clamp(host.currentOptions.AoPower, 0.5f, 3.0f);
 			state.Intensity = Clamp(host.currentOptions.AoIntensity, 0.0f, 2.0f);
-			state.ResolutionScale = host.currentOptions.AoResolutionScale;
+			state.ResolutionScale = fullScale ? 1.0f : host.currentOptions.AoResolutionScale;
 			if (state.ResolutionScale <= 0.0f) state.ResolutionScale = 0.5f;
-			state.HalfWidth = Math.Max(1, (int)Math.Round(source.Width * state.ResolutionScale));
-			state.HalfHeight = Math.Max(1, (int)Math.Round(source.Height * state.ResolutionScale));
-			state.FullWidth = Math.Max(1, source.Width);
-			state.FullHeight = Math.Max(1, source.Height);
+			state.HalfWidth = Math.Max(1, (int)Math.Round(width * state.ResolutionScale));
+			state.HalfHeight = Math.Max(1, (int)Math.Round(height * state.ResolutionScale));
+			state.FullWidth = Math.Max(1, width);
+			state.FullHeight = Math.Max(1, height);
 			state.Proj = host.CurrentProjectionMatrix;
 			state.InvProj = InvertSafe(state.Proj);
 			state.Slices = Clamp(host.currentOptions.GtaoSlices, 1, 8);
@@ -662,9 +750,11 @@ namespace LibRender2.PostProcessing.Passes
 			material?.Dispose();
 			copyMaterial?.Dispose();
 			quad?.Dispose();
+			sceneColorTarget?.Dispose();
 			material = null;
 			copyMaterial = null;
 			quad = null;
+			sceneColorTarget = null;
 			GL.DeleteTexture(linearDepthTexture);
 			GL.DeleteTexture(normalTexture);
 			GL.DeleteTexture(edgesTexture);

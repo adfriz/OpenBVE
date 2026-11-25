@@ -404,6 +404,15 @@ namespace RouteViewer
                 return;
             }
             pass.Enabled = checkBox.Checked;
+            // Keep the persisted AO mode in sync with the pass checkbox so config and menu
+            // agree with what the post-processing dialog just enabled.
+            if (pass.Name == "AmbientOcclusion")
+            {
+                Interface.CurrentOptions.AoMode = checkBox.Checked
+                    ? (Interface.CurrentOptions.AoMode == AmbientOcclusionMode.Sao
+                        ? AmbientOcclusionMode.Sao : AmbientOcclusionMode.Gtao)
+                    : AmbientOcclusionMode.Off;
+            }
             Program.PreviewDirty = true;
             TryPresentPreview();
         }
@@ -744,6 +753,14 @@ namespace RouteViewer
             try
             {
                 if (Program.Renderer == null || Program.Renderer.GameWindow == null || Program.CurrentlyLoading)
+                {
+                    return;
+                }
+                // With the upscaler active the world is rendered into its own low-resolution
+                // target and presented from RenderOverlayUI. A second RenderScene here races
+                // the render loop and can crash the GL context; the normal frame loop already
+                // shows every tuning change immediately.
+                if (Program.Renderer.Upscaler != null && Program.Renderer.Upscaler.Active)
                 {
                     return;
                 }
