@@ -177,12 +177,6 @@ namespace OpenBveApi
 		public int GtaoSteps = 3;
 		/// <summary>Distance in metres inside which GTAO keeps full weight.</summary>
 		public float GtaoFalloffRange = 0.4f;
-		/// <summary>SAO mirrored tap count.</summary>
-		public int SaoSamples = 5;
-		/// <summary>SAO horizon threshold.</summary>
-		public float AoHorizonThreshold = 0.06f;
-		/// <summary>SAO detail-AO strength.</summary>
-		public float AoDetailStrength = 0.5f;
 		/// <summary>When true the AO pass shows the occlusion term instead of the shaded scene.</summary>
 		public bool AoDebugView;
 

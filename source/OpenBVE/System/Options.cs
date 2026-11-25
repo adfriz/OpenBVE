@@ -339,9 +339,6 @@ namespace OpenBve
 				Builder.AppendLine("gtaoslices = " + GtaoSlices.ToString(Culture));
 				Builder.AppendLine("gtaosteps = " + GtaoSteps.ToString(Culture));
 				Builder.AppendLine("gtaofalloffrange = " + GtaoFalloffRange.ToString("0.00", Culture));
-				Builder.AppendLine("saosamples = " + SaoSamples.ToString(Culture));
-				Builder.AppendLine("aohorizonthreshold = " + AoHorizonThreshold.ToString("0.00", Culture));
-				Builder.AppendLine("aodetailstrength = " + AoDetailStrength.ToString("0.00", Culture));
 				Builder.AppendLine("aodebugview = " + (AoDebugView ? "true" : "false"));
 				Builder.AppendLine();
 				Builder.AppendLine("[objectOptimization]");
@@ -619,9 +616,6 @@ namespace OpenBve
 								if (block.GetValue(OptionsKey.GtaoSlices, out int gtaoSlices)) CurrentOptions.GtaoSlices = (int)Math.Min(8, Math.Max(1, gtaoSlices));
 								if (block.GetValue(OptionsKey.GtaoSteps, out int gtaoSteps)) CurrentOptions.GtaoSteps = (int)Math.Min(8, Math.Max(1, gtaoSteps));
 								if (block.GetValue(OptionsKey.GtaoFalloffRange, out double falloff)) CurrentOptions.GtaoFalloffRange = (float)Math.Min(2.0, Math.Max(0.05, falloff));
-								if (block.GetValue(OptionsKey.SaoSamples, out int saoSamples)) CurrentOptions.SaoSamples = (int)Math.Min(32, Math.Max(1, saoSamples));
-								if (block.GetValue(OptionsKey.AoHorizonThreshold, out double horizon)) CurrentOptions.AoHorizonThreshold = (float)Math.Min(0.2, Math.Max(0.0, horizon));
-								if (block.GetValue(OptionsKey.AoDetailStrength, out double detail)) CurrentOptions.AoDetailStrength = (float)Math.Min(5.0, Math.Max(0.0, detail));
 								block.GetValue(OptionsKey.AoDebugView, out CurrentOptions.AoDebugView);
 							}
 

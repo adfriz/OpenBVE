@@ -41,6 +41,8 @@ uniform float uRadius;       // meters, 0.1..5 (default 0.8); drives the pixel s
 uniform float uPower;        // exponent 0.5..3 (default 2.0)
 uniform mat4 uProj;
 uniform mat4 uInvProj;
+uniform mat4 uInvView;       // view -> world (rotation only), anchors noise to the world
+uniform vec3 uCameraPos;     // camera world position (Z-flipped to match uInvView)
 uniform vec2 uResolution;    // half-res target
 uniform int uSlices;         // 1..8 (default 4 = Balanced)
 uniform int uSteps;          // 1..8 per side (default 3 = Balanced)
@@ -101,14 +103,22 @@ void main()
 	}
 	radiusPix = max(radiusPix, float(MAX_STEPS)); // minimum spread keeps the tap pattern well-formed just above the early-out
 
-	// Hilbert+R2 pixel noise (Intel shape; static here, temporal rotation
-	// parked at 0 until a TAA/history path exists).
-	vec2 stNoise = R2Noise(HilbertIndex(uint(px.x), uint(px.y)));
+	// Noise phase/step jitter anchored to a WORLD cell, not to the screen
+	// pixel: a static surface keeps the same pattern while the camera moves.
+	// C' = (camX, camY, -camZ); view = V * (world' - C'), so world' = C' + V^T * P.
+	vec3 Pw = uCameraPos + (uInvView * vec4(P, 1.0)).xyz;
+	ivec3 cell = ivec3(floor(Pw * 4.0)); // 0.25 m cells
+	vec2 stNoise = vec2(
+		HashRot01(cell.xz + ivec2(cell.y, 0)),
+		HashRot01(cell.xy + ivec2(0, cell.z) + ivec2(197, 317)));
 	int nSlices = clamp(uSlices, 1, MAX_SLICES);
 	int nSteps = clamp(uSteps, 1, MAX_STEPS);
 	vec3 vdir = normalize(-P); // per-pixel view ray: horizons are measured from here
 
 	float visSum = 0.0;
+	// XeGTAO small-radius fade: keeps distant / small-screen-radius pixels
+	// from collapsing to a solid dark mass (reference: saturate((10-r)/100)*0.5).
+	visSum += clamp((10.0 - radiusPix) / 100.0, 0.0, 1.0) * 0.5;
 	for (int i = 0; i < MAX_SLICES; ++i)
 	{
 		if (i >= nSlices)
@@ -121,6 +131,9 @@ void main()
 		// target), never at -1.
 		float sliceK = (float(i) + stNoise.x) / float(max(nSlices, 1));
 		float phi = sliceK * PI; // two-way slices: PI suffices, not 2PI
+		// Screen-space slice direction (XeGTAO Algorithm 1 lines 5/8). The
+		// frame must stay in screen space: forcing it into a world tangent
+		// plane makes every slice graze along flat ground and over-occludes.
 		vec3 directionVec = vec3(cos(phi), sin(phi), 0.0);
 		vec3 orthoDirectionVec = directionVec - dot(directionVec, vdir) * vdir;
 		vec3 axisVec = normalize(cross(orthoDirectionVec, vdir));
@@ -199,8 +212,9 @@ void main()
 	}
 
 	float ao = visSum / float(max(nSlices, 1));
+	ao = pow(max(ao, 0.0), clamp(uPower, 0.1, 8.0));
+	ao = max(ao, 0.03); // XeGTAO: a visible pixel can never be fully occluded
 	ao = clamp(ao, 0.0, 1.0);
-	ao = pow(ao, clamp(uPower, 0.1, 8.0));
 
 	imageStore(uAoImg, px, vec4(ao, 0.0, 0.0, 1.0));
 }

@@ -160,7 +160,6 @@
     <EmbeddedResource Include="..\..\assets\Shaders\picking.frag" />
     <EmbeddedResource Include="..\..\assets\Shaders\ao_depth.comp" />
     <EmbeddedResource Include="..\..\assets\Shaders\ao_gtao.comp" />
-    <EmbeddedResource Include="..\..\assets\Shaders\ao_sao.comp" />
     <EmbeddedResource Include="..\..\assets\Shaders\ao_smoke.comp" />
     <EmbeddedResource Include="..\..\assets\Shaders\bilateral.comp" />
     <EmbeddedResource Include="..\..\assets\Shaders\common_ao.glsl" />

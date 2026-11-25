@@ -8,7 +8,7 @@
 //   - sky (depth ~= far) -> downstream AO=1 path (writes far + up normal here)
 // Full-res depth (DepthComponent24 sampler) -> half-res linear R16F + normal RGBA16F.
 //
-// TODO (hierarchical-z): no min-depth MIP chain exists yet; SAO samples
+// TODO (hierarchical-z): no min-depth MIP chain exists yet; AO samples
 //   base level directly. Follow-up: generate a min-depth chain, then fetch
 //   mip = clamp(log2(offset)-const).
 
@@ -50,7 +50,7 @@ void main()
 	float d = texture(uDepthTex, uv).r;
 
 	// Clean sky: depth ~= 1 (far) -> write far + up normal.
-	// Downstream SAO returns AO=1 for these texels; composite never darkens them.
+	// Downstream AO returns AO=1 for these texels; composite never darkens them.
 	if (IsSkyDepth01(d))
 	{
 		imageStore(uLinearImg, px, vec4(uFar, 0.0, 0.0, 1.0));

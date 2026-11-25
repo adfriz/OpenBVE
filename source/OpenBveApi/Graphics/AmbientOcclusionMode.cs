@@ -5,9 +5,8 @@ namespace OpenBveApi.Graphics
 	{
 		/// <summary>No ambient occlusion; the compositor pass is inactive.</summary>
 		Off = 0,
-		/// <summary>Scalable ambient occlusion (cheaper spiral sampling).</summary>
-		Sao = 1,
 		/// <summary>Ground-truth ambient occlusion (horizon-based sampling).</summary>
+		/// <remarks>Kept as 2 so saved aomode values from the SAO/GTAO builds stay valid.</remarks>
 		Gtao = 2
 	}
 }

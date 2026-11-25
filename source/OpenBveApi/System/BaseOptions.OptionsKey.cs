@@ -148,9 +148,6 @@ namespace OpenBveApi
 		GtaoSlices,
 		GtaoSteps,
 		GtaoFalloffRange,
-		SaoSamples,
-		AoHorizonThreshold,
-		AoDetailStrength,
 		AoDebugView
     }
 }

@@ -328,7 +328,7 @@ namespace LibRender2.Upscaling
                         }
 
                         // 1b. Screen-space AO at render resolution, before EASU/RCAS. AMD's FSR
-                        // integration guide puts SSAO/GTAO in "Post processing A" (before upscaling).
+                        // integration guide puts GTAO in "Post processing A" (before upscaling).
                         // The compositor is bypassed while we own the scene target, so this is
                         // the only point where AO can be combined with upscaling.
                         int sourceTexture = sceneTexture;

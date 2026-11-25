@@ -140,6 +140,16 @@ namespace LibRender2.Shaders
 			}
 		}
 
+		/// <summary>Uploads a vec3 uniform without changing the current program (AZDO).</summary>
+		public void SetVector3(string name, float x, float y, float z)
+		{
+			int location = Location(name);
+			if (location >= 0)
+			{
+				GL.ProgramUniform3(handle, location, x, y, z);
+			}
+		}
+
 		/// <summary>Uploads a mat4 uniform from the renderer's double-precision matrix.</summary>
 		public void SetMatrix4(string name, Matrix4D value)
 		{
