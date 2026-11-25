@@ -118,6 +118,36 @@ namespace RouteViewer
 	        
         }
 
+        /// <summary>
+        /// Renders one scene frame. Post-processing is suppressed until a route is
+        /// loaded: with an empty scene every depth texel is sky, so the AO composite
+        /// paints the whole window white and hides the overlay UI. The saved
+        /// compositor state is restored afterwards, so the options toggle is intact.
+        /// </summary>
+        private void RenderSceneFrame(double elapsed)
+        {
+            var compositor = Program.Renderer.Compositor;
+            bool suppress = compositor != null && (Program.CurrentRouteFile == null || Program.CurrentlyLoading);
+            bool saved = suppress && compositor.Enabled;
+            if (suppress)
+            {
+                compositor.Enabled = false;
+            }
+            try
+            {
+                Program.Renderer.BeginFrame();
+                Program.Renderer.RenderScene(elapsed);
+                Program.Renderer.EndFrame();
+            }
+            finally
+            {
+                if (suppress)
+                {
+                    compositor.Enabled = saved;
+                }
+            }
+        }
+
         //This renders the frame
         protected override void OnRenderFrame(FrameEventArgs e)
         {
@@ -161,9 +191,7 @@ namespace RouteViewer
 	            if (Program.PreviewDirty)
 	            {
 		            Program.PreviewDirty = false;
-		            Program.Renderer.BeginFrame();
-		            Program.Renderer.RenderScene(PausedElapsed);
-		            Program.Renderer.EndFrame();
+		            RenderSceneFrame(PausedElapsed);
 		            Program.Renderer.RenderOverlayUI(PausedElapsed);
 		            TrySwapBuffers();
 	            }
@@ -182,9 +210,7 @@ namespace RouteViewer
 	            Program.Sounds.Update(TimeElapsed);
             }
             Program.Renderer.Lighting.UpdateLighting(Program.CurrentRoute.SecondsSinceMidnight, Program.CurrentRoute.LightDefinitions);
-            Program.Renderer.BeginFrame();
-            Program.Renderer.RenderScene(TimeElapsed);
-            Program.Renderer.EndFrame();
+            RenderSceneFrame(TimeElapsed);
             Program.Renderer.RenderOverlayUI(TimeElapsed);
             MessageManager.UpdateMessages(TimeElapsed);
             TrySwapBuffers();
