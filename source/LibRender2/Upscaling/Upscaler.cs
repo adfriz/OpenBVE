@@ -61,7 +61,7 @@ namespace LibRender2.Upscaling
                 private int programHandle;
                 private int sceneTexture;
                 private int sceneFbo;
-                private int sceneDepthRbo;
+                private int sceneDepthTexture;
                 private int msaaFbo;
                 private int msaaColorRbo;
                 private int msaaDepthRbo;
@@ -106,6 +106,12 @@ namespace LibRender2.Upscaling
 
                 /// <summary>MSAA samples of the window; dropped to zero if the multisample target cannot be created</summary>
                 private int msaaSamples;
+
+                /// <summary>
+                /// Sampleable depth of the low-resolution scene. Exposed so the compositor's AO pass can
+                /// run with upscaling enabled (AO runs before the upscale in the recommended pipeline).
+                /// </summary>
+                public int SceneDepthTexture => sceneDepthTexture;
 
                 // Framebuffer and viewport of the pass which rendered before us. Normally the
                 // default framebuffer, but the compositor's offscreen target when post FX is on.
@@ -315,8 +321,22 @@ namespace LibRender2.Upscaling
                         {
                                 GL.BindFramebuffer(FramebufferTarget.ReadFramebuffer, msaaFbo);
                                 GL.BindFramebuffer(FramebufferTarget.DrawFramebuffer, sceneFbo);
+                                // Resolve depth as well so the AO pass can sample the same surfaces the
+                                // upscaler used, instead of seeing an empty depth buffer.
                                 GL.BlitFramebuffer(0, 0, configuredSceneW, configuredSceneH, 0, 0, configuredSceneW, configuredSceneH,
-                                        ClearBufferMask.ColorBufferBit, BlitFramebufferFilter.Nearest);
+                                        ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit, BlitFramebufferFilter.Nearest);
+                        }
+
+                        // 1b. Screen-space AO at render resolution, before EASU/RCAS. AMD's FSR
+                        // integration guide puts SSAO/GTAO in "Post processing A" (before upscaling).
+                        // The compositor is bypassed while we own the scene target, so this is
+                        // the only point where AO can be combined with upscaling.
+                        int sourceTexture = sceneTexture;
+                        if (renderer.Compositor != null && renderer.Compositor.AmbientOcclusion != null
+                                && renderer.Compositor.AmbientOcclusion.Enabled)
+                        {
+                                sourceTexture = renderer.Compositor.AmbientOcclusion.ApplyBeforeUpscale(
+                                        renderer, sceneTexture, sceneDepthTexture, configuredSceneW, configuredSceneH);
                         }
 
                         // 2. Upscale + sharpen into the previous target (window or post FX scene)
@@ -350,7 +370,7 @@ namespace LibRender2.Upscaling
 
                         // GL 4.5+ binds straight to a texture unit; older contexts fall back to
                         // ActiveTexture + BindTexture.
-                        TextureBinder.Bind(0, sceneTexture);
+                        TextureBinder.Bind(0, sourceTexture);
 
                         // Every uniform below depends only on these values. Re-sending the same
                         // values each frame is pure driver overhead, so upload them on change.
@@ -583,10 +603,19 @@ namespace LibRender2.Upscaling
                         GL.GenFramebuffers(1, out sceneFbo);
                         GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFbo);
                         GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D, sceneTexture, 0);
-                        GL.GenRenderbuffers(1, out sceneDepthRbo);
-                        GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, sceneDepthRbo);
-                        GL.RenderbufferStorage(RenderbufferTarget.Renderbuffer, RenderbufferStorage.Depth24Stencil8, width, height);
-                        GL.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment, RenderbufferTarget.Renderbuffer, sceneDepthRbo);
+                        // A depth *texture* instead of a renderbuffer: post-processing passes
+                        // (notably AO) need to sample the scene depth after this pass has run.
+                        GL.GenTextures(1, out sceneDepthTexture);
+                        GL.BindTexture(TextureTarget.Texture2D, sceneDepthTexture);
+                        GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Depth24Stencil8, width, height, 0,
+                                OpenTK.Graphics.OpenGL.PixelFormat.DepthStencil, PixelType.UnsignedInt248, IntPtr.Zero);
+                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
+                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
+                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareMode, (int)TextureCompareMode.None);
+                        GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment,
+                                TextureTarget.Texture2D, sceneDepthTexture, 0);
 
                         if (GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer) != FramebufferErrorCode.FramebufferComplete)
                         {
@@ -654,10 +683,10 @@ namespace LibRender2.Upscaling
                                 GL.DeleteFramebuffer(sceneFbo);
                                 sceneFbo = 0;
                         }
-                        if (sceneDepthRbo != 0)
+                        if (sceneDepthTexture != 0)
                         {
-                                GL.DeleteRenderbuffer(sceneDepthRbo);
-                                sceneDepthRbo = 0;
+                                GL.DeleteTexture(sceneDepthTexture);
+                                sceneDepthTexture = 0;
                         }
                         DeleteMsaaTargets();
                         if (sceneTexture != 0)
