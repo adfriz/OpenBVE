@@ -92,8 +92,14 @@ namespace LibRender2.Upscaling
                 /// <summary>The currently selected upscaler mode</summary>
                 public UpscalerMode Mode => renderer.currentOptions.UpscalerMode;
 
+                /// <summary>
+                /// Temporarily bypasses the upscaler (scene renders straight to the window).
+                /// Used when there is no real scene to upscale, e.g. an empty RouteViewer.
+                /// </summary>
+                public bool Suppressed { get; set; }
+
                 /// <summary>Whether the upscaler will process the world this frame</summary>
-                public bool Active => Mode != UpscalerMode.Off && Available && !Failed;
+                public bool Active => !Suppressed && Mode != UpscalerMode.Off && Available && !Failed;
 
                 /// <summary>Width of the low-resolution scene render target</summary>
                 public int SceneWidth => configuredSceneW;
