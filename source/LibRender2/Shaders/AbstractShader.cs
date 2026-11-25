@@ -105,7 +105,7 @@ namespace LibRender2.Shaders
 		/// <param name="source">Shader source code, possibly containing include directives</param>
 		/// <param name="baseDirectory">Directory the parent shader lives in, or null for embedded resources</param>
 		/// <returns>The source with all includes expanded in place</returns>
-		private static string ResolveIncludes(string source, string baseDirectory)
+		internal static string ResolveIncludes(string source, string baseDirectory)
 		{
 			return ResolveIncludes(source, baseDirectory, 0);
 		}

@@ -158,6 +158,34 @@ namespace OpenBveApi
 		public double UpscalerSharpnessSgsr = 1.0;
 		/// <summary>Whether the FSR 1.0 RCAS noise removal path is applied</summary>
 		public bool UpscalerDenoise;
+
+		/// <summary>Ambient occlusion method. Off keeps the compositor AO pass inactive.</summary>
+		public AmbientOcclusionMode AoMode = AmbientOcclusionMode.Off;
+		/// <summary>AO strength (0 = disabled result, 1 = full, 2 = exaggerated).</summary>
+		public float AoIntensity = 1.0f;
+		/// <summary>AO sampling radius in metres.</summary>
+		public float AoRadius = 1.2f;
+		/// <summary>AO contrast exponent.</summary>
+		public float AoPower = 1.5f;
+		/// <summary>AO internal resolution scale (0.25 / 0.5 / 1.0).</summary>
+		public float AoResolutionScale = 0.5f;
+		/// <summary>Edge-aware denoise tap stride.</summary>
+		public int AoBlurRadius = 3;
+		/// <summary>GTAO slice count (Fast 3 / Balanced 4 / Quality 6).</summary>
+		public int GtaoSlices = 4;
+		/// <summary>GTAO steps per side (Fast 2 / Balanced 3 / Quality 4).</summary>
+		public int GtaoSteps = 3;
+		/// <summary>Distance in metres inside which GTAO keeps full weight.</summary>
+		public float GtaoFalloffRange = 0.4f;
+		/// <summary>SAO mirrored tap count.</summary>
+		public int SaoSamples = 5;
+		/// <summary>SAO horizon threshold.</summary>
+		public float AoHorizonThreshold = 0.06f;
+		/// <summary>SAO detail-AO strength.</summary>
+		public float AoDetailStrength = 0.5f;
+		/// <summary>When true the AO pass shows the occlusion term instead of the shaded scene.</summary>
+		public bool AoDebugView;
+
 		/// <summary>The color used by the renderer when issuing GL.Clear()</summary>
 		/// <remarks>Not saved</remarks>
 		public Color24 ClearColor = new Color24(170, 170, 170);

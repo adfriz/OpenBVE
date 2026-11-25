@@ -101,6 +101,7 @@
     <Compile Include="Overlays\SpeedDisplayMode.cs" />
     <Compile Include="Overlays\TimeTableMode.cs" />
     <Compile Include="PostProcessing\Compositor.cs" />
+    <Compile Include="PostProcessing\Passes\AoPass.cs" />
     <Compile Include="PostProcessing\Passes\PostProcessPasses.cs" />
     <Compile Include="PostProcessing\PostProcessPass.cs" />
     <Compile Include="PostProcessing\RenderTarget.cs" />
@@ -157,8 +158,16 @@
     <EmbeddedResource Include="..\..\assets\Shaders\line.frag" />
     <EmbeddedResource Include="..\..\assets\Shaders\line.vert" />
     <EmbeddedResource Include="..\..\assets\Shaders\picking.frag" />
+    <EmbeddedResource Include="..\..\assets\Shaders\ao_depth.comp" />
+    <EmbeddedResource Include="..\..\assets\Shaders\ao_gtao.comp" />
+    <EmbeddedResource Include="..\..\assets\Shaders\ao_sao.comp" />
+    <EmbeddedResource Include="..\..\assets\Shaders\ao_smoke.comp" />
+    <EmbeddedResource Include="..\..\assets\Shaders\bilateral.comp" />
+    <EmbeddedResource Include="..\..\assets\Shaders\common_ao.glsl" />
+    <EmbeddedResource Include="..\..\assets\Shaders\common_color.glsl" />
     <EmbeddedResource Include="..\..\assets\Shaders\post.vert" />
     <EmbeddedResource Include="..\..\assets\Shaders\post_copy.frag" />
+    <EmbeddedResource Include="..\..\assets\Shaders\post_gtao.frag" />
     <EmbeddedResource Include="..\..\assets\Shaders\post_dof.frag" />
     <EmbeddedResource Include="..\..\assets\Shaders\post_dof_composite.frag" />
     <EmbeddedResource Include="..\..\assets\Shaders\post_spd.comp" />

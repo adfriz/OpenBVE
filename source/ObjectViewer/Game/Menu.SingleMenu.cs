@@ -148,7 +148,7 @@ namespace ObjectViewer
 						Align = TextAlignment.TopLeft;
 						break;
 					case MenuType.Options:
-						Items = new MenuEntry[13];
+						Items = new MenuEntry[14];
 						Items[0] = new MenuCaption(menu, Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "panel", "options" }));
 						Items[1] = new MenuOption(menu, OptionType.ScreenResolution, Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "resolution" }), Program.Renderer.Screen.AvailableResolutions.ToArray());
 						Items[2] = new MenuOption(menu, OptionType.FullScreen, Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "display_mode_fullscreen" }), new[] { "true", "false" });
@@ -169,7 +169,8 @@ namespace ObjectViewer
 						Items[9] = new MenuOption(menu, OptionType.UpscalerQuality, Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "upscaler_quality" }), UpscalerPresets.GetLabels(Interface.CurrentOptions.UpscalerMode));
 						Items[10] = new MenuOption(menu, OptionType.UpscalerSharpness, Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "upscaler_sharpness" }), new[] { "0", "0.2", "0.4", "0.6", "0.8", "1" });
 						Items[11] = new MenuOption(menu, OptionType.UpscalerDenoise, Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "upscaler_denoise" }), new[] { "true", "false" });
-						Items[12] = new MenuCommand(menu, Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "menu", "back" }), MenuTag.MenuBack, 0);
+						Items[12] = new MenuOption(menu, OptionType.AmbientOcclusion, "Ambient Occlusion", new[] { "Off", "SAO", "GTAO" });
+						Items[13] = new MenuCommand(menu, Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "menu", "back" }), MenuTag.MenuBack, 0);
 						
 						Align = TextAlignment.TopLeft;
 						break;

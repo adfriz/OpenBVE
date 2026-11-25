@@ -22,6 +22,8 @@
 //(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 //SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+using LibRender2.PostProcessing;
+using LibRender2.PostProcessing.Passes;
 using LibRender2.Screens;
 using OpenTK;
 using System.Collections.Generic;
@@ -205,6 +207,13 @@ namespace LibRender2.Menu
 				case OptionType.UpscalerDenoise:
 					CurrentlySelectedOption = BaseMenu.CurrentOptions.UpscalerDenoise ? 0 : 1;
 					return;
+				case OptionType.AmbientOcclusion:
+					CurrentlySelectedOption = (int)BaseMenu.CurrentOptions.AoMode;
+					if (CurrentlySelectedOption < 0 || CurrentlySelectedOption >= Entries.Length)
+					{
+						CurrentlySelectedOption = 0;
+					}
+					return;
 			}
 			CurrentlySelectedOption = 0;
 		}
@@ -380,9 +389,36 @@ namespace LibRender2.Menu
 				case OptionType.UpscalerDenoise:
 					BaseMenu.CurrentOptions.UpscalerDenoise = CurrentlySelectedOption == 0;
 					break;
+				case OptionType.AmbientOcclusion:
+					BaseMenu.CurrentOptions.AoMode = (AmbientOcclusionMode)CurrentlySelectedOption;
+					ApplyAmbientOcclusion();
+					break;
 
 			}
 
 		}
+
+		/// <summary>Activates the AO compositor pass when a live menu selects an AO method.</summary>
+		private void ApplyAmbientOcclusion()
+		{
+			Compositor compositor = BaseMenu.Renderer?.Compositor;
+			if (compositor == null || !compositor.Available)
+			{
+				return;
+			}
+			bool enabled = BaseMenu.CurrentOptions.AoMode != AmbientOcclusionMode.Off;
+			for (int i = 0; i < compositor.Passes.Count; i++)
+			{
+				if (compositor.Passes[i] is AoPass)
+				{
+					compositor.Passes[i].Enabled = enabled;
+				}
+			}
+			if (enabled)
+			{
+				compositor.Enabled = true;
+			}
+		}
+
 	}
 }

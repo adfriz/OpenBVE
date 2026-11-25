@@ -137,6 +137,20 @@ namespace OpenBveApi
 		UpscalerQuality,
 		UpscalerSharpnessFsr,
 		UpscalerSharpnessSgsr,
-		UpscalerDenoise
+		UpscalerDenoise,
+		// Ambient occlusion (compositor pass)
+		AoMode,
+		AoIntensity,
+		AoRadius,
+		AoPower,
+		AoResolutionScale,
+		AoBlurRadius,
+		GtaoSlices,
+		GtaoSteps,
+		GtaoFalloffRange,
+		SaoSamples,
+		AoHorizonThreshold,
+		AoDetailStrength,
+		AoDebugView
     }
 }

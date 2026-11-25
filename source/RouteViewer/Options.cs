@@ -26,6 +26,7 @@ namespace RouteViewer
 		// Post-processing chain state. Null arrays mean "not present in the cfg", so the
 		// compositor's registered defaults are kept instead of forcing an empty chain.
 		internal bool PostProcessingEnabled;
+		internal bool PostProcessingEnabledSpecified;
 		internal bool PostProcessingHdr = true;
 		internal string[] PostProcessingPassOrder;
 		internal string[] PostProcessingEnabledPasses;
@@ -113,6 +114,19 @@ namespace RouteViewer
 				Builder.AppendLine("upscalersharpnessfsr = " + UpscalerSharpnessFsr.ToString("0.00", Culture));
 				Builder.AppendLine("upscalersharpnesssgsr = " + UpscalerSharpnessSgsr.ToString("0.00", Culture));
 				Builder.AppendLine("upscalerdenoise = " + (UpscalerDenoise ? "true" : "false"));
+				Builder.AppendLine("aomode = " + (int)AoMode);
+				Builder.AppendLine("aointensity = " + AoIntensity.ToString("0.00", Culture));
+				Builder.AppendLine("aoradius = " + AoRadius.ToString("0.00", Culture));
+				Builder.AppendLine("aopower = " + AoPower.ToString("0.00", Culture));
+				Builder.AppendLine("aoresolutionscale = " + AoResolutionScale.ToString("0.00", Culture));
+				Builder.AppendLine("aoblurradius = " + AoBlurRadius.ToString(Culture));
+				Builder.AppendLine("gtaoslices = " + GtaoSlices.ToString(Culture));
+				Builder.AppendLine("gtaosteps = " + GtaoSteps.ToString(Culture));
+				Builder.AppendLine("gtaofalloffrange = " + GtaoFalloffRange.ToString("0.00", Culture));
+				Builder.AppendLine("saosamples = " + SaoSamples.ToString(Culture));
+				Builder.AppendLine("aohorizonthreshold = " + AoHorizonThreshold.ToString("0.00", Culture));
+				Builder.AppendLine("aodetailstrength = " + AoDetailStrength.ToString("0.00", Culture));
+				Builder.AppendLine("aodebugview = " + (AoDebugView ? "true" : "false"));
 				Builder.AppendLine();
 				Builder.AppendLine("[loading]");
 				Builder.AppendLine("showlogo = " + (LoadingLogo ? "true" : "false"));
@@ -280,6 +294,28 @@ namespace RouteViewer
 								Interface.CurrentOptions.UpscalerSharpnessSgsr = 1.0;
 							}
 							block.GetValue(OptionsKey.UpscalerDenoise, out Interface.CurrentOptions.UpscalerDenoise);
+							// Ambient occlusion (compositor pass)
+							{
+								if (block.GetValue(OptionsKey.AoMode, out int aoMode) && Enum.IsDefined(typeof(AmbientOcclusionMode), aoMode))
+								{
+									Interface.CurrentOptions.AoMode = (AmbientOcclusionMode)aoMode;
+								}
+								if (block.GetValue(OptionsKey.AoIntensity, out double aoIntensity)) Interface.CurrentOptions.AoIntensity = (float)Math.Min(2.0, Math.Max(0.0, aoIntensity));
+								if (block.GetValue(OptionsKey.AoRadius, out double aoRadius)) Interface.CurrentOptions.AoRadius = (float)Math.Min(5.0, Math.Max(0.1, aoRadius));
+								if (block.GetValue(OptionsKey.AoPower, out double aoPower)) Interface.CurrentOptions.AoPower = (float)Math.Min(3.0, Math.Max(0.5, aoPower));
+								if (block.GetValue(OptionsKey.AoResolutionScale, out double aoScale))
+								{
+									Interface.CurrentOptions.AoResolutionScale = aoScale <= 0.3 ? 0.25f : aoScale >= 0.9 ? 1.0f : 0.5f;
+								}
+								if (block.GetValue(OptionsKey.AoBlurRadius, out int aoBlur)) Interface.CurrentOptions.AoBlurRadius = (int)Math.Min(8, Math.Max(0, aoBlur));
+								if (block.GetValue(OptionsKey.GtaoSlices, out int gtaoSlices)) Interface.CurrentOptions.GtaoSlices = (int)Math.Min(8, Math.Max(1, gtaoSlices));
+								if (block.GetValue(OptionsKey.GtaoSteps, out int gtaoSteps)) Interface.CurrentOptions.GtaoSteps = (int)Math.Min(8, Math.Max(1, gtaoSteps));
+								if (block.GetValue(OptionsKey.GtaoFalloffRange, out double falloff)) Interface.CurrentOptions.GtaoFalloffRange = (float)Math.Min(2.0, Math.Max(0.05, falloff));
+								if (block.GetValue(OptionsKey.SaoSamples, out int saoSamples)) Interface.CurrentOptions.SaoSamples = (int)Math.Min(32, Math.Max(1, saoSamples));
+								if (block.GetValue(OptionsKey.AoHorizonThreshold, out double horizon)) Interface.CurrentOptions.AoHorizonThreshold = (float)Math.Min(0.2, Math.Max(0.0, horizon));
+								if (block.GetValue(OptionsKey.AoDetailStrength, out double detail)) Interface.CurrentOptions.AoDetailStrength = (float)Math.Min(5.0, Math.Max(0.0, detail));
+								block.GetValue(OptionsKey.AoDebugView, out Interface.CurrentOptions.AoDebugView);
+							}
 							break;
 						case OptionsSection.Loading:
 							block.GetValue(OptionsKey.ShowLogo, out Interface.CurrentOptions.LoadingLogo);
@@ -306,6 +342,7 @@ namespace RouteViewer
 							if (block.GetValue(OptionsKey.Enabled, out string ppEnabled))
 							{
 								Interface.CurrentOptions.PostProcessingEnabled = ppEnabled.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) || ppEnabled.Trim() == "1";
+								Interface.CurrentOptions.PostProcessingEnabledSpecified = true;
 							}
 							if (block.GetValue(OptionsKey.Hdr, out string ppHdr))
 							{
@@ -465,7 +502,23 @@ namespace RouteViewer
 				compositor.ColorMode = PostProcessingHdr && compositor.HdrSupported
 					? CompositorColorMode.HdrInternal
 					: CompositorColorMode.Sdr;
-				compositor.Enabled = PostProcessingEnabled;
+				// A stored pass list may predate the AO pass, but aomode from the cfg is
+				// authoritative at startup: keep the compositor pass in sync with it.
+				if (AoMode != OpenBveApi.Graphics.AmbientOcclusionMode.Off)
+				{
+					for (int i = 0; i < compositor.Passes.Count; i++)
+					{
+						if (compositor.Passes[i].Name == "AmbientOcclusion")
+						{
+							compositor.Passes[i].Enabled = true;
+						}
+					}
+					compositor.Enabled = true;
+				}
+				else if (PostProcessingEnabledSpecified)
+				{
+					compositor.Enabled = PostProcessingEnabled;
+				}
 			}
 			catch
 			{
