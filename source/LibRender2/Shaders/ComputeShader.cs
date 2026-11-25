@@ -27,6 +27,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using OpenBveApi.Math;
+using OpenTK;
 using OpenTK.Graphics.OpenGL;
 
 namespace LibRender2.Shaders
@@ -41,6 +43,9 @@ namespace LibRender2.Shaders
 		private readonly Dictionary<string, int> uniformLocations = new Dictionary<string, int>();
 		private bool disposed;
 
+		/// <summary>The linked program handle (0 is never exposed: construction throws on failure).</summary>
+		public int Handle => handle;
+
 		public ComputeShader(string shaderName)
 		{
 			handle = GL.CreateProgram();
@@ -48,6 +53,7 @@ namespace LibRender2.Shaders
 			try
 			{
 				Assembly assembly = Assembly.GetExecutingAssembly();
+				string source;
 				using (Stream stream = assembly.GetManifestResourceStream("LibRender2." + shaderName + ".comp"))
 				{
 					if (stream == null)
@@ -56,9 +62,11 @@ namespace LibRender2.Shaders
 					}
 					using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
 					{
-						GL.ShaderSource(shader, reader.ReadToEnd());
+						source = reader.ReadToEnd();
 					}
 				}
+				// Compute kernels may use the same #include chunks as the fragment shaders.
+				GL.ShaderSource(shader, AbstractShader.ResolveIncludes(source, null));
 				GL.CompileShader(shader);
 				int status;
 				GL.GetShader(shader, ShaderParameter.CompileStatus, out status);
@@ -106,12 +114,46 @@ namespace LibRender2.Shaders
 
 		public void SetInt(string name, int value)
 		{
-			GL.ProgramUniform1(handle, Location(name), value);
+			int location = Location(name);
+			if (location >= 0)
+			{
+				GL.ProgramUniform1(handle, location, value);
+			}
 		}
 
 		public void SetFloat(string name, float value)
 		{
-			GL.ProgramUniform1(handle, Location(name), value);
+			int location = Location(name);
+			if (location >= 0)
+			{
+				GL.ProgramUniform1(handle, location, value);
+			}
+		}
+
+		/// <summary>Uploads a vec2 uniform without changing the current program (AZDO).</summary>
+		public void SetVector2(string name, float x, float y)
+		{
+			int location = Location(name);
+			if (location >= 0)
+			{
+				GL.ProgramUniform2(handle, location, x, y);
+			}
+		}
+
+		/// <summary>Uploads a mat4 uniform from the renderer's double-precision matrix.</summary>
+		public void SetMatrix4(string name, Matrix4D value)
+		{
+			int location = Location(name);
+			if (location < 0)
+			{
+				return;
+			}
+			Matrix4 matrix = new Matrix4(
+				(float)value.Row0.X, (float)value.Row0.Y, (float)value.Row0.Z, (float)value.Row0.W,
+				(float)value.Row1.X, (float)value.Row1.Y, (float)value.Row1.Z, (float)value.Row1.W,
+				(float)value.Row2.X, (float)value.Row2.Y, (float)value.Row2.Z, (float)value.Row2.W,
+				(float)value.Row3.X, (float)value.Row3.Y, (float)value.Row3.Z, (float)value.Row3.W);
+			GL.ProgramUniformMatrix4(handle, location, false, ref matrix);
 		}
 
 		public void Dispatch(int groupsX, int groupsY, int groupsZ)

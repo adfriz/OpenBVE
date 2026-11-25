@@ -259,11 +259,19 @@ namespace LibRender2.PostProcessing
 				// The RouteViewer F8 tab lists every registered pass automatically.
 				passes.Add(new VignettePass());
 				passes.Add(new DofPass());
+				// AO is a compositor pass: it reads the scene depth texture captured by
+				// BeginFrame and writes its result into this chain. Enable it from the
+				// saved AoMode so the pass is active without requiring the options dialog.
+				AoPass aoPass = new AoPass(renderer);
+				passes.Add(aoPass);
+				aoPass.Enabled = renderer.currentOptions.AoMode != OpenBveApi.Graphics.AmbientOcclusionMode.Off
+					&& renderer.Capabilities != null && renderer.Capabilities.IsAtLeast(4, 3);
 				downsampler?.Dispose();
 				downsampler = new SinglePassDownsampler(renderer);
 				Available = true;
-				Enabled = false;
-				renderer.fileSystem?.AppendToLogFile("[PostFX] Compositor ready (" + passes.Count + " registered pass(es), disabled by default).");
+				Enabled = aoPass.Enabled;
+				renderer.fileSystem?.AppendToLogFile("[PostFX] Compositor ready (" + passes.Count + " registered pass(es), " +
+					(aoPass.Enabled ? "AO enabled." : "AO disabled by default."));
 			}
 			catch (Exception ex)
 			{

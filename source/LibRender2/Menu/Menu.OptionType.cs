@@ -56,6 +56,8 @@ namespace LibRender2.Menu
 		/// <summary>Sets the upscaler sharpening amount</summary>
 		UpscalerSharpness,
 		/// <summary>Sets whether the FSR 1.0 denoiser path is used</summary>
-		UpscalerDenoise
+		UpscalerDenoise,
+		/// <summary>Sets the ambient occlusion method (Off / SAO / GTAO)</summary>
+		AmbientOcclusion
 	}
 }
