@@ -12,7 +12,7 @@ namespace LibRender2.PostProcessing.Passes
 	/// Screen-space ambient occlusion inside the compositor chain.
 	///
 	/// Geometry path (GL 4.3): full-res scene depth -&gt; half-res linear depth,
-	/// normal and packed depth edges -&gt; GTAO horizon estimate -&gt;
+	/// normal and packed depth edges -&gt; GTAO horizon estimate or GT-VBAO sector masks -&gt;
 	/// edge-aware 3x3 denoise + upsample -&gt; full-screen composite. The composite is a
 	/// fragment pass so it works with both SDR and internal-HDR scenes and never needs
 	/// to bind the scene colour as a writable image.
@@ -46,6 +46,7 @@ namespace LibRender2.PostProcessing.Passes
 		private ComputeShader smokeShader;
 		private ComputeShader depthShader;
 		private ComputeShader gtaoShader;
+		private ComputeShader vbaoShader;
 		private ComputeShader bilateralShader;
 		private PostMaterial material;
 		private PostMaterial copyMaterial;
@@ -85,7 +86,7 @@ namespace LibRender2.PostProcessing.Passes
 		private AoUniformState uploaded;
 
 		public override string Name => "AmbientOcclusion";
-		public override string DisplayName => "Ambient Occlusion (GTAO)";
+		public override string DisplayName => "Ambient Occlusion (GTAO / VBAO)";
 
 		/// <summary>True when the GL 4.3 kernels are compiled and the smoke test passed.</summary>
 		public bool Available { get; private set; }
@@ -102,6 +103,9 @@ namespace LibRender2.PostProcessing.Passes
 		/// <inheritdoc/>
 		public override IList<PostProcessTuning> Tunings => new[]
 		{
+			new PostProcessTuning("Method", new[] { "GTAO", "VBAO" },
+				() => renderer.currentOptions.AoMode == AmbientOcclusionMode.Vbao ? 1.0f : 0.0f,
+				v => renderer.currentOptions.AoMode = v > 0.5f ? AmbientOcclusionMode.Vbao : AmbientOcclusionMode.Gtao),
 			new PostProcessTuning("Intensity", 0.0f, 2.0f,
 				() => renderer.currentOptions.AoIntensity, v => renderer.currentOptions.AoIntensity = v),
 			new PostProcessTuning("Radius (m)", 0.1f, 5.0f,
@@ -330,6 +334,7 @@ namespace LibRender2.PostProcessing.Passes
 				smokeShader = new ComputeShader("ao_smoke");
 				depthShader = new ComputeShader("ao_depth");
 				gtaoShader = new ComputeShader("ao_gtao");
+				vbaoShader = new ComputeShader("ao_vbao");
 				bilateralShader = new ComputeShader("bilateral");
 				if (!RunSmokeTest())
 				{
@@ -338,7 +343,7 @@ namespace LibRender2.PostProcessing.Passes
 					return;
 				}
 				Available = true;
-				Log("[AO] GL 4.3 compute kernels ready (GTAO; compositor and before-upscale paths).");
+				Log("[AO] GL 4.3 compute kernels ready (GTAO + VBAO; compositor and before-upscale paths).");
 			}
 			catch (Exception ex)
 			{
@@ -408,6 +413,7 @@ namespace LibRender2.PostProcessing.Passes
 		private AoUniformState BuildState(BaseRenderer host, int width, int height, bool fullScale = false)
 		{
 			AoUniformState state = new AoUniformState();
+			state.Mode = host.currentOptions.AoMode;
 			state.Near = (float)Math.Max(0.01, host.currentOptions.NearClipScenery);
 			state.Far = Math.Max(state.Near + 1.0f, (float)host.currentOptions.ViewingDistance);
 			state.Radius = Clamp(host.currentOptions.AoRadius, 0.1f, 5.0f);
@@ -571,7 +577,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		private void DispatchOcclusion(AoUniformState state, bool write)
 		{
-			ComputeShader shader = gtaoShader;
+			ComputeShader shader = state.Mode == AmbientOcclusionMode.Vbao ? vbaoShader : gtaoShader;
 			shader.Activate();
 			try
 			{
@@ -717,10 +723,12 @@ namespace LibRender2.PostProcessing.Passes
 			smokeShader?.Dispose();
 			depthShader?.Dispose();
 			gtaoShader?.Dispose();
+			vbaoShader?.Dispose();
 			bilateralShader?.Dispose();
 			smokeShader = null;
 			depthShader = null;
 			gtaoShader = null;
+			vbaoShader = null;
 			bilateralShader = null;
 			Available = false;
 		}
@@ -759,6 +767,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		private struct AoUniformState : IEquatable<AoUniformState>
 		{
+			public AmbientOcclusionMode Mode;
 			public float Near;
 			public float Far;
 			public float Radius;
@@ -783,7 +792,7 @@ namespace LibRender2.PostProcessing.Passes
 
 			public bool Equals(AoUniformState other)
 			{
-				return Near == other.Near && Far == other.Far
+				return Mode == other.Mode && Near == other.Near && Far == other.Far
 					&& Radius == other.Radius && Power == other.Power && Intensity == other.Intensity
 					&& ResolutionScale == other.ResolutionScale && HalfWidth == other.HalfWidth
 					&& HalfHeight == other.HalfHeight && FullWidth == other.FullWidth && FullHeight == other.FullHeight
