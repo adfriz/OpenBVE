@@ -434,6 +434,16 @@ namespace LibRender2.PostProcessing.Passes
 				(float)-host.Camera.AbsolutePosition.Z);
 			state.Slices = Clamp(host.currentOptions.GtaoSlices, 1, 8);
 			state.Steps = Clamp(host.currentOptions.GtaoSteps, 1, 8);
+			if (state.Mode == AmbientOcclusionMode.Vbao)
+			{
+				// Paper recommendations (Table 1 / section 4.1): 8-16 depth
+				// samples per side, radius 0.8-3 m, stepped quadratically and
+				// jittered. The paper can afford fewer slices because it
+				// accumulates jittered slices over frames; we have no history
+				// buffer, so keep at least 4 slices and 8 steps per side.
+				state.Slices = Math.Max(state.Slices, 4);
+				state.Steps = Math.Max(state.Steps, 8);
+			}
 			state.FalloffRange = Clamp(host.currentOptions.GtaoFalloffRange, 0.05f, 2.0f);
 			state.BlurRadius = Clamp(host.currentOptions.AoBlurRadius, 0, 8);
 			state.DebugView = host.currentOptions.AoDebugView ? 1 : 0;
@@ -627,7 +637,16 @@ namespace LibRender2.PostProcessing.Passes
 				// which turns the denoise into a vertical-only streak filter.
 				bilateralShader.SetVector2("uResolution", width, height);
 				bilateralShader.SetInt("uDirection", horizontal ? 0 : 1);
-				bilateralShader.SetInt("uRadius", state.BlurRadius);
+				// The visibility-bitmask estimator has a higher variance than
+				// GTAO's smooth horizon integral, so it needs the widest
+				// bilateral footprint to reach comparable smoothness. Keep an
+				// explicit 0 (blur disabled) untouched.
+				int blurRadius = state.BlurRadius;
+				if (state.Mode == AmbientOcclusionMode.Vbao && blurRadius > 0)
+				{
+					blurRadius = 8;
+				}
+				bilateralShader.SetInt("uRadius", blurRadius);
 				RunKernel(bilateralShader, width, height);
 			}
 			finally
