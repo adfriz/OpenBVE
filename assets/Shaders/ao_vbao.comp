@@ -1,0 +1,206 @@
+#version 430
+
+// GT-VBAO (Mirko Salm, CC0 / MIT). Two parts of the technique are used here:
+//  - perspective-correct slice directions around the view vector,
+//  - back horizon from the sample's linear depth pushed out by a thickness
+//    (https://www.shadertoy.com/view/4cdfzf), which avoids the self-shadowing
+//    of an offset along the view ray on flat, grazing surfaces.
+// The sector remap keeps the cosine-weighted CDF (GT-VBAO's default measure):
+// equal-width sectors then carry equal weight under cosine-weighted AO, and
+// slices are averaged by their own hemisphere integral rather than uniformly.
+
+#include "common_ao.glsl"
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+uniform sampler2D uLinearDepthTex; // half-res positive view-Z, unit 4
+uniform sampler2D uNormalTex;      // half-res view normal encoded 0..1, unit 5
+uniform float uNear;
+uniform float uFar;
+uniform float uRadius;
+uniform float uPower;
+uniform mat4 uProj;
+uniform mat4 uInvProj;
+uniform vec2 uResolution;          // half-res AO target
+uniform int uSlices;
+uniform int uSteps;
+
+layout(binding = 2, r16f) writeonly uniform image2D uAoImg;
+
+const uint MAX_SECTOR = 32u;
+const float THICKNESS = 0.25;      // metres, added to sample linear depth
+
+// acos(x)/PI approximation, normalized to remove a division per step.
+float FastAcosNorm1(float x)
+{
+	float ax = abs(x);
+	float r = (0.5 - ax * (0.156583 / PI)) * sqrt(max(1.0 - ax, 0.0));
+	return x >= 0.0 ? r : 1.0 - r;
+}
+
+vec2 FastAcosNorm2(vec2 x)
+{
+	return vec2(FastAcosNorm1(x.x), FastAcosNorm1(x.y));
+}
+
+float Ign(vec2 p)
+{
+	return fract(52.9829189 * fract(0.06711056 * p.x + 0.00583715 * p.y));
+}
+
+// Cosine-weighted CDF remap of both horizon edges of one sample.
+vec2 RemapCosine(vec2 hCos, float d, float cosN, float sinN, float normalAngle, float invNorm)
+{
+	vec2 h = max(hCos, sinN * d);
+	vec2 sinTheta = sqrt(max(vec2(1.0) - h * h, vec2(0.0)));
+	vec2 theta = FastAcosNorm2(h) * PI;
+	vec2 cosTwoPsiPlusN = (h * h * 2.0 - vec2(1.0)) * cosN - h * sinTheta * (2.0 * d * sinN);
+	float n0 = d > 0.0 ? 1.0 : 3.0;
+	float n1 = d > 0.0 ? 1.0 : -1.0;
+	float n2 = d > 0.0 ? 0.0 : 4.0;
+	vec2 t0 = cosN * n0 + cosTwoPsiPlusN * n1
+		+ (theta * (2.0 * n1 * d) + normalAngle * (n2 + 2.0 * n1) - PI) * sinN;
+	return clamp(t0 * invNorm, 0.0, 1.0);
+}
+
+void main()
+{
+	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 outSize = imageSize(uAoImg);
+	if (px.x >= outSize.x || px.y >= outSize.y)
+	{
+		return;
+	}
+
+	vec2 halfRes = uResolution;
+	vec2 uv = (vec2(px) + vec2(0.5)) / max(halfRes, vec2(1.0));
+	uv = clamp(uv, vec2(0.0), vec2(1.0));
+
+	float centerDepth = texture(uLinearDepthTex, uv).r;
+	centerDepth = max(centerDepth, uNear) * 0.9992;
+	if (IsSkyLinear(centerDepth, uFar))
+	{
+		imageStore(uAoImg, px, vec4(1.0, 0.0, 0.0, 1.0));
+		return;
+	}
+
+	vec3 P = ViewPosFromLinear(uv, centerDepth, uInvProj);
+	vec3 N = DecodeNormal(texture(uNormalTex, uv).rgb);
+	vec3 V = normalize(-P);
+
+	// Slice frame around the view vector (minimal rotation +Z -> V).
+	float a = 1.0 / max(V.z + 1.0, 1e-4);
+	float b = -V.x * V.y * a;
+	vec3 frameT = vec3(1.0 - V.x * V.x * a, b, -V.x);
+	vec3 frameB = vec3(b, 1.0 - V.y * V.y * a, -V.y);
+
+	float radiusPix = ComputeRadiusPix(uRadius, uProj, halfRes, centerDepth);
+	int nSlices = clamp(uSlices, 1, 8);
+	int nSteps = clamp(uSteps, 1, 8);
+	float stepRadius = max(radiusPix, float(nSteps)) / float(nSteps + 1);
+	float radiusVS = max(1.0, float(nSteps - 1)) * stepRadius;
+	vec2 texelSize = vec2(1.0) / max(halfRes, vec2(1.0));
+
+	float noiseDirection = HashRot01(px);
+	float initialRayStep = fract(HashRot01(px + ivec2(11, 7)) + 0.25 * float((px.x - px.y) & 3));
+	float dither = Ign(vec2(px));
+
+	float occSum = 0.0;
+	float weightSum = 0.0;
+
+	for (int i = 0; i < 8; ++i)
+	{
+		if (i >= nSlices)
+		{
+			break;
+		}
+		float angle = (float(i) + noiseDirection) * (PI / float(nSlices));
+		vec2 dir2 = vec2(cos(angle), sin(angle));
+		vec3 frameDir = frameT * dir2.x + frameB * dir2.y;
+		vec2 screenDir = frameDir.xy * V.z - frameDir.z * V.xy;
+		vec3 sliceDir = normalize(vec3(screenDir, 0.0));
+
+		vec3 planeNormal = normalize(cross(sliceDir, V));
+		vec3 tangentSlice = cross(V, planeNormal);
+		vec3 projectedN = N - planeNormal * dot(N, planeNormal);
+		float projLen = length(projectedN);
+		bool degenerate = projLen < 1e-4;
+		vec3 projNn = projectedN / max(projLen, 1e-4);
+		float cosN = clamp(dot(projNn, V), -1.0, 1.0);
+		float normalSign = degenerate ? 0.0 : -sign(dot(projectedN, tangentSlice));
+		float normalAngle = degenerate ? 0.0 : normalSign * acos(cosN);
+		float sinN = degenerate ? 0.0 : normalSign * sqrt(max(1.0 - cosN * cosN, 0.0));
+		float remapCosN = degenerate ? 1.0 : cosN;
+		float invNorm = 0.25 / max(remapCosN + normalAngle * sinN, 1e-4);
+		vec2 slideDirTexelSize = sliceDir.xy * texelSize;
+
+		uint occluded = 0u;
+		for (int dir = 0; dir < 2; ++dir)
+		{
+			bool right = dir == 0;
+			float d = right ? 1.0 : -1.0;
+			vec2 uvDir = right ? vec2(1.0, -1.0) : vec2(-1.0, 1.0);
+			for (int j = 0; j < 8; ++j)
+			{
+				if (j >= nSteps)
+				{
+					break;
+				}
+				float sN = (float(j) + initialRayStep) / float(max(nSteps - 1, 1));
+				float offset = sN * sN * radiusVS;
+				vec2 stepUv = uv + slideDirTexelSize * max(offset, float(j) + 1.0) * uvDir;
+				if (stepUv.x <= 0.0 || stepUv.y <= 0.0 || stepUv.x >= 1.0 || stepUv.y >= 1.0)
+				{
+					break;
+				}
+				float sDepth = texture(uLinearDepthTex, stepUv).r;
+				if (IsSkyLinear(sDepth, uFar))
+				{
+					continue;
+				}
+				vec3 S = ViewPosFromLinear(stepUv, sDepth, uInvProj);
+				vec3 delta = S - P;
+				float lenSq = dot(delta, delta);
+				if (lenSq < 1e-8)
+				{
+					continue;
+				}
+				// Back point from the sample's linear depth pushed outward by
+				// the thickness (GT-VBAO optimized variant) instead of a shift
+				// along V, which self-shadows flat grazing surfaces.
+				// Scale with the sample distance: a fixed 0.25 m offset is huge
+				// next to our small sampling radius and pushes the back horizon
+				// far below the tangent, which over-occludes flat ground.
+				float thickness = min(THICKNESS, length(delta) * 0.2);
+				vec3 Sback = ViewPosFromLinear(stepUv, min(sDepth + thickness, uFar), uInvProj);
+				vec3 deltaBack = Sback - P;
+				float backLenSq = dot(deltaBack, deltaBack);
+				float frontCos = dot(delta, V) * inversesqrt(lenSq);
+				float backCos = backLenSq > 1e-8
+					? dot(deltaBack, V) * inversesqrt(backLenSq) : -1.0;
+
+				vec2 edges = RemapCosine(clamp(vec2(frontCos, backCos), -1.0, 1.0), d, remapCosN, sinN, normalAngle, invNorm);
+				edges = right ? edges.yx : edges;
+				uint lo = uint(clamp(floor(min(edges.x, edges.y) * 32.0 + dither), 0.0, 32.0));
+				uint hi = uint(clamp(floor(max(edges.x, edges.y) * 32.0 + dither), 0.0, 32.0));
+				uint width = hi - lo;
+				occluded |= width > 0u ? ((0xFFFFFFFFu >> (MAX_SECTOR - width)) << lo) : 0u;
+				if (occluded == 0xFFFFFFFFu)
+				{
+					break;
+				}
+			}
+		}
+
+		float sliceOcclusion = float(bitCount(occluded)) / 32.0;
+		float sliceWeight = degenerate ? 0.0 : projLen * (remapCosN + normalAngle * sinN);
+		occSum += sliceOcclusion * sliceWeight;
+		weightSum += sliceWeight;
+	}
+
+	float ratio = clamp(occSum / max(weightSum, 1e-4), 0.0, 1.0);
+	// Small-radius fade borrowed from our GTAO path for parity on distant pixels.
+	ratio = clamp(ratio - clamp((10.0 - radiusPix) / 100.0, 0.0, 1.0) * 0.5 / float(max(nSlices, 1)), 0.0, 1.0);
+	float ao = clamp(pow(max(1.0 - ratio, 0.0), clamp(uPower, 0.1, 8.0)), 0.0, 1.0);
+	imageStore(uAoImg, px, vec4(ao, 0.0, 0.0, 1.0));
+}

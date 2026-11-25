@@ -408,8 +408,17 @@ namespace RouteViewer
             // agree with what the post-processing dialog just enabled.
             if (pass.Name == "AmbientOcclusion")
             {
-                Interface.CurrentOptions.AoMode = checkBox.Checked
-                    ? AmbientOcclusionMode.Gtao : AmbientOcclusionMode.Off;
+                if (checkBox.Checked)
+                {
+                    if (Interface.CurrentOptions.AoMode == AmbientOcclusionMode.Off)
+                    {
+                        Interface.CurrentOptions.AoMode = AmbientOcclusionMode.Gtao;
+                    }
+                }
+                else
+                {
+                    Interface.CurrentOptions.AoMode = AmbientOcclusionMode.Off;
+                }
             }
             Program.PreviewDirty = true;
             TryPresentPreview();
