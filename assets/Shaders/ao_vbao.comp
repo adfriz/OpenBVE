@@ -1,13 +1,15 @@
 #version 430
 
-// GT-VBAO (Mirko Salm, CC0 / MIT). Two parts of the technique are used here:
+// GT-VBAO (Mirko Salm, CC0 / MIT). Kept as a genuinely different method:
 //  - perspective-correct slice directions around the view vector,
-//  - back horizon from the sample's linear depth pushed out by a thickness
-//    (https://www.shadertoy.com/view/4cdfzf), which avoids the self-shadowing
-//    of an offset along the view ray on flat, grazing surfaces.
-// The sector remap keeps the cosine-weighted CDF (GT-VBAO's default measure):
-// equal-width sectors then carry equal weight under cosine-weighted AO, and
-// slices are averaged by their own hemisphere integral rather than uniformly.
+//  - 32-sector occlusion masks with a cosine-weighted CDF remap,
+//  - back horizon from the sample's linear depth pushed out by a
+//    distance-scaled thickness (https://www.shadertoy.com/view/4cdfzf).
+// Fixes over-occlusion of flat surfaces:
+//  - samples step along the exact slice direction (no Y flip), so the
+//    horizon math and the actual sample positions share the same plane;
+//  - world-space falloff lerps each horizon back toward the tangent past
+//    uFalloffRange, reaching zero weight at uRadius (same guard as GTAO).
 
 #include "common_ao.glsl"
 
@@ -24,11 +26,12 @@ uniform mat4 uInvProj;
 uniform vec2 uResolution;          // half-res AO target
 uniform int uSlices;
 uniform int uSteps;
+uniform float uFalloffRange;       // full weight inside, meters; lerped to tangent at uRadius
 
 layout(binding = 2, r16f) writeonly uniform image2D uAoImg;
 
 const uint MAX_SECTOR = 32u;
-const float THICKNESS = 0.25;      // metres, added to sample linear depth
+const float THICKNESS = 0.25;      // metres, capped by sample distance
 
 // acos(x)/PI approximation, normalized to remove a division per step.
 float FastAcosNorm1(float x)
@@ -95,6 +98,11 @@ void main()
 	vec3 frameB = vec3(b, 1.0 - V.y * V.y * a, -V.y);
 
 	float radiusPix = ComputeRadiusPix(uRadius, uProj, halfRes, centerDepth);
+	if (radiusPix < 2.0)
+	{
+		imageStore(uAoImg, px, vec4(1.0, 0.0, 0.0, 1.0));
+		return;
+	}
 	int nSlices = clamp(uSlices, 1, 8);
 	int nSteps = clamp(uSteps, 1, 8);
 	float stepRadius = max(radiusPix, float(nSteps)) / float(nSteps + 1);
@@ -117,6 +125,7 @@ void main()
 		float angle = (float(i) + noiseDirection) * (PI / float(nSlices));
 		vec2 dir2 = vec2(cos(angle), sin(angle));
 		vec3 frameDir = frameT * dir2.x + frameB * dir2.y;
+		// Perspective derivative of the projection at P: V.z*D.xy - D.z*V.xy.
 		vec2 screenDir = frameDir.xy * V.z - frameDir.z * V.xy;
 		vec3 sliceDir = normalize(vec3(screenDir, 0.0));
 
@@ -139,7 +148,10 @@ void main()
 		{
 			bool right = dir == 0;
 			float d = right ? 1.0 : -1.0;
-			vec2 uvDir = right ? vec2(1.0, -1.0) : vec2(-1.0, 1.0);
+			// Step exactly along the slice direction. The previous (1,-1)
+			// mirror moved samples out of the slice plane used for the
+			// horizon math, which over-occluded flat grazing surfaces.
+			vec2 uvDir = right ? vec2(1.0) : vec2(-1.0);
 			for (int j = 0; j < 8; ++j)
 			{
 				if (j >= nSteps)
@@ -165,21 +177,22 @@ void main()
 				{
 					continue;
 				}
+				float sampleDist = sqrt(lenSq);
 				// Back point from the sample's linear depth pushed outward by
-				// the thickness (GT-VBAO optimized variant) instead of a shift
-				// along V, which self-shadows flat grazing surfaces.
-				// Scale with the sample distance: a fixed 0.25 m offset is huge
-				// next to our small sampling radius and pushes the back horizon
-				// far below the tangent, which over-occludes flat ground.
-				float thickness = min(THICKNESS, length(delta) * 0.2);
+				// a thickness capped at 20% of the sample distance: a fixed
+				// 0.25 m offset over-occludes at small sample radii.
+				float thickness = min(THICKNESS, sampleDist * 0.2);
 				vec3 Sback = ViewPosFromLinear(stepUv, min(sDepth + thickness, uFar), uInvProj);
 				vec3 deltaBack = Sback - P;
 				float backLenSq = dot(deltaBack, deltaBack);
 				float frontCos = dot(delta, V) * inversesqrt(lenSq);
 				float backCos = backLenSq > 1e-8
 					? dot(deltaBack, V) * inversesqrt(backLenSq) : -1.0;
-
-				vec2 edges = RemapCosine(clamp(vec2(frontCos, backCos), -1.0, 1.0), d, remapCosN, sinN, normalAngle, invNorm);
+				// World-space falloff: past uFalloffRange, lerp both horizons
+				// back to the tangent (sinN*d), zero weight at uRadius.
+				float fallW = clamp(1.0 - (sampleDist - uFalloffRange) / max(uRadius - uFalloffRange, 1e-6), 0.0, 1.0);
+				vec2 hc = mix(vec2(sinN * d), vec2(frontCos, backCos), fallW);
+				vec2 edges = RemapCosine(clamp(hc, -1.0, 1.0), d, remapCosN, sinN, normalAngle, invNorm);
 				edges = right ? edges.yx : edges;
 				uint lo = uint(clamp(floor(min(edges.x, edges.y) * 32.0 + dither), 0.0, 32.0));
 				uint hi = uint(clamp(floor(max(edges.x, edges.y) * 32.0 + dither), 0.0, 32.0));
@@ -199,7 +212,6 @@ void main()
 	}
 
 	float ratio = clamp(occSum / max(weightSum, 1e-4), 0.0, 1.0);
-	// Small-radius fade borrowed from our GTAO path for parity on distant pixels.
 	ratio = clamp(ratio - clamp((10.0 - radiusPix) / 100.0, 0.0, 1.0) * 0.5 / float(max(nSlices, 1)), 0.0, 1.0);
 	float ao = clamp(pow(max(1.0 - ratio, 0.0), clamp(uPower, 0.1, 8.0)), 0.0, 1.0);
 	imageStore(uAoImg, px, vec4(ao, 0.0, 0.0, 1.0));
