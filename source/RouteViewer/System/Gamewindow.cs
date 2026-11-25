@@ -119,31 +119,55 @@ namespace RouteViewer
         }
 
         /// <summary>
-        /// Renders one scene frame. Post-processing is suppressed until a route is
-        /// loaded: with an empty scene every depth texel is sky, so the AO composite
-        /// paints the whole window white and hides the overlay UI. The saved
-        /// compositor state is restored afterwards, so the options toggle is intact.
+        /// Renders one full frame (scene + HUD). All post-processing is suppressed until a
+        /// route is loaded: with an empty scene the upscaler upscales an empty target to
+        /// white and the AO debug composite paints the sky white, both hiding the overlay
+        /// UI. Saved states are restored afterwards so the options toggles stay intact.
         /// </summary>
-        private void RenderSceneFrame(double elapsed)
+        private void RenderFrame(double elapsed)
         {
             var compositor = Program.Renderer.Compositor;
+            var upscaler = Program.Renderer.Upscaler;
             bool suppress = compositor != null && (Program.CurrentRouteFile == null || Program.CurrentlyLoading);
-            bool saved = suppress && compositor.Enabled;
+            bool savedCompositor = false, savedAo = false, savedUpscaler = false;
+            var ao = compositor == null ? null : compositor.AmbientOcclusion;
             if (suppress)
             {
+                savedCompositor = compositor.Enabled;
                 compositor.Enabled = false;
+                if (ao != null)
+                {
+                    savedAo = ao.Enabled;
+                    ao.Enabled = false;
+                }
+                if (upscaler != null)
+                {
+                    savedUpscaler = upscaler.Suppressed;
+                    upscaler.Suppressed = true;
+                }
             }
             try
             {
                 Program.Renderer.BeginFrame();
                 Program.Renderer.RenderScene(elapsed);
                 Program.Renderer.EndFrame();
+                // RenderOverlayUI also runs the upscaler's EndScene(); it must be
+                // inside the guard or the empty scene still presents as white.
+                Program.Renderer.RenderOverlayUI(elapsed);
             }
             finally
             {
                 if (suppress)
                 {
-                    compositor.Enabled = saved;
+                    compositor.Enabled = savedCompositor;
+                    if (ao != null)
+                    {
+                        ao.Enabled = savedAo;
+                    }
+                    if (upscaler != null)
+                    {
+                        upscaler.Suppressed = savedUpscaler;
+                    }
                 }
             }
         }
@@ -191,8 +215,7 @@ namespace RouteViewer
 	            if (Program.PreviewDirty)
 	            {
 		            Program.PreviewDirty = false;
-		            RenderSceneFrame(PausedElapsed);
-		            Program.Renderer.RenderOverlayUI(PausedElapsed);
+		            RenderFrame(PausedElapsed);
 		            TrySwapBuffers();
 	            }
 	            return;
@@ -210,8 +233,7 @@ namespace RouteViewer
 	            Program.Sounds.Update(TimeElapsed);
             }
             Program.Renderer.Lighting.UpdateLighting(Program.CurrentRoute.SecondsSinceMidnight, Program.CurrentRoute.LightDefinitions);
-            RenderSceneFrame(TimeElapsed);
-            Program.Renderer.RenderOverlayUI(TimeElapsed);
+            RenderFrame(TimeElapsed);
             MessageManager.UpdateMessages(TimeElapsed);
             TrySwapBuffers();
             
