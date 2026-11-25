@@ -3,7 +3,7 @@
 // pulled in with #include "common_ao.glsl" BELOW the consumer's own #version
 // directive. All helpers are pure (matrices/planes passed as parameters) so
 // the chunk declares no uniforms and works in any 430 compute shader.
-// Used by: ao_sao, ao_gtao, ao_depth, ao_composite.
+// Used by: ao_gtao, ao_depth, bilateral.
 
 const float PI = 3.14159265359;
 const float PI2 = 6.28318530718;
@@ -22,7 +22,6 @@ float HashRot01(ivec2 px)
 
 // Hilbert-curve index + R2 quasirandom pair (Intel XeGTAO shape, MIT):
 // better-distributed (less harsh) pixel noise than white-noise hashing.
-// Only the GTAO kernel uses it for now; SAO keeps HashRot01 (looks clean).
 uint HilbertIndex(uint posX, uint posY)
 {
 	uint index = 0u;

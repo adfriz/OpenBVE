@@ -12,7 +12,7 @@ namespace LibRender2.PostProcessing.Passes
 	/// Screen-space ambient occlusion inside the compositor chain.
 	///
 	/// Geometry path (GL 4.3): full-res scene depth -&gt; half-res linear depth,
-	/// normal and packed depth edges -&gt; SAO spiral or GTAO horizon estimate -&gt;
+	/// normal and packed depth edges -&gt; GTAO horizon estimate -&gt;
 	/// edge-aware 3x3 denoise + upsample -&gt; full-screen composite. The composite is a
 	/// fragment pass so it works with both SDR and internal-HDR scenes and never needs
 	/// to bind the scene colour as a writable image.
@@ -46,7 +46,6 @@ namespace LibRender2.PostProcessing.Passes
 		private ComputeShader smokeShader;
 		private ComputeShader depthShader;
 		private ComputeShader gtaoShader;
-		private ComputeShader saoShader;
 		private ComputeShader bilateralShader;
 		private PostMaterial material;
 		private PostMaterial copyMaterial;
@@ -86,7 +85,7 @@ namespace LibRender2.PostProcessing.Passes
 		private AoUniformState uploaded;
 
 		public override string Name => "AmbientOcclusion";
-		public override string DisplayName => "Ambient Occlusion (GTAO / SAO)";
+		public override string DisplayName => "Ambient Occlusion (GTAO)";
 
 		/// <summary>True when the GL 4.3 kernels are compiled and the smoke test passed.</summary>
 		public bool Available { get; private set; }
@@ -190,8 +189,8 @@ namespace LibRender2.PostProcessing.Passes
 				GL.MemoryBarrier(MemoryBarrierFlags.TextureFetchBarrierBit);
 				DispatchDepth(depthTexture, state, write);
 				DispatchOcclusion(state, write);
-				DispatchDenoise(true, state, write);
-				DispatchDenoise(false, state, write);
+				DispatchDenoise(true, state);
+				DispatchDenoise(false, state);
 
 				// The compositor has already bound this pass's destination FBO/viewport.
 				material.Activate(source.ColorTexture, 0.0f);
@@ -250,8 +249,8 @@ namespace LibRender2.PostProcessing.Passes
 				GL.MemoryBarrier(MemoryBarrierFlags.TextureFetchBarrierBit);
 				DispatchDepth(depthTexture, state, write);
 				DispatchOcclusion(state, write);
-				DispatchDenoise(true, state, write);
-				DispatchDenoise(false, state, write);
+				DispatchDenoise(true, state);
+				DispatchDenoise(false, state);
 
 				if (sceneColorTarget == null || sceneColorTarget.Width != width || sceneColorTarget.Height != height)
 				{
@@ -331,7 +330,6 @@ namespace LibRender2.PostProcessing.Passes
 				smokeShader = new ComputeShader("ao_smoke");
 				depthShader = new ComputeShader("ao_depth");
 				gtaoShader = new ComputeShader("ao_gtao");
-				saoShader = new ComputeShader("ao_sao");
 				bilateralShader = new ComputeShader("bilateral");
 				if (!RunSmokeTest())
 				{
@@ -340,7 +338,7 @@ namespace LibRender2.PostProcessing.Passes
 					return;
 				}
 				Available = true;
-				Log("[AO] GL 4.3 compute kernels ready (SAO + GTAO; compositor and before-upscale paths).");
+				Log("[AO] GL 4.3 compute kernels ready (GTAO; compositor and before-upscale paths).");
 			}
 			catch (Exception ex)
 			{
@@ -410,7 +408,6 @@ namespace LibRender2.PostProcessing.Passes
 		private AoUniformState BuildState(BaseRenderer host, int width, int height, bool fullScale = false)
 		{
 			AoUniformState state = new AoUniformState();
-			state.IsGtao = host.currentOptions.AoMode == AmbientOcclusionMode.Gtao;
 			state.Near = (float)Math.Max(0.01, host.currentOptions.NearClipScenery);
 			state.Far = Math.Max(state.Near + 1.0f, (float)host.currentOptions.ViewingDistance);
 			state.Radius = Clamp(host.currentOptions.AoRadius, 0.1f, 5.0f);
@@ -424,12 +421,14 @@ namespace LibRender2.PostProcessing.Passes
 			state.FullHeight = Math.Max(1, height);
 			state.Proj = host.CurrentProjectionMatrix;
 			state.InvProj = InvertSafe(state.Proj);
+			state.InvView = InvertSafe(host.CurrentViewMatrix);
+			state.CameraPos = new OpenTK.Vector3(
+				(float)host.Camera.AbsolutePosition.X,
+				(float)host.Camera.AbsolutePosition.Y,
+				(float)-host.Camera.AbsolutePosition.Z);
 			state.Slices = Clamp(host.currentOptions.GtaoSlices, 1, 8);
 			state.Steps = Clamp(host.currentOptions.GtaoSteps, 1, 8);
 			state.FalloffRange = Clamp(host.currentOptions.GtaoFalloffRange, 0.05f, 2.0f);
-			state.Samples = Clamp(host.currentOptions.SaoSamples, 1, 32);
-			state.HorizonThreshold = Clamp(host.currentOptions.AoHorizonThreshold, 0.0f, 0.2f);
-			state.DetailStrength = Clamp(host.currentOptions.AoDetailStrength, 0.0f, 5.0f);
 			state.BlurRadius = Clamp(host.currentOptions.AoBlurRadius, 0, 8);
 			state.DebugView = host.currentOptions.AoDebugView ? 1 : 0;
 			state.FadeNear = state.Far * FadeNearFactor;
@@ -572,7 +571,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		private void DispatchOcclusion(AoUniformState state, bool write)
 		{
-			ComputeShader shader = state.IsGtao ? gtaoShader : saoShader;
+			ComputeShader shader = gtaoShader;
 			shader.Activate();
 			try
 			{
@@ -586,20 +585,13 @@ namespace LibRender2.PostProcessing.Passes
 					shader.SetVector2("uResolution", state.HalfWidth, state.HalfHeight);
 					shader.SetMatrix4("uProj", state.Proj);
 					shader.SetMatrix4("uInvProj", state.InvProj);
+					shader.SetMatrix4("uInvView", state.InvView);
+					shader.SetVector3("uCameraPos", state.CameraPos.X, state.CameraPos.Y, state.CameraPos.Z);
 					shader.SetFloat("uRadius", state.Radius);
 					shader.SetFloat("uPower", state.Power);
-					if (state.IsGtao)
-					{
-						shader.SetInt("uSlices", state.Slices);
-						shader.SetInt("uSteps", state.Steps);
-						shader.SetFloat("uFalloffRange", state.FalloffRange);
-					}
-					else
-					{
-						shader.SetInt("uSampleCount", state.Samples);
-						shader.SetFloat("uHorizonThreshold", state.HorizonThreshold);
-						shader.SetFloat("uDetailStrength", state.DetailStrength);
-					}
+					shader.SetInt("uSlices", state.Slices);
+					shader.SetInt("uSteps", state.Steps);
+					shader.SetFloat("uFalloffRange", state.FalloffRange);
 				}
 				RunKernel(shader, state.HalfWidth, state.HalfHeight);
 			}
@@ -609,7 +601,7 @@ namespace LibRender2.PostProcessing.Passes
 			}
 		}
 
-		private void DispatchDenoise(bool horizontal, AoUniformState state, bool write)
+		private void DispatchDenoise(bool horizontal, AoUniformState state)
 		{
 			int input = horizontal ? aoTexture : aoPingTexture;
 			int output = horizontal ? aoPingTexture : aoDenoisedTexture;
@@ -622,12 +614,14 @@ namespace LibRender2.PostProcessing.Passes
 				BindSampler(bilateralShader, "uValueTex", input, AoSamplerUnit);
 				BindSampler(bilateralShader, "uEdgesTex", edgesTexture, EdgesUnit);
 				GL.BindImageTexture(AoImageUnit, output, 0, false, 0, TextureAccess.WriteOnly, format);
-				if (write)
-				{
-					bilateralShader.SetVector2("uResolution", width, height);
-					bilateralShader.SetInt("uDirection", horizontal ? 0 : 1);
-					bilateralShader.SetInt("uRadius", state.BlurRadius);
-				}
+				// These are per-pass values, not state values: uDirection must be
+				// rewritten for BOTH passes every frame. Gating them on the
+				// unchanged-state shortcut leaves the horizontal pass with the
+				// vertical pass's uDirection (=1) while the camera is still,
+				// which turns the denoise into a vertical-only streak filter.
+				bilateralShader.SetVector2("uResolution", width, height);
+				bilateralShader.SetInt("uDirection", horizontal ? 0 : 1);
+				bilateralShader.SetInt("uRadius", state.BlurRadius);
 				RunKernel(bilateralShader, width, height);
 			}
 			finally
@@ -723,12 +717,10 @@ namespace LibRender2.PostProcessing.Passes
 			smokeShader?.Dispose();
 			depthShader?.Dispose();
 			gtaoShader?.Dispose();
-			saoShader?.Dispose();
 			bilateralShader?.Dispose();
 			smokeShader = null;
 			depthShader = null;
 			gtaoShader = null;
-			saoShader = null;
 			bilateralShader = null;
 			Available = false;
 		}
@@ -767,7 +759,6 @@ namespace LibRender2.PostProcessing.Passes
 
 		private struct AoUniformState : IEquatable<AoUniformState>
 		{
-			public bool IsGtao;
 			public float Near;
 			public float Far;
 			public float Radius;
@@ -780,12 +771,11 @@ namespace LibRender2.PostProcessing.Passes
 			public int FullHeight;
 			public Matrix4D Proj;
 			public Matrix4D InvProj;
+			public Matrix4D InvView;
+			public OpenTK.Vector3 CameraPos;
 			public int Slices;
 			public int Steps;
 			public float FalloffRange;
-			public int Samples;
-			public float HorizonThreshold;
-			public float DetailStrength;
 			public int BlurRadius;
 			public int DebugView;
 			public float FadeNear;
@@ -793,14 +783,14 @@ namespace LibRender2.PostProcessing.Passes
 
 			public bool Equals(AoUniformState other)
 			{
-				return IsGtao == other.IsGtao && Near == other.Near && Far == other.Far
+				return Near == other.Near && Far == other.Far
 					&& Radius == other.Radius && Power == other.Power && Intensity == other.Intensity
 					&& ResolutionScale == other.ResolutionScale && HalfWidth == other.HalfWidth
 					&& HalfHeight == other.HalfHeight && FullWidth == other.FullWidth && FullHeight == other.FullHeight
 					&& Proj.Equals(other.Proj) && InvProj.Equals(other.InvProj)
+					&& InvView.Equals(other.InvView) && CameraPos.Equals(other.CameraPos)
 					&& Slices == other.Slices && Steps == other.Steps && FalloffRange == other.FalloffRange
-					&& Samples == other.Samples && HorizonThreshold == other.HorizonThreshold
-					&& DetailStrength == other.DetailStrength && BlurRadius == other.BlurRadius
+					&& BlurRadius == other.BlurRadius
 					&& DebugView == other.DebugView && FadeNear == other.FadeNear && FadeFar == other.FadeFar;
 			}
 

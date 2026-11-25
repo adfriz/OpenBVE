@@ -409,9 +409,7 @@ namespace RouteViewer
             if (pass.Name == "AmbientOcclusion")
             {
                 Interface.CurrentOptions.AoMode = checkBox.Checked
-                    ? (Interface.CurrentOptions.AoMode == AmbientOcclusionMode.Sao
-                        ? AmbientOcclusionMode.Sao : AmbientOcclusionMode.Gtao)
-                    : AmbientOcclusionMode.Off;
+                    ? AmbientOcclusionMode.Gtao : AmbientOcclusionMode.Off;
             }
             Program.PreviewDirty = true;
             TryPresentPreview();

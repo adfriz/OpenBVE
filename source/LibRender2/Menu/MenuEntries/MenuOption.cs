@@ -208,7 +208,7 @@ namespace LibRender2.Menu
 					CurrentlySelectedOption = BaseMenu.CurrentOptions.UpscalerDenoise ? 0 : 1;
 					return;
 				case OptionType.AmbientOcclusion:
-					CurrentlySelectedOption = (int)BaseMenu.CurrentOptions.AoMode;
+					CurrentlySelectedOption = BaseMenu.CurrentOptions.AoMode == AmbientOcclusionMode.Off ? 0 : 1;
 					if (CurrentlySelectedOption < 0 || CurrentlySelectedOption >= Entries.Length)
 					{
 						CurrentlySelectedOption = 0;
@@ -390,7 +390,7 @@ namespace LibRender2.Menu
 					BaseMenu.CurrentOptions.UpscalerDenoise = CurrentlySelectedOption == 0;
 					break;
 				case OptionType.AmbientOcclusion:
-					BaseMenu.CurrentOptions.AoMode = (AmbientOcclusionMode)CurrentlySelectedOption;
+					BaseMenu.CurrentOptions.AoMode = CurrentlySelectedOption == 0 ? AmbientOcclusionMode.Off : AmbientOcclusionMode.Gtao;
 					ApplyAmbientOcclusion();
 					break;
 
