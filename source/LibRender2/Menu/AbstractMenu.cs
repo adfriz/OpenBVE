@@ -49,7 +49,7 @@ namespace LibRender2.Menu
 		public readonly Color128 backgroundColor = new Color128(0.08f, 0.09f, 0.11f, 0.94f);
 
 		/// <summary>The color used to draw the highlight over a selected item</summary>
-		public readonly Color128 highlightColor = new Color128(0.0f, 0.47f, 0.83f, 1.0f);
+		public readonly Color128 highlightColor = GLControl.AccentColor;
 
 		/// <summary> The color used to draw the highlight over a selected folder</summary>
 		public readonly Color128 folderHighlightColor = new Color128(0.0f, 0.69f, 1.0f, 1.0f);
@@ -115,7 +115,7 @@ namespace LibRender2.Menu
 		public GLTabContainer OptionsTabContainer;
 
 		/// <summary>The Post FX tab and its collapsible pass groups, rebuilt when the order changes</summary>
-		private GLScrollContainer postFxTab;
+		private GLPostFxList postFxTab;
 		private readonly List<GLPostFxGroup> postFxGroups = new List<GLPostFxGroup>();
 
 		/// <summary>The index of the options row which currently holds keyboard focus</summary>
@@ -278,7 +278,7 @@ namespace LibRender2.Menu
 			}
 			if (Renderer.Compositor != null && Renderer.Compositor.Available)
 			{
-				var postFxTab = new GLScrollContainer(Renderer) { Spacing = 6f, Padding = 8f };
+				var postFxTab = new GLPostFxList(Renderer);
 				AddPostFxControls(postFxTab);
 				OptionsTabContainer.AddTab("Post FX", postFxTab);
 			}
@@ -791,9 +791,10 @@ namespace LibRender2.Menu
 		/// Recreates the post-processing options from the compositor's registered passes, so all
 		/// effects stay adjustable from the GL menu without the WinForms options dialog.
 		/// </summary>
-		private void AddPostFxControls(GLScrollContainer tab)
+		private void AddPostFxControls(GLPostFxList tab)
 		{
 			postFxTab = tab;
+			tab.ReorderRequested += (s, e) => MovePostFxPass(e.FromIndex, e.ToIndex);
 			Compositor compositor = Renderer.Compositor;
 			if (compositor == null || !compositor.Available)
 			{
@@ -874,6 +875,7 @@ namespace LibRender2.Menu
 			{
 				return;
 			}
+			postFxTab.CancelDrag();
 			for (int i = postFxGroups.Count - 1; i >= 0; i--)
 			{
 				postFxTab.Children.Remove(postFxGroups[i]);
@@ -886,7 +888,6 @@ namespace LibRender2.Menu
 			}
 			for (int i = 0; i < compositor.Passes.Count; i++)
 			{
-				int index = i;
 				PostProcessPass pass = compositor.Passes[i];
 				var group = new GLPostFxGroup(Renderer, pass.DisplayName, pass.Enabled) { Size = new Vector2(300f, 24f) };
 				group.EnableChanged += (s, e) =>
@@ -897,8 +898,6 @@ namespace LibRender2.Menu
 						compositor.Enabled = true;
 					}
 				};
-				group.MoveUp += (s, e) => MovePostFxPass(index, -1);
-				group.MoveDown += (s, e) => MovePostFxPass(index, 1);
 				group.ResetRequested += (s, e) =>
 				{
 					pass.ResetToDefaults();
@@ -950,22 +949,22 @@ namespace LibRender2.Menu
 			postFxTab.PerformLayout();
 		}
 
-		/// <summary>Moves a pass within the compositor chain and refreshes the GL list</summary>
-		private void MovePostFxPass(int index, int direction)
+		/// <summary>Commits a completed drag: moves the pass to its final slot and refreshes the GL list</summary>
+		private void MovePostFxPass(int fromIndex, int toIndex)
 		{
 			Compositor compositor = Renderer?.Compositor;
 			if (compositor == null)
 			{
 				return;
 			}
-			int target = index + direction;
-			if (target < 0 || target >= compositor.Passes.Count)
+			if (fromIndex < 0 || fromIndex >= compositor.Passes.Count || toIndex < 0 || toIndex >= compositor.Passes.Count || fromIndex == toIndex)
 			{
 				return;
 			}
-			PostProcessPass pass = compositor.Passes[index];
-			compositor.Passes.RemoveAt(index);
-			compositor.Passes.Insert(target, pass);
+			PostProcessPass pass = compositor.Passes[fromIndex];
+			compositor.Passes.RemoveAt(fromIndex);
+			// toIndex is the slot in the final chain, so it is valid after the removal too.
+			compositor.Passes.Insert(toIndex, pass);
 			RebuildPostFxPasses();
 		}
 
@@ -1153,6 +1152,11 @@ namespace LibRender2.Menu
 
 		public void UpdateTransition(double TimeElapsed)
 		{
+			// Advance the pass drag easing every frame, independent of the sidebar transition.
+			if (postFxTab != null && postFxTab.IsVisible)
+			{
+				postFxTab.UpdateAnimation(TimeElapsed);
+			}
 			if (!IsSidebarMode) return;
 
 			double target = SidebarVisible ? 0 : -SidebarWidth;
@@ -1417,14 +1421,14 @@ namespace LibRender2.Menu
 			float upperHeight = gapTop;
 			float lowerHeight = screenHeight - gapBottom;
 			// Always-visible grip line so the user knows the edge is draggable
-			Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 1), 0f), new Vector2(2f, upperHeight), new Color128(0.0f, 0.47f, 0.83f, baseAlpha));
-			Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 1), gapBottom), new Vector2(2f, lowerHeight), new Color128(0.0f, 0.47f, 0.83f, baseAlpha));
+			Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 1), 0f), new Vector2(2f, upperHeight), new Color128(GLControl.AccentColor.R, GLControl.AccentColor.G, GLControl.AccentColor.B, baseAlpha));
+			Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 1), gapBottom), new Vector2(2f, lowerHeight), new Color128(GLControl.AccentColor.R, GLControl.AccentColor.G, GLControl.AccentColor.B, baseAlpha));
 			if (sidebarResizeHover > 0f)
 			{
-				Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 3), 0f), new Vector2(6f, upperHeight), new Color128(0.0f, 0.47f, 0.83f, 0.4f * alpha));
-				Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 3), gapBottom), new Vector2(6f, lowerHeight), new Color128(0.0f, 0.47f, 0.83f, 0.4f * alpha));
-				Renderer.Rectangle.Draw(null, new Vector2((float)edge - 0.5f, 0f), new Vector2(1.5f, upperHeight), new Color128(0.0f, 0.47f, 0.83f, alpha));
-				Renderer.Rectangle.Draw(null, new Vector2((float)edge - 0.5f, gapBottom), new Vector2(1.5f, lowerHeight), new Color128(0.0f, 0.47f, 0.83f, alpha));
+				Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 3), 0f), new Vector2(6f, upperHeight), new Color128(GLControl.AccentColor.R, GLControl.AccentColor.G, GLControl.AccentColor.B, 0.4f * alpha));
+				Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 3), gapBottom), new Vector2(6f, lowerHeight), new Color128(GLControl.AccentColor.R, GLControl.AccentColor.G, GLControl.AccentColor.B, 0.4f * alpha));
+				Renderer.Rectangle.Draw(null, new Vector2((float)edge - 0.5f, 0f), new Vector2(1.5f, upperHeight), new Color128(GLControl.AccentColor.R, GLControl.AccentColor.G, GLControl.AccentColor.B, alpha));
+				Renderer.Rectangle.Draw(null, new Vector2((float)edge - 0.5f, gapBottom), new Vector2(1.5f, lowerHeight), new Color128(GLControl.AccentColor.R, GLControl.AccentColor.G, GLControl.AccentColor.B, alpha));
 			}
 		}
 

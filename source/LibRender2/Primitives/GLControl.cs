@@ -63,6 +63,19 @@ namespace LibRender2.Primitives
                 /// <summary>Whether the control currently holds keyboard focus (drawn as a highlight ring)</summary>
                 public bool KeyboardFocused = false;
 
+                /// <summary>
+                /// Shared muted UI accent (#7399B3). Deliberately desaturated: it still clears the
+                /// 3:1 non-text contrast minimum (5.7:1 on the panel background) without the harsh
+                /// neon-blue cast of the old #0078D4 accent.
+                /// </summary>
+                public static readonly Color128 AccentColor = new Color128(0.451f, 0.600f, 0.702f, 1f);
+                /// <summary>Lighter accent (#8FB3C9) for hover and selected states</summary>
+                public static readonly Color128 AccentHoverColor = new Color128(0.561f, 0.702f, 0.788f, 1f);
+                /// <summary>Deep accent (#57788F) for pressed states</summary>
+                public static readonly Color128 AccentPressColor = new Color128(0.341f, 0.471f, 0.561f, 1f);
+                /// <summary>Neutral icon colour (#D6DEE4); icons match surrounding text instead of carrying their own hue</summary>
+                public static readonly Color128 IconColor = new Color128(0.839f, 0.871f, 0.894f, 1f);
+
                 protected GLControl(BaseRenderer renderer)
                 {
                         Renderer = renderer;
@@ -133,7 +146,7 @@ namespace LibRender2.Primitives
                 protected void DrawFocusRing()
                 {
                         if (!KeyboardFocused) return;
-                        Color128 c = new Color128(0.0f, 0.47f, 0.83f, 1f);
+                        Color128 c = AccentColor;
                         Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), c);
                         Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + Size.Y - 1f), new Vector2(Size.X, 1f), c);
                         Renderer.Rectangle.Draw(null, Location, new Vector2(1f, Size.Y), c);

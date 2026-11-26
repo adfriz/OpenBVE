@@ -413,6 +413,8 @@ namespace LibRender2
 		public Texture PassResetTexture;
 		/// <summary>Drag handle icon for post-processing pass reordering</summary>
 		public Texture PassReorderTexture;
+		/// <summary>Down chevron used by expanded post-processing pass groups</summary>
+		public Texture PassChevronDownTexture;
 		/// <summary>The game window</summary>
 		public GameWindow GameWindow;
 		/// <summary>The graphics mode in use</summary>
@@ -602,6 +604,7 @@ namespace LibRender2
 			currentHost.RegisterTexture(Path.CombineFile(fileSystem.GetDataFolder(), "Cursors\\Symbols\\navigation_e.png"), TextureParameters.NoChange, out SidebarExpandTexture);
 			currentHost.RegisterTexture(Path.CombineFile(fileSystem.GetDataFolder(), "Cursors\\Symbols\\rotate_ccw.png"), TextureParameters.NoChange, out PassResetTexture);
 			currentHost.RegisterTexture(Path.CombineFile(fileSystem.GetDataFolder(), "Cursors\\Symbols\\resize_horizontal.png"), TextureParameters.NoChange, out PassReorderTexture);
+			currentHost.RegisterTexture(Path.CombineFile(fileSystem.GetDataFolder(), "Cursors\\Symbols\\navigation_s.png"), TextureParameters.NoChange, out PassChevronDownTexture);
 
 			Lighting.Initialize();
 			Shadows.Initialize();

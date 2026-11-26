@@ -54,7 +54,7 @@ namespace LibRender2.Primitives
                                 : Expanded ? new Color128(0.22f, 0.22f, 0.26f, 1f) : BackgroundColor;
                         Renderer.Rectangle.DrawRounded(null, Location, Size, 6f, boxBg);
                         // Draw border
-                        Color128 border = dimmed ? new Color128(0.25f, 0.25f, 0.25f, 1f) : new Color128(0.0f, 0.47f, 0.83f, 1f);
+                        Color128 border = dimmed ? new Color128(0.25f, 0.25f, 0.25f, 1f) : AccentColor;
                         Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X, 1.0), 4f, border);
                         // Draw arrow indicator
                         Color128 arrowColor = dimmed ? new Color128(0.45f, 0.45f, 0.45f, 1f) : Color128.White;
@@ -146,7 +146,7 @@ namespace LibRender2.Primitives
                         // Draw overlay background
                         Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), 4f, new Color128(0.1f, 0.1f, 0.1f, 0.95f));
                         // Draw overlay border
-                        Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), 4f, new Color128(0.0f, 0.35f, 0.65f, 1f));
+                        Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), 4f, AccentPressColor);
 
                         for (int i = 0; i < Items.Count; i++)
                         {

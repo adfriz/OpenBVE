@@ -21,7 +21,7 @@ namespace LibRender2.Primitives
                 /// <summary>Highlight color applied when the pointer is over this container</summary>
                 public Color128 HoverColor = new Color128(1.0f, 1.0f, 1.0f, 0.06f);
                 /// <summary>Highlight color applied when this container holds keyboard focus</summary>
-                public Color128 FocusColor = new Color128(0.0f, 0.47f, 0.83f, 0.18f);
+                public Color128 FocusColor = new Color128(AccentColor.R, AccentColor.G, AccentColor.B, 0.18f);
 
                 public GLBoxContainer(BaseRenderer renderer) : base(renderer)
                 {

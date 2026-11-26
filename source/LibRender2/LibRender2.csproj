@@ -117,6 +117,7 @@
     <Compile Include="Primitives\GLButton.cs" />
     <Compile Include="Primitives\GLLabel.cs" />
     <Compile Include="Primitives\GLPostFxGroup.cs" />
+    <Compile Include="Primitives\GLPostFxList.cs" />
     <Compile Include="Primitives\GLScrollContainer.cs" />
     <Compile Include="Primitives\GLTextureRect.cs" />
     <Compile Include="Primitives\GLProgressBar.cs" />
