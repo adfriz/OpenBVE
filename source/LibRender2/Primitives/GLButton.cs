@@ -11,11 +11,11 @@ namespace LibRender2.Primitives
                 public string Text = "";
 
                 /// <summary>The normal background color</summary>
-                public Color128 NormalColor = AccentColor;
+                public Color128 NormalColor = GLTheme.Accent;
                 /// <summary>The hover background color</summary>
-                public Color128 HoverColor = AccentHoverColor;
+                public Color128 HoverColor = GLTheme.AccentHover;
                 /// <summary>The pressed background color</summary>
-                public Color128 PressColor = AccentPressColor;
+                public Color128 PressColor = GLTheme.AccentPress;
                 /// <summary>The disabled background color</summary>
                 public Color128 DisabledColor = new Color128(0.2f, 0.2f, 0.2f, 1.0f);
                 /// <summary>Whether this is a flat/minimal style button</summary>

@@ -14,7 +14,7 @@ namespace LibRender2.Primitives
                 public int SelectedTab = 0;
 
                 public float TabHeaderHeight = 30f;
-                public Color128 SelectedTabColor = AccentColor;
+                public Color128 SelectedTabColor = GLTheme.Accent;
                 public Color128 InactiveTabColor = new Color128(0.15f, 0.15f, 0.15f, 1.0f);
                 public Color128 HoverTabColor = new Color128(0.2f, 0.2f, 0.24f, 1.0f);
                 public Color128 ContentBackgroundColor = new Color128(0.1f, 0.1f, 0.12f, 1.0f);

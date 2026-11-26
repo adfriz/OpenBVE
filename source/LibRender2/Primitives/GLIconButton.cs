@@ -1,0 +1,73 @@
+using System;
+using OpenBveApi.Colors;
+using OpenBveApi.Math;
+using OpenBveApi.Textures;
+
+namespace LibRender2.Primitives
+{
+	/// <summary>
+	/// Reusable icon-only button. The artwork is centred inside a (usually larger) pointer
+	/// target and can be tinted, swapped for a second state, and nudged for optical alignment.
+	/// Used for the pass grip, reset icon and collapse chevron, but usable by any GUI panel.
+	/// </summary>
+	public class GLIconButton : GLControl
+	{
+		/// <summary>Primary artwork</summary>
+		public Texture Texture;
+		/// <summary>Optional artwork shown when <see cref="UseAlternate"/> is true</summary>
+		public Texture AlternateTexture;
+		/// <summary>Which artwork to show</summary>
+		public bool UseAlternate;
+		/// <summary>Colour multiplier applied to the artwork</summary>
+		public Color128 Tint = GLTheme.Icon;
+		/// <summary>Whether a subtle background is drawn behind the icon on hover/press</summary>
+		public bool DrawHoverBackground;
+		/// <summary>Corner radius of that hover background</summary>
+		public float CornerRadius = 5f;
+		/// <summary>Size at which the artwork is drawn; the hit target keeps its own <see cref="GLControl.Size"/></summary>
+		public float IconSize = GLTheme.IconSize;
+		/// <summary>Optical nudge applied after centring, e.g. toward the point of a caret</summary>
+		public Vector2 OpticalOffset;
+
+		public GLIconButton(BaseRenderer renderer, Texture texture = null, Texture alternateTexture = null) : base(renderer)
+		{
+			IsVisible = true;
+			Texture = texture;
+			AlternateTexture = alternateTexture;
+		}
+
+		public override void Draw()
+		{
+			if (!IsVisible) return;
+			if (DrawHoverBackground && (CurrentlySelected || IsPressed))
+			{
+				Renderer.Rectangle.DrawRounded(null, Location, Size, CornerRadius, GLTheme.IconHoverBackground);
+			}
+			Texture texture = UseAlternate ? AlternateTexture ?? Texture : Texture;
+			if (texture != null)
+			{
+				Vector2 iconLocation = GLTheme.Centered(Location, Size, IconSize, IconSize, OpticalOffset);
+				Renderer.Rectangle.Draw(texture, iconLocation, new Vector2(IconSize, IconSize), Tint);
+			}
+			DrawFocusRing();
+		}
+
+		public override void MouseMove(int x, int y)
+		{
+			CurrentlySelected = Enabled && HitTest(x, y);
+		}
+
+		public override void MouseDown(int x, int y)
+		{
+			if (!IsVisible || !Enabled) return;
+			if (HitTest(x, y)) IsPressed = true;
+		}
+
+		public override void MouseUp(int x, int y)
+		{
+			bool clicked = IsPressed && HitTest(x, y);
+			IsPressed = false;
+			if (clicked) OnClick?.Invoke(this, EventArgs.Empty);
+		}
+	}
+}

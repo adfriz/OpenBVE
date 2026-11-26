@@ -49,7 +49,7 @@ namespace LibRender2.Menu
 		public readonly Color128 backgroundColor = new Color128(0.08f, 0.09f, 0.11f, 0.94f);
 
 		/// <summary>The color used to draw the highlight over a selected item</summary>
-		public readonly Color128 highlightColor = GLControl.AccentColor;
+		public readonly Color128 highlightColor = GLTheme.Accent;
 
 		/// <summary> The color used to draw the highlight over a selected folder</summary>
 		public readonly Color128 folderHighlightColor = new Color128(0.0f, 0.69f, 1.0f, 1.0f);
@@ -115,8 +115,8 @@ namespace LibRender2.Menu
 		public GLTabContainer OptionsTabContainer;
 
 		/// <summary>The Post FX tab and its collapsible pass groups, rebuilt when the order changes</summary>
-		private GLPostFxList postFxTab;
-		private readonly List<GLPostFxGroup> postFxGroups = new List<GLPostFxGroup>();
+		private GLReorderableList postFxTab;
+		private readonly List<GLCollapsibleGroup> postFxGroups = new List<GLCollapsibleGroup>();
 
 		/// <summary>The index of the options row which currently holds keyboard focus</summary>
 		private int optionsFocusRow = 0;
@@ -278,7 +278,7 @@ namespace LibRender2.Menu
 			}
 			if (Renderer.Compositor != null && Renderer.Compositor.Available)
 			{
-				var postFxTab = new GLPostFxList(Renderer);
+				var postFxTab = new GLReorderableList(Renderer, Renderer.PassReorderTexture);
 				AddPostFxControls(postFxTab);
 				OptionsTabContainer.AddTab("Post FX", postFxTab);
 			}
@@ -776,22 +776,14 @@ namespace LibRender2.Menu
 
 		private GLHBoxContainer CreateRow(string name)
 		{
-			var row = new GLHBoxContainer(Renderer) { Spacing = 12f };
-			row.Size = new Vector2(300f, 24f);
-			row.DrawBackground = true;
-			var label = new Label(Renderer, name);
-			label.BackgroundColor = new Color128(0, 0, 0, 0);
-			// Let the label keep its natural measured width so long text never overflows
-			label.Size = new Vector2(System.Math.Max(label.Size.X, 24f), 24f);
-			row.Children.Add(label);
-			return row;
+			return GLMenuControls.CreateRow(Renderer, name);
 		}
 
 		/// <summary>
 		/// Recreates the post-processing options from the compositor's registered passes, so all
 		/// effects stay adjustable from the GL menu without the WinForms options dialog.
 		/// </summary>
-		private void AddPostFxControls(GLPostFxList tab)
+		private void AddPostFxControls(GLReorderableList tab)
 		{
 			postFxTab = tab;
 			tab.ReorderRequested += (s, e) => MovePostFxPass(e.FromIndex, e.ToIndex);
@@ -803,63 +795,51 @@ namespace LibRender2.Menu
 
 			// Upscaler and AO are not compositor tunings, but lived in the old options window.
 			// Declare the quality dropdown first: the mode dropdown's handler updates it.
-			var qualityDropdown = new GLDropdown(Renderer);
-			var modeRow = CreateRow("Upscaler mode");
-			var modeDropdown = new GLDropdown(Renderer);
-			modeDropdown.Items.AddRange(new[] { "Off", "Qualcomm SGSR v1", "AMD FSR 1.0" });
-			modeDropdown.SelectedIndex = UpscalerUi.IndexOf(CurrentOptions.UpscalerMode);
-			modeDropdown.SelectionChanged += (s, e) =>
-			{
-				CurrentOptions.UpscalerMode = UpscalerUi.ModeAt(modeDropdown.SelectedIndex);
-				CurrentOptions.UpscalerQuality = UpscalerPresets.SnapToMode(CurrentOptions.UpscalerMode, CurrentOptions.UpscalerQuality);
-				qualityDropdown.Items.Clear();
-				qualityDropdown.Items.AddRange(UpscalerPresets.GetLabels(CurrentOptions.UpscalerMode));
-				qualityDropdown.SelectedIndex = System.Math.Max(0, System.Array.IndexOf(UpscalerPresets.GetQualities(CurrentOptions.UpscalerMode), CurrentOptions.UpscalerQuality));
-			};
-			modeRow.Children.Add(modeDropdown);
+			GLDropdown qualityDropdown = null;
+			GLHBoxContainer modeRow = CreateRow("Upscaler mode");
+			GLDropdown modeDropdown = null;
+			modeDropdown = GLMenuControls.AddDropdown(modeRow, Renderer,
+				new[] { "Off", "Qualcomm SGSR v1", "AMD FSR 1.0" }, UpscalerUi.IndexOf(CurrentOptions.UpscalerMode), (s, e) =>
+				{
+					CurrentOptions.UpscalerMode = UpscalerUi.ModeAt(modeDropdown.SelectedIndex);
+					CurrentOptions.UpscalerQuality = UpscalerPresets.SnapToMode(CurrentOptions.UpscalerMode, CurrentOptions.UpscalerQuality);
+					qualityDropdown.Items.Clear();
+					qualityDropdown.Items.AddRange(UpscalerPresets.GetLabels(CurrentOptions.UpscalerMode));
+					qualityDropdown.SelectedIndex = System.Math.Max(0, System.Array.IndexOf(UpscalerPresets.GetQualities(CurrentOptions.UpscalerMode), CurrentOptions.UpscalerQuality));
+				});
 			tab.Children.Add(modeRow);
 
-			var qualityRow = CreateRow("Upscaler quality");
-			qualityDropdown.Items.AddRange(UpscalerPresets.GetLabels(CurrentOptions.UpscalerMode));
-			qualityDropdown.SelectedIndex = System.Math.Max(0, System.Array.IndexOf(UpscalerPresets.GetQualities(CurrentOptions.UpscalerMode), CurrentOptions.UpscalerQuality));
-			qualityDropdown.SelectionChanged += (s, e) =>
-			{
-				UpscalerQuality[] presets = UpscalerPresets.GetQualities(CurrentOptions.UpscalerMode);
-				if (qualityDropdown.SelectedIndex >= 0 && qualityDropdown.SelectedIndex < presets.Length)
+			GLHBoxContainer qualityRow = CreateRow("Upscaler quality");
+			qualityDropdown = GLMenuControls.AddDropdown(qualityRow, Renderer, UpscalerPresets.GetLabels(CurrentOptions.UpscalerMode),
+				System.Math.Max(0, System.Array.IndexOf(UpscalerPresets.GetQualities(CurrentOptions.UpscalerMode), CurrentOptions.UpscalerQuality)), (s, e) =>
 				{
-					CurrentOptions.UpscalerQuality = presets[qualityDropdown.SelectedIndex];
-				}
-			};
-			qualityRow.Children.Add(qualityDropdown);
+					UpscalerQuality[] presets = UpscalerPresets.GetQualities(CurrentOptions.UpscalerMode);
+					if (qualityDropdown.SelectedIndex >= 0 && qualityDropdown.SelectedIndex < presets.Length)
+					{
+						CurrentOptions.UpscalerQuality = presets[qualityDropdown.SelectedIndex];
+					}
+				});
 			tab.Children.Add(qualityRow);
 
-			var sharpRow = CreateRow("Upscaler sharpness");
-			var sharpSlider = new GLSlider(Renderer)
-			{
-				Minimum = 0.0,
-				Maximum = 1.0,
-				Value = CurrentOptions.UpscalerMode == UpscalerMode.Sgsr1 ? CurrentOptions.UpscalerSharpnessSgsr : CurrentOptions.UpscalerSharpnessFsr,
-				ShowValue = true,
-				ValueFormat = "0.00"
-			};
-			sharpSlider.ValueChanged += (s, e) =>
-			{
-				if (CurrentOptions.UpscalerMode == UpscalerMode.Sgsr1)
+			GLHBoxContainer sharpRow = CreateRow("Upscaler sharpness");
+			GLMenuControls.AddSlider(sharpRow, Renderer, 0.0, 1.0,
+				CurrentOptions.UpscalerMode == UpscalerMode.Sgsr1 ? CurrentOptions.UpscalerSharpnessSgsr : CurrentOptions.UpscalerSharpnessFsr,
+				(s, e) =>
 				{
-					CurrentOptions.UpscalerSharpnessSgsr = sharpSlider.Value;
-				}
-				else
-				{
-					CurrentOptions.UpscalerSharpnessFsr = sharpSlider.Value;
-				}
-			};
-			sharpRow.Children.Add(sharpSlider);
+					var slider = (GLSlider)s;
+					if (CurrentOptions.UpscalerMode == UpscalerMode.Sgsr1)
+					{
+						CurrentOptions.UpscalerSharpnessSgsr = slider.Value;
+					}
+					else
+					{
+						CurrentOptions.UpscalerSharpnessFsr = slider.Value;
+					}
+				});
 			tab.Children.Add(sharpRow);
 
-			var denoiseRow = CreateRow("FSR denoiser");
-			var denoiseToggle = new GLToggle(Renderer) { Checked = CurrentOptions.UpscalerDenoise, Text = "" };
-			denoiseToggle.ValueChanged += (s, e) => CurrentOptions.UpscalerDenoise = denoiseToggle.Checked;
-			denoiseRow.Children.Add(denoiseToggle);
+			GLHBoxContainer denoiseRow = CreateRow("FSR denoiser");
+			GLMenuControls.AddToggle(denoiseRow, Renderer, CurrentOptions.UpscalerDenoise, (s, e) => CurrentOptions.UpscalerDenoise = ((GLToggle)s).Checked);
 			tab.Children.Add(denoiseRow);
 
 			// AO mode is already the "Method" tuning inside the Ambient Occlusion pass group,
@@ -889,58 +869,33 @@ namespace LibRender2.Menu
 			for (int i = 0; i < compositor.Passes.Count; i++)
 			{
 				PostProcessPass pass = compositor.Passes[i];
-				var group = new GLPostFxGroup(Renderer, pass.DisplayName, pass.Enabled) { Size = new Vector2(300f, 24f) };
-				group.EnableChanged += (s, e) =>
+				var group = new GLCollapsibleGroup(Renderer, pass.DisplayName, Renderer.PassReorderTexture, Renderer.SidebarExpandTexture, Renderer.PassChevronDownTexture)
 				{
-					pass.Enabled = group.EnabledChecked;
-					if (pass.Enabled)
-					{
-						compositor.Enabled = true;
-					}
+					Size = new Vector2(300f, GLTheme.RowHeight)
 				};
-				group.ResetRequested += (s, e) =>
+
+				var reset = new GLIconButton(Renderer, Renderer.PassResetTexture) { Size = new Vector2(GLTheme.IconSize, GLTheme.IconSize) };
+				reset.OnClick += (s, e) =>
 				{
 					pass.ResetToDefaults();
 					RebuildPostFxPasses();
 				};
+				group.AddTrailingControl(reset);
+
+				var enable = new GLToggle(Renderer) { Checked = pass.Enabled, Text = "", Size = new Vector2(36f, 20f) };
+				enable.ValueChanged += (s, e) =>
+				{
+					pass.Enabled = enable.Checked;
+					if (pass.Enabled) compositor.Enabled = true;
+				};
+				group.AddTrailingControl(enable);
 
 				IList<PostProcessTuning> tunings = pass.Tunings;
 				if (tunings != null)
 				{
 					foreach (PostProcessTuning tuning in tunings)
 					{
-						var row = CreateRow(tuning.Name);
-						if (tuning.IsBoolean)
-						{
-							var check = new GLToggle(Renderer) { Checked = tuning.Get() > 0.5f, Text = "" };
-							check.ValueChanged += (s, e) => tuning.Set(check.Checked ? 1.0f : 0.0f);
-							row.Children.Add(check);
-						}
-						else if (tuning.Options != null)
-						{
-							var dropdown = new GLDropdown(Renderer);
-							foreach (string option in tuning.Options)
-							{
-								dropdown.Items.Add(option);
-							}
-							dropdown.SelectedIndex = System.Math.Min(tuning.Options.Length - 1, System.Math.Max(0, (int)tuning.Get()));
-							dropdown.SelectionChanged += (s, e) => tuning.Set(dropdown.SelectedIndex);
-							row.Children.Add(dropdown);
-						}
-						else
-						{
-							var slider = new GLSlider(Renderer)
-							{
-								Minimum = tuning.Min,
-								Maximum = tuning.Max,
-								Value = tuning.Get(),
-								ShowValue = true,
-								ValueFormat = tuning.Max - tuning.Min < 1.0f ? "0.000" : "0.00"
-							};
-							slider.ValueChanged += (s, e) => tuning.Set((float)slider.Value);
-							row.Children.Add(slider);
-						}
-						group.AddRow(row);
+						group.AddRow(GLMenuControls.CreateTuningRow(Renderer, tuning));
 					}
 				}
 				postFxGroups.Add(group);
@@ -1421,14 +1376,14 @@ namespace LibRender2.Menu
 			float upperHeight = gapTop;
 			float lowerHeight = screenHeight - gapBottom;
 			// Always-visible grip line so the user knows the edge is draggable
-			Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 1), 0f), new Vector2(2f, upperHeight), new Color128(GLControl.AccentColor.R, GLControl.AccentColor.G, GLControl.AccentColor.B, baseAlpha));
-			Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 1), gapBottom), new Vector2(2f, lowerHeight), new Color128(GLControl.AccentColor.R, GLControl.AccentColor.G, GLControl.AccentColor.B, baseAlpha));
+			Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 1), 0f), new Vector2(2f, upperHeight), new Color128(GLTheme.Accent.R, GLTheme.Accent.G, GLTheme.Accent.B, baseAlpha));
+			Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 1), gapBottom), new Vector2(2f, lowerHeight), new Color128(GLTheme.Accent.R, GLTheme.Accent.G, GLTheme.Accent.B, baseAlpha));
 			if (sidebarResizeHover > 0f)
 			{
-				Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 3), 0f), new Vector2(6f, upperHeight), new Color128(GLControl.AccentColor.R, GLControl.AccentColor.G, GLControl.AccentColor.B, 0.4f * alpha));
-				Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 3), gapBottom), new Vector2(6f, lowerHeight), new Color128(GLControl.AccentColor.R, GLControl.AccentColor.G, GLControl.AccentColor.B, 0.4f * alpha));
-				Renderer.Rectangle.Draw(null, new Vector2((float)edge - 0.5f, 0f), new Vector2(1.5f, upperHeight), new Color128(GLControl.AccentColor.R, GLControl.AccentColor.G, GLControl.AccentColor.B, alpha));
-				Renderer.Rectangle.Draw(null, new Vector2((float)edge - 0.5f, gapBottom), new Vector2(1.5f, lowerHeight), new Color128(GLControl.AccentColor.R, GLControl.AccentColor.G, GLControl.AccentColor.B, alpha));
+				Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 3), 0f), new Vector2(6f, upperHeight), new Color128(GLTheme.Accent.R, GLTheme.Accent.G, GLTheme.Accent.B, 0.4f * alpha));
+				Renderer.Rectangle.Draw(null, new Vector2((float)(edge - 3), gapBottom), new Vector2(6f, lowerHeight), new Color128(GLTheme.Accent.R, GLTheme.Accent.G, GLTheme.Accent.B, 0.4f * alpha));
+				Renderer.Rectangle.Draw(null, new Vector2((float)edge - 0.5f, 0f), new Vector2(1.5f, upperHeight), new Color128(GLTheme.Accent.R, GLTheme.Accent.G, GLTheme.Accent.B, alpha));
+				Renderer.Rectangle.Draw(null, new Vector2((float)edge - 0.5f, gapBottom), new Vector2(1.5f, lowerHeight), new Color128(GLTheme.Accent.R, GLTheme.Accent.G, GLTheme.Accent.B, alpha));
 			}
 		}
 
