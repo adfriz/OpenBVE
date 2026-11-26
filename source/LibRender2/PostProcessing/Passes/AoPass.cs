@@ -91,6 +91,12 @@ namespace LibRender2.PostProcessing.Passes
 		/// <summary>True when the GL 4.3 kernels are compiled and the smoke test passed.</summary>
 		public bool Available { get; private set; }
 
+		/// <summary>
+		/// Zero intensity means the four compute dispatches cannot change the image, so both the
+		/// compositor chain and the upscaler's before-upscale path skip them entirely.
+		/// </summary>
+		public override bool IsNoOp => renderer.currentOptions.AoIntensity <= 0.0f;
+
 		public AoPass(BaseRenderer renderer)
 		{
 			this.renderer = renderer;

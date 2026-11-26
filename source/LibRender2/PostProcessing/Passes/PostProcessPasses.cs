@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using OpenTK;
 using OpenTK.Graphics.OpenGL;
 
 namespace LibRender2.PostProcessing.Passes
@@ -89,6 +90,8 @@ namespace LibRender2.PostProcessing.Passes
 
 		/// <summary>Value sent to the shader's uStrength uniform.</summary>
 		public float Strength { get; set; }
+
+		public override bool IsNoOp => Strength <= 0.0f;
 
 		public SimpleShaderPass(string name, string shaderName, float strength = 0.0f, bool enabled = true)
 		{
@@ -197,6 +200,8 @@ namespace LibRender2.PostProcessing.Passes
 		{
 			Enabled = false;
 		}
+
+		public override bool LowResolutionSuitable => true;
 
 		public override IList<PostProcessTuning> Tunings => new[]
 		{
@@ -337,6 +342,719 @@ namespace LibRender2.PostProcessing.Passes
 			copyMaterial = null;
 			halfTarget?.Dispose();
 			halfTarget = null;
+			quad?.Dispose();
+			quad = null;
+		}
+	}
+
+	/// <summary>
+	/// Single-pass FXAA. The compositor draws the scene into a plain texture, so window MSAA
+	/// no longer smooths post-processed frames; this restores edge anti-aliasing without any
+	/// extra render targets or depth input. Off by default, like the other optional effects.
+	/// </summary>
+	public sealed class FxaaPass : PostProcessPass
+	{
+		private PostMaterial material;
+		private FullScreenTriangle quad;
+		private float strength = 0.75f;
+		private float edgeThreshold = 0.1f;
+		private float edgeThresholdMin = 0.02f;
+
+		public override string Name => "FXAA";
+		public override string DisplayName => "FXAA (Anti-Aliasing)";
+
+		/// <summary>How much of the filtered edge result replaces the original pixel.</summary>
+		public float Strength
+		{
+			get { return strength; }
+			set { strength = Math.Min(1.0f, Math.Max(0.0f, value)); }
+		}
+
+		/// <summary>Relative luminance range that marks a pixel as an edge.</summary>
+		public float EdgeThreshold
+		{
+			get { return edgeThreshold; }
+			set { edgeThreshold = Math.Min(0.5f, Math.Max(0.01f, value)); }
+		}
+
+		/// <summary>Absolute luminance floor, so flat textures are not treated as edges.</summary>
+		public float EdgeThresholdMin
+		{
+			get { return edgeThresholdMin; }
+			set { edgeThresholdMin = Math.Min(0.2f, Math.Max(0.005f, value)); }
+		}
+
+		public FxaaPass()
+		{
+			Enabled = false;
+		}
+
+		public override bool IsNoOp => Strength <= 0.0f;
+
+		public override IList<PostProcessTuning> Tunings => new[]
+		{
+			new PostProcessTuning("Strength", 0.0f, 1.0f, () => Strength, v => Strength = v),
+			new PostProcessTuning("Edge threshold", 0.01f, 0.5f, () => EdgeThreshold, v => EdgeThreshold = v),
+			new PostProcessTuning("Noise threshold", 0.005f, 0.2f, () => EdgeThresholdMin, v => EdgeThresholdMin = v)
+		};
+
+		public override void Execute(BaseRenderer renderer, RenderTarget source)
+		{
+			if (material == null)
+			{
+				material = new PostMaterial(renderer, "post_fxaa");
+				quad = new FullScreenTriangle();
+			}
+			if (source == null)
+			{
+				return;
+			}
+			material.SetVec2("uTexel", new Vector2(1.0f / Math.Max(1, source.Width), 1.0f / Math.Max(1, source.Height)));
+			material.SetFloat("uEdgeThreshold", EdgeThreshold);
+			material.SetFloat("uEdgeThresholdMin", EdgeThresholdMin);
+			material.Activate(source.ColorTexture, Strength);
+			quad.Draw();
+		}
+
+		public override void Dispose()
+		{
+			material?.Dispose();
+			material = null;
+			quad?.Dispose();
+			quad = null;
+		}
+	}
+
+	/// <summary>Brightness / contrast / saturation in a single texture fetch.</summary>
+	public sealed class ColorGradePass : PostProcessPass
+	{
+		private PostMaterial material;
+		private FullScreenTriangle quad;
+		private float strength = 1.0f;
+		private float brightness;
+		private float contrast = 1.0f;
+		private float saturation = 1.0f;
+
+		public override string Name => "ColorGrade";
+		public override string DisplayName => "Color Grading";
+
+		public float Strength
+		{
+			get { return strength; }
+			set { strength = Math.Min(1.0f, Math.Max(0.0f, value)); }
+		}
+		public float Brightness
+		{
+			get { return brightness; }
+			set { brightness = Math.Min(0.25f, Math.Max(-0.25f, value)); }
+		}
+		public float Contrast
+		{
+			get { return contrast; }
+			set { contrast = Math.Min(2.0f, Math.Max(0.0f, value)); }
+		}
+		public float Saturation
+		{
+			get { return saturation; }
+			set { saturation = Math.Min(2.0f, Math.Max(0.0f, value)); }
+		}
+
+		public ColorGradePass()
+		{
+			Enabled = false;
+		}
+
+		public override bool IsNoOp => Strength <= 0.0f
+			|| (Brightness == 0.0f && Contrast == 1.0f && Saturation == 1.0f);
+
+		public override IList<PostProcessTuning> Tunings => new[]
+		{
+			new PostProcessTuning("Strength", 0.0f, 1.0f, () => Strength, v => Strength = v),
+			new PostProcessTuning("Brightness", -0.25f, 0.25f, () => Brightness, v => Brightness = v),
+			new PostProcessTuning("Contrast", 0.0f, 2.0f, () => Contrast, v => Contrast = v),
+			new PostProcessTuning("Saturation", 0.0f, 2.0f, () => Saturation, v => Saturation = v)
+		};
+
+		public override void Execute(BaseRenderer renderer, RenderTarget source)
+		{
+			if (material == null)
+			{
+				material = new PostMaterial(renderer, "post_grade");
+				quad = new FullScreenTriangle();
+			}
+			if (source == null)
+			{
+				return;
+			}
+			material.SetFloat("uBrightness", Brightness);
+			material.SetFloat("uContrast", Contrast);
+			material.SetFloat("uSaturation", Saturation);
+			material.Activate(source.ColorTexture, Strength);
+			quad.Draw();
+		}
+
+		public override void Dispose()
+		{
+			material?.Dispose();
+			material = null;
+			quad?.Dispose();
+			quad = null;
+		}
+	}
+
+	/// <summary>Cheap four-neighbour unsharp mask with a halo-suppressing threshold.</summary>
+	public sealed class SharpenPass : PostProcessPass
+	{
+		private PostMaterial material;
+		private FullScreenTriangle quad;
+		private float strength = 0.6f;
+		private float threshold = 0.02f;
+
+		public override string Name => "Sharpen";
+		public override string DisplayName => "Sharpen";
+
+		public float Strength
+		{
+			get { return strength; }
+			set { strength = Math.Min(2.0f, Math.Max(0.0f, value)); }
+		}
+		public float Threshold
+		{
+			get { return threshold; }
+			set { threshold = Math.Min(0.2f, Math.Max(0.0f, value)); }
+		}
+
+		public SharpenPass()
+		{
+			Enabled = false;
+		}
+
+		public override bool IsNoOp => Strength <= 0.0f;
+
+		public override IList<PostProcessTuning> Tunings => new[]
+		{
+			new PostProcessTuning("Strength", 0.0f, 2.0f, () => Strength, v => Strength = v),
+			new PostProcessTuning("Threshold", 0.0f, 0.2f, () => Threshold, v => Threshold = v)
+		};
+
+		public override void Execute(BaseRenderer renderer, RenderTarget source)
+		{
+			if (material == null)
+			{
+				material = new PostMaterial(renderer, "post_sharpen");
+				quad = new FullScreenTriangle();
+			}
+			if (source == null)
+			{
+				return;
+			}
+			material.SetVec2("uTexel", new Vector2(1.0f / Math.Max(1, source.Width), 1.0f / Math.Max(1, source.Height)));
+			material.SetFloat("uThreshold", Threshold);
+			material.Activate(source.ColorTexture, Strength);
+			quad.Draw();
+		}
+
+		public override void Dispose()
+		{
+			material?.Dispose();
+			material = null;
+			quad?.Dispose();
+			quad = null;
+		}
+	}
+
+	/// <summary>Animated film grain from a per-pixel hash; no history buffer needed.</summary>
+	public sealed class FilmGrainPass : PostProcessPass
+	{
+		private PostMaterial material;
+		private FullScreenTriangle quad;
+		private float strength = 0.03f;
+		private float scale = 1.5f;
+
+		public override string Name => "FilmGrain";
+		public override string DisplayName => "Film Grain";
+
+		public float Strength
+		{
+			get { return strength; }
+			set { strength = Math.Min(0.15f, Math.Max(0.0f, value)); }
+		}
+		public float GrainSize
+		{
+			get { return scale; }
+			set { scale = Math.Min(4.0f, Math.Max(1.0f, value)); }
+		}
+
+		public FilmGrainPass()
+		{
+			Enabled = false;
+		}
+
+		public override bool IsNoOp => Strength <= 0.0f;
+
+		public override IList<PostProcessTuning> Tunings => new[]
+		{
+			new PostProcessTuning("Strength", 0.0f, 0.15f, () => Strength, v => Strength = v),
+			new PostProcessTuning("Grain size", 1.0f, 4.0f, () => GrainSize, v => GrainSize = v)
+		};
+
+		public override void Execute(BaseRenderer renderer, RenderTarget source)
+		{
+			if (material == null)
+			{
+				material = new PostMaterial(renderer, "post_grain");
+				quad = new FullScreenTriangle();
+			}
+			if (source == null)
+			{
+				return;
+			}
+			material.SetFloat("uFrame", renderer.Compositor == null ? 0 : renderer.Compositor.FrameNumber);
+			material.SetFloat("uScale", GrainSize);
+			material.Activate(source.ColorTexture, Strength);
+			quad.Draw();
+		}
+
+		public override void Dispose()
+		{
+			material?.Dispose();
+			material = null;
+			quad?.Dispose();
+			quad = null;
+		}
+	}
+
+	/// <summary>Radial red/blue separation that grows toward the frame edges.</summary>
+	public sealed class ChromaticAberrationPass : PostProcessPass
+	{
+		private PostMaterial material;
+		private FullScreenTriangle quad;
+		private float strength = 0.004f;
+		private float radius = 0.2f;
+
+		public override string Name => "ChromaticAberration";
+		public override string DisplayName => "Chromatic Aberration";
+
+		public float Strength
+		{
+			get { return strength; }
+			set { strength = Math.Min(0.02f, Math.Max(0.0f, value)); }
+		}
+		public float InnerRadius
+		{
+			get { return radius; }
+			set { radius = Math.Min(0.5f, Math.Max(0.0f, value)); }
+		}
+
+		public ChromaticAberrationPass()
+		{
+			Enabled = false;
+		}
+
+		public override bool IsNoOp => Strength <= 0.0f;
+
+		public override IList<PostProcessTuning> Tunings => new[]
+		{
+			new PostProcessTuning("Strength", 0.0f, 0.02f, () => Strength, v => Strength = v),
+			new PostProcessTuning("Inner radius", 0.0f, 0.5f, () => InnerRadius, v => InnerRadius = v)
+		};
+
+		public override void Execute(BaseRenderer renderer, RenderTarget source)
+		{
+			if (material == null)
+			{
+				material = new PostMaterial(renderer, "post_chroma");
+				quad = new FullScreenTriangle();
+			}
+			if (source == null)
+			{
+				return;
+			}
+			material.SetFloat("uRadius", InnerRadius);
+			material.Activate(source.ColorTexture, Strength);
+			quad.Draw();
+		}
+
+		public override void Dispose()
+		{
+			material?.Dispose();
+			material = null;
+			quad?.Dispose();
+			quad = null;
+		}
+	}
+
+	/// <summary>Barrel / pincushion lens distortion with optional zoom to hide the border.</summary>
+	public sealed class LensDistortionPass : PostProcessPass
+	{
+		private PostMaterial material;
+		private FullScreenTriangle quad;
+		private float strength = -0.12f;
+		private float scale = 1.0f;
+
+		public override string Name => "LensDistortion";
+		public override string DisplayName => "Lens Distortion";
+
+		public float Strength
+		{
+			get { return strength; }
+			set { strength = Math.Min(0.5f, Math.Max(-0.5f, value)); }
+		}
+		public float Scale
+		{
+			get { return scale; }
+			set { scale = Math.Min(1.5f, Math.Max(0.5f, value)); }
+		}
+
+		public LensDistortionPass()
+		{
+			Enabled = false;
+		}
+
+		public override bool IsNoOp => Math.Abs(Strength) < 0.0001f && Math.Abs(Scale - 1.0f) < 0.0001f;
+
+		public override IList<PostProcessTuning> Tunings => new[]
+		{
+			new PostProcessTuning("Distortion", -0.5f, 0.5f, () => Strength, v => Strength = v),
+			new PostProcessTuning("Zoom", 0.5f, 1.5f, () => Scale, v => Scale = v)
+		};
+
+		public override void Execute(BaseRenderer renderer, RenderTarget source)
+		{
+			if (material == null)
+			{
+				material = new PostMaterial(renderer, "post_lens");
+				quad = new FullScreenTriangle();
+			}
+			if (source == null)
+			{
+				return;
+			}
+			material.SetFloat("uScale", Scale);
+			material.Activate(source.ColorTexture, Strength);
+			quad.Draw();
+		}
+
+		public override void Dispose()
+		{
+			material?.Dispose();
+			material = null;
+			quad?.Dispose();
+			quad = null;
+		}
+	}
+
+	/// <summary>Fixed-cost kernel bloom: bright pixels gathered on two rings, no extra targets.</summary>
+	public sealed class BloomPass : PostProcessPass
+	{
+		private PostMaterial material;
+		private FullScreenTriangle quad;
+		private float strength = 0.8f;
+		private float threshold = 0.7f;
+		private float radius = 6.0f;
+
+		public override string Name => "Bloom";
+		public override string DisplayName => "Bloom";
+
+		public float Strength
+		{
+			get { return strength; }
+			set { strength = Math.Min(2.0f, Math.Max(0.0f, value)); }
+		}
+		public float Threshold
+		{
+			get { return threshold; }
+			set { threshold = Math.Min(1.0f, Math.Max(0.0f, value)); }
+		}
+		public float Radius
+		{
+			get { return radius; }
+			set { radius = Math.Min(16.0f, Math.Max(1.0f, value)); }
+		}
+
+		public BloomPass()
+		{
+			Enabled = false;
+		}
+
+		public override bool LowResolutionSuitable => true;
+		public override bool IsNoOp => Strength <= 0.0f;
+
+		public override IList<PostProcessTuning> Tunings => new[]
+		{
+			new PostProcessTuning("Strength", 0.0f, 2.0f, () => Strength, v => Strength = v),
+			new PostProcessTuning("Threshold", 0.0f, 1.0f, () => Threshold, v => Threshold = v),
+			new PostProcessTuning("Radius (px)", 1.0f, 16.0f, () => Radius, v => Radius = v)
+		};
+
+		public override void Execute(BaseRenderer renderer, RenderTarget source)
+		{
+			if (material == null)
+			{
+				material = new PostMaterial(renderer, "post_bloom");
+				quad = new FullScreenTriangle();
+			}
+			if (source == null)
+			{
+				return;
+			}
+			material.SetVec2("uTexel", new Vector2(1.0f / Math.Max(1, source.Width), 1.0f / Math.Max(1, source.Height)));
+			material.SetFloat("uThreshold", Threshold);
+			material.SetFloat("uRadius", Radius);
+			material.Activate(source.ColorTexture, Strength);
+			quad.Draw();
+		}
+
+		public override void Dispose()
+		{
+			material?.Dispose();
+			material = null;
+			quad?.Dispose();
+			quad = null;
+		}
+	}
+
+	/// <summary>CRT scanline shading in one fetch plus a sine.</summary>
+	public sealed class ScanlinePass : PostProcessPass
+	{
+		private PostMaterial material;
+		private FullScreenTriangle quad;
+		private float strength = 0.15f;
+		private float lines = 600.0f;
+
+		public override string Name => "Scanline";
+		public override string DisplayName => "CRT Scanlines";
+
+		public float Strength
+		{
+			get { return strength; }
+			set { strength = Math.Min(1.0f, Math.Max(0.0f, value)); }
+		}
+		public float Lines
+		{
+			get { return lines; }
+			set { lines = Math.Min(2000.0f, Math.Max(100.0f, value)); }
+		}
+
+		public ScanlinePass()
+		{
+			Enabled = false;
+		}
+
+		public override bool IsNoOp => Strength <= 0.0f;
+
+		public override IList<PostProcessTuning> Tunings => new[]
+		{
+			new PostProcessTuning("Strength", 0.0f, 1.0f, () => Strength, v => Strength = v),
+			new PostProcessTuning("Lines", 100.0f, 2000.0f, () => Lines, v => Lines = v)
+		};
+
+		public override void Execute(BaseRenderer renderer, RenderTarget source)
+		{
+			if (material == null)
+			{
+				material = new PostMaterial(renderer, "post_scanline");
+				quad = new FullScreenTriangle();
+			}
+			if (source == null)
+			{
+				return;
+			}
+			material.SetFloat("uLines", Lines);
+			material.Activate(source.ColorTexture, Strength);
+			quad.Draw();
+		}
+
+		public override void Dispose()
+		{
+			material?.Dispose();
+			material = null;
+			quad?.Dispose();
+			quad = null;
+		}
+	}
+
+	/// <summary>Nine-tap gaussian blur blended over the source in a single pass.</summary>
+	public sealed class SoftFocusPass : PostProcessPass
+	{
+		private PostMaterial material;
+		private FullScreenTriangle quad;
+		private float strength = 0.5f;
+		private float radius = 2.0f;
+
+		public override string Name => "SoftFocus";
+		public override string DisplayName => "Soft Focus";
+
+		public float Strength
+		{
+			get { return strength; }
+			set { strength = Math.Min(1.0f, Math.Max(0.0f, value)); }
+		}
+		public float Radius
+		{
+			get { return radius; }
+			set { radius = Math.Min(8.0f, Math.Max(0.5f, value)); }
+		}
+
+		public SoftFocusPass()
+		{
+			Enabled = false;
+		}
+
+		public override bool LowResolutionSuitable => true;
+		public override bool IsNoOp => Strength <= 0.0f;
+
+		public override IList<PostProcessTuning> Tunings => new[]
+		{
+			new PostProcessTuning("Strength", 0.0f, 1.0f, () => Strength, v => Strength = v),
+			new PostProcessTuning("Radius (px)", 0.5f, 8.0f, () => Radius, v => Radius = v)
+		};
+
+		public override void Execute(BaseRenderer renderer, RenderTarget source)
+		{
+			if (material == null)
+			{
+				material = new PostMaterial(renderer, "post_softfocus");
+				quad = new FullScreenTriangle();
+			}
+			if (source == null)
+			{
+				return;
+			}
+			material.SetVec2("uTexel", new Vector2(1.0f / Math.Max(1, source.Width), 1.0f / Math.Max(1, source.Height)));
+			material.SetFloat("uRadius", Radius);
+			material.Activate(source.ColorTexture, Strength);
+			quad.Draw();
+		}
+
+		public override void Dispose()
+		{
+			material?.Dispose();
+			material = null;
+			quad?.Dispose();
+			quad = null;
+		}
+	}
+
+	/// <summary>Block pixelation by snapping the sample UV to a cell centre.</summary>
+	public sealed class PixelatePass : PostProcessPass
+	{
+		private PostMaterial material;
+		private FullScreenTriangle quad;
+		private float blockSize = 4.0f;
+
+		public override string Name => "Pixelate";
+		public override string DisplayName => "Pixelate";
+
+		public float BlockSize
+		{
+			get { return blockSize; }
+			set { blockSize = Math.Min(16.0f, Math.Max(1.0f, value)); }
+		}
+
+		public PixelatePass()
+		{
+			Enabled = false;
+		}
+
+		public override bool IsNoOp => BlockSize <= 1.01f;
+
+		public override IList<PostProcessTuning> Tunings => new[]
+		{
+			new PostProcessTuning("Block size", 1.0f, 16.0f, () => BlockSize, v => BlockSize = v)
+		};
+
+		public override void Execute(BaseRenderer renderer, RenderTarget source)
+		{
+			if (material == null)
+			{
+				material = new PostMaterial(renderer, "post_pixelate");
+				quad = new FullScreenTriangle();
+			}
+			if (source == null)
+			{
+				return;
+			}
+			material.SetVec2("uResolution", new Vector2(source.Width, source.Height));
+			material.Activate(source.ColorTexture, BlockSize);
+			quad.Draw();
+		}
+
+		public override void Dispose()
+		{
+			material?.Dispose();
+			material = null;
+			quad?.Dispose();
+			quad = null;
+		}
+	}
+
+	/// <summary>Animated horizontal wave distortion driven by the compositor frame counter.</summary>
+	public sealed class WaveDistortionPass : PostProcessPass
+	{
+		private PostMaterial material;
+		private FullScreenTriangle quad;
+		private float strength = 0.004f;
+		private float frequency = 6.0f;
+		private float speed = 1.0f;
+
+		public override string Name => "WaveDistortion";
+		public override string DisplayName => "Wave Distortion";
+
+		public float Strength
+		{
+			get { return strength; }
+			set { strength = Math.Min(0.02f, Math.Max(0.0f, value)); }
+		}
+		public float Frequency
+		{
+			get { return frequency; }
+			set { frequency = Math.Min(20.0f, Math.Max(1.0f, value)); }
+		}
+		public float Speed
+		{
+			get { return speed; }
+			set { speed = Math.Min(5.0f, Math.Max(0.0f, value)); }
+		}
+
+		public WaveDistortionPass()
+		{
+			Enabled = false;
+		}
+
+		public override bool LowResolutionSuitable => true;
+		public override bool IsNoOp => Strength <= 0.0f;
+
+		public override IList<PostProcessTuning> Tunings => new[]
+		{
+			new PostProcessTuning("Strength", 0.0f, 0.02f, () => Strength, v => Strength = v),
+			new PostProcessTuning("Frequency", 1.0f, 20.0f, () => Frequency, v => Frequency = v),
+			new PostProcessTuning("Speed", 0.0f, 5.0f, () => Speed, v => Speed = v)
+		};
+
+		public override void Execute(BaseRenderer renderer, RenderTarget source)
+		{
+			if (material == null)
+			{
+				material = new PostMaterial(renderer, "post_wave");
+				quad = new FullScreenTriangle();
+			}
+			if (source == null)
+			{
+				return;
+			}
+			int frame = renderer.Compositor == null ? 0 : renderer.Compositor.FrameNumber;
+			material.SetFloat("uFrequency", Frequency);
+			material.SetFloat("uSpeed", Speed);
+			material.SetFloat("uTime", frame / 60.0f);
+			material.Activate(source.ColorTexture, Strength);
+			quad.Draw();
+		}
+
+		public override void Dispose()
+		{
+			material?.Dispose();
+			material = null;
 			quad?.Dispose();
 			quad = null;
 		}

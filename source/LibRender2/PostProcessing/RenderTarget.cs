@@ -40,8 +40,29 @@ namespace LibRender2.PostProcessing
 		public bool Hdr => Format == RenderTargetFormat.Hdr || Format == RenderTargetFormat.Rgba16f || Format == RenderTargetFormat.Rg16f;
 
 		private readonly bool nearest;
+		private readonly bool ownsHandles;
 		internal string PoolKey { get; set; }
 		private bool disposed;
+
+		/// <summary>
+		/// Wraps textures owned by another subsystem (e.g. the upscaler's low-resolution scene)
+		/// so an existing pass chain can read them without a copy. Nothing is deleted on dispose.
+		/// </summary>
+		public static RenderTarget Wrap(int colorTexture, int depthTexture, int width, int height)
+		{
+			return new RenderTarget(colorTexture, depthTexture, width, height);
+		}
+
+		private RenderTarget(int colorTexture, int depthTexture, int width, int height)
+		{
+			Width = Math.Max(1, width);
+			Height = Math.Max(1, height);
+			ColorTexture = colorTexture;
+			DepthTexture = depthTexture;
+			HasDepth = depthTexture != 0;
+			Format = RenderTargetFormat.Sdr;
+			ownsHandles = false;
+		}
 
 		public RenderTarget(int width, int height, bool withDepth = false, bool hdr = false)
 			: this(width, height, withDepth, hdr ? RenderTargetFormat.Hdr : RenderTargetFormat.Sdr, false, false)
@@ -62,6 +83,7 @@ namespace LibRender2.PostProcessing
 			Format = format;
 			Mipmaps = mipmaps;
 			this.nearest = nearest;
+			ownsHandles = true;
 			AttachmentCount = Math.Max(1, Math.Min(2, attachments));
 			Allocate();
 		}
@@ -223,6 +245,15 @@ namespace LibRender2.PostProcessing
 
 		private void Release()
 		{
+			if (!ownsHandles)
+			{
+				// External textures stay alive; only drop our references to them.
+				ColorTexture = 0;
+				ColorTexture2 = 0;
+				DepthTexture = 0;
+				Framebuffer = 0;
+				return;
+			}
 			if (ColorTexture != 0)
 			{
 				GL.DeleteTexture(ColorTexture);
