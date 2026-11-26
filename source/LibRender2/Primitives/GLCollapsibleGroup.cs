@@ -142,17 +142,10 @@ namespace LibRender2.Primitives
 			Size = new Vector2(Size.X, (float)(y - 4f));
 		}
 
-		/// <summary>True on the grip or the empty title area, false on any button or control</summary>
+		/// <summary>True only while the pointer is on the grip icon; the title and empty header space are not drag handles</summary>
 		public bool IsOnDragGrip(int x, int y)
 		{
-			if (x < header.Location.X || x > header.Location.X + header.Size.X ||
-			    y < header.Location.Y || y > header.Location.Y + header.Size.Y) return false;
-			for (int i = 1; i < header.Children.Count; i++)
-			{
-				// Index 2 is the title label, which stays draggable.
-				if (i != 2 && header.Children[i].HitTest(x, y)) return false;
-			}
-			return true;
+			return IsVisible && Enabled && grip.IsVisible && grip.HitTest(x, y);
 		}
 
 		/// <summary>Claims the press so a parent list can start a drag; commit happens on release</summary>
