@@ -260,7 +260,7 @@ namespace LibRender2.Primitives
                                 : Expanded ? new Color128(0.22f, 0.22f, 0.26f, 1f) : BackgroundColor;
                         Renderer.Rectangle.DrawRounded(null, Location, Size, 6f, boxBg);
                         // Draw border
-                        Color128 border = dimmed ? new Color128(0.25f, 0.25f, 0.25f, 1f) : AccentColor;
+                        Color128 border = dimmed ? new Color128(0.25f, 0.25f, 0.25f, 1f) : GLTheme.Accent;
                         Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X, 1.0), 6f, border);
                         // Draw swatch
                         float swatchY = (float)(Location.Y + (Size.Y - 18) / 2);

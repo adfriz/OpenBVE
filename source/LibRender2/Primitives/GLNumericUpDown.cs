@@ -50,7 +50,7 @@ namespace LibRender2.Primitives
 
                         // Draw active/edit border
                         Color128 borderColor = dimmed ? new Color128(0.25f, 0.25f, 0.25f, 1f)
-                                : IsEditing ? Color128.Orange : AccentColor;
+                                : IsEditing ? Color128.Orange : GLTheme.Accent;
                         Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X - 34, 1.0), 4f, borderColor);
 
                         string textToDraw = IsEditing ? currentInputString + "|" : Value.ToString(ValueFormat);
