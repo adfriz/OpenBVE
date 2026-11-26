@@ -17,6 +17,7 @@ uniform float uFadeNear;
 uniform float uFadeFar;
 uniform float uNear;
 uniform float uFar;
+uniform vec2 uResolution;  // full scene resolution, written by AoPass composite
 uniform int uDebugView;
 
 in vec2 vUv;
@@ -52,13 +53,29 @@ void main()
 		float viewDist = LinearizeDepth(d);
 		ao = mix(1.0, ao, clamp(1.0 - smoothstep(uFadeNear, uFadeFar, viewDist), 0.0, 1.0));
 	}
+	// Alpha-tested foliage is a checkerboard of depth discontinuities. A depth-only
+	// estimator reads those gaps as deep occlusion and darkens the leaves into a
+	// dithered "shrinking" silhouette. Fade AO on pixels with a large local depth
+	// spread, while keeping it on solid surfaces.
+	vec2 texel = 1.0 / max(uResolution, vec2(1.0));
+	float centreView = LinearizeDepth(d);
+	float spread = 0.0;
+	spread += abs(LinearizeDepth(texture(uDepth, vUv + vec2(texel.x, 0.0)).r) - centreView);
+	spread += abs(LinearizeDepth(texture(uDepth, vUv - vec2(texel.x, 0.0)).r) - centreView);
+	spread += abs(LinearizeDepth(texture(uDepth, vUv + vec2(0.0, texel.y)).r) - centreView);
+	spread += abs(LinearizeDepth(texture(uDepth, vUv - vec2(0.0, texel.y)).r) - centreView);
+	float detailGuard = clamp(spread / max(centreView * 0.25, 0.05), 0.0, 1.0);
+
 	ao = clamp(ao, clamp(uShadowClamp, 0.0, 1.0), 1.0);
+	ao = mix(ao, 1.0, detailGuard * 0.7);
 	float k = clamp(uIntensity, 0.0, 2.0);
 	float aoM = mix(1.0, ao, k);
 
 	if (uDebugView == 1)
 	{
-		color.rgb = vec3(aoM);
+		// Gamma-encode the AO buffer: raw AO is mostly below 0.5 and looks like a
+		// uniformly dark screen, hiding the very occlusion detail this view shows.
+		color.rgb = vec3(pow(clamp(aoM, 0.0, 1.0), 0.4545));
 	}
 	else
 	{
