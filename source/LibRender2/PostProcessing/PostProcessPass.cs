@@ -44,6 +44,20 @@ namespace LibRender2.PostProcessing
 
 		/// <summary>User-tuneable parameters exposed by this pass in the options UI. Null means none.</summary>
 		public virtual IList<PostProcessTuning> Tunings => null;
+
+		/// <summary>Restores every exposed tuning to the value it had when the pass was created.</summary>
+		public void ResetToDefaults()
+		{
+			IList<PostProcessTuning> tunings = Tunings;
+			if (tunings == null)
+			{
+				return;
+			}
+			for (int i = 0; i < tunings.Count; i++)
+			{
+				tunings[i].Reset();
+			}
+		}
 	}
 
 	/// <summary>One user-tuneable parameter of a post-processing pass.</summary>
@@ -58,6 +72,14 @@ namespace LibRender2.PostProcessing
 		public bool IsBoolean { get; }
 		/// <summary>When set, the UI shows a dropdown of these names instead of a numeric slider.</summary>
 		public string[] Options { get; }
+		/// <summary>Value captured when the tuning was created, used by the per-pass reset button.</summary>
+		public float Default { get; }
+
+		/// <summary>Restores this tuning to its creation-time value.</summary>
+		public void Reset()
+		{
+			Set(Default);
+		}
 
 		public PostProcessTuning(string name, float min, float max, Func<float> get, Action<float> set)
 			: this(name, min, max, get, set, false, null)
@@ -84,6 +106,7 @@ namespace LibRender2.PostProcessing
 			Set = set;
 			IsBoolean = isBoolean;
 			Options = options;
+			Default = get != null ? get() : 0.0f;
 		}
 	}
 
@@ -95,6 +118,7 @@ namespace LibRender2.PostProcessing
 		// Most pass parameters are static tunings. Skipping unchanged ProgramUniform calls
 		// matters when a long chain is enabled, as every pass writes the same values each frame.
 		private readonly Dictionary<int, float> lastScalars = new Dictionary<int, float>();
+		private readonly Dictionary<int, int> lastIntegers = new Dictionary<int, int>();
 		private readonly Dictionary<int, Vector4> lastVectors = new Dictionary<int, Vector4>();
 		private int sourceLocation = -1;
 		private int strengthLocation = -1;
@@ -127,10 +151,24 @@ namespace LibRender2.PostProcessing
 			lastScalars[location] = value;
 		}
 
-		/// <summary>Sets an extra integer uniform (e.g. a sampler unit) on the material's program.</summary>
+		/// <summary>
+		/// Sets an extra integer uniform on the material's program. Samplers and int flags must
+		/// use the integer ProgramUniform overload - sending them through SetFloat() would call
+		/// ProgramUniform1f, which silently leaves samplers bound to the wrong texture unit.
+		/// </summary>
 		internal void SetInt(string name, int value)
 		{
-			SetFloat(name, value);
+			int location = Location(name);
+			if (location == -1)
+			{
+				return;
+			}
+			if (lastIntegers.TryGetValue(location, out int previous) && previous == value)
+			{
+				return;
+			}
+			GL.ProgramUniform1(shader.Handle, location, value);
+			lastIntegers[location] = value;
 		}
 
 		internal void SetFloatArray(string name, float[] values)
