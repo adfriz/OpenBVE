@@ -49,6 +49,8 @@ namespace LibRender2.PostProcessing
 		private bool disposed;
 		private bool loggedFrame;
 		private bool loggedUpscalerBypass;
+		private bool bypassFrame;
+		private int preUpscaleDepth;
 
 		/// <summary>Whether the compositor's targets were created successfully.</summary>
 		public bool Available { get; private set; }
@@ -77,7 +79,9 @@ namespace LibRender2.PostProcessing
 		public const int DepthTextureUnit = 1;
 
 		/// <summary>Depth texture of the scene target, readable by effects such as depth of field.</summary>
-		public int SceneDepthTexture => buffers.Count > 0 ? buffers[0].DepthTexture : 0;
+		public int SceneDepthTexture => preUpscaleDepth != 0
+			? preUpscaleDepth
+			: (buffers.Count > 0 ? buffers[0].DepthTexture : 0);
 
 		/// <summary>Frame counter used by temporal effects when advancing their history.</summary>
 		public int FrameNumber => frameNumber;
@@ -185,12 +189,18 @@ namespace LibRender2.PostProcessing
 			return Math.Max(1, (int)Math.Round(extent * scale));
 		}
 
+		/// <summary>True when a pass will actually change the image (enabled and not neutral).</summary>
+		private static bool IsActive(PostProcessPass pass)
+		{
+			return pass.Enabled && !pass.IsNoOp;
+		}
+
 		private int ChainSteps()
 		{
 			int steps = colorMode == CompositorColorMode.HdrInternal ? 1 : 0;
 			for (int i = 0; i < passes.Count; i++)
 			{
-				if (passes[i].Enabled)
+				if (IsActive(passes[i]))
 				{
 					steps++;
 				}
@@ -271,6 +281,37 @@ namespace LibRender2.PostProcessing
 				passes.Add(aoPass);
 				aoPass.Enabled = renderer.currentOptions.AoMode != OpenBveApi.Graphics.AmbientOcclusionMode.Off
 					&& renderer.Capabilities != null && renderer.Capabilities.IsAtLeast(4, 3);
+				// These single-pass effects are cheap enough to register together. All are
+				// opt-in: the UI lists them automatically and the cfg stores enable state and
+				// tunings by name, so nothing changes for existing setups.
+				passes.Add(new FxaaPass());
+				passes.Add(new ColorGradePass());
+				passes.Add(new SharpenPass());
+				passes.Add(new FilmGrainPass());
+				passes.Add(new ChromaticAberrationPass());
+				passes.Add(new LensDistortionPass());
+				passes.Add(new BloomPass());
+				passes.Add(new ScanlinePass());
+				passes.Add(new SoftFocusPass());
+				passes.Add(new PixelatePass());
+				passes.Add(new WaveDistortionPass());
+				// ReShade / Lightroom-style photo-mode controls and film emulations.
+				passes.Add(new WhiteBalancePass());
+				passes.Add(new LevelsPass());
+				passes.Add(new HighlightsShadowsPass());
+				passes.Add(new VibrancePass());
+				passes.Add(new SplitTonePass());
+				passes.Add(new HueShiftPass());
+				passes.Add(new MonochromePass());
+				passes.Add(new SepiaPass());
+				passes.Add(new LetterboxPass());
+				passes.Add(new RadialBlurPass());
+				passes.Add(new PosterizePass());
+				passes.Add(new HalftonePass());
+				passes.Add(new EdgeOutlinePass());
+				passes.Add(new KaleidoscopePass());
+				passes.Add(new DpxPass());
+				passes.Add(new TechnicolorPass());
 				downsampler?.Dispose();
 				downsampler = new SinglePassDownsampler(renderer);
 				Available = true;
@@ -332,11 +373,14 @@ namespace LibRender2.PostProcessing
 			}
 		}
 
-		/// <summary>Borrows one pooled target per intermediate chain step for this frame.</summary>
+		/// <summary>
+		/// Borrows at most two pooled targets: the chain ping-pongs between them. With many
+		/// effects enabled this keeps GPU memory flat instead of allocating one full-size target
+		/// per pass.
+		/// </summary>
 		private void AcquireChainTargets()
 		{
-			// Every step writes to its own target; the final blit always goes straight to screen.
-			int needed = ChainSteps();
+			int needed = Math.Min(2, ChainSteps());
 			PostTargetDesc desc = new PostTargetDesc("chain", RenderTargetFormat.Sdr, PostTargetScale.Full);
 			while (buffers.Count - 1 < needed)
 			{
@@ -371,6 +415,7 @@ namespace LibRender2.PostProcessing
 		/// <summary>Binds the offscreen scene target. Call before the scene is drawn.</summary>
 		public void BeginFrame(int frameWidth, int frameHeight)
 		{
+			bypassFrame = false;
 			// The upscaler owns the scene target while active: it renders low-res, applies
 			// AO before EASU/RCAS and presents to the window itself. Running the chain here
 			// would read an empty scene target (and break the upscaler's target restore).
@@ -385,6 +430,13 @@ namespace LibRender2.PostProcessing
 			}
 			if (!Enabled || frameWidth < 1 || frameHeight < 1)
 			{
+				return;
+			}
+			// With no active effect in SDR there is nothing to composite: draw straight to the
+			// window and skip both the offscreen render and the presentation blit.
+			if (colorMode == CompositorColorMode.Sdr && ChainSteps() == 0)
+			{
+				bypassFrame = true;
 				return;
 			}
 			// A previous frame might have ended early; never hand out the same target twice.
@@ -433,26 +485,30 @@ namespace LibRender2.PostProcessing
 		}
 
 		/// <summary>
-		/// Binds an intermediate target for all but the final chain step. The final step goes
-		/// straight to the window, so enabling one effect costs one draw call, not pass + blit.
+		/// Binds the next free intermediate target. At most two exist, so they alternate: a pass
+		/// never samples the texture it is writing to. When only one step is active, the same
+		/// single target is reused every frame.
 		/// </summary>
-		private void BindChainTarget(bool last, ref int nextBuffer, out RenderTarget destination)
+		private RenderTarget BindNextTarget(ref int writeIndex)
 		{
-			if (last)
+			int index = buffers.Count > 2 ? writeIndex : 1;
+			RenderTarget destination = buffers[index];
+			destination.Bind();
+			if (buffers.Count > 2)
 			{
-				BindScreen();
-				destination = null;
+				writeIndex = index == 1 ? 2 : 1;
 			}
-			else
-			{
-				destination = buffers[nextBuffer++];
-				destination.Bind();
-			}
+			return destination;
 		}
 
 		/// <summary>Runs the pass chain and presents the result to the default framebuffer.</summary>
 		public void EndFrame()
 		{
+			if (bypassFrame)
+			{
+				bypassFrame = false;
+				return;
+			}
 			if (!Enabled || (renderer.Upscaler != null && renderer.Upscaler.Active))
 			{
 				return;
@@ -469,32 +525,51 @@ namespace LibRender2.PostProcessing
 				GL.Disable(EnableCap.DepthTest);
 				GL.Disable(EnableCap.CullFace);
 				GL.Disable(EnableCap.Blend);
-				int nextBuffer = 0;
-				RenderTarget current = buffers[nextBuffer++];
+				int writeIndex = 1;
+				RenderTarget current = buffers[0];
+				int lastActive = -1;
+				for (int i = 0; i < passes.Count; i++)
+				{
+					if (IsActive(passes[i]))
+					{
+						lastActive = i;
+					}
+				}
 				if (colorMode == CompositorColorMode.HdrInternal)
 				{
 					// Float scene -> display-linear SDR. gamma is encoded in the final blit.
-					BindChainTarget(false, ref nextBuffer, out RenderTarget destination);
+					RenderTarget destination = BindNextTarget(ref writeIndex);
 					toneMapPass.Execute(renderer, current);
 					current = destination;
 				}
 				for (int i = 0; i < passes.Count; i++)
 				{
-					if (!passes[i].Enabled)
+					if (!IsActive(passes[i]))
 					{
 						continue;
 					}
-					BindChainTarget(false, ref nextBuffer, out RenderTarget destination);
+					// In SDR the final blit is an identity copy. Let the last effect write
+					// straight to the window and drop that whole full-screen pass.
+					if (colorMode == CompositorColorMode.Sdr && i == lastActive)
+					{
+						BindScreen();
+						passes[i].Execute(renderer, current);
+						current = null;
+						continue;
+					}
+					RenderTarget destination = BindNextTarget(ref writeIndex);
 					passes[i].Execute(renderer, current);
 					current = destination;
 				}
-				// Gamma correction is the very last step, after every effect (GPU Gems 3 ch.24).
-				// The final blit must target the default framebuffer: otherwise it samples the
-				// very texture that is still attached to the bound FBO (undefined, flickers),
-				// and the screen is never presented. Restored after 31cb908c5 dropped it.
-				finalPass.EncodeGamma = colorMode == CompositorColorMode.HdrInternal;
-				BindScreen();
-				finalPass.Execute(renderer, current);
+				if (current != null)
+				{
+					// Gamma correction is the very last step, after every effect (GPU Gems 3
+					// ch.24). The blit must target the default framebuffer: sampling the texture
+					// still attached to the bound FBO is undefined and leaves the screen blank.
+					finalPass.EncodeGamma = colorMode == CompositorColorMode.HdrInternal;
+					BindScreen();
+					finalPass.Execute(renderer, current);
+				}
 			}
 			catch (Exception ex)
 			{
@@ -511,6 +586,206 @@ namespace LibRender2.PostProcessing
 				if (depthTest) GL.Enable(EnableCap.DepthTest); else GL.Disable(EnableCap.DepthTest);
 				if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
 				if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
+				renderer.lastVAO = -1;
+				renderer.LastBoundTexture = null;
+			}
+		}
+
+		/// <summary>True when an active effect needs full resolution and must run after the upscale.</summary>
+		public bool HasFullResolutionPasses
+		{
+			get
+			{
+				if (!Enabled)
+				{
+					return false;
+				}
+				for (int i = 0; i < passes.Count; i++)
+				{
+					if (IsActive(passes[i]) && !passes[i].LowResolutionSuitable && passes[i] != AmbientOcclusion)
+					{
+						return true;
+					}
+				}
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Runs the enabled pass chain on the upscaler's low-resolution scene, before EASU/RCAS.
+		/// Effects execute at render resolution, so a long chain costs the same as it would
+		/// without upscaling and the upscale pass sharpens their result. AO is excluded because
+		/// the upscaler already applies it through its own before-upscale path. Returns the scene
+		/// texture unchanged when nothing is active, so this is free in that case.
+		/// </summary>
+		public int ProcessBeforeUpscale(BaseRenderer renderer, int sceneTexture, int depthTexture, int width, int height)
+		{
+			if (!Enabled || sceneTexture == 0 || width < 1 || height < 1)
+			{
+				return sceneTexture;
+			}
+			ReleaseFrameTargets();
+			int active = 0;
+			for (int i = 0; i < passes.Count; i++)
+			{
+				if (IsActive(passes[i]) && passes[i].LowResolutionSuitable && passes[i] != AmbientOcclusion)
+				{
+					active++;
+				}
+			}
+			if (active == 0)
+			{
+				return sceneTexture;
+			}
+			frameNumber++;
+			int targets = Math.Min(2, active);
+			PostTargetDesc desc = new PostTargetDesc("pre-upscale", RenderTargetFormat.Sdr, PostTargetScale.Full);
+			RenderTarget[] scratch = new RenderTarget[targets];
+			for (int i = 0; i < targets; i++)
+			{
+				scratch[i] = pool.Acquire(desc, width, height);
+				frameTargets.Add(scratch[i]);
+			}
+			RenderTarget source = RenderTarget.Wrap(sceneTexture, depthTexture, width, height);
+			preUpscaleDepth = depthTexture;
+			bool depthTest = GL.IsEnabled(EnableCap.DepthTest);
+			bool cullFace = GL.IsEnabled(EnableCap.CullFace);
+			bool blend = GL.IsEnabled(EnableCap.Blend);
+			int write = 0;
+			try
+			{
+				GL.Disable(EnableCap.DepthTest);
+				GL.Disable(EnableCap.CullFace);
+				GL.Disable(EnableCap.Blend);
+				for (int i = 0; i < passes.Count; i++)
+				{
+					if (!IsActive(passes[i]) || !passes[i].LowResolutionSuitable || passes[i] == AmbientOcclusion)
+					{
+						continue;
+					}
+					RenderTarget destination = scratch[write];
+					destination.Bind();
+					passes[i].Execute(renderer, source);
+					source = destination;
+					if (targets > 1)
+					{
+						write = write == 0 ? 1 : 0;
+					}
+				}
+				return source.ColorTexture;
+			}
+			catch (Exception ex)
+			{
+				renderer.fileSystem?.AppendToLogFile("[PostFX] Pre-upscale chain failed, using scene directly: " + ex.Message);
+				return sceneTexture;
+			}
+			finally
+			{
+				if (depthTest) GL.Enable(EnableCap.DepthTest); else GL.Disable(EnableCap.DepthTest);
+				if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
+				if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
+				preUpscaleDepth = 0;
+				GL.BindVertexArray(0);
+				TextureBinder.ResetActiveUnit();
+				renderer.lastVAO = -1;
+				renderer.LastBoundTexture = null;
+			}
+		}
+
+		/// <summary>
+		/// Runs high-frequency effects (AA, sharpen, grain, channel separation, scanlines, ...) on
+		/// the finished full-resolution upscaled image and presents the result to the window.
+		/// Keeping these after the upscale is what preserves their detail instead of letting the
+		/// upscaler blur it away as noise.
+		/// </summary>
+		public void ProcessAfterUpscale(BaseRenderer renderer, int upscaledTexture, int width, int height)
+		{
+			if (!Enabled || upscaledTexture == 0 || width < 1 || height < 1)
+			{
+				return;
+			}
+			ReleaseFrameTargets();
+			int active = 0;
+			int lastActive = -1;
+			for (int i = 0; i < passes.Count; i++)
+			{
+				if (IsActive(passes[i]) && !passes[i].LowResolutionSuitable && passes[i] != AmbientOcclusion)
+				{
+					active++;
+					lastActive = i;
+				}
+			}
+			if (active == 0)
+			{
+				return;
+			}
+			int targets = Math.Min(2, active);
+			PostTargetDesc desc = new PostTargetDesc("post-upscale", RenderTargetFormat.Sdr, PostTargetScale.Full);
+			RenderTarget[] scratch = new RenderTarget[targets];
+			for (int i = 0; i < targets; i++)
+			{
+				scratch[i] = pool.Acquire(desc, width, height);
+				frameTargets.Add(scratch[i]);
+			}
+			RenderTarget current = RenderTarget.Wrap(upscaledTexture, 0, width, height);
+			bool depthTest = GL.IsEnabled(EnableCap.DepthTest);
+			bool cullFace = GL.IsEnabled(EnableCap.CullFace);
+			bool blend = GL.IsEnabled(EnableCap.Blend);
+			int write = 0;
+			try
+			{
+				GL.Disable(EnableCap.DepthTest);
+				GL.Disable(EnableCap.CullFace);
+				GL.Disable(EnableCap.Blend);
+				for (int i = 0; i < passes.Count; i++)
+				{
+					if (!IsActive(passes[i]) || passes[i].LowResolutionSuitable || passes[i] == AmbientOcclusion)
+					{
+						continue;
+					}
+					if (i == lastActive)
+					{
+						GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+						GL.Viewport(0, 0, width, height);
+						passes[i].Execute(renderer, current);
+						current = null;
+						continue;
+					}
+					RenderTarget destination = scratch[write];
+					destination.Bind();
+					passes[i].Execute(renderer, current);
+					current = destination;
+					if (targets > 1)
+					{
+						write = write == 0 ? 1 : 0;
+					}
+				}
+			}
+			catch (Exception ex)
+			{
+				renderer.fileSystem?.AppendToLogFile("[PostFX] Post-upscale chain failed: " + ex.Message);
+				try
+				{
+					// Still present the finished upscale rather than leaving a stale window.
+					GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+					GL.Viewport(0, 0, width, height);
+					finalPass.EncodeGamma = false;
+					finalPass.Execute(renderer, RenderTarget.Wrap(upscaledTexture, 0, width, height));
+				}
+				catch
+				{
+					// Nothing else can be done without breaking the frame.
+				}
+			}
+			finally
+			{
+				if (depthTest) GL.Enable(EnableCap.DepthTest); else GL.Disable(EnableCap.DepthTest);
+				if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
+				if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
+				GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+				GL.Viewport(0, 0, width, height);
+				GL.BindVertexArray(0);
+				TextureBinder.ResetActiveUnit();
 				renderer.lastVAO = -1;
 				renderer.LastBoundTexture = null;
 			}

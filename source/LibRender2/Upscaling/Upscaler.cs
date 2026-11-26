@@ -22,6 +22,7 @@
 //(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 //SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+using LibRender2.PostProcessing;
 using OpenBveApi;
 using OpenBveApi.Graphics;
 using OpenBveApi.Hosts;
@@ -65,6 +66,8 @@ namespace LibRender2.Upscaling
                 private int msaaFbo;
                 private int msaaColorRbo;
                 private int msaaDepthRbo;
+                // Full-resolution image used when high-frequency post effects must run after upscaling.
+                private RenderTarget afterTarget;
 
                 // --- uniform locations (cached once per program) ---
                 private int uSrcLoc;
@@ -338,15 +341,38 @@ namespace LibRender2.Upscaling
                         // The compositor is bypassed while we own the scene target, so this is
                         // the only point where AO can be combined with upscaling.
                         int sourceTexture = sceneTexture;
-                        if (renderer.Compositor != null && renderer.Compositor.AmbientOcclusion != null
-                                && renderer.Compositor.AmbientOcclusion.Enabled)
+                        Compositor compositor = renderer.Compositor;
+                        if (compositor != null)
                         {
-                                sourceTexture = renderer.Compositor.AmbientOcclusion.ApplyBeforeUpscale(
-                                        renderer, sceneTexture, sceneDepthTexture, configuredSceneW, configuredSceneH);
+                                if (compositor.AmbientOcclusion != null && compositor.AmbientOcclusion.Enabled
+                                        && !compositor.AmbientOcclusion.IsNoOp)
+                                {
+                                        sourceTexture = compositor.AmbientOcclusion.ApplyBeforeUpscale(
+                                                renderer, sceneTexture, sceneDepthTexture, configuredSceneW, configuredSceneH);
+                                }
+                                // Photo-mode effects run at render resolution before EASU/RCAS,
+                                // so a long chain costs no more than it does without upscaling.
+                                // With no active pass the source texture is returned untouched.
+                                sourceTexture = compositor.ProcessBeforeUpscale(renderer, sourceTexture,
+                                        sceneDepthTexture, configuredSceneW, configuredSceneH);
                         }
 
-                        // 2. Upscale + sharpen into the previous target (window or post FX scene)
-                        RestoreCallerTarget(windowW, windowH);
+                        // 2. Upscale + sharpen. High-frequency post effects need the finished
+                        // full-resolution image, so render into an offscreen target for them.
+                        bool afterPasses = compositor != null && compositor.HasFullResolutionPasses;
+                        if (afterPasses)
+                        {
+                                if (afterTarget == null || afterTarget.Width != windowW || afterTarget.Height != windowH)
+                                {
+                                        afterTarget?.Dispose();
+                                        afterTarget = new RenderTarget(windowW, windowH, false, RenderTargetFormat.Sdr);
+                                }
+                                afterTarget.Bind();
+                        }
+                        else
+                        {
+                                RestoreCallerTarget(windowW, windowH);
+                        }
 
                         // Save blend factors and set clean raster state for the fullscreen pass
                         BlendingFactor srcFactor = renderer.GetBlendSrcFactor();
@@ -437,6 +463,12 @@ namespace LibRender2.Upscaling
                         {
                                 GL.Enable(EnableCap.Blend);
                                 GL.BlendFunc(srcFactor, dstFactor);
+                        }
+
+                        if (afterPasses)
+                        {
+                                RestoreCallerTarget(windowW, windowH);
+                                compositor.ProcessAfterUpscale(renderer, afterTarget.ColorTexture, windowW, windowH);
                         }
                 }
 
@@ -700,6 +732,8 @@ namespace LibRender2.Upscaling
                                 GL.DeleteTexture(sceneTexture);
                                 sceneTexture = 0;
                         }
+                        afterTarget?.Dispose();
+                        afterTarget = null;
                         uploadedUniforms = default(UniformConfig);
                         havePreviousTarget = false;
                 }
