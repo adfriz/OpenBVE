@@ -42,8 +42,37 @@ namespace LibRender2.PostProcessing
 		{
 		}
 
-		/// <summary>User-tuneable parameters exposed by this pass in the options UI. Null means none.</summary>
-		public virtual IList<PostProcessTuning> Tunings => null;
+		private IList<PostProcessTuning> tunings;
+
+		/// <summary>
+		/// User-tuneable parameters exposed by this pass in the options UI. The instances are
+		/// created once and reused: passes build fresh tuning objects on every call, and caching
+		/// them keeps each <see cref="PostProcessTuning.Default"/> stable so change detection and
+		/// reset actually work.
+		/// </summary>
+		public IList<PostProcessTuning> Tunings => tunings ?? (tunings = CreateTunings() ?? new PostProcessTuning[0]);
+
+		/// <summary>Creates this pass's tuning objects; called once by <see cref="Tunings"/>.</summary>
+		protected virtual IList<PostProcessTuning> CreateTunings()
+		{
+			return null;
+		}
+
+		/// <summary>True when at least one tuning differs from its creation-time default.</summary>
+		public bool IsModified
+		{
+			get
+			{
+				IList<PostProcessTuning> tunings = Tunings;
+				if (tunings == null) return false;
+				for (int i = 0; i < tunings.Count; i++)
+				{
+					PostProcessTuning tuning = tunings[i];
+					if (System.Math.Abs(tuning.Get() - tuning.Default) > 0.0001f) return true;
+				}
+				return false;
+			}
+		}
 
 		/// <summary>Restores every exposed tuning to the value it had when the pass was created.</summary>
 		public void ResetToDefaults()

@@ -65,7 +65,7 @@ namespace LibRender2.Primitives
 		/// Builds one row for a post-processing tuning: switch, dropdown or slider depending on
 		/// the tuning's type. The row writes straight back into the tuning when edited.
 		/// </summary>
-		public static GLHBoxContainer CreateTuningRow(BaseRenderer renderer, PostProcessTuning tuning)
+		public static GLHBoxContainer CreateTuningRow(BaseRenderer renderer, PostProcessTuning tuning, Action onChanged = null)
 		{
 			GLHBoxContainer row = CreateRow(renderer, tuning.Name);
 			if (tuning.IsBoolean)
@@ -74,12 +74,17 @@ namespace LibRender2.Primitives
 				{
 					var toggle = (GLToggle)s;
 					tuning.Set(toggle.Checked ? 1.0f : 0.0f);
+					onChanged?.Invoke();
 				});
 			}
 			else if (tuning.Options != null)
 			{
 				int selected = Math.Min(tuning.Options.Length - 1, Math.Max(0, (int)tuning.Get()));
-				AddDropdown(row, renderer, tuning.Options, selected, (s, e) => tuning.Set(((GLDropdown)s).SelectedIndex));
+				AddDropdown(row, renderer, tuning.Options, selected, (s, e) =>
+				{
+					tuning.Set(((GLDropdown)s).SelectedIndex);
+					onChanged?.Invoke();
+				});
 			}
 			else
 			{
@@ -87,9 +92,45 @@ namespace LibRender2.Primitives
 				AddSlider(row, renderer, tuning.Min, tuning.Max, tuning.Get(), (s, e) =>
 				{
 					tuning.Set((float)((GLSlider)s).Value);
+					onChanged?.Invoke();
 				}, format);
 			}
 			return row;
+		}
+
+		/// <summary>
+		/// Gives every row in a container the same label and control column, including rows
+		/// nested inside collapsible groups. Applied to option tabs and to each group's details.
+		/// </summary>
+		public static void AlignRows(GLContainer container, float innerWidth, float rowHeight, float minLabelWidth = 40f)
+		{
+			float maxControlWidth = 0f;
+			foreach (GLControl child in container.Children)
+			{
+				if (child is GLHBoxContainer row && row.Children.Count >= 2)
+				{
+					float need = Math.Min(row.Children[1].DesiredWidth, Math.Max(0f, innerWidth - row.Spacing - minLabelWidth));
+					if (need > maxControlWidth) maxControlWidth = need;
+				}
+			}
+			foreach (GLControl child in container.Children)
+			{
+				if (child is GLHBoxContainer row)
+				{
+					row.Size = new Vector2(innerWidth, rowHeight);
+					if (row.Children.Count >= 2)
+					{
+						float labelWidth = Math.Max(0f, innerWidth - row.Spacing - maxControlWidth);
+						row.Children[0].Size = new Vector2(labelWidth, rowHeight);
+						row.Children[1].Size = new Vector2(maxControlWidth, rowHeight);
+					}
+				}
+				else if (child is GLCollapsibleGroup group)
+				{
+					// Detail rows inside a group are inset, so they get a slightly narrower column.
+					AlignRows(group, innerWidth - 8f, rowHeight, minLabelWidth);
+				}
+			}
 		}
 	}
 }

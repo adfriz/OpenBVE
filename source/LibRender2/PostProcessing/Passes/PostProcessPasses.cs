@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using OpenTK;
 using OpenTK.Graphics.OpenGL;
@@ -203,7 +203,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool LowResolutionSuitable => true;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Focus distance", 0.5f, 500.0f, () => FocusDistance, v => FocusDistance = v),
 			new PostProcessTuning("Focus range", 1.0f, 500.0f, () => FocusRange, v => FocusRange = v),
@@ -391,7 +391,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => Strength <= 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Strength", 0.0f, 1.0f, () => Strength, v => Strength = v),
 			new PostProcessTuning("Edge threshold", 0.01f, 0.5f, () => EdgeThreshold, v => EdgeThreshold = v),
@@ -467,7 +467,7 @@ namespace LibRender2.PostProcessing.Passes
 		public override bool IsNoOp => Strength <= 0.0f
 			|| (Brightness == 0.0f && Contrast == 1.0f && Saturation == 1.0f);
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Strength", 0.0f, 1.0f, () => Strength, v => Strength = v),
 			new PostProcessTuning("Brightness", -0.25f, 0.25f, () => Brightness, v => Brightness = v),
@@ -531,7 +531,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => Strength <= 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Strength", 0.0f, 2.0f, () => Strength, v => Strength = v),
 			new PostProcessTuning("Threshold", 0.0f, 0.2f, () => Threshold, v => Threshold = v)
@@ -592,7 +592,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => Strength <= 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Strength", 0.0f, 0.15f, () => Strength, v => Strength = v),
 			new PostProcessTuning("Grain size", 1.0f, 4.0f, () => GrainSize, v => GrainSize = v)
@@ -653,7 +653,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => Strength <= 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Strength", 0.0f, 0.02f, () => Strength, v => Strength = v),
 			new PostProcessTuning("Inner radius", 0.0f, 0.5f, () => InnerRadius, v => InnerRadius = v)
@@ -713,7 +713,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => Math.Abs(Strength) < 0.0001f && Math.Abs(Scale - 1.0f) < 0.0001f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Distortion", -0.5f, 0.5f, () => Strength, v => Strength = v),
 			new PostProcessTuning("Zoom", 0.5f, 1.5f, () => Scale, v => Scale = v)
@@ -780,7 +780,7 @@ namespace LibRender2.PostProcessing.Passes
 		public override bool LowResolutionSuitable => true;
 		public override bool IsNoOp => Strength <= 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Strength", 0.0f, 2.0f, () => Strength, v => Strength = v),
 			new PostProcessTuning("Threshold", 0.0f, 1.0f, () => Threshold, v => Threshold = v),
@@ -843,7 +843,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => Strength <= 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Strength", 0.0f, 1.0f, () => Strength, v => Strength = v),
 			new PostProcessTuning("Lines", 100.0f, 2000.0f, () => Lines, v => Lines = v)
@@ -904,7 +904,7 @@ namespace LibRender2.PostProcessing.Passes
 		public override bool LowResolutionSuitable => true;
 		public override bool IsNoOp => Strength <= 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Strength", 0.0f, 1.0f, () => Strength, v => Strength = v),
 			new PostProcessTuning("Radius (px)", 0.5f, 8.0f, () => Radius, v => Radius = v)
@@ -959,7 +959,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => BlockSize <= 1.01f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Block size", 1.0f, 16.0f, () => BlockSize, v => BlockSize = v)
 		};
@@ -1025,7 +1025,7 @@ namespace LibRender2.PostProcessing.Passes
 		public override bool LowResolutionSuitable => true;
 		public override bool IsNoOp => Strength <= 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Strength", 0.0f, 0.02f, () => Strength, v => Strength = v),
 			new PostProcessTuning("Frequency", 1.0f, 20.0f, () => Frequency, v => Frequency = v),

@@ -107,7 +107,7 @@ namespace LibRender2.PostProcessing.Passes
 		}
 
 		/// <inheritdoc/>
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Method", new[] { "GTAO", "VBAO" },
 				() => renderer.currentOptions.AoMode == AmbientOcclusionMode.Vbao ? 1.0f : 0.0f,
