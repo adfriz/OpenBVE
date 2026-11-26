@@ -32,7 +32,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => temperature == 0.0f && tint == 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Temperature", -1.0f, 1.0f, () => Temperature, v => Temperature = v),
 			new PostProcessTuning("Tint", -1.0f, 1.0f, () => Tint, v => Tint = v)
@@ -79,7 +79,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => black == 0.0f && white == 1.0f && gamma == 1.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Black point", 0.0f, 0.5f, () => Black, v => Black = v),
 			new PostProcessTuning("White point", 0.5f, 1.5f, () => White, v => White = v),
@@ -122,7 +122,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => highlights == 0.0f && shadows == 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Highlights", -1.0f, 1.0f, () => Highlights, v => Highlights = v),
 			new PostProcessTuning("Shadows", -1.0f, 1.0f, () => Shadows, v => Shadows = v)
@@ -158,7 +158,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => amount == 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Amount", -1.0f, 1.0f, () => Amount, v => Amount = v)
 		};
@@ -187,7 +187,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => amount == 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Amount", 0.0f, 1.0f, () => Amount, v => Amount = v)
 		};
@@ -215,7 +215,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => angle == 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Angle (deg)", -180.0f, 180.0f, () => Angle, v => Angle = v)
 		};
@@ -267,7 +267,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => amount == 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Strength", 0.0f, 1.0f, () => Amount, v => Amount = v),
 			new PostProcessTuning("Red weight", 0.0f, 1.0f, () => Red, v => Red = v),
@@ -304,7 +304,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => amount == 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Amount", 0.0f, 1.0f, () => Amount, v => Amount = v)
 		};
@@ -332,7 +332,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => height >= 1.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Visible height", 0.4f, 1.0f, () => Height, v => Height = v)
 		};
@@ -379,7 +379,7 @@ namespace LibRender2.PostProcessing.Passes
 		public override bool LowResolutionSuitable => true;
 		public override bool IsNoOp => amount <= 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Strength", 0.0f, 0.1f, () => Amount, v => Amount = v),
 			new PostProcessTuning("Centre X", 0.0f, 1.0f, () => CentreX, v => CentreX = v),
@@ -412,7 +412,7 @@ namespace LibRender2.PostProcessing.Passes
 			Enabled = false;
 		}
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Levels", 2.0f, 16.0f, () => Levels, v => Levels = v)
 		};
@@ -452,7 +452,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => amount <= 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Strength", 0.0f, 1.0f, () => Amount, v => Amount = v),
 			new PostProcessTuning("Dot size", 2.0f, 16.0f, () => Scale, v => Scale = v)
@@ -494,7 +494,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => amount <= 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Strength", 0.0f, 1.0f, () => Amount, v => Amount = v),
 			new PostProcessTuning("Threshold", 0.0f, 0.5f, () => Threshold, v => Threshold = v)
@@ -536,7 +536,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => amount <= 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Strength", 0.0f, 1.0f, () => Amount, v => Amount = v),
 			new PostProcessTuning("Segments", 2.0f, 16.0f, () => Segments, v => Segments = v)
@@ -571,7 +571,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => amount <= 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Amount", 0.0f, 1.0f, () => Amount, v => Amount = v)
 		};
@@ -600,7 +600,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		public override bool IsNoOp => amount <= 0.0f;
 
-		public override IList<PostProcessTuning> Tunings => new[]
+		protected override IList<PostProcessTuning> CreateTunings() => new[]
 		{
 			new PostProcessTuning("Amount", 0.0f, 1.0f, () => Amount, v => Amount = v)
 		};

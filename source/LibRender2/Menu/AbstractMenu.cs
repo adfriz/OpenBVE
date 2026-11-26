@@ -117,6 +117,8 @@ namespace LibRender2.Menu
 		/// <summary>The Post FX tab and its collapsible pass groups, rebuilt when the order changes</summary>
 		private GLReorderableList postFxTab;
 		private readonly List<GLCollapsibleGroup> postFxGroups = new List<GLCollapsibleGroup>();
+		/// <summary>Remember which passes were expanded so rebuilding the list never changes that state</summary>
+		private readonly Dictionary<string, bool> expandedPasses = new Dictionary<string, bool>();
 
 		/// <summary>The index of the options row which currently holds keyboard focus</summary>
 		private int optionsFocusRow = 0;
@@ -856,6 +858,11 @@ namespace LibRender2.Menu
 				return;
 			}
 			postFxTab.CancelDrag();
+			// Rebuilding must never flip a pass open or shut, so remember each expanded state.
+			foreach (GLCollapsibleGroup existing in postFxGroups)
+			{
+				expandedPasses[existing.Title] = !existing.Collapsed;
+			}
 			for (int i = postFxGroups.Count - 1; i >= 0; i--)
 			{
 				postFxTab.Children.Remove(postFxGroups[i]);
@@ -874,7 +881,12 @@ namespace LibRender2.Menu
 					Size = new Vector2(300f, GLTheme.RowHeight)
 				};
 
-				var reset = new GLIconButton(Renderer, Renderer.PassResetTexture) { Size = new Vector2(GLTheme.IconSize, GLTheme.IconSize) };
+				// The icon is only meaningful when this pass has been changed from its defaults.
+				var reset = new GLIconButton(Renderer, Renderer.PassResetTexture)
+				{
+					Size = new Vector2(GLTheme.IconSize, GLTheme.IconSize),
+					IsVisible = pass.IsModified
+				};
 				reset.OnClick += (s, e) =>
 				{
 					pass.ResetToDefaults();
@@ -895,13 +907,19 @@ namespace LibRender2.Menu
 				{
 					foreach (PostProcessTuning tuning in tunings)
 					{
-						group.AddRow(GLMenuControls.CreateTuningRow(Renderer, tuning));
+						group.AddRow(GLMenuControls.CreateTuningRow(Renderer, tuning, () => reset.IsVisible = pass.IsModified));
 					}
+				}
+				bool wasExpanded;
+				if (expandedPasses.TryGetValue(pass.DisplayName, out wasExpanded) && wasExpanded)
+				{
+					group.SetCollapsed(false);
 				}
 				postFxGroups.Add(group);
 				postFxTab.Children.Add(group);
 			}
 			postFxTab.PerformLayout();
+			RepositionSidebarControls();
 		}
 
 		/// <summary>Commits a completed drag: moves the pass to its final slot and refreshes the GL list</summary>
@@ -1166,46 +1184,15 @@ namespace LibRender2.Menu
 				// Inner width available to a row after the scroll container's padding and scrollbar
 				float innerWidth = panelWidth - 16f - 8f;
 
+				// Row height follows the current UI font so labels and controls never clip.
+				float rowHeight = Renderer.Fonts.NormalFont.FontSize + 10f;
 				foreach (var tab in OptionsTabContainer.TabContents)
 				{
 					if (tab is GLContainer container)
 					{
-						// First pass: the widest control in this tab sets the column width,
-						// so every control in the tab lines up on both edges.
-						const float minLabelWidth = 40f;
-						float maxControlWidth = 0f;
-						foreach (var child in container.Children)
-						{
-							if (child is GLHBoxContainer row && row.Children.Count >= 2)
-							{
-								var control = row.Children[1];
-								float need = System.Math.Min(control.DesiredWidth, System.Math.Max(0f, innerWidth - row.Spacing - minLabelWidth));
-								if (need > maxControlWidth) maxControlWidth = need;
-							}
-						}
-						foreach (var child in container.Children)
-						{
-							if (child is GLHBoxContainer row)
-							{
-								// Row height follows the current UI font so labels/controls never clip
-								float rowHeight = Renderer.Fonts.NormalFont.FontSize + 10f;
-								row.Size = new Vector2(innerWidth, rowHeight);
-								if (row.Children.Count >= 2)
-								{
-									var label = row.Children[0] as Label;
-									var control = row.Children[1];
-									// Fixed two-column layout: labels on the left, controls right-aligned.
-									// Every control uses the tab's widest need; the label takes the rest,
-									// so narrow panels no longer starve the label while the control cell sits empty.
-									float labelWidth = System.Math.Max(0f, innerWidth - row.Spacing - maxControlWidth);
-									if (label != null)
-									{
-										label.Size = new Vector2(labelWidth, rowHeight);
-									}
-									control.Size = new Vector2(maxControlWidth, rowHeight);
-								}
-							}
-						}
+						// Fixed two-column layout for this tab, including rows nested in
+						// collapsible groups, so every control starts on the same column.
+						GLMenuControls.AlignRows(container, innerWidth, rowHeight);
 					}
 				}
 			}
