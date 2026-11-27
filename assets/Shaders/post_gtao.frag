@@ -76,8 +76,10 @@ void main()
 		float bentLen = length(rawBent);
 		vec3 bent = bentLen > 1e-4 ? rawBent / bentLen : vec3(0.0, 0.0, 1.0);
 		float dir = clamp(dot(bent, normalize(uBentLightDir)) * 0.5 + 0.5, 0.0, 1.0);
-		// Fade with the AO signal: at AO=1 (sky/far) the weight is zero, with no hard edge.
-		float signal = clamp((1.0 - ao) * 4.0, 0.0, 1.0);
+		// Quadratic fade keeps the directional term inside deep crevices. The old
+		// (1-ao)*4 reached full strength already at ao=0.75, which spread a halo
+		// around thin geometry such as the metal grid.
+		float signal = (1.0 - ao) * (1.0 - ao);
 		// Cone tilt is suppressed at depth discontinuities so a thin pole cannot
 		// darken a wide ring on the ground around its silhouette.
 		bentFactor = mix(1.0, dir, clamp(0.25 * k, 0.0, 0.6) * signal * (1.0 - detailGuard));
@@ -85,8 +87,9 @@ void main()
 
 	if (uDebugView == 1)
 	{
-		// Gamma-encode so the AO buffer's detail is visible.
-		color.rgb = vec3(pow(clamp(aoM * bentFactor, 0.0, 1.0), 0.4545));
+		// Debug shows the AO term only: multiplying in bentFactor would make the
+		// comparison against bent-normals-off unfair (it adds directional shading).
+		color.rgb = vec3(pow(clamp(aoM, 0.0, 1.0), 0.4545));
 	}
 	else
 	{
