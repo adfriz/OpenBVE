@@ -8,12 +8,7 @@ using OpenTK.Graphics.OpenGL;
 
 namespace LibRender2.PostProcessing.Passes
 {
-	/// <summary>
-	/// Screen-space ambient occlusion through GTAO or VBAO compute kernels.
-	/// Scene depth is linearized and used for normals and edges, then AO is denoised
-	/// with an edge-aware filter and applied by a full-screen pass. Anything that
-	/// cannot run (GL 4.3, float images, depth) falls back to a plain copy.
-	/// </summary>
+	/// <summary>GTAO/VBAO compute pass with edge-aware denoising and a copy fallback.</summary>
 	public sealed class AoPass : PostProcessPass
 	{
 		private const int DepthUnit = Compositor.DepthTextureUnit; // 1: scene depth sampler
@@ -99,8 +94,8 @@ namespace LibRender2.PostProcessing.Passes
 			Enabled = false;
 			// Unit 1 is scene depth; reserve two more for AO inputs.
 			aoUnit = renderer.Compositor.ReserveTextureUnits(2);
-			// Units 4..7 are hard-coded compute samplers (depth, normal, AO, edges).
-			// Skip them so the Hilbert LUT cannot overwrite the depth MIP binding.
+			// Skip the units hard-coded by the compute kernels so the LUT cannot
+			// overwrite the depth MIP binding.
 			renderer.Compositor.ReserveTextureUnits(4);
 			hilbertUnit = renderer.Compositor.ReserveTextureUnits(1);
 		}
@@ -239,11 +234,7 @@ namespace LibRender2.PostProcessing.Passes
 			}
 		}
 
-		/// <summary>
-		/// Computes AO on a reduced grid, then reconstructs it at native resolution.
-		/// ApplyAfterUpscale composites the result after EASU/RCAS, so the upscaler
-		/// cannot sharpen AO noise and the AO buffer never needs a second upscale.
-		/// </summary>
+		/// <summary>Computes AO on a reduced grid and reconstructs it at native resolution.</summary>
 		public bool PrepareAfterUpscale(BaseRenderer host, int depthTexture, int windowWidth, int windowHeight)
 		{
 			if (disposed || depthTexture == 0)
@@ -257,8 +248,7 @@ namespace LibRender2.PostProcessing.Passes
 			}
 			try
 			{
-				// The AO grid and its reconstruction follow the window, not the
-				// upscaler preset, so a low render scale cannot band the AO.
+				// AO grid follows the window, not the upscaler preset.
 				AoUniformState state = BuildState(host, windowWidth, windowHeight, true, windowWidth, windowHeight);
 				EnsureTextures(state);
 				bool write = NeedUniforms(state);
@@ -285,11 +275,7 @@ namespace LibRender2.PostProcessing.Passes
 			}
 		}
 
-		/// <summary>
-		/// Applies the computed AO over the upscaled, full-resolution image. When presentToScreen
-		/// is set the composite writes straight to the window and 0 is returned, so the caller
-		/// must not run another full-screen present pass.
-		/// </summary>
+		/// <summary>Composites AO over the upscaled image; presentToScreen skips the extra copy.</summary>
 		public int ApplyAfterUpscale(BaseRenderer host, int inputTexture, int depthTexture, int width, int height,
 			int depthWidth, int depthHeight, bool presentToScreen = false)
 		{
@@ -500,21 +486,18 @@ namespace LibRender2.PostProcessing.Passes
 				state.Slices = Math.Max(state.Slices, 4);
 				state.Steps = Math.Max(state.Steps, 8);
 			}
-			// Falloff is now a FRACTION of the (biased) effect radius, matching the
-			// XeGTAO auto-tuned 0.615 value instead of an absolute metre distance.
+			// Falloff is a fraction of the biased radius, matching XeGTAO's 0.615.
 			state.FalloffRange = Math.Min(state.Radius * 0.99f,
 				Clamp(host.currentOptions.GtaoFalloffRange, 0.05f, 1.0f) * state.Radius);
 			state.ThinOccluder = Clamp(host.currentOptions.GtaoThinOccluder, 0.0f, 0.7f);
 			state.MipOffset = Clamp(host.currentOptions.GtaoDepthMipOffset, 0.0f, 6.0f);
 			state.FastMath = host.currentOptions.AoFastMath ? 1 : 0;
-			// Bent normals are a GTAO-only feature (Algorithm 2); VBAO's bitmask
-			// estimator has no equivalent directional term.
+			// Bent normals are GTAO-only; VBAO has no directional term.
 			state.UseBentNormals = host.currentOptions.AoBentNormals
 				&& state.Mode == AmbientOcclusionMode.Gtao ? 1 : 0;
 			state.BlurRadius = Clamp(host.currentOptions.AoBlurRadius, 0, 8);
 			state.DebugView = host.currentOptions.AoDebugView ? 1 : 0;
-			// World-up expressed in view space: rows of the view matrix are the
-			// camera basis, so the Y column is its up vector.
+			// World-up in view space, taken from the camera basis.
 			Matrix4D view = host.CurrentViewMatrix;
 			state.BentLightDir = new OpenTK.Vector3(
 				(float)view.Row0.Y, (float)view.Row1.Y, (float)view.Row2.Y);
@@ -563,8 +546,7 @@ namespace LibRender2.PostProcessing.Passes
 			EnsureTexture(ref edgesTexture, ref edgesWidth, ref edgesHeight, ref edgesFormat,
 				state.HalfWidth, state.HalfHeight, SizedInternalFormat.R8, SizedInternalFormat.R8,
 				TextureMinFilter.Nearest, TextureMagFilter.Nearest);
-			// Linear filtering here makes each of the denoiser's 9 taps cover a 2x2
-			// footprint (an effective 5x5 smoother) without adding any fetch.
+			// Linear filtering gives each tap a 2x2 footprint at no extra fetch cost.
 			EnsureTexture(ref aoTexture, ref aoWidth, ref aoHeight, ref aoFormat,
 				state.HalfWidth, state.HalfHeight, rawFormat, SizedInternalFormat.R8,
 				TextureMinFilter.Linear, TextureMagFilter.Linear);
@@ -592,9 +574,7 @@ namespace LibRender2.PostProcessing.Passes
 			int wantedWidth, int wantedHeight, SizedInternalFormat preferred, SizedInternalFormat fallback,
 			TextureMinFilter min, TextureMagFilter mag)
 		{
-			// Format is part of the identity: switching bent normals on/off changes
-			// the AO targets from R16F to RGBA16F at the same resolution. Reusing the
-			// old handle would bind an R16F texture to an rgba16f image unit.
+			// Format is part of the target identity: bent normals switch R16F to RGBA16F.
 			if (handle != 0 && width == wantedWidth && height == wantedHeight && format == preferred)
 			{
 				return;
@@ -872,13 +852,8 @@ namespace LibRender2.PostProcessing.Passes
 				GL.BindImageTexture(AoImageUnit, output, 0, false, 0, TextureAccess.WriteOnly, format);
 				shader.SetVector2("uResolution", width, height);
 				shader.SetInt("uDirection", 1);
-				// The visibility-bitmask estimator has a higher variance than
-				// GTAO's smooth horizon integral, so it needs the widest
-				// bilateral footprint to reach comparable smoothness. Keep an
-				// explicit 0 (blur disabled) untouched.
 				int blurRadius = state.BlurRadius;
-				// Bent normals and 100% AO resolution have no upsample to hide the
-				// single-frame noise. Widen the 9-tap footprint (same tap count).
+				// Widen the footprint where there is no upsample to hide noise.
 				if (blurRadius > 0 && (state.UseBentNormals == 1 || state.ResolutionScale >= 0.9f))
 				{
 					blurRadius = Math.Max(blurRadius, 5);
@@ -932,8 +907,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		private void SetCompositeUniforms(AoUniformState state, int depthWidth, int depthHeight)
 		{
-			// Other full-screen passes rebind this program between AO frames, so write
-			// the composite uniforms every frame.
+			// Other passes rebind this program, so rewrite the uniforms every frame.
 			material.SetInt("uAo", aoUnit);
 			material.SetInt("uDepth", DepthUnit);
 			material.SetFloat("uIntensity", state.Intensity);

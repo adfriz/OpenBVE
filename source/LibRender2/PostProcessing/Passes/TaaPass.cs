@@ -7,13 +7,7 @@ using OpenTK.Graphics.OpenGL;
 
 namespace LibRender2.PostProcessing.Passes
 {
-	/// <summary>
-	/// One temporal resolve for the whole frame. AO, AA and later effects share this
-	/// single history instead of each owning one. Intentionally minimal: exponential
-	/// blending, reprojection from the previous camera and 3x3 variance clipping.
-	/// A future FSR2 integration can consume <see cref="HistoryTexture"/> and the
-	/// previous camera matrices from here without changing the pass boundary.
-	/// </summary>
+	/// <summary>One temporal resolve shared by the whole frame. Exposes its history for a future FSR2 pass.</summary>
 	public sealed class TaaPass : PostProcessPass, IDisposable
 	{
 		private readonly BaseRenderer renderer;
@@ -29,7 +23,6 @@ namespace LibRender2.PostProcessing.Passes
 		private bool hasHistory;
 		private Matrix4D prevView = Matrix4D.Identity;
 		private Matrix4D prevProj = Matrix4D.Identity;
-		private Matrix4D previousToCurrentView = Matrix4D.Identity;
 
 		/// <summary>How much of the reprojected history is kept each frame.</summary>
 		public float Blend { get; set; } = 0.10f;
@@ -42,13 +35,10 @@ namespace LibRender2.PostProcessing.Passes
 			this.renderer = renderer;
 			historyUnit = renderer.Compositor.ReserveTextureUnits(1);
 			depthUnit = renderer.Compositor.ReserveTextureUnits(1);
-			Enabled = false; // opt-in: the original pipeline had no temporal history
+			Enabled = false;
 		}
 
-		/// <summary>Latest resolved frame, exposed so a future temporal upscaler can reuse it.</summary>
 		public int HistoryTexture => history[current] == null ? 0 : history[current].ColorTexture;
-
-		/// <summary>View-projection of the previous frame, for a future FSR2 hand-off.</summary>
 		public Matrix4D PreviousViewProjection => prevProj * prevView;
 
 		public bool HasHistory => hasHistory;
@@ -71,8 +61,8 @@ namespace LibRender2.PostProcessing.Passes
 			}
 			width = wantedWidth;
 			height = wantedHeight;
-			history[0] = renderer.Compositor.CreateTarget(1.0f, 1.0f, RenderTargetFormat.Hdr, false, false, false);
-			history[1] = renderer.Compositor.CreateTarget(1.0f, 1.0f, RenderTargetFormat.Hdr, false, false, false);
+			history[0] = renderer.Compositor.CreateTarget(1.0f, 1.0f, RenderTargetFormat.Hdr);
+			history[1] = renderer.Compositor.CreateTarget(1.0f, 1.0f, RenderTargetFormat.Hdr);
 			Reset();
 		}
 
@@ -103,28 +93,15 @@ namespace LibRender2.PostProcessing.Passes
 				(float)value.Row3.X, (float)value.Row3.Y, (float)value.Row3.Z, (float)value.Row3.W);
 		}
 
+		// A large camera translation invalidates the reprojected history.
 		private bool CameraCut(Matrix4D view)
 		{
 			if (!hasHistory)
 			{
 				return false;
 			}
-			double movement = 0.0;
-			movement += Math.Abs(prevView.Row0.X - view.Row0.X) + Math.Abs(prevView.Row0.Y - view.Row0.Y)
-				+ Math.Abs(prevView.Row0.Z - view.Row0.Z) + Math.Abs(prevView.Row0.W - view.Row0.W);
-			movement += Math.Abs(prevView.Row1.X - view.Row1.X) + Math.Abs(prevView.Row1.Y - view.Row1.Y)
-				+ Math.Abs(prevView.Row1.Z - view.Row1.Z) + Math.Abs(prevView.Row1.W - view.Row1.W);
-			movement += Math.Abs(prevView.Row2.X - view.Row2.X) + Math.Abs(prevView.Row2.Y - view.Row2.Y)
-				+ Math.Abs(prevView.Row2.Z - view.Row2.Z) + Math.Abs(prevView.Row2.W - view.Row2.W);
-			movement += Math.Abs(prevView.Row3.X - view.Row3.X) + Math.Abs(prevView.Row3.Y - view.Row3.Y)
-				+ Math.Abs(prevView.Row3.Z - view.Row3.Z) + Math.Abs(prevView.Row3.W - view.Row3.W);
-			return movement > 2.0;
-		}
-
-		private void StoreCamera(Matrix4D view, Matrix4D proj)
-		{
-			prevView = view;
-			prevProj = proj;
+			return Math.Abs(prevView.Row3.X - view.Row3.X) + Math.Abs(prevView.Row3.Y - view.Row3.Y)
+				+ Math.Abs(prevView.Row3.Z - view.Row3.Z) > 2.0;
 		}
 
 		/// <summary>Resolves into this pass's own history and returns its texture.</summary>
@@ -176,10 +153,7 @@ namespace LibRender2.PostProcessing.Passes
 					(float)Math.Max(renderer.currentOptions.NearClipScenery + 1.0, renderer.currentOptions.ViewingDistance)));
 				material.SetFloat("uBlend", Blend);
 				Matrix4 invProj = ToFloat(InvertSafe(proj));
-				// Current view-space position -> previous clip space. Must be
-				// recomputed every frame from the matrices saved last frame.
-				previousToCurrentView = prevProj * prevView * InvertSafe(view);
-				Matrix4 prevViewProj = ToFloat(previousToCurrentView);
+				Matrix4 prevViewProj = ToFloat(prevProj * prevView * InvertSafe(view));
 				material.SetMatrix4("uCurrInvProj", ref invProj);
 				material.SetMatrix4("uPrevViewProj", ref prevViewProj);
 				quad.Draw();
@@ -196,17 +170,16 @@ namespace LibRender2.PostProcessing.Passes
 			}
 			current = write;
 			hasHistory = true;
-			StoreCamera(view, proj);
+			prevView = view;
+			prevProj = proj;
 			return history[current].ColorTexture;
 		}
 
-		/// <summary>Used by the upscaler: the result replaces the upscaled texture for later passes.</summary>
-		public int ResolveUpscaled(BaseRenderer renderer, int sourceTexture, int depthTexture, int width, int height)
+		public int ResolveUpscaled(int sourceTexture, int depthTexture, int width, int height)
 		{
 			return ResolveToHistory(sourceTexture, depthTexture, width, height);
 		}
 
-		/// <summary>Compositor chain entry: resolves once, then copies into the bound destination.</summary>
 		public override void Execute(BaseRenderer renderer, RenderTarget source)
 		{
 			int resolved = ResolveToHistory(source.ColorTexture,
@@ -215,7 +188,6 @@ namespace LibRender2.PostProcessing.Passes
 			{
 				copyMaterial = new PostMaterial(renderer, "post_copy");
 			}
-			copyMaterial.SetFloat("uEncodeGamma", 0.0f);
 			copyMaterial.Activate(resolved, 0.0f);
 			quad.Draw();
 		}

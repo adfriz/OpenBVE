@@ -78,7 +78,7 @@ namespace LibRender2.PostProcessing
 		/// <summary>The ambient-occlusion pass, used by the upscaler to apply AO before scaling.</summary>
 		public AoPass AmbientOcclusion { get; private set; }
 
-		/// <summary>Shared temporal resolve. The upscaler calls it directly; it is not run again in the post-upscale chain.</summary>
+		/// <summary>Shared temporal resolve, called directly by the upscaler.</summary>
 		public TaaPass TemporalAA { get; private set; }
 
 		/// <summary>Texture unit reserved for the pass chain's source texture.</summary>
@@ -286,29 +286,21 @@ namespace LibRender2.PostProcessing
 				{
 					throw new InvalidOperationException("Scene framebuffer is incomplete.");
 				}
-				// Adding an effect: add a post_*.frag asset, register it as an EmbeddedResource in
-				// LibRender2.csproj, then add one line here, e.g.:
-				//   passes.Add(new SimpleShaderPass("Brightness", "post_brightness", 0.25f));
-				// The RouteViewer F8 tab lists every registered pass automatically.
+				// Register new effects here; the options UI lists them automatically.
 				passes.Add(new VignettePass());
 				passes.Add(new DofPass());
-				// AO is a compositor pass: it reads the scene depth texture captured by
-				// BeginFrame and writes its result into this chain. Enable it from the
-				// saved AoMode so the pass is active without requiring the options dialog.
+				// AO reads the depth captured in BeginFrame.
 				AoPass aoPass = new AoPass(renderer);
 				AmbientOcclusion = aoPass;
 				passes.Add(aoPass);
 				aoPass.Enabled = renderer.currentOptions.AoMode != OpenBveApi.Graphics.AmbientOcclusionMode.Off
 					&& renderer.Capabilities != null && renderer.Capabilities.IsAtLeast(4, 3);
-				// One temporal resolve for the whole frame, placed after AO and before
-				// high-frequency effects. Opt-in so legacy behaviour stays unchanged.
+				// Shared temporal resolve, placed after AO.
 				TaaPass taaPass = new TaaPass(renderer);
 				TemporalAA = taaPass;
 				passes.Add(taaPass);
 				taaPass.Enabled = renderer.currentOptions.TaaEnabled;
-				// These single-pass effects are cheap enough to register together. All are
-				// opt-in: the UI lists them automatically and the cfg stores enable state and
-				// tunings by name, so nothing changes for existing setups.
+				// Remaining effects are opt-in and listed in the UI.
 				passes.Add(new FxaaPass());
 				passes.Add(new ColorGradePass());
 				passes.Add(new SharpenPass());
