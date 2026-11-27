@@ -644,7 +644,7 @@ namespace LibRender2.PostProcessing
 			}
 		}
 
-		/// <summary>True when an active effect needs full resolution and must run after the upscale.</summary>
+		/// <summary>True when an active effect must run after the upscale.</summary>
 		public bool HasFullResolutionPasses
 		{
 			get
@@ -665,11 +665,8 @@ namespace LibRender2.PostProcessing
 		}
 
 		/// <summary>
-		/// Runs the enabled pass chain on the upscaler's low-resolution scene, before EASU/RCAS.
-		/// Effects execute at render resolution, so a long chain costs the same as it would
-		/// without upscaling and the upscale pass sharpens their result. AO is excluded because
-		/// the upscaler already applies it through its own before-upscale path. Returns the scene
-		/// texture unchanged when nothing is active, so this is free in that case.
+		/// Runs render-resolution effects before EASU/RCAS. AO is applied by the upscaler.
+		/// Returns the source texture unchanged when nothing is active.
 		/// </summary>
 		public int ProcessBeforeUpscale(BaseRenderer renderer, int sceneTexture, int depthTexture, int width, int height)
 		{
@@ -746,10 +743,7 @@ namespace LibRender2.PostProcessing
 		}
 
 		/// <summary>
-		/// Runs high-frequency effects (AA, sharpen, grain, channel separation, scanlines, ...) on
-		/// the finished full-resolution upscaled image and presents the result to the window.
-		/// Keeping these after the upscale is what preserves their detail instead of letting the
-		/// upscaler blur it away as noise.
+		/// Runs effects that need the full-resolution image and presents the result.
 		/// </summary>
 		public void ProcessAfterUpscale(BaseRenderer renderer, int upscaledTexture, int width, int height)
 		{
@@ -844,10 +838,7 @@ namespace LibRender2.PostProcessing
 			}
 		}
 
-		/// <summary>
-		/// Presents an already-finished upscaled texture when no full-resolution pass
-		/// needs to run. Used when AO was the only effect moved after the upscaler.
-		/// </summary>
+		/// <summary>Presents an upscaled texture when no full-resolution pass needs to run.</summary>
 		public void PresentUpscaled(BaseRenderer renderer, int texture, int width, int height)
 		{
 			if (!Enabled || texture == 0 || width < 1 || height < 1)

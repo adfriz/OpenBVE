@@ -1,14 +1,9 @@
 #version 430
 
-// Weighted depth MIP chain for hierarchical GTAO sampling (XeGTAO/ASSAO shape).
-// The AO kernels sample base-level linear depth for EVERY tap; that is the
-// memory-bandwidth bottleneck of screen-space AO. This pass builds five MIP
-// levels in one 8x8 groupshared dispatch, so distant taps can use textureLod:
-//   mip = clamp(log2(offsetPixels) - uDepthMipOffset, 0, 4)
-// The MIP filter is XeGTAO's weighted average biased toward the most distant
-// sample, which is stable under motion and adds a natural thin-occluder bias.
-// Level 0 is a straight copy of the half-res linear depth, so consumers need
-// only one sampler. No feedback loop: this kernel only reads uLinearDepthTex.
+// Weighted depth MIP chain for hierarchical AO sampling (XeGTAO shape).
+// Builds five levels in one dispatch so distant taps can use textureLod.
+// The filter biases toward the farthest sample, which is stable and adds a
+// thin-occluder bias. Level 0 is a copy of the linear depth.
 
 #include "common_ao.glsl"
 
@@ -29,8 +24,7 @@ shared float gDepth[8][8];
 float DepthMipFilter(float d0, float d1, float d2, float d3)
 {
 	float maxDepth = max(max(d0, d1), max(d2, d3));
-	// XeGTAO's DepthMIPFilter: effectRadius = 0.75 * radius, falloffRange =
-	// 0.615 * effectRadius, biased toward the most distant of the four taps.
+	// XeGTAO's weighted filter: 0.75 radius, 0.615 falloff.
 	float effectRadius = 0.75 * max(uRadius, 1e-3);
 	float falloff = max(0.615 * effectRadius, 1e-6);
 	float falloffFrom = 0.385 * effectRadius;
@@ -62,7 +56,7 @@ void main()
 	float d2 = FetchLinear(q + ivec2(0, 1), size0);
 	float d3 = FetchLinear(q + ivec2(1, 1), size0);
 
-	// MIP 0: straight copy, so the AO kernels only need this one texture.
+	// MIP 0: straight copy.
 	if (all(lessThan(q, ivec2(imageSize(uDepthMip0)))))
 	{
 		imageStore(uDepthMip0, q, vec4(d0, 0.0, 0.0, 1.0));

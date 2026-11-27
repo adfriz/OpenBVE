@@ -1,24 +1,7 @@
-// Shared AO math for compute kernels.
-// A chunk is not a standalone shader: it carries no #version line and must be
-// pulled in with #include "common_ao.glsl" BELOW the consumer's own #version
-// directive. All helpers are pure (matrices/planes passed as parameters) so
-// the chunk declares no uniforms and works in any 430 compute shader.
-// Used by: ao_gtao, ao_depth, bilateral.
+// Shared AO helpers. Included after the consumer's #version line.
 
 const float PI = 3.14159265359;
-const float PI2 = 6.28318530718;
-const float PHI = 1.61803398875; // golden ratio for jitter
-const float EPSILON = 0.01;      // pixel-too-close: avoid self-shadow
-
-float HashRot01(ivec2 px)
-{
-	// XOR-hash rotation from the SAO paper (replaces a 4x4 noise texture, saves 1 fetch).
-	uint h = uint(px.x) * 374761393u + uint(px.y) * 668265263u;
-	h ^= h >> 13u;
-	h *= 1274126177u;
-	h ^= h >> 16u;
-	return float(h & 0xFFFFFFu) / 16777216.0;
-}
+const float PHI = 1.61803398875; // golden ratio for step jitter
 
 // Hilbert-curve index + R2 quasirandom pair (Intel XeGTAO shape, MIT):
 // better-distributed (less harsh) pixel noise than white-noise hashing.
@@ -50,9 +33,7 @@ vec2 R2Noise(uint hilbertIndex)
 	return fract(vec2(0.5) + float(hilbertIndex) * vec2(0.7548776662, 0.5698402910));
 }
 
-// Polynomial inverse-trig / square-root approximations from XeGTAO (MIT).
-// The reference reports 3-4% (acos) and 5-20% (fp16 math) speed-ups on some
-// hardware; they are toggled by uFastMath so the exact path stays available.
+// Polynomial acos/sqrt approximations from XeGTAO (MIT), toggled by uFastMath.
 float FastSqrt(float x)
 {
 	return uintBitsToFloat(0x1fbd1df5u + (floatBitsToUint(max(x, 0.0)) >> 1u));
@@ -95,10 +76,8 @@ mat3 RotFromToMatrix(vec3 from, vec3 to)
 		hvxz + v.y, hvyz - v.x, e + hvz * v.z);
 }
 
-// Depth-discontinuity edges from linear view-Z taps (Intel XeGTAO shape):
-// 1 = no edge (free smoothing), 0 = hard edge (blocked). Gates at ~1.1%
-// relative depth difference, slope-adjusted. Packed 2 bits per direction
-// (LRTB) into R8 for the denoise pass.
+// Depth edges from linear view-Z taps: 1 = smooth, 0 = hard edge.
+// Packed 2 bits per direction (LRTB) into R8 for the denoise pass.
 vec4 ComputeEdges(float centerZ, float leftZ, float rightZ, float topZ, float bottomZ)
 {
 	vec4 e = vec4(leftZ, rightZ, topZ, bottomZ) - centerZ;

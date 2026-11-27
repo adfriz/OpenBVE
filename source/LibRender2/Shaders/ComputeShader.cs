@@ -47,9 +47,8 @@ namespace LibRender2.Shaders
 		public int Handle => handle;
 
 		/// <summary>
-		/// Compiles an embedded compute kernel. <paramref name="defines"/> is inserted right
-		/// after #version, so optional code paths (e.g. bent normals) can be compiled out
-		/// instead of branching every invocation.
+		/// Compiles an embedded compute kernel. Defines are inserted after #version so
+		/// optional code paths can be compiled out.
 		/// </summary>
 		public ComputeShader(string shaderName, string defines = null)
 		{
@@ -143,7 +142,7 @@ namespace LibRender2.Shaders
 			}
 		}
 
-		/// <summary>Uploads a vec2 uniform without changing the current program (AZDO).</summary>
+		/// <summary>Uploads a vec2 uniform without changing the current program.</summary>
 		public void SetVector2(string name, float x, float y)
 		{
 			int location = Location(name);
@@ -153,7 +152,7 @@ namespace LibRender2.Shaders
 			}
 		}
 
-		/// <summary>Uploads a vec3 uniform without changing the current program (AZDO).</summary>
+		/// <summary>Uploads a vec3 uniform without changing the current program.</summary>
 		public void SetVector3(string name, float x, float y, float z)
 		{
 			int location = Location(name);

@@ -1,17 +1,10 @@
 #version 430
 
-// Screen Space Indirect Lighting with Visibility Bitmask (VBAO).
-// Olivier Therrien, Yannick Levesque, Guillaume Gilet, 2023.
-//   Paper:  https://arxiv.org/html/2301.11376v2
-//   Code:   https://cdrinmatane.github.io/posts/ssaovb-code/ (authors' reference)
-//
-// Replaces GTAO's two horizon angles with a 32-sector bit field marking which
-// parts of the hemisphere slice are occluded. Unlike horizon methods, a depth
-// sample is treated as a thin surface of constant thickness: the back-face
-// angle is derived from delta - V * thickness, so light can pass behind thin
-// objects without halos. The occlusion integral is simply the number of set
-// bits divided by the sector count -- the paper explicitly does NOT apply the
-// cosine weight, and needs no distance falloff.
+// Visibility bitmask AO (VBAO, Therrien et al., 2023).
+//   Paper: https://arxiv.org/html/2301.11376v2
+// Each slice stores a 32-bit mask of occluded sectors. Thin surfaces let light
+// pass behind them; visibility is the set-bit count, without cosine weighting
+// or distance falloff.
 
 #include "common_ao.glsl"
 
@@ -24,9 +17,7 @@ uniform float uFar;
 uniform float uRadius;
 uniform mat4 uProj;
 uniform mat4 uInvProj;
-uniform mat4 uInvView;       // view -> world (rotation only), anchors noise to world
-uniform vec3 uCameraPos;     // world camera position (Z-flipped to match uInvView)
-uniform vec2 uResolution;    // half-res AO target
+uniform vec2 uResolution;    // AO target size
 uniform int uSlices;
 uniform int uSteps;
 uniform float uMipOffset; // depth MIP selection for distant taps

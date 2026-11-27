@@ -1,33 +1,11 @@
 #version 430
 
-// GTAO horizon-based estimator.
-// Core math follows Algorithm 1 of the published GTAO paper (Jimenez et al.)
-// the way Intel XeGTAO implements it (https://github.com/GameTechDev/XeGTAO,
-// MIT-licensed): view-orthogonalized slice frame, SIGNED gamma, horizons
-// starting at the tangent, linear falloff weight lerped toward the tangent,
-// R1 step jitter, 1.3px minimum step:
-//   - per-pixel view-ray cosine horizons per slice side
-//   - acos + signed-gamma analytic integration over the normal hemisphere
-// Only observable behavior is matched; the surrounding scaffolding (compute
-// dispatch, half-res linear-depth + normal-from-depth inputs, sky handling,
-// power curve, uniform-driven presets) is our own:
-//   - sky (depth ~= far) -> AO=1
-//   - hierarchical-z fetch: ideally a min-depth MIP chain (XeGTAO prefilters
-//     5 weighted MIPs in one groupshared pass). None exists yet, so the base
-//     level is sampled (texel-snapped) for now. Follow-up: weighted MIP
-//     chain, then mip = clamp(log2(offset)-3.3).
-//   - temporal accumulation: XeGTAO converges few slices over frames via
-//     Hilbert-R2 noise rotation. No history/motion-vector path exists here
-//     (forward renderer), so every slice runs single-frame with static
-//     Hilbert-R2 noise, and the edge-aware denoise pass stands in for the
-//     spatiotemporal denoise.
-//   - normals/edges come from depth (4-tap cross + edge weighting), not from
-//     a G-buffer, so the gamma frame is noisier than the reference; the
-//     denoise pass absorbs it.
-//   - fp16 fast_acos/fast_sqrt skipped: desktop GL acos is fast enough.
-// Presets via uniform, no recompile (max 8x8):
-//   Fast 3x2 / Balanced 4x3 (default) / Quality 6x4.
-//   steps = per side (total fetches per pixel = slices*steps*2).
+// GTAO horizon-based AO following Algorithm 1 of the GTAO paper (Jimenez et al.)
+// and the XeGTAO implementation (MIT): view-orthogonalized slice frame, signed
+// gamma, tangent-starting horizons and R1 step jitter. Sampling uses a weighted
+// depth MIP chain. Hilbert/R2 noise and the edge-aware denoise pass replace
+// XeGTAO's temporal convergence, so this stays single-frame.
+// Presets: Fast 3x2, Balanced 4x3 (default), Quality 6x4.
 
 #include "common_ao.glsl"
 
@@ -41,16 +19,13 @@ uniform float uRadius;       // meters, 0.1..5 (default 0.8); drives the pixel s
 uniform float uPower;        // exponent 0.5..3 (default 2.0)
 uniform mat4 uProj;
 uniform mat4 uInvProj;
-uniform mat4 uInvView;       // view -> world (rotation only), anchors noise to the world
-uniform vec3 uCameraPos;     // camera world position (Z-flipped to match uInvView)
-uniform vec2 uResolution;    // half-res target
+uniform vec2 uResolution;    // AO target size
 uniform int uSlices;         // 1..8 (default 4 = Balanced)
 uniform int uSteps;          // 1..8 per side (default 3 = Balanced)
 uniform float uFalloffRange; // full weight inside, meters (default 0.4); linear falloff to zero at uRadius
 uniform float uMipOffset;    // log2 offset selecting the depth MIP for a tap (default 3.30)
 uniform float uThinOccluder; // view-biased falloff, 0..0.7 (XeGTAO thin-occluder heuristic)
 uniform int uFastMath;       // polynomial acos/sqrt instead of the exact functions
-uniform int uBentNormals;    // Algorithm 2: accumulate a bent normal alongside visibility
 
 #ifdef AO_BENT_NORMALS
 layout(binding = 2, rgba16f) writeonly uniform image2D uAoImg; // .rgb = bent normal, .a = AO
@@ -107,25 +82,16 @@ void main()
 
 	vec3 P = ViewPosFromLinear(uv, centerDepth, uInvProj);
 
-	// World radius -> half-res pixel radius: r_px = R * (proj11*H/2) / viewZ.
 	float radiusPix = ComputeRadiusPix(uRadius, uProj, halfRes, centerDepth);
 	if (radiusPix < 2.0)
 	{
-		// Sub-pixel kernel: no geometric signal at this distance, only
-		// quantization noise (R16F linear + texel staircase) that the
-		// edge-blocked denoise cannot smooth. Store open and skip the taps
-		// (also a perf win for far pixels). Meets the composite distance
-		// fade (~0.3x viewing distance) at the same boundary.
+		// Far pixels have no geometric signal; leave them open.
 		StoreAo(px, 1.0, vec3(0.0, 0.0, 1.0));
 		return;
 	}
-	radiusPix = max(radiusPix, float(MAX_STEPS)); // minimum spread keeps the tap pattern well-formed just above the early-out
+	radiusPix = max(radiusPix, float(MAX_STEPS)); // keep the tap pattern well-formed above the early-out
 
-	// Screen-space Hilbert + R2 noise (XeGTAO reference). World-cell anchored
-	// noise kept a static pattern under camera motion, but on flat floors every
-	// 0.25 m depth band shared the same phase and showed up as horizontal
-	// stripes. The 64x64 Hilbert tile is blue-noise-like, so jitter is evenly
-	// distributed; the bilateral pass absorbs the per-pixel variation.
+	// Hilbert/R2 jitter spreads samples without the stripes of world-anchored noise.
 	uint hilbert = HilbertIndex(uint(px.x) & 63u, uint(px.y) & 63u);
 	vec2 stNoise = R2Noise(hilbert);
 	int nSlices = clamp(uSlices, 1, MAX_SLICES);
@@ -133,27 +99,19 @@ void main()
 	vec3 vdir = normalize(-P); // per-pixel view ray: horizons are measured from here
 
 	float visSum = 0.0;
-	vec3 bentNormal = vec3(0.0, 0.0, 1.0); // unused when AO_BENT_NORMALS is compiled out
-	// XeGTAO's reference adds saturate((10-radiusPix)/100)*0.5 here to stop
-	// distant pixels going dark. That term is radially symmetric around the
-	// camera and reads as a bright disc at the vanishing point when there is
-	// no TAA to break it up. We already fade AO by world distance in the
-	// composite, so skip it instead of painting a circular artifact.
+	vec3 bentNormal = vec3(0.0, 0.0, 1.0);
+	// No XeGTAO small-radius fade here: without TAA it shows up as a bright disc.
 	for (int i = 0; i < MAX_SLICES; ++i)
 	{
 		if (i >= nSlices)
 		{
 			break;
 		}
-		// Slice stratum + paper-faithful frame (Intel Algorithm 1 order):
-		// direction, view-orthogonalized direction, slice axis, projected
-		// normal, SIGNED gamma. Horizons start at the tangent (low-weight
-		// target), never at -1.
+		// Algorithm 1 frame: slice axis, projected normal, signed gamma.
+		// Horizons start at the tangent, never at -1.
 		float sliceK = (float(i) + stNoise.x) / float(max(nSlices, 1));
 		float phi = sliceK * PI; // two-way slices: PI suffices, not 2PI
-		// Screen-space slice direction (XeGTAO Algorithm 1 lines 5/8). The
-		// frame must stay in screen space: forcing it into a world tangent
-		// plane makes every slice graze along flat ground and over-occludes.
+		// Keep the frame in screen space; a world tangent plane over-occludes flat ground.
 		vec3 directionVec = vec3(cos(phi), sin(phi), 0.0);
 		vec3 orthoDirectionVec = directionVec - dot(directionVec, vdir) * vdir;
 		vec3 axisVec = normalize(cross(orthoDirectionVec, vdir));
@@ -178,8 +136,7 @@ void main()
 				{
 					break;
 				}
-				// s^2 distribution + 1.3px minimum step (never self-samples);
-				// R1 step jitter indexed by slice AND step (Intel shape).
+				// Quadratic steps with a 1.3px minimum, jittered per slice and step.
 				float stepNoise = fract(stNoise.y + float(i + j * nSlices) * (PHI - 1.0));
 				float sN = (float(j) + stepNoise) / float(max(nSteps, 1));
 				float currstep = 1.3 + sN * sN * radiusPix;
@@ -189,14 +146,11 @@ void main()
 				{
 					continue;
 				}
-				// Snap to texel centers (avoids half-texel shimmer).
+				// Snap to texel centers.
 				suv = (floor(suv * halfRes) + vec2(0.5)) / max(halfRes, vec2(1.0));
 				suv = clamp(suv, vec2(0.0), vec2(1.0));
-				// Hierarchical-z: distant taps use a coarser weighted depth MIP.
-				// This is the main bandwidth optimisation in XeGTAO/SAO.
-				// Cap at level 1: levels 2+ are 1/4 and 1/16 of the AO resolution and
-				// turn into visible blocky stripes with our 3x3 denoiser. Level 1 keeps
-				// the bandwidth saving without sacrificing the contact detail.
+				// Distant taps use a coarser depth MIP. Capped at level 1 so the
+				// denoiser keeps contact detail.
 				float mip = clamp(log2(max(length(offPix), 1.0)) - uMipOffset, 0.0, 1.0);
 				float sDepth = textureLod(uLinearDepthTex, suv, mip).r;
 				if (IsSkyLinear(sDepth, uFar))
@@ -204,16 +158,14 @@ void main()
 					continue; // sky sample is not an occluder
 				}
 				vec3 S = ViewPosFromLinear(suv, sDepth, uInvProj);
-				vec3 sampleDelta = S - P; // keep fp32: Intel warns lpfloat precision issues here
+				vec3 sampleDelta = S - P;
 				float sampleDist = length(sampleDelta);
 				if (sampleDist < 1e-5)
 				{
 					continue; // same texel: no direction, no occlusion
 				}
 				vec3 sampleHorizonVec = sampleDelta / sampleDist;
-				// Linear falloff lerped toward the tangent, with XeGTAO's thin-occluder
-				// heuristic: bias the falloff distance along the view ray so samples
-				// behind the centre (the classic height-field error) fade out sooner.
+				// Thin-occluder bias fades samples behind the center sooner.
 				vec3 falloffDelta = sampleDelta;
 				falloffDelta.z *= (1.0 + uThinOccluder);
 				float falloffDist = length(falloffDelta);
@@ -229,14 +181,14 @@ void main()
 				}
 			}
 		}
-		// Paper lines ~27-28, unrolled; acos uses the XeGTAO polynomial when uFastMath is on.
+		// Integrate both horizons.
 		float h0 = -AcosFast(clamp(horizons.y, -1.0, 1.0), uFastMath != 0);
 		float h1 = AcosFast(clamp(horizons.x, -1.0, 1.0), uFastMath != 0);
 		float sinGam = sin(gam);
 		float iarc0 = (cosNorm + 2.0 * h0 * sinGam - cos(2.0 * h0 - gam)) * 0.25;
 		float iarc1 = (cosNorm + 2.0 * h1 * sinGam - cos(2.0 * h1 - gam)) * 0.25;
 #ifdef AO_BENT_NORMALS
-		// XeGTAO Algorithm 2: analytic bent-cone contribution of this slice.
+		// Algorithm 2: bent-cone contribution of this slice.
 		float t0 = (6.0 * sin(h0 - gam) - sin(3.0 * h0 - gam) + 6.0 * sin(h1 - gam)
 			- sin(3.0 * h1 - gam) + 16.0 * sin(gam) - 3.0 * (sin(h0 + gam) + sin(h1 + gam))) / 12.0;
 		float t1 = (-cos(3.0 * h0 - gam) - cos(3.0 * h1 - gam) + 8.0 * cos(gam)
@@ -245,13 +197,13 @@ void main()
 		localBent = (RotFromToMatrix(vec3(0.0, 0.0, -1.0), vdir) * localBent) * projLen;
 		bentNormal += localBent;
 #endif
-		projLen = mix(projLen, 1.0, 0.05); // Intel slope-overdarkening fudge: kept tiny, stays honest
+		projLen = mix(projLen, 1.0, 0.05); // small slope-overdarkening correction
 		visSum += projLen * (iarc0 + iarc1);
 	}
 
 	float ao = visSum / float(max(nSlices, 1));
 	ao = pow(max(ao, 0.0), clamp(uPower, 0.1, 8.0));
-	ao = max(ao, 0.03); // XeGTAO: a visible pixel can never be fully occluded
+	ao = max(ao, 0.03); // a visible pixel is never fully occluded
 	ao = clamp(ao, 0.0, 1.0);
 
 	StoreAo(px, ao, bentNormal);

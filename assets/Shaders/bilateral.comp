@@ -1,18 +1,8 @@
 #version 430
 
-// Edge-aware isotropic denoise + optional upsample (Intel XeGTAO shape, MIT).
-// Replaces the old separable bilateral blur: separable H-then-V smoothing
-// turns depth-guided self-disabling on grazing surfaces into horizontal
-// stripe amplification. This pass is isotropic (3x3 at once), gated by the
-// precomputed packed depth edges from ao_depth (R8 LRTB, unit 7):
-//   - axial taps weighted by the center edge pointing at them
-//   - diagonal taps weighted by the product of adjacent edges (x0.425)
-//   - symmetry enforcement between mirrored neighbor edges (sharper)
-//   - small leak where 3-4 edges fire (anti-aliasing, Intel shape)
-//   - center weight 1.2 on the final (V/upsample) pass, 0.24 before it
-// uRadius is the tap stride in input pixels (0 = plain copy). The V pass
-// runs at full resolution over the half-res value with linear filtering,
-// so its stride lands relatively denser (free implicit upsample).
+// Edge-aware 3x3 denoise with an optional upsample. Axial taps use the center
+// edge mask; diagonal taps use products of adjacent edges. The final pass uses
+// a stronger center weight. uRadius is the tap stride (0 = plain copy).
 
 #include "common_ao.glsl"
 
@@ -79,10 +69,9 @@ void main()
 	vec4 eR = UnpackEdges(texture(uEdgesTex, clamp(uv + vec2(stepUv.x, 0.0), 0.0, 1.0)).r);
 	vec4 eT = UnpackEdges(texture(uEdgesTex, clamp(uv + vec2(0.0, stepUv.y), 0.0, 1.0)).r);
 	vec4 eB = UnpackEdges(texture(uEdgesTex, clamp(uv - vec2(0.0, stepUv.y), 0.0, 1.0)).r);
-	// Symmetry enforcement: a left edge on the right pixel must match the
-	// right edge on the left pixel (slightly sharper result).
+	// Enforce symmetry between neighbouring edge masks.
 	eC *= vec4(eL.y, eR.x, eT.w, eB.z);
-	// Leak where surrounded by edges (anti-aliasing, Intel shape).
+	// Small leak where edges surround the pixel.
 	float edginess = (clamp(4.0 - 2.5 - dot(eC, vec4(1.0)), 0.0, 1.0) / (4.0 - 2.5)) * 0.5;
 	eC = clamp(eC + edginess, 0.0, 1.0);
 
