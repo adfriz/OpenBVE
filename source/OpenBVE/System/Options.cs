@@ -344,6 +344,7 @@ namespace OpenBve
 				Builder.AppendLine("gtaodepthmipoffset = " + GtaoDepthMipOffset.ToString("0.00", Culture));
 				Builder.AppendLine("aofastmath = " + (AoFastMath ? "true" : "false"));
 				Builder.AppendLine("aobentnormals = " + (AoBentNormals ? "true" : "false"));
+				Builder.AppendLine("taaenabled = " + (TaaEnabled ? "true" : "false"));
 				Builder.AppendLine("aodebugview = " + (AoDebugView ? "true" : "false"));
 				Builder.AppendLine();
 				Builder.AppendLine("[objectOptimization]");
@@ -626,6 +627,7 @@ namespace OpenBve
 								if (block.GetValue(OptionsKey.GtaoDepthMipOffset, out double mipOffset)) CurrentOptions.GtaoDepthMipOffset = (float)Math.Min(6.0, Math.Max(0.0, mipOffset));
 								if (block.GetValue(OptionsKey.AoFastMath, out bool fastMath)) CurrentOptions.AoFastMath = fastMath;
 								if (block.GetValue(OptionsKey.AoBentNormals, out bool bentNormals)) CurrentOptions.AoBentNormals = bentNormals;
+								if (block.GetValue(OptionsKey.TaaEnabled, out bool taaEnabled)) CurrentOptions.TaaEnabled = taaEnabled;
 								block.GetValue(OptionsKey.AoDebugView, out CurrentOptions.AoDebugView);
 							}
 

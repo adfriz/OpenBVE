@@ -78,6 +78,9 @@ namespace LibRender2.PostProcessing
 		/// <summary>The ambient-occlusion pass, used by the upscaler to apply AO before scaling.</summary>
 		public AoPass AmbientOcclusion { get; private set; }
 
+		/// <summary>Shared temporal resolve. The upscaler calls it directly; it is not run again in the post-upscale chain.</summary>
+		public TaaPass TemporalAA { get; private set; }
+
 		/// <summary>Texture unit reserved for the pass chain's source texture.</summary>
 		public const int SourceTextureUnit = 0;
 		/// <summary>Texture unit conventionally used for the scene depth texture.</summary>
@@ -297,6 +300,12 @@ namespace LibRender2.PostProcessing
 				passes.Add(aoPass);
 				aoPass.Enabled = renderer.currentOptions.AoMode != OpenBveApi.Graphics.AmbientOcclusionMode.Off
 					&& renderer.Capabilities != null && renderer.Capabilities.IsAtLeast(4, 3);
+				// One temporal resolve for the whole frame, placed after AO and before
+				// high-frequency effects. Opt-in so legacy behaviour stays unchanged.
+				TaaPass taaPass = new TaaPass(renderer);
+				TemporalAA = taaPass;
+				passes.Add(taaPass);
+				taaPass.Enabled = renderer.currentOptions.TaaEnabled;
 				// These single-pass effects are cheap enough to register together. All are
 				// opt-in: the UI lists them automatically and the cfg stores enable state and
 				// tunings by name, so nothing changes for existing setups.
@@ -655,7 +664,7 @@ namespace LibRender2.PostProcessing
 				}
 				for (int i = 0; i < passes.Count; i++)
 				{
-					if (IsActive(passes[i]) && !passes[i].LowResolutionSuitable && passes[i] != AmbientOcclusion)
+					if (IsActive(passes[i]) && !passes[i].LowResolutionSuitable && passes[i] != AmbientOcclusion && passes[i] != TemporalAA)
 					{
 						return true;
 					}
@@ -678,7 +687,7 @@ namespace LibRender2.PostProcessing
 			int active = 0;
 			for (int i = 0; i < passes.Count; i++)
 			{
-				if (IsActive(passes[i]) && passes[i].LowResolutionSuitable && passes[i] != AmbientOcclusion)
+				if (IsActive(passes[i]) && passes[i].LowResolutionSuitable && passes[i] != AmbientOcclusion && passes[i] != TemporalAA)
 				{
 					active++;
 				}
@@ -709,7 +718,7 @@ namespace LibRender2.PostProcessing
 				GL.Disable(EnableCap.Blend);
 				for (int i = 0; i < passes.Count; i++)
 				{
-					if (!IsActive(passes[i]) || !passes[i].LowResolutionSuitable || passes[i] == AmbientOcclusion)
+					if (!IsActive(passes[i]) || !passes[i].LowResolutionSuitable || passes[i] == AmbientOcclusion || passes[i] == TemporalAA)
 					{
 						continue;
 					}
@@ -756,7 +765,7 @@ namespace LibRender2.PostProcessing
 			int lastActive = -1;
 			for (int i = 0; i < passes.Count; i++)
 			{
-				if (IsActive(passes[i]) && !passes[i].LowResolutionSuitable && passes[i] != AmbientOcclusion)
+				if (IsActive(passes[i]) && !passes[i].LowResolutionSuitable && passes[i] != AmbientOcclusion && passes[i] != TemporalAA)
 				{
 					active++;
 					lastActive = i;
@@ -786,7 +795,7 @@ namespace LibRender2.PostProcessing
 				GL.Disable(EnableCap.Blend);
 				for (int i = 0; i < passes.Count; i++)
 				{
-					if (!IsActive(passes[i]) || passes[i].LowResolutionSuitable || passes[i] == AmbientOcclusion)
+					if (!IsActive(passes[i]) || passes[i].LowResolutionSuitable || passes[i] == AmbientOcclusion || passes[i] == TemporalAA)
 					{
 						continue;
 					}

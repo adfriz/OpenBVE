@@ -147,6 +147,7 @@ namespace ObjectViewer
 				Builder.AppendLine("gtaodepthmipoffset = " + GtaoDepthMipOffset.ToString("0.00", Culture));
 				Builder.AppendLine("aofastmath = " + (AoFastMath ? "true" : "false"));
 				Builder.AppendLine("aobentnormals = " + (AoBentNormals ? "true" : "false"));
+				Builder.AppendLine("taaenabled = " + (TaaEnabled ? "true" : "false"));
 				Builder.AppendLine("aodebugview = " + (AoDebugView ? "true" : "false"));
 				Builder.AppendLine();
 				Builder.AppendLine("[Parsers]");
@@ -331,6 +332,7 @@ namespace ObjectViewer
 								if (block.GetValue(OptionsKey.GtaoDepthMipOffset, out double mipOffset)) Interface.CurrentOptions.GtaoDepthMipOffset = (float)Math.Min(6.0, Math.Max(0.0, mipOffset));
 								if (block.GetValue(OptionsKey.AoFastMath, out bool fastMath)) Interface.CurrentOptions.AoFastMath = fastMath;
 								if (block.GetValue(OptionsKey.AoBentNormals, out bool bentNormals)) Interface.CurrentOptions.AoBentNormals = bentNormals;
+								if (block.GetValue(OptionsKey.TaaEnabled, out bool taaEnabled)) Interface.CurrentOptions.TaaEnabled = taaEnabled;
 								block.GetValue(OptionsKey.AoDebugView, out Interface.CurrentOptions.AoDebugView);
 							}
 							break;

@@ -153,6 +153,7 @@ namespace OpenBveApi
 		GtaoDepthMipOffset,
 		AoFastMath,
 		AoBentNormals,
-		AoDebugView
+		AoDebugView,
+		TaaEnabled
     }
 }

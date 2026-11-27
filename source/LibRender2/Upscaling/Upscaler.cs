@@ -465,7 +465,10 @@ namespace LibRender2.Upscaling
                         {
                                 RestoreCallerTarget(windowW, windowH);
                                 int finalTexture = afterTarget.ColorTexture;
-                                bool fullResPasses = compositor.HasFullResolutionPasses;
+                                // Temporal AA needs a texture to read, so AO must not
+                                // present straight to the window when it is active.
+                                bool temporal = compositor.TemporalAA != null && compositor.TemporalAA.Enabled;
+                                bool fullResPasses = compositor.HasFullResolutionPasses || temporal;
                                 if (aoPrepared)
                                 {
                                         // With no full-resolution effect queued, let the AO
@@ -475,7 +478,12 @@ namespace LibRender2.Upscaling
                                                 renderer, finalTexture, sceneDepthTexture, windowW, windowH,
                                                 configuredSceneW, configuredSceneH, !fullResPasses);
                                 }
-                                if (fullResPasses)
+                                if (temporal)
+                                {
+                                        finalTexture = compositor.TemporalAA.ResolveUpscaled(
+                                                renderer, finalTexture, sceneDepthTexture, windowW, windowH);
+                                }
+                                if (compositor.HasFullResolutionPasses)
                                 {
                                         compositor.ProcessAfterUpscale(renderer, finalTexture, windowW, windowH);
                                 }
