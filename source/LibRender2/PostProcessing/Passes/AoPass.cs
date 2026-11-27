@@ -99,6 +99,9 @@ namespace LibRender2.PostProcessing.Passes
 			Enabled = false;
 			// Unit 1 is scene depth; reserve two more for AO inputs.
 			aoUnit = renderer.Compositor.ReserveTextureUnits(2);
+			// Units 4..7 are hard-coded compute samplers (depth, normal, AO, edges).
+			// Skip them so the Hilbert LUT cannot overwrite the depth MIP binding.
+			renderer.Compositor.ReserveTextureUnits(4);
 			hilbertUnit = renderer.Compositor.ReserveTextureUnits(1);
 		}
 

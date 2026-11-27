@@ -195,6 +195,8 @@ namespace OpenBveApi
 		public bool AoBentNormals;
 		/// <summary>When true the AO pass shows the occlusion term instead of the shaded scene.</summary>
 		public bool AoDebugView;
+		/// <summary>Opt-in shared temporal resolve for the whole frame (one history, not per effect).</summary>
+		public bool TaaEnabled;
 
 		/// <summary>The color used by the renderer when issuing GL.Clear()</summary>
 		/// <remarks>Not saved</remarks>

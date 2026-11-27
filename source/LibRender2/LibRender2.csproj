@@ -104,6 +104,7 @@
     <Compile Include="PostProcessing\Passes\AoPass.cs" />
     <Compile Include="PostProcessing\Passes\PhotoPasses.cs" />
     <Compile Include="PostProcessing\Passes\PostProcessPasses.cs" />
+    <Compile Include="PostProcessing\Passes\TaaPass.cs" />
     <Compile Include="PostProcessing\PostProcessPass.cs" />
     <Compile Include="PostProcessing\RenderTarget.cs" />
     <Compile Include="PostProcessing\RenderTargetPool.cs" />
@@ -191,6 +192,7 @@
     <EmbeddedResource Include="..\..\assets\Shaders\post.vert" />
     <EmbeddedResource Include="..\..\assets\Shaders\post_copy.frag" />
     <EmbeddedResource Include="..\..\assets\Shaders\post_gtao.frag" />
+    <EmbeddedResource Include="..\..\assets\Shaders\post_temporal.frag" />
     <EmbeddedResource Include="..\..\assets\Shaders\post_dof.frag" />
     <EmbeddedResource Include="..\..\assets\Shaders\post_dof_composite.frag" />
     <EmbeddedResource Include="..\..\assets\Shaders\post_fxaa.frag" />
