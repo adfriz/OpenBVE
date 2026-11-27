@@ -465,17 +465,21 @@ namespace LibRender2.Upscaling
                         {
                                 RestoreCallerTarget(windowW, windowH);
                                 int finalTexture = afterTarget.ColorTexture;
+                                bool fullResPasses = compositor.HasFullResolutionPasses;
                                 if (aoPrepared)
                                 {
+                                        // With no full-resolution effect queued, let the AO
+                                        // composite write to the window instead of rendering
+                                        // to another target and copying it in a second pass.
                                         finalTexture = compositor.AmbientOcclusion.ApplyAfterUpscale(
                                                 renderer, finalTexture, sceneDepthTexture, windowW, windowH,
-                                                configuredSceneW, configuredSceneH);
+                                                configuredSceneW, configuredSceneH, !fullResPasses);
                                 }
-                                if (compositor.HasFullResolutionPasses)
+                                if (fullResPasses)
                                 {
                                         compositor.ProcessAfterUpscale(renderer, finalTexture, windowW, windowH);
                                 }
-                                else
+                                else if (finalTexture != 0)
                                 {
                                         compositor.PresentUpscaled(renderer, finalTexture, windowW, windowH);
                                 }

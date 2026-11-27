@@ -277,9 +277,13 @@ namespace LibRender2.PostProcessing.Passes
 			}
 		}
 
-		/// <summary>Applies the computed AO over the upscaled, full-resolution image.</summary>
+		/// <summary>
+		/// Applies the computed AO over the upscaled, full-resolution image. When presentToScreen
+		/// is set the composite writes straight to the window and 0 is returned, so the caller
+		/// must not run another full-screen present pass.
+		/// </summary>
 		public int ApplyAfterUpscale(BaseRenderer host, int inputTexture, int depthTexture, int width, int height,
-			int depthWidth, int depthHeight)
+			int depthWidth, int depthHeight, bool presentToScreen = false)
 		{
 			AoUniformState? state = afterUpscaleState;
 			if (disposed || !state.HasValue || inputTexture == 0 || depthTexture == 0)
@@ -288,7 +292,7 @@ namespace LibRender2.PostProcessing.Passes
 			}
 			try
 			{
-				if (compositeTarget == null || compositeTarget.Width != width || compositeTarget.Height != height)
+				if (!presentToScreen && (compositeTarget == null || compositeTarget.Width != width || compositeTarget.Height != height))
 				{
 					compositeTarget?.Dispose();
 					compositeTarget = new RenderTarget(width, height, false, RenderTargetFormat.Sdr, false, true);
@@ -304,7 +308,15 @@ namespace LibRender2.PostProcessing.Passes
 					GL.Disable(EnableCap.DepthTest);
 					GL.Disable(EnableCap.CullFace);
 					GL.Disable(EnableCap.Blend);
-					compositeTarget.Bind();
+					if (presentToScreen)
+					{
+						GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+						GL.Viewport(0, 0, width, height);
+					}
+					else
+					{
+						compositeTarget.Bind();
+					}
 					material.Activate(inputTexture, 0.0f);
 					TextureBinder.Bind(aoUnit, aoDenoisedTexture);
 					TextureBinder.Bind(DepthUnit, depthTexture);
@@ -319,7 +331,7 @@ namespace LibRender2.PostProcessing.Passes
 					if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
 					if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
 				}
-				return compositeTarget.ColorTexture;
+				return presentToScreen ? 0 : compositeTarget.ColorTexture;
 			}
 			catch (Exception ex)
 			{
