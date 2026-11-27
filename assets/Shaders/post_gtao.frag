@@ -13,7 +13,7 @@ uniform float uFadeNear;
 uniform float uFadeFar;
 uniform float uNear;
 uniform float uFar;
-uniform vec2 uResolution;  // full scene resolution, written by AoPass composite
+uniform vec2 uResolution;  // depth texture size (guard step)
 uniform int uDebugView;
 uniform int uBentNormals;  // rgb = bent normal, a = visibility
 uniform vec3 uBentLightDir; // world-up transformed into view space (bent-normal shading)
