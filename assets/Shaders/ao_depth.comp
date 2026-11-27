@@ -43,7 +43,11 @@ void main()
 	vec2 uv = (vec2(centerTexel) + vec2(0.5)) * invFull;
 	uv = clamp(uv, vec2(0.0), vec2(1.0));
 
-	float d = texelFetch(uDepthTex, centerTexel, 0).r;
+	// GLSL gather order: x=(i,j+1), y=(i+1,j+1), z=(i+1,j), w=(i,j).
+	// Two gathers give centre, right, top, left and bottom with one instruction each.
+	vec4 qC = textureGather(uDepthTex, uv, 0);
+	vec4 qL = textureGatherOffset(uDepthTex, uv, ivec2(-1, -1), 0);
+	float d = qC.w;
 
 	// Clean sky: depth ~= 1 (far) -> write far + up normal.
 	// Downstream AO returns AO=1 for these texels; composite never darkens them.
@@ -60,22 +64,20 @@ void main()
 	viewDist = clamp(viewDist, uNear, uFar);
 	imageStore(uLinearImg, px, vec4(viewDist, 0.0, 0.0, 1.0));
 
-	int step = int(round(resScale.x));
-	step = step <= 1 ? 1 : (step <= 2 ? 2 : 4);
 	ivec2 hi = max(fullSize - ivec2(1), ivec2(0));
-	ivec2 tL = clamp(centerTexel + ivec2(-step, 0), ivec2(0), hi);
-	ivec2 tR = clamp(centerTexel + ivec2(step, 0), ivec2(0), hi);
-	ivec2 tD = clamp(centerTexel + ivec2(0, -step), ivec2(0), hi);
-	ivec2 tU = clamp(centerTexel + ivec2(0, step), ivec2(0), hi);
+	ivec2 tL = clamp(centerTexel + ivec2(-1, 0), ivec2(0), hi);
+	ivec2 tR = clamp(centerTexel + ivec2(1, 0), ivec2(0), hi);
+	ivec2 tD = clamp(centerTexel + ivec2(0, -1), ivec2(0), hi);
+	ivec2 tU = clamp(centerTexel + ivec2(0, 1), ivec2(0), hi);
 	vec2 uvL = (vec2(tL) + vec2(0.5)) * invFull;
 	vec2 uvR = (vec2(tR) + vec2(0.5)) * invFull;
 	vec2 uvD = (vec2(tD) + vec2(0.5)) * invFull;
 	vec2 uvU = (vec2(tU) + vec2(0.5)) * invFull;
 
-	float dL = texelFetch(uDepthTex, tL, 0).r;
-	float dR = texelFetch(uDepthTex, tR, 0).r;
-	float dD = texelFetch(uDepthTex, tD, 0).r;
-	float dU = texelFetch(uDepthTex, tU, 0).r;
+	float dL = qL.x;
+	float dR = qC.z;
+	float dD = qL.z;
+	float dU = qC.x;
 	// Sky neighbors reuse the center depth so normals never bleed into the sky.
 	if (IsSkyDepth01(dL)) { dL = d; uvL = uv; }
 	if (IsSkyDepth01(dR)) { dR = d; uvR = uv; }
