@@ -207,7 +207,7 @@ namespace LibRender2.PostProcessing.Passes
 				material.Activate(source.ColorTexture, 0.0f);
 				TextureBinder.Bind(aoUnit, aoDenoisedTexture);
 				TextureBinder.Bind(DepthUnit, depthTexture);
-				SetCompositeUniforms(state);
+				SetCompositeUniforms(state, source.Width, source.Height);
 				quad.Draw();
 			}
 			catch (Exception ex)
@@ -232,12 +232,11 @@ namespace LibRender2.PostProcessing.Passes
 		}
 
 		/// <summary>
-		/// Computes the AO buffer from the native window size, without applying it.
-		/// Denoising still writes at render resolution; ApplyAfterUpscale composites
-		/// the result after EASU/RCAS so the upscaler cannot sharpen AO noise.
+		/// Computes AO on a reduced grid, then reconstructs it at native resolution.
+		/// ApplyAfterUpscale composites the result after EASU/RCAS, so the upscaler
+		/// cannot sharpen AO noise and the AO buffer never needs a second upscale.
 		/// </summary>
-		public bool PrepareAfterUpscale(BaseRenderer host, int depthTexture, int width, int height,
-			int windowWidth, int windowHeight)
+		public bool PrepareAfterUpscale(BaseRenderer host, int depthTexture, int windowWidth, int windowHeight)
 		{
 			if (disposed || depthTexture == 0)
 			{
@@ -250,8 +249,9 @@ namespace LibRender2.PostProcessing.Passes
 			}
 			try
 			{
-				// The AO grid follows the window, not the upscaler preset.
-				AoUniformState state = BuildState(host, width, height, true, windowWidth, windowHeight);
+				// The AO grid and its reconstruction follow the window, not the
+				// upscaler preset, so a low render scale cannot band the AO.
+				AoUniformState state = BuildState(host, windowWidth, windowHeight, true, windowWidth, windowHeight);
 				EnsureTextures(state);
 				bool write = NeedUniforms(state);
 				GL.MemoryBarrier(MemoryBarrierFlags.TextureFetchBarrierBit);
@@ -278,7 +278,8 @@ namespace LibRender2.PostProcessing.Passes
 		}
 
 		/// <summary>Applies the computed AO over the upscaled, full-resolution image.</summary>
-		public int ApplyAfterUpscale(BaseRenderer host, int inputTexture, int depthTexture, int width, int height)
+		public int ApplyAfterUpscale(BaseRenderer host, int inputTexture, int depthTexture, int width, int height,
+			int depthWidth, int depthHeight)
 		{
 			AoUniformState? state = afterUpscaleState;
 			if (disposed || !state.HasValue || inputTexture == 0 || depthTexture == 0)
@@ -307,7 +308,7 @@ namespace LibRender2.PostProcessing.Passes
 					material.Activate(inputTexture, 0.0f);
 					TextureBinder.Bind(aoUnit, aoDenoisedTexture);
 					TextureBinder.Bind(DepthUnit, depthTexture);
-					SetCompositeUniforms(state.Value);
+					SetCompositeUniforms(state.Value, depthWidth, depthHeight);
 					quad.Draw();
 				}
 				finally
@@ -775,10 +776,9 @@ namespace LibRender2.PostProcessing.Passes
 				// bilateral footprint to reach comparable smoothness. Keep an
 				// explicit 0 (blur disabled) untouched.
 				int blurRadius = state.BlurRadius;
-				// At 100% AO resolution there is no bilateral upsample to hide the
-				// single-frame sampling noise. Widening the 9-tap footprint costs
-				// nothing (same tap count) and removes the horizontal striping.
-				if (blurRadius > 0 && state.ResolutionScale >= 0.9f)
+				// Bent normals and 100% AO resolution have no upsample to hide the
+				// single-frame noise. Widen the 9-tap footprint (same tap count).
+				if (blurRadius > 0 && (state.UseBentNormals == 1 || state.ResolutionScale >= 0.9f))
 				{
 					blurRadius = Math.Max(blurRadius, 5);
 				}
@@ -829,7 +829,7 @@ namespace LibRender2.PostProcessing.Passes
 			GL.BindImageTexture(8, 0, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.R16f);
 		}
 
-		private void SetCompositeUniforms(AoUniformState state)
+		private void SetCompositeUniforms(AoUniformState state, int depthWidth, int depthHeight)
 		{
 			// Other full-screen passes rebind this program between AO frames, so write
 			// the composite uniforms every frame.
@@ -841,7 +841,8 @@ namespace LibRender2.PostProcessing.Passes
 			material.SetFloat("uFadeFar", state.FadeFar);
 			material.SetFloat("uNear", state.Near);
 			material.SetFloat("uFar", state.Far);
-			material.SetVec2("uResolution", new OpenTK.Vector2(state.FullWidth, state.FullHeight));
+			// The guard samples uDepth, so its step must match the depth texel size.
+			material.SetVec2("uResolution", new OpenTK.Vector2(depthWidth, depthHeight));
 			material.SetInt("uDebugView", state.DebugView);
 			material.SetInt("uBentNormals", state.UseBentNormals);
 			material.SetVec3("uBentLightDir", state.BentLightDir);

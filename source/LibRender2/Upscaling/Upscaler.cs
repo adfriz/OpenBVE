@@ -347,8 +347,7 @@ namespace LibRender2.Upscaling
                                         && !compositor.AmbientOcclusion.IsNoOp)
                                 {
                                         aoPrepared = compositor.AmbientOcclusion.PrepareAfterUpscale(
-                                                renderer, sceneDepthTexture, configuredSceneW, configuredSceneH,
-                                                windowW, windowH);
+                                                renderer, sceneDepthTexture, windowW, windowH);
                                 }
                                 // Other effects run at render resolution before the upscale.
                                 sourceTexture = compositor.ProcessBeforeUpscale(renderer, sourceTexture,
@@ -469,7 +468,8 @@ namespace LibRender2.Upscaling
                                 if (aoPrepared)
                                 {
                                         finalTexture = compositor.AmbientOcclusion.ApplyAfterUpscale(
-                                                renderer, finalTexture, sceneDepthTexture, windowW, windowH);
+                                                renderer, finalTexture, sceneDepthTexture, windowW, windowH,
+                                                configuredSceneW, configuredSceneH);
                                 }
                                 if (compositor.HasFullResolutionPasses)
                                 {

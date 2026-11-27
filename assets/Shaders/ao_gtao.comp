@@ -83,13 +83,7 @@ void main()
 	vec3 P = ViewPosFromLinear(uv, centerDepth, uInvProj);
 
 	float radiusPix = ComputeRadiusPix(uRadius, uProj, halfRes, centerDepth);
-	if (radiusPix < 2.0)
-	{
-		// Far pixels have no geometric signal; leave them open.
-		StoreAo(px, 1.0, vec3(0.0, 0.0, 1.0));
-		return;
-	}
-	radiusPix = max(radiusPix, float(MAX_STEPS)); // keep the tap pattern well-formed above the early-out
+	// No radius early-out: the hard cutoff draws a disc at the vanishing point.
 
 	// Hilbert/R2 jitter spreads samples without the stripes of world-anchored noise.
 	uint hilbert = HilbertIndex(uint(px.x) & 63u, uint(px.y) & 63u);
