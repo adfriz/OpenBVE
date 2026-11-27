@@ -3,34 +3,15 @@
 const float PI = 3.14159265359;
 const float PHI = 1.61803398875; // golden ratio for step jitter
 
-// Hilbert-curve index + R2 quasirandom pair (Intel XeGTAO shape, MIT):
-// better-distributed (less harsh) pixel noise than white-noise hashing.
-uint HilbertIndex(uint posX, uint posY)
-{
-	uint index = 0u;
-	for (uint curLevel = 32u; curLevel > 0u; curLevel /= 2u)
-	{
-		uint regionX = ((posX & curLevel) != 0u) ? 1u : 0u;
-		uint regionY = ((posY & curLevel) != 0u) ? 1u : 0u;
-		index += curLevel * curLevel * ((3u * regionX) ^ regionY);
-		if (regionY == 0u)
-		{
-			if (regionX == 1u)
-			{
-				posX = 63u - posX;
-				posY = 63u - posY;
-			}
-			uint temp = posX;
-			posX = posY;
-			posY = temp;
-		}
-	}
-	return index;
-}
+// Hilbert-curve index + R2 quasirandom pair (Intel XeGTAO shape, MIT).
+// The 64x64 Hilbert index table is uploaded by AoPass: computing the index in
+// the shader costs roughly 7% of the kernel on XeGTAO's reference hardware.
+uniform sampler2D uHilbertLut; // R32F, 64x64
 
-vec2 R2Noise(uint hilbertIndex)
+vec2 R2Noise(ivec2 px)
 {
-	return fract(vec2(0.5) + float(hilbertIndex) * vec2(0.7548776662, 0.5698402910));
+	float hilbert = texelFetch(uHilbertLut, px & ivec2(63), 0).r;
+	return fract(vec2(0.5) + hilbert * vec2(0.7548776662, 0.5698402910));
 }
 
 // Polynomial acos/sqrt approximations from XeGTAO (MIT), toggled by uFastMath.

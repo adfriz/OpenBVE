@@ -30,6 +30,8 @@ namespace LibRender2.PostProcessing.Passes
 
 		private readonly BaseRenderer renderer;
 		private readonly int aoUnit;
+		private readonly int hilbertUnit;
+		private int hilbertTexture;
 		private ComputeShader smokeShader;
 		private ComputeShader depthShader;
 		private ComputeShader depthMipsShader;
@@ -38,6 +40,8 @@ namespace LibRender2.PostProcessing.Passes
 		private ComputeShader vbaoShader;
 		private ComputeShader bilateralShader;
 		private ComputeShader bilateralBentShader;
+		private ComputeShader atrousShader;
+		private ComputeShader atrousBentShader;
 		private PostMaterial material;
 		private PostMaterial copyMaterial;
 		private FullScreenTriangle quad;
@@ -95,6 +99,7 @@ namespace LibRender2.PostProcessing.Passes
 			Enabled = false;
 			// Unit 1 is scene depth; reserve two more for AO inputs.
 			aoUnit = renderer.Compositor.ReserveTextureUnits(2);
+			hilbertUnit = renderer.Compositor.ReserveTextureUnits(1);
 		}
 
 		/// <inheritdoc/>
@@ -200,8 +205,8 @@ namespace LibRender2.PostProcessing.Passes
 				DispatchDepth(depthTexture, state, write);
 				DispatchDepthMips(state, write);
 				DispatchOcclusion(state, write);
-				DispatchDenoise(true, state);
-				DispatchDenoise(false, state);
+				DispatchATrous(state);
+				DispatchDenoise(state);
 
 				// The compositor has already bound this pass's destination FBO/viewport.
 				material.Activate(source.ColorTexture, 0.0f);
@@ -258,8 +263,8 @@ namespace LibRender2.PostProcessing.Passes
 				DispatchDepth(depthTexture, state, write);
 				DispatchDepthMips(state, write);
 				DispatchOcclusion(state, write);
-				DispatchDenoise(true, state);
-				DispatchDenoise(false, state);
+				DispatchATrous(state);
+				DispatchDenoise(state);
 				afterUpscaleState = state;
 				return true;
 			}
@@ -379,6 +384,8 @@ namespace LibRender2.PostProcessing.Passes
 				vbaoShader = new ComputeShader("ao_vbao");
 				bilateralShader = new ComputeShader("bilateral");
 				bilateralBentShader = new ComputeShader("bilateral", "#define AO_BENT_NORMALS 1" + Environment.NewLine);
+				atrousShader = new ComputeShader("ao_atrous");
+				atrousBentShader = new ComputeShader("ao_atrous", "#define AO_BENT_NORMALS 1" + Environment.NewLine);
 				if (!RunSmokeTest())
 				{
 					ReleaseKernels();
@@ -720,6 +727,57 @@ namespace LibRender2.PostProcessing.Passes
 			}
 		}
 
+		private static uint HilbertIndex(int x, int y)
+		{
+			uint px = (uint)x & 63u;
+			uint py = (uint)y & 63u;
+			uint index = 0u;
+			for (uint level = 32u; level > 0u; level /= 2u)
+			{
+				uint rx = (px & level) != 0u ? 1u : 0u;
+				uint ry = (py & level) != 0u ? 1u : 0u;
+				index += level * level * ((3u * rx) ^ ry);
+				if (ry == 0u)
+				{
+					if (rx == 1u)
+					{
+						px = 63u - px;
+						py = 63u - py;
+					}
+					uint temp = px;
+					px = py;
+					py = temp;
+				}
+			}
+			return index;
+		}
+
+		private void EnsureHilbertLut()
+		{
+			if (hilbertTexture != 0)
+			{
+				return;
+			}
+			const int size = 64;
+			float[] values = new float[size * size];
+			for (int y = 0; y < size; y++)
+			{
+				for (int x = 0; x < size; x++)
+				{
+					values[y * size + x] = HilbertIndex(x, y);
+				}
+			}
+			GL.GenTextures(1, out hilbertTexture);
+			GL.BindTexture(TextureTarget.Texture2D, hilbertTexture);
+			GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.R32f, size, size, 0,
+				OpenTK.Graphics.OpenGL.PixelFormat.Red, PixelType.Float, values);
+			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
+			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
+			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+			GL.BindTexture(TextureTarget.Texture2D, 0);
+		}
+
 		private void DispatchOcclusion(AoUniformState state, bool write)
 		{
 			ComputeShader shader;
@@ -737,6 +795,8 @@ namespace LibRender2.PostProcessing.Passes
 				// The hierarchical depth texture replaces the base-level linear depth.
 				BindSampler(shader, "uLinearDepthTex", depthMipsTexture, LinearSamplerUnit);
 				BindSampler(shader, "uNormalTex", normalTexture, NormalSamplerUnit);
+				EnsureHilbertLut();
+				BindSampler(shader, "uHilbertLut", hilbertTexture, hilbertUnit);
 				GL.BindImageTexture(AoImageUnit, aoTexture, 0, false, 0, TextureAccess.WriteOnly, aoFormat);
 				if (write)
 				{
@@ -762,13 +822,44 @@ namespace LibRender2.PostProcessing.Passes
 			}
 		}
 
-		private void DispatchDenoise(bool horizontal, AoUniformState state)
+		/// <summary>Two edge-aware a-trous levels on the AO grid, wider than the 3x3 bilateral.</summary>
+		private void DispatchATrous(AoUniformState state)
 		{
-			int input = horizontal ? aoTexture : aoPingTexture;
-			int output = horizontal ? aoPingTexture : aoDenoisedTexture;
-			SizedInternalFormat format = horizontal ? pingFormat : denoisedFormat;
-			int width = horizontal ? state.HalfWidth : state.FullWidth;
-			int height = horizontal ? state.HalfHeight : state.FullHeight;
+			for (int level = 0; level < 2; level++)
+			{
+				int input = level == 0 ? aoTexture : aoPingTexture;
+				int output = level == 0 ? aoPingTexture : aoTexture;
+				SizedInternalFormat format = level == 0 ? pingFormat : aoFormat;
+				ComputeShader shader = state.UseBentNormals == 1 ? atrousBentShader : atrousShader;
+				if (shader == null)
+				{
+					return;
+				}
+				shader.Activate();
+				try
+				{
+					BindSampler(shader, "uValueTex", input, AoSamplerUnit);
+					BindSampler(shader, "uEdgesTex", edgesTexture, EdgesUnit);
+					GL.BindImageTexture(AoImageUnit, output, 0, false, 0, TextureAccess.WriteOnly, format);
+					shader.SetVector2("uResolution", state.HalfWidth, state.HalfHeight);
+					shader.SetInt("uStep", level == 0 ? 1 : 2);
+					RunKernel(shader, state.HalfWidth, state.HalfHeight);
+				}
+				finally
+				{
+					EndDispatch();
+				}
+			}
+		}
+
+		/// <summary>Final edge-aware upsample from the denoised AO grid to native size.</summary>
+		private void DispatchDenoise(AoUniformState state)
+		{
+			int input = aoTexture;
+			int output = aoDenoisedTexture;
+			SizedInternalFormat format = denoisedFormat;
+			int width = state.FullWidth;
+			int height = state.FullHeight;
 			ComputeShader shader = state.UseBentNormals == 1 ? bilateralBentShader : bilateralShader;
 			shader.Activate();
 			try
@@ -776,13 +867,8 @@ namespace LibRender2.PostProcessing.Passes
 				BindSampler(shader, "uValueTex", input, AoSamplerUnit);
 				BindSampler(shader, "uEdgesTex", edgesTexture, EdgesUnit);
 				GL.BindImageTexture(AoImageUnit, output, 0, false, 0, TextureAccess.WriteOnly, format);
-				// These are per-pass values, not state values: uDirection must be
-				// rewritten for BOTH passes every frame. Gating them on the
-				// unchanged-state shortcut leaves the horizontal pass with the
-				// vertical pass's uDirection (=1) while the camera is still,
-				// which turns the denoise into a vertical-only streak filter.
 				shader.SetVector2("uResolution", width, height);
-				shader.SetInt("uDirection", horizontal ? 0 : 1);
+				shader.SetInt("uDirection", 1);
 				// The visibility-bitmask estimator has a higher variance than
 				// GTAO's smooth horizon integral, so it needs the widest
 				// bilateral footprint to reach comparable smoothness. Keep an
@@ -902,6 +988,8 @@ namespace LibRender2.PostProcessing.Passes
 			vbaoShader?.Dispose();
 			bilateralShader?.Dispose();
 			bilateralBentShader?.Dispose();
+			atrousShader?.Dispose();
+			atrousBentShader?.Dispose();
 			smokeShader = null;
 			depthShader = null;
 			depthMipsShader = null;
@@ -910,6 +998,8 @@ namespace LibRender2.PostProcessing.Passes
 			vbaoShader = null;
 			bilateralShader = null;
 			bilateralBentShader = null;
+			atrousShader = null;
+			atrousBentShader = null;
 			Available = false;
 		}
 
@@ -942,7 +1032,9 @@ namespace LibRender2.PostProcessing.Passes
 			GL.DeleteTexture(aoTexture);
 			GL.DeleteTexture(aoPingTexture);
 			GL.DeleteTexture(aoDenoisedTexture);
+			GL.DeleteTexture(hilbertTexture);
 			linearDepthTexture = depthMipsTexture = normalTexture = edgesTexture = aoTexture = aoPingTexture = aoDenoisedTexture = 0;
+			hilbertTexture = 0;
 			GC.SuppressFinalize(this);
 		}
 
