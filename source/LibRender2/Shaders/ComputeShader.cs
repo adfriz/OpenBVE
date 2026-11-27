@@ -46,7 +46,12 @@ namespace LibRender2.Shaders
 		/// <summary>The linked program handle (0 is never exposed: construction throws on failure).</summary>
 		public int Handle => handle;
 
-		public ComputeShader(string shaderName)
+		/// <summary>
+		/// Compiles an embedded compute kernel. <paramref name="defines"/> is inserted right
+		/// after #version, so optional code paths (e.g. bent normals) can be compiled out
+		/// instead of branching every invocation.
+		/// </summary>
+		public ComputeShader(string shaderName, string defines = null)
 		{
 			handle = GL.CreateProgram();
 			int shader = GL.CreateShader(ShaderType.ComputeShader);
@@ -63,6 +68,14 @@ namespace LibRender2.Shaders
 					using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
 					{
 						source = reader.ReadToEnd();
+					}
+				}
+				if (!string.IsNullOrEmpty(defines))
+				{
+					int versionEnd = source.IndexOf('\n');
+					if (versionEnd >= 0)
+					{
+						source = source.Substring(0, versionEnd + 1) + defines + Environment.NewLine + source.Substring(versionEnd + 1);
 					}
 				}
 				// Compute kernels may use the same #include chunks as the fragment shaders.

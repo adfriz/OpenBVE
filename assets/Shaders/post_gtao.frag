@@ -19,6 +19,8 @@ uniform float uNear;
 uniform float uFar;
 uniform vec2 uResolution;  // full scene resolution, written by AoPass composite
 uniform int uDebugView;
+uniform int uBentNormals;  // AO texture stores a bent normal in rgb, visibility in a
+uniform vec3 uBentLightDir; // world-up transformed into view space (bent-normal shading)
 
 in vec2 vUv;
 out vec4 fragColor;
@@ -41,7 +43,8 @@ float LinearizeDepth(float d)
 void main()
 {
 	vec4 color = texture(uSource, vUv);
-	float ao = clamp(texture(uAo, vUv).r, 0.0, 1.0);
+	vec4 aoSample = texture(uAo, vUv);
+	float ao = clamp(uBentNormals == 1 ? aoSample.a : aoSample.r, 0.0, 1.0);
 
 	float d = texture(uDepth, vUv).r;
 	if (d >= 0.99999)
@@ -67,19 +70,43 @@ void main()
 	float detailGuard = clamp(spread / max(centreView * 0.25, 0.05), 0.0, 1.0);
 
 	ao = clamp(ao, clamp(uShadowClamp, 0.0, 1.0), 1.0);
-	ao = mix(ao, 1.0, detailGuard * 0.7);
+	// The estimator now handles thin occluders (view-biased falloff), so only a
+	// small guard is needed here; 0.7 used to erase legitimate AO on slopes.
+	ao = mix(ao, 1.0, detailGuard * 0.25);
 	float k = clamp(uIntensity, 0.0, 2.0);
 	float aoM = mix(1.0, ao, k);
+	// Directional component (GTAO Algorithm 2): the bent normal points toward the
+	// unoccluded part of the hemisphere. Modulating by the ambient (sky) direction
+	// gives contact shadows that a single scalar AO term cannot express.
+	float bentFactor = 1.0;
+	if (uBentNormals == 1)
+	{
+		// XeGTAO stores AO=1 with a neutral bent normal for sky, far and
+		// sub-pixel-radius pixels. Guard against a zero-length normal so those
+		// pixels cannot produce NaN after decode/normalize.
+		vec3 rawBent = aoSample.rgb * 2.0 - 1.0;
+		float bentLen = length(rawBent);
+		vec3 bent = bentLen > 1e-4 ? rawBent / bentLen : vec3(0.0, 0.0, 1.0);
+		float dir = clamp(dot(bent, normalize(uBentLightDir)) * 0.5 + 0.5, 0.0, 1.0);
+		// The old `ao < 0.999` gate switched the directional term off abruptly
+		// at the distance-fade boundary, drawing a circle around the vanishing
+		// point. Fade it in continuously with the remaining AO signal instead:
+		// at AO=1 (sky/far) the weight is exactly zero, with no hard edge.
+		float signal = clamp((1.0 - ao) * 4.0, 0.0, 1.0);
+		bentFactor = mix(1.0, dir, clamp(0.35 * k, 0.0, 0.85) * signal);
+	}
 
 	if (uDebugView == 1)
 	{
 		// Gamma-encode the AO buffer: raw AO is mostly below 0.5 and looks like a
 		// uniformly dark screen, hiding the very occlusion detail this view shows.
-		color.rgb = vec3(pow(clamp(aoM, 0.0, 1.0), 0.4545));
+		color.rgb = vec3(pow(clamp(aoM * bentFactor, 0.0, 1.0), 0.4545));
 	}
 	else
 	{
-		color.rgb *= mix(vec3(1.0), Multibounce(ao, color.rgb), k);
+		// Apply the directional term to the shaded path too, not just the debug view.
+		// The existing intensity/multibounce semantics stay unchanged when it is off.
+		color.rgb *= mix(vec3(1.0), Multibounce(ao, color.rgb), k) * bentFactor;
 	}
 	fragColor = color;
 }

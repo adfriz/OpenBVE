@@ -336,19 +336,21 @@ namespace LibRender2.Upscaling
                                         ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit, BlitFramebufferFilter.Nearest);
                         }
 
-                        // 1b. Screen-space AO at render resolution, before EASU/RCAS. AMD's FSR
-                        // integration guide puts GTAO in "Post processing A" (before upscaling).
-                        // The compositor is bypassed while we own the scene target, so this is
-                        // the only point where AO can be combined with upscaling.
+                        // 1b. Compute the AO buffer at render resolution but composite it only
+                        // after EASU/RCAS. The expensive GTAO hemisphere stays cheap (half of
+                        // the render target, 4x3 taps); moving the composite past RCAS is what
+                        // stops the upscaler from sharpening AO noise into stripes.
                         int sourceTexture = sceneTexture;
                         Compositor compositor = renderer.Compositor;
+                        bool aoPrepared = false;
                         if (compositor != null)
                         {
                                 if (compositor.AmbientOcclusion != null && compositor.AmbientOcclusion.Enabled
                                         && !compositor.AmbientOcclusion.IsNoOp)
                                 {
-                                        sourceTexture = compositor.AmbientOcclusion.ApplyBeforeUpscale(
-                                                renderer, sceneTexture, sceneDepthTexture, configuredSceneW, configuredSceneH);
+                                        aoPrepared = compositor.AmbientOcclusion.PrepareAfterUpscale(
+                                                renderer, sceneDepthTexture, configuredSceneW, configuredSceneH,
+                                                windowW, windowH);
                                 }
                                 // Photo-mode effects run at render resolution before EASU/RCAS,
                                 // so a long chain costs no more than it does without upscaling.
@@ -359,7 +361,7 @@ namespace LibRender2.Upscaling
 
                         // 2. Upscale + sharpen. High-frequency post effects need the finished
                         // full-resolution image, so render into an offscreen target for them.
-                        bool afterPasses = compositor != null && compositor.HasFullResolutionPasses;
+                        bool afterPasses = compositor != null && (compositor.HasFullResolutionPasses || aoPrepared);
                         if (afterPasses)
                         {
                                 if (afterTarget == null || afterTarget.Width != windowW || afterTarget.Height != windowH)
@@ -468,7 +470,20 @@ namespace LibRender2.Upscaling
                         if (afterPasses)
                         {
                                 RestoreCallerTarget(windowW, windowH);
-                                compositor.ProcessAfterUpscale(renderer, afterTarget.ColorTexture, windowW, windowH);
+                                int finalTexture = afterTarget.ColorTexture;
+                                if (aoPrepared)
+                                {
+                                        finalTexture = compositor.AmbientOcclusion.ApplyAfterUpscale(
+                                                renderer, finalTexture, sceneDepthTexture, windowW, windowH);
+                                }
+                                if (compositor.HasFullResolutionPasses)
+                                {
+                                        compositor.ProcessAfterUpscale(renderer, finalTexture, windowW, windowH);
+                                }
+                                else
+                                {
+                                        compositor.PresentUpscaled(renderer, finalTexture, windowW, windowH);
+                                }
                         }
                 }
 

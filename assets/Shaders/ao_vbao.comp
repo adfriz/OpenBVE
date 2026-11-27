@@ -29,6 +29,8 @@ uniform vec3 uCameraPos;     // world camera position (Z-flipped to match uInvVi
 uniform vec2 uResolution;    // half-res AO target
 uniform int uSlices;
 uniform int uSteps;
+uniform float uMipOffset; // depth MIP selection for distant taps
+uniform int uFastMath;
 
 layout(binding = 2, r16f) writeonly uniform image2D uAoImg;
 
@@ -62,7 +64,7 @@ void main()
 	vec2 uv = (vec2(px) + vec2(0.5)) / max(halfRes, vec2(1.0));
 	uv = clamp(uv, vec2(0.0), vec2(1.0));
 
-	float centerDepth = texture(uLinearDepthTex, uv).r;
+	float centerDepth = textureLod(uLinearDepthTex, uv, 0.0).r;
 	centerDepth = max(centerDepth, uNear) * 0.9992;
 	if (IsSkyLinear(centerDepth, uFar))
 	{
@@ -82,13 +84,10 @@ void main()
 	}
 	radiusPix = max(radiusPix, 8.0);
 
-	// World-anchored noise: static surfaces keep the same pattern when the
-	// camera moves; the bilateral pass can then smooth it.
-	vec3 Pw = uCameraPos + (uInvView * vec4(P, 1.0)).xyz;
-	ivec3 cell = ivec3(floor(Pw * 4.0));
-	vec2 stNoise = vec2(
-		HashRot01(cell.xz + ivec2(cell.y, 0)),
-		HashRot01(cell.xy + ivec2(0, cell.z) + ivec2(197, 317)));
+	// Screen-space Hilbert + R2 noise (see ao_gtao.comp): world-cell noise
+	// produced visible horizontal banding on flat surfaces.
+	uint hilbert = HilbertIndex(uint(px.x) & 63u, uint(px.y) & 63u);
+	vec2 stNoise = R2Noise(hilbert);
 
 	int nSlices = clamp(uSlices, 1, 8);
 	int nSteps = clamp(uSteps, 1, 8);
@@ -115,7 +114,7 @@ void main()
 		float signN = sign(dot(orthoDirectionVec, projectedNormalVec));
 		float cosN = clamp(dot(projectedNormalVec, V) / projLen, 0.0, 1.0);
 		// Signed angle of the projected normal relative to V (paper's N).
-		float normalAngle = signN * acos(cosN);
+		float normalAngle = signN * AcosFast(cosN, uFastMath != 0);
 
 		uint occluded = 0u;
 		for (int s = -1; s <= 1; s += 2)
@@ -137,7 +136,8 @@ void main()
 				}
 				suv = (floor(suv * halfRes) + vec2(0.5)) / max(halfRes, vec2(1.0));
 				suv = clamp(suv, vec2(0.0), vec2(1.0));
-				float sDepth = texture(uLinearDepthTex, suv).r;
+				float mip = clamp(log2(max(length(offPix), 1.0)) - uMipOffset, 0.0, 1.0);
+				float sDepth = textureLod(uLinearDepthTex, suv, mip).r;
 				if (IsSkyLinear(sDepth, uFar))
 				{
 					continue;
@@ -154,8 +154,8 @@ void main()
 				// Angle relative to V, then shifted from V to the projected
 				// normal and clamped to [0,1] (0 = left, 1 = right).
 				vec2 h = vec2(
-					acos(clamp(dot(normalize(delta), V), -1.0, 1.0)),
-					acos(clamp(dot(normalize(deltaBack), V), -1.0, 1.0)));
+					AcosFast(clamp(dot(normalize(delta), V), -1.0, 1.0), uFastMath != 0),
+					AcosFast(clamp(dot(normalize(deltaBack), V), -1.0, 1.0), uFastMath != 0));
 				h = clamp((float(s) * -h - normalAngle + HALF_PI) / PI, 0.0, 1.0);
 				// The sampling direction inverts min/max.
 				h = s > 0 ? h.yx : h.xy;

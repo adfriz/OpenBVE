@@ -339,6 +339,11 @@ namespace OpenBve
 				Builder.AppendLine("gtaoslices = " + GtaoSlices.ToString(Culture));
 				Builder.AppendLine("gtaosteps = " + GtaoSteps.ToString(Culture));
 				Builder.AppendLine("gtaofalloffrange = " + GtaoFalloffRange.ToString("0.00", Culture));
+				Builder.AppendLine("gtaoradiusmultiplier = " + GtaoRadiusMultiplier.ToString("0.00", Culture));
+				Builder.AppendLine("gtaothinoccluder = " + GtaoThinOccluder.ToString("0.00", Culture));
+				Builder.AppendLine("gtaodepthmipoffset = " + GtaoDepthMipOffset.ToString("0.00", Culture));
+				Builder.AppendLine("aofastmath = " + (AoFastMath ? "true" : "false"));
+				Builder.AppendLine("aobentnormals = " + (AoBentNormals ? "true" : "false"));
 				Builder.AppendLine("aodebugview = " + (AoDebugView ? "true" : "false"));
 				Builder.AppendLine();
 				Builder.AppendLine("[objectOptimization]");
@@ -615,7 +620,12 @@ namespace OpenBve
 								if (block.GetValue(OptionsKey.AoBlurRadius, out int aoBlur)) CurrentOptions.AoBlurRadius = (int)Math.Min(8, Math.Max(0, aoBlur));
 								if (block.GetValue(OptionsKey.GtaoSlices, out int gtaoSlices)) CurrentOptions.GtaoSlices = (int)Math.Min(8, Math.Max(1, gtaoSlices));
 								if (block.GetValue(OptionsKey.GtaoSteps, out int gtaoSteps)) CurrentOptions.GtaoSteps = (int)Math.Min(8, Math.Max(1, gtaoSteps));
-								if (block.GetValue(OptionsKey.GtaoFalloffRange, out double falloff)) CurrentOptions.GtaoFalloffRange = (float)Math.Min(2.0, Math.Max(0.05, falloff));
+								if (block.GetValue(OptionsKey.GtaoFalloffRange, out double falloff)) CurrentOptions.GtaoFalloffRange = (float)Math.Min(1.0, Math.Max(0.05, falloff));
+								if (block.GetValue(OptionsKey.GtaoRadiusMultiplier, out double radiusMul)) CurrentOptions.GtaoRadiusMultiplier = (float)Math.Min(3.0, Math.Max(0.3, radiusMul));
+								if (block.GetValue(OptionsKey.GtaoThinOccluder, out double thin)) CurrentOptions.GtaoThinOccluder = (float)Math.Min(0.7, Math.Max(0.0, thin));
+								if (block.GetValue(OptionsKey.GtaoDepthMipOffset, out double mipOffset)) CurrentOptions.GtaoDepthMipOffset = (float)Math.Min(6.0, Math.Max(0.0, mipOffset));
+								if (block.GetValue(OptionsKey.AoFastMath, out bool fastMath)) CurrentOptions.AoFastMath = fastMath;
+								if (block.GetValue(OptionsKey.AoBentNormals, out bool bentNormals)) CurrentOptions.AoBentNormals = bentNormals;
 								block.GetValue(OptionsKey.AoDebugView, out CurrentOptions.AoDebugView);
 							}
 
