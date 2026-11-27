@@ -148,6 +148,11 @@ namespace OpenBveApi
 		GtaoSlices,
 		GtaoSteps,
 		GtaoFalloffRange,
+		GtaoRadiusMultiplier,
+		GtaoThinOccluder,
+		GtaoDepthMipOffset,
+		AoFastMath,
+		AoBentNormals,
 		AoDebugView
     }
 }

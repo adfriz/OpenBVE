@@ -844,6 +844,47 @@ namespace LibRender2.PostProcessing
 			}
 		}
 
+		/// <summary>
+		/// Presents an already-finished upscaled texture when no full-resolution pass
+		/// needs to run. Used when AO was the only effect moved after the upscaler.
+		/// </summary>
+		public void PresentUpscaled(BaseRenderer renderer, int texture, int width, int height)
+		{
+			if (!Enabled || texture == 0 || width < 1 || height < 1)
+			{
+				return;
+			}
+			bool depthTest = GL.IsEnabled(EnableCap.DepthTest);
+			bool cullFace = GL.IsEnabled(EnableCap.CullFace);
+			bool blend = GL.IsEnabled(EnableCap.Blend);
+			try
+			{
+				GL.Disable(EnableCap.DepthTest);
+				GL.Disable(EnableCap.CullFace);
+				GL.Disable(EnableCap.Blend);
+				GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+				GL.Viewport(0, 0, width, height);
+				finalPass.EncodeGamma = false;
+				finalPass.Execute(renderer, RenderTarget.Wrap(texture, 0, width, height));
+			}
+			catch (Exception ex)
+			{
+				renderer.fileSystem?.AppendToLogFile("[PostFX] Final presentation failed: " + ex.Message);
+			}
+			finally
+			{
+				if (depthTest) GL.Enable(EnableCap.DepthTest); else GL.Disable(EnableCap.DepthTest);
+				if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
+				if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
+				GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+				GL.Viewport(0, 0, width, height);
+				GL.BindVertexArray(0);
+				TextureBinder.ResetActiveUnit();
+				renderer.lastVAO = -1;
+				renderer.LastBoundTexture = null;
+			}
+		}
+
 		private void DisposeBuffers()
 		{
 			if (buffers.Count > 0)

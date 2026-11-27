@@ -169,10 +169,10 @@ namespace OpenBveApi
 		public AmbientOcclusionMode AoMode = AmbientOcclusionMode.Off;
 		/// <summary>AO strength (0 = disabled result, 1 = full, 2 = exaggerated).</summary>
 		public float AoIntensity = 1.0f;
-		/// <summary>AO sampling radius in metres.</summary>
-		public float AoRadius = 1.2f;
-		/// <summary>AO contrast exponent.</summary>
-		public float AoPower = 1.5f;
+		/// <summary>AO sampling radius in metres, before the screen-space bias multiplier.</summary>
+		public float AoRadius = 0.75f;
+		/// <summary>AO contrast exponent (XeGTAO's ray-traced auto-tuned value).</summary>
+		public float AoPower = 2.2f;
 		/// <summary>AO internal resolution scale (0.25 / 0.5 / 1.0).</summary>
 		public float AoResolutionScale = 0.5f;
 		/// <summary>Edge-aware denoise tap stride.</summary>
@@ -181,8 +181,18 @@ namespace OpenBveApi
 		public int GtaoSlices = 4;
 		/// <summary>GTAO steps per side (Fast 2 / Balanced 3 / Quality 4).</summary>
 		public int GtaoSteps = 3;
-		/// <summary>Distance in metres inside which GTAO keeps full weight.</summary>
-		public float GtaoFalloffRange = 0.4f;
+		/// <summary>Fraction of the effect radius inside which GTAO keeps full weight.</summary>
+		public float GtaoFalloffRange = 0.615f;
+		/// <summary>Compensates the inherent screen-space radius bias (XeGTAO auto-tuned: 1.457).</summary>
+		public float GtaoRadiusMultiplier = 1.457f;
+		/// <summary>Bias the falloff along the view ray to reduce over-occlusion by thin occluders (0..0.7).</summary>
+		public float GtaoThinOccluder = 0.25f;
+		/// <summary>Log2 offset used to select a depth MIP for distant GTAO taps (bandwidth/quality trade-off).</summary>
+		public float GtaoDepthMipOffset = 3.30f;
+		/// <summary>Use the polynomial fast acos/sqrt approximation in the GTAO kernels.</summary>
+		public bool AoFastMath = true;
+		/// <summary>Compute and denoise a bent normal alongside AO (directional contact shading).</summary>
+		public bool AoBentNormals;
 		/// <summary>When true the AO pass shows the occlusion term instead of the shaded scene.</summary>
 		public bool AoDebugView;
 

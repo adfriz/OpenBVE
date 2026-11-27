@@ -12,10 +12,11 @@ namespace LibRender2.PostProcessing.Passes
 	/// Screen-space ambient occlusion inside the compositor chain.
 	///
 	/// Geometry path (GL 4.3): full-res scene depth -&gt; half-res linear depth,
-	/// normal and packed depth edges -&gt; GTAO horizon estimate or GT-VBAO sector masks -&gt;
-	/// edge-aware 3x3 denoise + upsample -&gt; full-screen composite. The composite is a
-	/// fragment pass so it works with both SDR and internal-HDR scenes and never needs
-	/// to bind the scene colour as a writable image.
+	/// normal and packed depth edges -&gt; weighted 5-level depth MIP chain (hierarchical
+	/// sampling) -&gt; GTAO horizon estimate (optionally with a bent normal) or GT-VBAO
+	/// sector masks -&gt; edge-aware 3x3 denoise + upsample -&gt; full-screen composite.
+	/// The composite is a fragment pass so it works with both SDR and internal-HDR
+	/// scenes and never needs to bind the scene colour as a writable image.
 	///
 	/// Fallbacks: GL &lt; 4.3, failed smoke test, missing kernels, unsupported float
 	/// image formats and a missing scene depth texture bypass to a plain copy. The
@@ -45,16 +46,24 @@ namespace LibRender2.PostProcessing.Passes
 		private readonly int aoUnit;
 		private ComputeShader smokeShader;
 		private ComputeShader depthShader;
+		private ComputeShader depthMipsShader;
 		private ComputeShader gtaoShader;
+		private ComputeShader gtaoBentShader;
 		private ComputeShader vbaoShader;
 		private ComputeShader bilateralShader;
+		private ComputeShader bilateralBentShader;
 		private PostMaterial material;
 		private PostMaterial copyMaterial;
 		private FullScreenTriangle quad;
 		// Low-resolution colour target used by the AO-before-upscale path.
 		private RenderTarget sceneColorTarget;
+		private AoUniformState? afterUpscaleState;
 
 		private int linearDepthTexture;
+		private int depthMipsTexture;
+		private int depthMipsWidth;
+		private int depthMipsHeight;
+		private SizedInternalFormat depthMipsFormat;
 		private int normalTexture;
 		private int edgesTexture;
 		private int aoTexture;
@@ -123,7 +132,17 @@ namespace LibRender2.PostProcessing.Passes
 			new PostProcessTuning("Resolution", new[] { "25%", "50%", "100%" },
 				() => ScaleIndex(), SetScale),
 			new PostProcessTuning("AO only (debug)",
-				() => renderer.currentOptions.AoDebugView, v => renderer.currentOptions.AoDebugView = v)
+				() => renderer.currentOptions.AoDebugView, v => renderer.currentOptions.AoDebugView = v),
+			new PostProcessTuning("Radius bias", 0.3f, 3.0f,
+				() => renderer.currentOptions.GtaoRadiusMultiplier, v => renderer.currentOptions.GtaoRadiusMultiplier = v),
+			new PostProcessTuning("Thin occluder", 0.0f, 0.7f,
+				() => renderer.currentOptions.GtaoThinOccluder, v => renderer.currentOptions.GtaoThinOccluder = v),
+			new PostProcessTuning("Depth MIP offset", 0.0f, 6.0f,
+				() => renderer.currentOptions.GtaoDepthMipOffset, v => renderer.currentOptions.GtaoDepthMipOffset = v),
+			new PostProcessTuning("Fast math",
+				() => renderer.currentOptions.AoFastMath, v => renderer.currentOptions.AoFastMath = v),
+			new PostProcessTuning("Bent normals",
+				() => renderer.currentOptions.AoBentNormals, v => renderer.currentOptions.AoBentNormals = v)
 		};
 
 		private int QualityIndex()
@@ -198,6 +217,7 @@ namespace LibRender2.PostProcessing.Passes
 
 				GL.MemoryBarrier(MemoryBarrierFlags.TextureFetchBarrierBit);
 				DispatchDepth(depthTexture, state, write);
+				DispatchDepthMips(state, write);
 				DispatchOcclusion(state, write);
 				DispatchDenoise(true, state);
 				DispatchDenoise(false, state);
@@ -249,15 +269,18 @@ namespace LibRender2.PostProcessing.Passes
 			}
 			try
 			{
-				// The source is already the upscaler's lower internal resolution. Sampling AO at
-				// half of *that* loses the rail/sleeper detail the upscaled image shows and produces
-				// vertical banding, so run AO at the full render resolution here.
+				// Honour the user's AO Resolution setting here too. The old code forced
+				// fullScale=true, so a 50% setting still ran every GTAO tap at the full
+				// render resolution - a large cost that grew with the window size. The
+				// bilateral pass already upsamples from the AO resolution to `width`x`height`,
+				// so the upscaler still receives a full render-resolution colour texture.
 				AoUniformState state = BuildState(host, width, height, true);
 				EnsureTextures(state);
 				bool write = NeedUniforms(state);
 
 				GL.MemoryBarrier(MemoryBarrierFlags.TextureFetchBarrierBit);
 				DispatchDepth(depthTexture, state, write);
+				DispatchDepthMips(state, write);
 				DispatchOcclusion(state, write);
 				DispatchDenoise(true, state);
 				DispatchDenoise(false, state);
@@ -310,6 +333,117 @@ namespace LibRender2.PostProcessing.Passes
 			}
 		}
 
+		/// <summary>
+		/// Computes the AO buffer only, at the cheap half-render-resolution, without
+		/// compositing it. The result is applied by ApplyAfterUpscale once EASU/RCAS is
+		/// finished. Keeping the heavy hemisphere sampling at low resolution and moving
+		/// only the composite after the upscaler avoids RCAS sharpening AO noise into
+		/// stripes while adding just one full-screen pass at native resolution.
+		/// </summary>
+		public bool PrepareAfterUpscale(BaseRenderer host, int depthTexture, int width, int height,
+			int windowWidth, int windowHeight)
+		{
+			if (disposed || depthTexture == 0)
+			{
+				return false;
+			}
+			EnsureInitialized();
+			if (!Available || failed)
+			{
+				return false;
+			}
+			try
+			{
+				// width/height = render resolution (denoise output); windowWidth/Height =
+				// native resolution the AO grid is derived from, so AO quality is
+				// independent of the upscaler preset. 50% is only the default value
+				// of the Resolution slider - it is not forced here. 4x3 GTAO taps
+				// keep even the 100% setting affordable.
+				AoUniformState state = BuildState(host, width, height, true, windowWidth, windowHeight);
+				EnsureTextures(state);
+				bool write = NeedUniforms(state);
+				GL.MemoryBarrier(MemoryBarrierFlags.TextureFetchBarrierBit);
+				DispatchDepth(depthTexture, state, write);
+				DispatchDepthMips(state, write);
+				DispatchOcclusion(state, write);
+				DispatchDenoise(true, state);
+				DispatchDenoise(false, state);
+				afterUpscaleState = state;
+				return true;
+			}
+			catch (Exception ex)
+			{
+				Log("[AO] after-upscale prepare failed, AO skipped: " + ex.Message);
+				afterUpscaleState = null;
+				return false;
+			}
+			finally
+			{
+				ComputeShader.Deactivate();
+				UnbindImages();
+				TextureBinder.ResetActiveUnit();
+			}
+		}
+
+		/// <summary>
+		/// Composites the already-computed AO over the finished full-resolution image.
+		/// The upscaled colour and the render-resolution depth are sampled with linear
+		/// filtering, so the render-resolution AO buffer is reconstructed smoothly onto
+		/// the native grid. No extra GTAO work happens here - this is one textured quad.
+		/// </summary>
+		public int ApplyAfterUpscale(BaseRenderer host, int inputTexture, int depthTexture, int width, int height)
+		{
+			AoUniformState? state = afterUpscaleState;
+			if (disposed || !state.HasValue || inputTexture == 0 || depthTexture == 0)
+			{
+				return inputTexture;
+			}
+			try
+			{
+				if (sceneColorTarget == null || sceneColorTarget.Width != width || sceneColorTarget.Height != height)
+				{
+					sceneColorTarget?.Dispose();
+					sceneColorTarget = new RenderTarget(width, height, false, RenderTargetFormat.Sdr, false, true);
+				}
+				GL.GetInteger(GetPName.FramebufferBinding, out int savedFbo);
+				int[] savedViewport = new int[4];
+				GL.GetInteger(GetPName.Viewport, savedViewport);
+				bool depthTest = GL.IsEnabled(EnableCap.DepthTest);
+				bool cullFace = GL.IsEnabled(EnableCap.CullFace);
+				bool blend = GL.IsEnabled(EnableCap.Blend);
+				try
+				{
+					GL.Disable(EnableCap.DepthTest);
+					GL.Disable(EnableCap.CullFace);
+					GL.Disable(EnableCap.Blend);
+					sceneColorTarget.Bind();
+					material.Activate(inputTexture, 0.0f);
+					TextureBinder.Bind(aoUnit, aoDenoisedTexture);
+					TextureBinder.Bind(DepthUnit, depthTexture);
+					SetCompositeUniforms(state.Value, false);
+					quad.Draw();
+				}
+				finally
+				{
+					GL.BindFramebuffer(FramebufferTarget.Framebuffer, savedFbo);
+					GL.Viewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
+					if (depthTest) GL.Enable(EnableCap.DepthTest); else GL.Disable(EnableCap.DepthTest);
+					if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
+					if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
+				}
+				return sceneColorTarget.ColorTexture;
+			}
+			catch (Exception ex)
+			{
+				Log("[AO] after-upscale composite failed, using upscaled colour: " + ex.Message);
+				return inputTexture;
+			}
+			finally
+			{
+				TextureBinder.ResetActiveUnit();
+			}
+		}
+
 		/// <summary>Initializes compute kernels and resources once, with a canary dispatch.</summary>
 		private void EnsureInitialized()
 		{
@@ -339,9 +473,12 @@ namespace LibRender2.PostProcessing.Passes
 			{
 				smokeShader = new ComputeShader("ao_smoke");
 				depthShader = new ComputeShader("ao_depth");
+				depthMipsShader = new ComputeShader("ao_depth_mips");
 				gtaoShader = new ComputeShader("ao_gtao");
+				gtaoBentShader = new ComputeShader("ao_gtao", "#define AO_BENT_NORMALS 1" + Environment.NewLine);
 				vbaoShader = new ComputeShader("ao_vbao");
 				bilateralShader = new ComputeShader("bilateral");
+				bilateralBentShader = new ComputeShader("bilateral", "#define AO_BENT_NORMALS 1" + Environment.NewLine);
 				if (!RunSmokeTest())
 				{
 					ReleaseKernels();
@@ -349,7 +486,7 @@ namespace LibRender2.PostProcessing.Passes
 					return;
 				}
 				Available = true;
-				Log("[AO] GL 4.3 compute kernels ready (GTAO + VBAO; compositor and before-upscale paths).");
+				Log("[AO] GL 4.3 compute kernels ready (GTAO + VBAO, weighted depth MIPs, optional bent normals).");
 			}
 			catch (Exception ex)
 			{
@@ -416,19 +553,31 @@ namespace LibRender2.PostProcessing.Passes
 			return BuildState(host, source.Width, source.Height);
 		}
 
-		private AoUniformState BuildState(BaseRenderer host, int width, int height, bool fullScale = false)
+		private AoUniformState BuildState(BaseRenderer host, int width, int height, bool upscalerPath = false,
+			int computeWidth = 0, int computeHeight = 0)
 		{
 			AoUniformState state = new AoUniformState();
 			state.Mode = host.currentOptions.AoMode;
 			state.Near = (float)Math.Max(0.01, host.currentOptions.NearClipScenery);
 			state.Far = Math.Max(state.Near + 1.0f, (float)host.currentOptions.ViewingDistance);
-			state.Radius = Clamp(host.currentOptions.AoRadius, 0.1f, 5.0f);
+			// XeGTAO's ray-traced auto-tune: the requested world radius is multiplied
+			// by 1.457 to counter the inherent screen-space (height-field) bias.
+			state.Radius = Clamp(host.currentOptions.AoRadius, 0.1f, 5.0f)
+				* Clamp(host.currentOptions.GtaoRadiusMultiplier, 0.3f, 3.0f);
 			state.Power = Clamp(host.currentOptions.AoPower, 0.5f, 3.0f);
 			state.Intensity = Clamp(host.currentOptions.AoIntensity, 0.0f, 2.0f);
-			state.ResolutionScale = fullScale ? 1.0f : host.currentOptions.AoResolutionScale;
+			state.ResolutionScale = host.currentOptions.AoResolutionScale;
 			if (state.ResolutionScale <= 0.0f) state.ResolutionScale = 0.5f;
-			state.HalfWidth = Math.Max(1, (int)Math.Round(width * state.ResolutionScale));
-			state.HalfHeight = Math.Max(1, (int)Math.Round(height * state.ResolutionScale));
+			// AO quality must not follow the upscaler preset: with Ultra Performance
+			// the render target is only 33% of the window, so deriving AO from it
+			// makes the "100%" resolution setting meaningless. Compute from the
+			// native window size instead and honour the user's Resolution value
+			// literally (50% is just the DEFAULT, not a hard cap). The denoise V
+			// pass still writes at render resolution, keeping the composite cheap.
+			int aoSourceWidth = computeWidth > 0 ? computeWidth : width;
+			int aoSourceHeight = computeHeight > 0 ? computeHeight : height;
+			state.HalfWidth = Math.Max(1, (int)Math.Round(aoSourceWidth * state.ResolutionScale));
+			state.HalfHeight = Math.Max(1, (int)Math.Round(aoSourceHeight * state.ResolutionScale));
 			state.FullWidth = Math.Max(1, width);
 			state.FullHeight = Math.Max(1, height);
 			state.Proj = host.CurrentProjectionMatrix;
@@ -440,6 +589,15 @@ namespace LibRender2.PostProcessing.Passes
 				(float)-host.Camera.AbsolutePosition.Z);
 			state.Slices = Clamp(host.currentOptions.GtaoSlices, 1, 8);
 			state.Steps = Clamp(host.currentOptions.GtaoSteps, 1, 8);
+			// 6x4 means 48 depth fetches per AO pixel. On top of the half-resolution
+			// AO buffer that is still the largest single cost with FSR enabled, so
+			// keep the same 4x3 hemisphere budget in the upscaler path. The bilateral
+			// upsample and the FSR pass both hide the difference.
+			if ((upscalerPath || state.ResolutionScale >= 0.9f) && state.Mode == AmbientOcclusionMode.Gtao)
+			{
+				state.Slices = Math.Min(state.Slices, 4);
+				state.Steps = Math.Min(state.Steps, 3);
+			}
 			if (state.Mode == AmbientOcclusionMode.Vbao)
 			{
 				// Paper recommendations (Table 1 / section 4.1): 8-16 depth
@@ -450,9 +608,24 @@ namespace LibRender2.PostProcessing.Passes
 				state.Slices = Math.Max(state.Slices, 4);
 				state.Steps = Math.Max(state.Steps, 8);
 			}
-			state.FalloffRange = Clamp(host.currentOptions.GtaoFalloffRange, 0.05f, 2.0f);
+			// Falloff is now a FRACTION of the (biased) effect radius, matching the
+			// XeGTAO auto-tuned 0.615 value instead of an absolute metre distance.
+			state.FalloffRange = Math.Min(state.Radius * 0.99f,
+				Clamp(host.currentOptions.GtaoFalloffRange, 0.05f, 1.0f) * state.Radius);
+			state.ThinOccluder = Clamp(host.currentOptions.GtaoThinOccluder, 0.0f, 0.7f);
+			state.MipOffset = Clamp(host.currentOptions.GtaoDepthMipOffset, 0.0f, 6.0f);
+			state.FastMath = host.currentOptions.AoFastMath ? 1 : 0;
+			// Bent normals are a GTAO-only feature (Algorithm 2); VBAO's bitmask
+			// estimator has no equivalent directional term.
+			state.UseBentNormals = host.currentOptions.AoBentNormals
+				&& state.Mode == AmbientOcclusionMode.Gtao ? 1 : 0;
 			state.BlurRadius = Clamp(host.currentOptions.AoBlurRadius, 0, 8);
 			state.DebugView = host.currentOptions.AoDebugView ? 1 : 0;
+			// World-up expressed in view space: rows of the view matrix are the
+			// camera basis, so the Y column is its up vector.
+			Matrix4D view = host.CurrentViewMatrix;
+			state.BentLightDir = new OpenTK.Vector3(
+				(float)view.Row0.Y, (float)view.Row1.Y, (float)view.Row2.Y);
 			state.FadeNear = state.Far * FadeNearFactor;
 			state.FadeFar = state.Far * FadeFarFactor;
 			return state;
@@ -482,6 +655,13 @@ namespace LibRender2.PostProcessing.Passes
 
 		private void EnsureTextures(AoUniformState state)
 		{
+			// Five weighted depth MIPs (see ao_depth_mips.comp) are read with textureLod.
+			EnsureMipTexture(ref depthMipsTexture, ref depthMipsWidth, ref depthMipsHeight,
+				ref depthMipsFormat, state.HalfWidth, state.HalfHeight);
+			// Bent normals pack XYZ + visibility into RGBA16F; without them the
+			// single-channel R16F path keeps its lower bandwidth.
+			SizedInternalFormat rawFormat = state.UseBentNormals == 1
+				? SizedInternalFormat.Rgba16f : SizedInternalFormat.R16f;
 			EnsureTexture(ref linearDepthTexture, ref linearWidth, ref linearHeight, ref linearFormat,
 				state.HalfWidth, state.HalfHeight, SizedInternalFormat.R16f, SizedInternalFormat.R32f,
 				TextureMinFilter.Nearest, TextureMagFilter.Nearest);
@@ -491,14 +671,16 @@ namespace LibRender2.PostProcessing.Passes
 			EnsureTexture(ref edgesTexture, ref edgesWidth, ref edgesHeight, ref edgesFormat,
 				state.HalfWidth, state.HalfHeight, SizedInternalFormat.R8, SizedInternalFormat.R8,
 				TextureMinFilter.Nearest, TextureMagFilter.Nearest);
+			// Linear filtering here makes each of the denoiser's 9 taps cover a 2x2
+			// footprint (an effective 5x5 smoother) without adding any fetch.
 			EnsureTexture(ref aoTexture, ref aoWidth, ref aoHeight, ref aoFormat,
-				state.HalfWidth, state.HalfHeight, SizedInternalFormat.R16f, SizedInternalFormat.R8,
-				TextureMinFilter.Nearest, TextureMagFilter.Nearest);
+				state.HalfWidth, state.HalfHeight, rawFormat, SizedInternalFormat.R8,
+				TextureMinFilter.Linear, TextureMagFilter.Linear);
 			EnsureTexture(ref aoPingTexture, ref pingWidth, ref pingHeight, ref pingFormat,
-				state.HalfWidth, state.HalfHeight, SizedInternalFormat.R16f, SizedInternalFormat.R8,
+				state.HalfWidth, state.HalfHeight, rawFormat, SizedInternalFormat.R8,
 				TextureMinFilter.Linear, TextureMagFilter.Linear);
 			EnsureTexture(ref aoDenoisedTexture, ref denoisedWidth, ref denoisedHeight, ref denoisedFormat,
-				state.FullWidth, state.FullHeight, SizedInternalFormat.R16f, SizedInternalFormat.R8,
+				state.FullWidth, state.FullHeight, rawFormat, SizedInternalFormat.R8,
 				TextureMinFilter.Linear, TextureMagFilter.Linear);
 			if (linearDepthTexture == 0 || normalTexture == 0 || edgesTexture == 0 || aoTexture == 0
 				|| aoPingTexture == 0 || aoDenoisedTexture == 0)
@@ -507,7 +689,8 @@ namespace LibRender2.PostProcessing.Passes
 			}
 			// Compute image layouts require the exact formats declared in the kernels.
 			if (linearFormat != SizedInternalFormat.R16f || normalFormat != SizedInternalFormat.Rgba16f
-				|| edgesFormat != SizedInternalFormat.R8 || aoFormat != SizedInternalFormat.R16f)
+				|| edgesFormat != SizedInternalFormat.R8 || depthMipsFormat != SizedInternalFormat.R16f
+				|| (aoFormat != SizedInternalFormat.R16f && aoFormat != SizedInternalFormat.Rgba16f))
 			{
 				throw new InvalidOperationException("float image formats unsupported by this driver");
 			}
@@ -517,7 +700,10 @@ namespace LibRender2.PostProcessing.Passes
 			int wantedWidth, int wantedHeight, SizedInternalFormat preferred, SizedInternalFormat fallback,
 			TextureMinFilter min, TextureMagFilter mag)
 		{
-			if (handle != 0 && width == wantedWidth && height == wantedHeight)
+			// Format is part of the identity: switching bent normals on/off changes
+			// the AO targets from R16F to RGBA16F at the same resolution. Reusing the
+			// old handle would bind an R16F texture to an rgba16f image unit.
+			if (handle != 0 && width == wantedWidth && height == wantedHeight && format == preferred)
 			{
 				return;
 			}
@@ -557,6 +743,38 @@ namespace LibRender2.PostProcessing.Passes
 			format = actual;
 		}
 
+		/// <summary>Allocates an immutable R16F texture with five mip levels.</summary>
+		private static void EnsureMipTexture(ref int handle, ref int width, ref int height,
+			ref SizedInternalFormat format, int wantedWidth, int wantedHeight)
+		{
+			if (handle != 0 && width == wantedWidth && height == wantedHeight)
+			{
+				return;
+			}
+			if (handle != 0)
+			{
+				GL.DeleteTexture(handle);
+				handle = 0;
+			}
+			width = 0;
+			height = 0;
+			GL.GetError();
+			int texture = GL.GenTexture();
+			GL.BindTexture(TextureTarget.Texture2D, texture);
+			SetTextureParameters(TextureMinFilter.NearestMipmapLinear, TextureMagFilter.Nearest);
+			GL.TexStorage2D(TextureTarget2d.Texture2D, 5, SizedInternalFormat.R16f, wantedWidth, wantedHeight);
+			GL.BindTexture(TextureTarget.Texture2D, 0);
+			if (GL.GetError() != ErrorCode.NoError)
+			{
+				GL.DeleteTexture(texture);
+				return;
+			}
+			handle = texture;
+			width = wantedWidth;
+			height = wantedHeight;
+			format = SizedInternalFormat.R16f;
+		}
+
 		private bool NeedUniforms(AoUniformState state)
 		{
 			if (uploaded.Equals(state))
@@ -591,13 +809,51 @@ namespace LibRender2.PostProcessing.Passes
 			}
 		}
 
+		/// <summary>Builds the weighted depth MIP chain used for distant AO taps.</summary>
+		private void DispatchDepthMips(AoUniformState state, bool write)
+		{
+			depthMipsShader.Activate();
+			try
+			{
+				BindSampler(depthMipsShader, "uLinearDepthTex", linearDepthTexture, LinearSamplerUnit);
+				// Five levels of the same R16F texture bound to distinct image units.
+				GL.BindImageTexture(2, depthMipsTexture, 0, false, 0, TextureAccess.WriteOnly, depthMipsFormat);
+				GL.BindImageTexture(3, depthMipsTexture, 1, false, 0, TextureAccess.WriteOnly, depthMipsFormat);
+				GL.BindImageTexture(6, depthMipsTexture, 2, false, 0, TextureAccess.WriteOnly, depthMipsFormat);
+				GL.BindImageTexture(7, depthMipsTexture, 3, false, 0, TextureAccess.WriteOnly, depthMipsFormat);
+				GL.BindImageTexture(8, depthMipsTexture, 4, false, 0, TextureAccess.WriteOnly, depthMipsFormat);
+				if (write)
+				{
+					depthMipsShader.SetVector2("uResolution", state.HalfWidth, state.HalfHeight);
+					depthMipsShader.SetFloat("uRadius", state.Radius);
+				}
+				// Each invocation covers a 2x2 block of mip 0.
+				int threadsX = Math.Max(1, (state.HalfWidth + 1) / 2);
+				int threadsY = Math.Max(1, (state.HalfHeight + 1) / 2);
+				RunKernel(depthMipsShader, threadsX, threadsY);
+			}
+			finally
+			{
+				EndDispatch();
+			}
+		}
+
 		private void DispatchOcclusion(AoUniformState state, bool write)
 		{
-			ComputeShader shader = state.Mode == AmbientOcclusionMode.Vbao ? vbaoShader : gtaoShader;
+			ComputeShader shader;
+			if (state.Mode == AmbientOcclusionMode.Vbao)
+			{
+				shader = vbaoShader;
+			}
+			else
+			{
+				shader = state.UseBentNormals == 1 ? gtaoBentShader : gtaoShader;
+			}
 			shader.Activate();
 			try
 			{
-				BindSampler(shader, "uLinearDepthTex", linearDepthTexture, LinearSamplerUnit);
+				// The hierarchical depth texture replaces the base-level linear depth.
+				BindSampler(shader, "uLinearDepthTex", depthMipsTexture, LinearSamplerUnit);
 				BindSampler(shader, "uNormalTex", normalTexture, NormalSamplerUnit);
 				GL.BindImageTexture(AoImageUnit, aoTexture, 0, false, 0, TextureAccess.WriteOnly, aoFormat);
 				if (write)
@@ -614,6 +870,9 @@ namespace LibRender2.PostProcessing.Passes
 					shader.SetInt("uSlices", state.Slices);
 					shader.SetInt("uSteps", state.Steps);
 					shader.SetFloat("uFalloffRange", state.FalloffRange);
+					shader.SetFloat("uMipOffset", state.MipOffset);
+					shader.SetFloat("uThinOccluder", state.ThinOccluder);
+					shader.SetInt("uFastMath", state.FastMath);
 				}
 				RunKernel(shader, state.HalfWidth, state.HalfHeight);
 			}
@@ -630,30 +889,38 @@ namespace LibRender2.PostProcessing.Passes
 			SizedInternalFormat format = horizontal ? pingFormat : denoisedFormat;
 			int width = horizontal ? state.HalfWidth : state.FullWidth;
 			int height = horizontal ? state.HalfHeight : state.FullHeight;
-			bilateralShader.Activate();
+			ComputeShader shader = state.UseBentNormals == 1 ? bilateralBentShader : bilateralShader;
+			shader.Activate();
 			try
 			{
-				BindSampler(bilateralShader, "uValueTex", input, AoSamplerUnit);
-				BindSampler(bilateralShader, "uEdgesTex", edgesTexture, EdgesUnit);
+				BindSampler(shader, "uValueTex", input, AoSamplerUnit);
+				BindSampler(shader, "uEdgesTex", edgesTexture, EdgesUnit);
 				GL.BindImageTexture(AoImageUnit, output, 0, false, 0, TextureAccess.WriteOnly, format);
 				// These are per-pass values, not state values: uDirection must be
 				// rewritten for BOTH passes every frame. Gating them on the
 				// unchanged-state shortcut leaves the horizontal pass with the
 				// vertical pass's uDirection (=1) while the camera is still,
 				// which turns the denoise into a vertical-only streak filter.
-				bilateralShader.SetVector2("uResolution", width, height);
-				bilateralShader.SetInt("uDirection", horizontal ? 0 : 1);
+				shader.SetVector2("uResolution", width, height);
+				shader.SetInt("uDirection", horizontal ? 0 : 1);
 				// The visibility-bitmask estimator has a higher variance than
 				// GTAO's smooth horizon integral, so it needs the widest
 				// bilateral footprint to reach comparable smoothness. Keep an
 				// explicit 0 (blur disabled) untouched.
 				int blurRadius = state.BlurRadius;
+				// At 100% AO resolution there is no bilateral upsample to hide the
+				// single-frame sampling noise. Widening the 9-tap footprint costs
+				// nothing (same tap count) and removes the horizontal striping.
+				if (blurRadius > 0 && state.ResolutionScale >= 0.9f)
+				{
+					blurRadius = Math.Max(blurRadius, 5);
+				}
 				if (state.Mode == AmbientOcclusionMode.Vbao && blurRadius > 0)
 				{
 					blurRadius = 8;
 				}
-				bilateralShader.SetInt("uRadius", blurRadius);
-				RunKernel(bilateralShader, width, height);
+				shader.SetInt("uRadius", blurRadius);
+				RunKernel(shader, width, height);
 			}
 			finally
 			{
@@ -691,6 +958,8 @@ namespace LibRender2.PostProcessing.Passes
 			GL.BindImageTexture(AoImageUnit, 0, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.R16f);
 			GL.BindImageTexture(NormalImageUnit, 0, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.Rgba16f);
 			GL.BindImageTexture(EdgesUnit, 0, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.R8);
+			GL.BindImageTexture(6, 0, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.R16f);
+			GL.BindImageTexture(8, 0, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.R16f);
 		}
 
 		private void SetCompositeUniforms(AoUniformState state, bool write)
@@ -708,6 +977,8 @@ namespace LibRender2.PostProcessing.Passes
 			material.SetFloat("uFar", state.Far);
 			material.SetVec2("uResolution", new OpenTK.Vector2(state.FullWidth, state.FullHeight));
 			material.SetInt("uDebugView", state.DebugView);
+			material.SetInt("uBentNormals", state.UseBentNormals);
+			material.SetVec3("uBentLightDir", state.BentLightDir);
 		}
 
 		private void Passthrough(RenderTarget source)
@@ -746,14 +1017,20 @@ namespace LibRender2.PostProcessing.Passes
 		{
 			smokeShader?.Dispose();
 			depthShader?.Dispose();
+			depthMipsShader?.Dispose();
 			gtaoShader?.Dispose();
+			gtaoBentShader?.Dispose();
 			vbaoShader?.Dispose();
 			bilateralShader?.Dispose();
+			bilateralBentShader?.Dispose();
 			smokeShader = null;
 			depthShader = null;
+			depthMipsShader = null;
 			gtaoShader = null;
+			gtaoBentShader = null;
 			vbaoShader = null;
 			bilateralShader = null;
+			bilateralBentShader = null;
 			Available = false;
 		}
 
@@ -780,12 +1057,13 @@ namespace LibRender2.PostProcessing.Passes
 			quad = null;
 			sceneColorTarget = null;
 			GL.DeleteTexture(linearDepthTexture);
+			GL.DeleteTexture(depthMipsTexture);
 			GL.DeleteTexture(normalTexture);
 			GL.DeleteTexture(edgesTexture);
 			GL.DeleteTexture(aoTexture);
 			GL.DeleteTexture(aoPingTexture);
 			GL.DeleteTexture(aoDenoisedTexture);
-			linearDepthTexture = normalTexture = edgesTexture = aoTexture = aoPingTexture = aoDenoisedTexture = 0;
+			linearDepthTexture = depthMipsTexture = normalTexture = edgesTexture = aoTexture = aoPingTexture = aoDenoisedTexture = 0;
 			GC.SuppressFinalize(this);
 		}
 
@@ -809,6 +1087,11 @@ namespace LibRender2.PostProcessing.Passes
 			public int Slices;
 			public int Steps;
 			public float FalloffRange;
+			public float ThinOccluder;
+			public float MipOffset;
+			public int FastMath;
+			public int UseBentNormals;
+			public OpenTK.Vector3 BentLightDir;
 			public int BlurRadius;
 			public int DebugView;
 			public float FadeNear;
@@ -823,6 +1106,9 @@ namespace LibRender2.PostProcessing.Passes
 					&& Proj.Equals(other.Proj) && InvProj.Equals(other.InvProj)
 					&& InvView.Equals(other.InvView) && CameraPos.Equals(other.CameraPos)
 					&& Slices == other.Slices && Steps == other.Steps && FalloffRange == other.FalloffRange
+					&& ThinOccluder == other.ThinOccluder && MipOffset == other.MipOffset
+					&& FastMath == other.FastMath && UseBentNormals == other.UseBentNormals
+					&& BentLightDir.Equals(other.BentLightDir)
 					&& BlurRadius == other.BlurRadius
 					&& DebugView == other.DebugView && FadeNear == other.FadeNear && FadeFar == other.FadeFar;
 			}

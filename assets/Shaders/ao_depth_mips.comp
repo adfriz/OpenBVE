@@ -1,0 +1,106 @@
+#version 430
+
+// Weighted depth MIP chain for hierarchical GTAO sampling (XeGTAO/ASSAO shape).
+// The AO kernels sample base-level linear depth for EVERY tap; that is the
+// memory-bandwidth bottleneck of screen-space AO. This pass builds five MIP
+// levels in one 8x8 groupshared dispatch, so distant taps can use textureLod:
+//   mip = clamp(log2(offsetPixels) - uDepthMipOffset, 0, 4)
+// The MIP filter is XeGTAO's weighted average biased toward the most distant
+// sample, which is stable under motion and adds a natural thin-occluder bias.
+// Level 0 is a straight copy of the half-res linear depth, so consumers need
+// only one sampler. No feedback loop: this kernel only reads uLinearDepthTex.
+
+#include "common_ao.glsl"
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+uniform sampler2D uLinearDepthTex; // half-res positive view-Z (mip 0 source), unit 4
+uniform vec2 uResolution;          // mip-0 size (the linear depth target)
+uniform float uRadius;             // effective world radius (already multiplied)
+
+layout(binding = 2, r16f) writeonly uniform image2D uDepthMip0;
+layout(binding = 3, r16f) writeonly uniform image2D uDepthMip1;
+layout(binding = 6, r16f) writeonly uniform image2D uDepthMip2;
+layout(binding = 7, r16f) writeonly uniform image2D uDepthMip3;
+layout(binding = 8, r16f) writeonly uniform image2D uDepthMip4;
+
+shared float gDepth[8][8];
+
+float DepthMipFilter(float d0, float d1, float d2, float d3)
+{
+	float maxDepth = max(max(d0, d1), max(d2, d3));
+	// XeGTAO's DepthMIPFilter: effectRadius = 0.75 * radius, falloffRange =
+	// 0.615 * effectRadius, biased toward the most distant of the four taps.
+	float effectRadius = 0.75 * max(uRadius, 1e-3);
+	float falloff = max(0.615 * effectRadius, 1e-6);
+	float falloffFrom = 0.385 * effectRadius;
+	float mul = -1.0 / falloff;
+	float add = falloffFrom / falloff + 1.0;
+	float w0 = clamp((maxDepth - d0) * mul + add, 0.0, 1.0);
+	float w1 = clamp((maxDepth - d1) * mul + add, 0.0, 1.0);
+	float w2 = clamp((maxDepth - d2) * mul + add, 0.0, 1.0);
+	float w3 = clamp((maxDepth - d3) * mul + add, 0.0, 1.0);
+	float sum = w0 + w1 + w2 + w3;
+	return (w0 * d0 + w1 * d1 + w2 * d2 + w3 * d3) / max(sum, 1e-6);
+}
+
+float FetchLinear(ivec2 coord, ivec2 size)
+{
+	ivec2 c = clamp(coord, ivec2(0), max(size - ivec2(1), ivec2(0)));
+	return texelFetch(uLinearDepthTex, c, 0).r;
+}
+
+void main()
+{
+	ivec2 local = ivec2(gl_LocalInvocationID.xy);
+	ivec2 base = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size0 = ivec2(uResolution);
+	ivec2 q = base * 2;
+
+	float d0 = FetchLinear(q + ivec2(0, 0), size0);
+	float d1 = FetchLinear(q + ivec2(1, 0), size0);
+	float d2 = FetchLinear(q + ivec2(0, 1), size0);
+	float d3 = FetchLinear(q + ivec2(1, 1), size0);
+
+	// MIP 0: straight copy, so the AO kernels only need this one texture.
+	if (all(lessThan(q, ivec2(imageSize(uDepthMip0)))))
+	{
+		imageStore(uDepthMip0, q, vec4(d0, 0.0, 0.0, 1.0));
+		imageStore(uDepthMip0, q + ivec2(1, 0), vec4(d1, 0.0, 0.0, 1.0));
+		imageStore(uDepthMip0, q + ivec2(0, 1), vec4(d2, 0.0, 0.0, 1.0));
+		imageStore(uDepthMip0, q + ivec2(1, 1), vec4(d3, 0.0, 0.0, 1.0));
+	}
+
+	// MIP 1: one weighted sample per 2x2 block of mip 0.
+	float dm1 = DepthMipFilter(d0, d1, d2, d3);
+	imageStore(uDepthMip1, base, vec4(dm1, 0.0, 0.0, 1.0));
+	gDepth[local.x][local.y] = dm1;
+	barrier();
+
+	// MIP 2: each active thread combines a 2x2 block of gDepth.
+	if ((local.x & 1) == 0 && (local.y & 1) == 0)
+	{
+		float dm2 = DepthMipFilter(gDepth[local.x][local.y], gDepth[local.x + 1][local.y],
+			gDepth[local.x][local.y + 1], gDepth[local.x + 1][local.y + 1]);
+		imageStore(uDepthMip2, base / 2, vec4(dm2, 0.0, 0.0, 1.0));
+		gDepth[local.x][local.y] = dm2;
+	}
+	barrier();
+
+	// MIP 3: 4x4 block.
+	if ((local.x & 3) == 0 && (local.y & 3) == 0)
+	{
+		float dm3 = DepthMipFilter(gDepth[local.x][local.y], gDepth[local.x + 2][local.y],
+			gDepth[local.x][local.y + 2], gDepth[local.x + 2][local.y + 2]);
+		imageStore(uDepthMip3, base / 4, vec4(dm3, 0.0, 0.0, 1.0));
+		gDepth[local.x][local.y] = dm3;
+	}
+	barrier();
+
+	// MIP 4: 8x8 block (one thread per work group).
+	if (local.x == 0 && local.y == 0)
+	{
+		float dm4 = DepthMipFilter(gDepth[0][0], gDepth[4][0], gDepth[0][4], gDepth[4][4]);
+		imageStore(uDepthMip4, base / 8, vec4(dm4, 0.0, 0.0, 1.0));
+	}
+}

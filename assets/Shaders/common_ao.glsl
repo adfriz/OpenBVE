@@ -50,6 +50,51 @@ vec2 R2Noise(uint hilbertIndex)
 	return fract(vec2(0.5) + float(hilbertIndex) * vec2(0.7548776662, 0.5698402910));
 }
 
+// Polynomial inverse-trig / square-root approximations from XeGTAO (MIT).
+// The reference reports 3-4% (acos) and 5-20% (fp16 math) speed-ups on some
+// hardware; they are toggled by uFastMath so the exact path stays available.
+float FastSqrt(float x)
+{
+	return uintBitsToFloat(0x1fbd1df5u + (floatBitsToUint(max(x, 0.0)) >> 1u));
+}
+
+float FastACos(float x)
+{
+	float a = abs(x);
+	float res = -0.156583 * a + 1.57079632679;
+	res *= sqrt(max(1.0 - a, 0.0));
+	return x >= 0.0 ? res : PI - res;
+}
+
+float AcosFast(float x, bool fast)
+{
+	return fast ? FastACos(x) : acos(x);
+}
+
+// Rotation taking `from` to `to` (Moller & Hughes). Used for XeGTAO Algorithm 2
+// bent normals, where the slice-space result must be rotated onto the view ray.
+mat3 RotFromToMatrix(vec3 from, vec3 to)
+{
+	float e = dot(from, to);
+	float f = abs(e);
+	if (f > 1.0 - 0.0003)
+	{
+		return mat3(1.0);
+	}
+	vec3 v = cross(from, to);
+	float h = 1.0 / (1.0 + e);
+	float hvx = h * v.x;
+	float hvz = h * v.z;
+	float hvxy = hvx * v.y;
+	float hvxz = hvx * v.z;
+	float hvyz = hvz * v.y;
+	// GLSL constructors are column-major; XeGTAO's HLSL rows become our columns.
+	return mat3(
+		e + hvx * v.x, hvxy + v.z, hvxz - v.y,
+		hvxy - v.z, e + h * v.y * v.y, hvyz + v.x,
+		hvxz + v.y, hvyz - v.x, e + hvz * v.z);
+}
+
 // Depth-discontinuity edges from linear view-Z taps (Intel XeGTAO shape):
 // 1 = no edge (free smoothing), 0 = hard edge (blocked). Gates at ~1.1%
 // relative depth difference, slope-adjusted. Packed 2 bits per direction
