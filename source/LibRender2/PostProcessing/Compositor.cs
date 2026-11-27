@@ -43,6 +43,7 @@ namespace LibRender2.PostProcessing
 		private readonly CopyPass finalPass = new CopyPass();
 		private readonly ToneMapPass toneMapPass = new ToneMapPass();
 		private SinglePassDownsampler downsampler;
+		/// <summary>SDR is the default: AO and other simple passes must not change the colour pipeline.</summary>
 		private CompositorColorMode colorMode = CompositorColorMode.Sdr;
 		private int width;
 		private int height;
@@ -50,6 +51,10 @@ namespace LibRender2.PostProcessing
 		private bool loggedFrame;
 		private bool loggedUpscalerBypass;
 		private bool bypassFrame;
+		/// <summary>True while the offscreen scene target is the active draw buffer this frame</summary>
+		private bool sceneTargetBound;
+		/// <summary>Prevents a transient per-frame failure from flooding the log</summary>
+		private bool loggedFrameFailure;
 		private int preUpscaleDepth;
 
 		/// <summary>Whether the compositor's targets were created successfully.</summary>
@@ -195,6 +200,16 @@ namespace LibRender2.PostProcessing
 			return pass.Enabled && !pass.IsNoOp;
 		}
 
+		/// <summary>True when at least one effect pass will change the image this frame</summary>
+		public bool HasActivePass()
+		{
+			for (int i = 0; i < passes.Count; i++)
+			{
+				if (IsActive(passes[i])) return true;
+			}
+			return false;
+		}
+
 		private int ChainSteps()
 		{
 			int steps = colorMode == CompositorColorMode.HdrInternal ? 1 : 0;
@@ -256,9 +271,10 @@ namespace LibRender2.PostProcessing
 			height = Math.Max(1, renderer.Screen.Height);
 			HdrSupported = DetectHdrSupport();
 			renderer.fileSystem?.AppendToLogFile("[PostFX] Internal HDR targets " + (HdrSupported ? "available." : "unavailable - SDR only."));
-			// GLNext defaults to the internal-HDR pipeline when the driver can render RGBA16F.
-			// Manual SDR is still available through ColorMode; no buffers exist yet at this point.
-			colorMode = HdrSupported ? CompositorColorMode.HdrInternal : CompositorColorMode.Sdr;
+			// SDR is the default: AO and the other opt-in passes must not change the colour
+			// pipeline just by being switched on. HDR stays available as an explicit opt-in
+			// through ColorMode (RouteViewer exposes it in its options).
+			colorMode = CompositorColorMode.Sdr;
 			renderer.fileSystem?.AppendToLogFile("[PostFX] Default colour mode: " + colorMode + ".");
 			try
 			{
@@ -416,6 +432,7 @@ namespace LibRender2.PostProcessing
 		public void BeginFrame(int frameWidth, int frameHeight)
 		{
 			bypassFrame = false;
+			sceneTargetBound = false;
 			// The upscaler owns the scene target while active: it renders low-res, applies
 			// AO before EASU/RCAS and presents to the window itself. Running the chain here
 			// would read an empty scene target (and break the upscaler's target restore).
@@ -432,9 +449,11 @@ namespace LibRender2.PostProcessing
 			{
 				return;
 			}
-			// With no active effect in SDR there is nothing to composite: draw straight to the
-			// window and skip both the offscreen render and the presentation blit.
-			if (colorMode == CompositorColorMode.Sdr && ChainSteps() == 0)
+			// With no active effect there is nothing to composite: draw straight to the window
+			// and skip the offscreen render, tone map and gamma blit. HDR internal mode used to
+			// always run those two steps, making an "all effects off" scene look brighter than
+			// the same scene with the compositor disabled.
+			if (!HasActivePass())
 			{
 				bypassFrame = true;
 				return;
@@ -469,6 +488,7 @@ namespace LibRender2.PostProcessing
 			}
 			AcquireChainTargets();
 			buffers[0].Bind();
+			sceneTargetBound = true;
 			if (!loggedFrame)
 			{
 				loggedFrame = true;
@@ -476,6 +496,16 @@ namespace LibRender2.PostProcessing
 					" texture=" + buffers[0].ColorTexture + " targets=" + buffers.Count +
 					" pooled=" + frameTargets.Count + " err=" + GL.GetError());
 			}
+		}
+
+		/// <summary>
+		/// Restores the offscreen scene target after a subsystem (notably the shadow map pass)
+		/// unbinds it. No-op when the compositor is bypassed or the upscaler owns the scene.
+		/// </summary>
+		public void RebindSceneTarget()
+		{
+			if (!sceneTargetBound || buffers.Count == 0) return;
+			buffers[0].Bind();
 		}
 
 		private void BindScreen()
@@ -514,11 +544,15 @@ namespace LibRender2.PostProcessing
 				return;
 			}
 
+			// Passes can be toggled between BeginFrame and here; make sure the scratch
+			// targets exist for whatever is actually active in this frame.
+			AcquireChainTargets();
 			bool depthTest = GL.IsEnabled(EnableCap.DepthTest);
 			bool cullFace = GL.IsEnabled(EnableCap.CullFace);
 			bool blend = GL.IsEnabled(EnableCap.Blend);
 			try
 			{
+				loggedFrameFailure = false;
 				// Full-screen passes must not inherit scene depth/cull/blend state: a depth test
 				// against a target without a depth attachment, or SrcAlpha blending against an
 				// empty destination, silently turns the chain black.
@@ -573,11 +607,30 @@ namespace LibRender2.PostProcessing
 			}
 			catch (Exception ex)
 			{
-				renderer.fileSystem?.AppendToLogFile("[PostFX] Pass failed, presenting source directly: " + ex.Message);
-				Enabled = false;
+				// A load/reload can invalidate a target for a single frame. Never latch the
+				// compositor off permanently: present the untouched scene and retry next frame.
+				if (!loggedFrameFailure)
+				{
+					loggedFrameFailure = true;
+					renderer.fileSystem?.AppendToLogFile("[PostFX] Pass failed, presenting source directly: " + ex + Environment.NewLine + ex.StackTrace);
+				}
+				try
+				{
+					if (buffers.Count > 0 && buffers[0].ColorTexture != 0)
+					{
+						finalPass.EncodeGamma = false;
+						BindScreen();
+						finalPass.Execute(renderer, buffers[0]);
+					}
+				}
+				catch
+				{
+					// Nothing else can be done without breaking the frame.
+				}
 			}
 			finally
 			{
+				sceneTargetBound = false;
 				ReleaseFrameTargets();
 				GL.BindVertexArray(0);
 				TextureBinder.ResetActiveUnit();
@@ -763,7 +816,7 @@ namespace LibRender2.PostProcessing
 			}
 			catch (Exception ex)
 			{
-				renderer.fileSystem?.AppendToLogFile("[PostFX] Post-upscale chain failed: " + ex.Message);
+				renderer.fileSystem?.AppendToLogFile("[PostFX] Post-upscale chain failed: " + ex + Environment.NewLine + ex.StackTrace);
 				try
 				{
 					// Still present the finished upscale rather than leaving a stale window.

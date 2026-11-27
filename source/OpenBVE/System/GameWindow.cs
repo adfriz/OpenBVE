@@ -134,8 +134,8 @@ namespace OpenBve
 					Thread.Sleep(10);
 				}
 				Program.Renderer.BeginFrame();
+				// RenderScene presents the composed scene before drawing the HUD/menu.
 				Program.Renderer.RenderScene(TimeElapsed, RealTimeElapsed);
-				Program.Renderer.EndFrame();
 				SwapBuffers();
 				if (MainLoop.Quit != QuitMode.ContinueGame)
 				{
@@ -273,8 +273,8 @@ namespace OpenBve
 				Program.Renderer.Lighting.UpdateLighting(Program.CurrentRoute.SecondsSinceMidnight, Program.CurrentRoute.LightDefinitions);
 			}
 			Program.Renderer.BeginFrame();
+			// RenderScene presents the composed scene before drawing the HUD/menu.
 			Program.Renderer.RenderScene(TimeElapsed, RealTimeElapsed);
-			Program.Renderer.EndFrame();
 			Program.Sounds.Update(TimeElapsed);
 			Program.Renderer.GameWindow.SwapBuffers();
 			Game.UpdateBlackBox();

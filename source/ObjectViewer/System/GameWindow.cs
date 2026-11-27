@@ -313,8 +313,8 @@ namespace ObjectViewer
             }
             Program.Renderer.Lighting.Initialize();
             Program.Renderer.BeginFrame();
+            // RenderScene presents the post-processed scene itself before drawing overlays.
             Program.Renderer.RenderScene(timeElapsed);
-            Program.Renderer.EndFrame();
             SwapBuffers();
 
 			RenderRealTimeElapsed = 0.0;

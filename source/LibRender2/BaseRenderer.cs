@@ -1280,9 +1280,10 @@ namespace LibRender2
 		}
 
 		/// <summary>
-		/// Re-binds the upscaler's low-resolution scene framebuffer when a
-		/// subsystem (e.g. the shadow pass) has reset the framebuffer binding.
-		/// No-op when the upscaler is inactive.
+		/// Re-binds the active scene framebuffer when a subsystem (e.g. the shadow pass) has
+		/// reset the framebuffer binding. This covers both the upscaler's low-resolution target
+		/// and the compositor's offscreen target; otherwise depth-based effects such as AO read
+		/// an empty depth texture whenever the spatial upscaler is off.
 		/// </summary>
 		public void RebindSceneTarget()
 		{
@@ -1290,6 +1291,7 @@ namespace LibRender2
 			{
 				Upscaler.RebindTarget();
 			}
+			Compositor?.RebindSceneTarget();
 		}
 
 		/// <summary>Whether the blend stage is currently enabled</summary>
@@ -1903,7 +1905,11 @@ namespace LibRender2
 			
 			// lighting
 			shader.SetMaterialFlags(material.Flags);
-			bool tonemapInShader = Compositor == null || !Compositor.Enabled || Compositor.ColorMode != CompositorColorMode.HdrInternal;
+			// When the compositor bypasses (no active effect) nothing tone-maps the HDR scene,
+			// so the material shaders must display-encode themselves. Otherwise enabling an
+			// effect suddenly adds a tone map and the whole image looks washed out.
+			bool tonemapInShader = Compositor == null || !Compositor.Enabled || !Compositor.HasActivePass()
+				|| Compositor.ColorMode != CompositorColorMode.HdrInternal;
 			if (!ReferenceEquals(shader, lastTonemapShader) || tonemapInShader != lastTonemapInShader)
 			{
 				lastTonemapShader = shader;

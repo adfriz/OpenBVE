@@ -407,6 +407,10 @@ namespace OpenBve.Graphics
 				Upscaler.EndScene();
 			}
 
+			// Present the composed scene before the HUD/menu. Post-processing must never
+			// distort the interface, including effects that cover the whole screen.
+			EndFrame();
+
 			// render overlays
 			ResetOpenGlState();
 			UnsetAlphaFunc();
