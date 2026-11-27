@@ -67,8 +67,7 @@ void main()
 	ao = mix(ao, 1.0, detailGuard * 0.25);
 	float k = clamp(uIntensity, 0.0, 2.0);
 	float aoM = mix(1.0, ao, k);
-	// Bent normals point toward the unoccluded hemisphere; use them to shape
-	// ambient light where AO has signal.
+	// Bent normals shape ambient light where AO has signal.
 	float bentFactor = 1.0;
 	if (uBentNormals == 1)
 	{
@@ -76,12 +75,8 @@ void main()
 		float bentLen = length(rawBent);
 		vec3 bent = bentLen > 1e-4 ? rawBent / bentLen : vec3(0.0, 0.0, 1.0);
 		float dir = clamp(dot(bent, normalize(uBentLightDir)) * 0.5 + 0.5, 0.0, 1.0);
-		// Quadratic fade keeps the directional term inside deep crevices. The old
-		// (1-ao)*4 reached full strength already at ao=0.75, which spread a halo
-		// around thin geometry such as the metal grid.
+		// Keep the directional term inside deep crevices and away from silhouettes.
 		float signal = (1.0 - ao) * (1.0 - ao);
-		// Cone tilt is suppressed at depth discontinuities so a thin pole cannot
-		// darken a wide ring on the ground around its silhouette.
 		bentFactor = mix(1.0, dir, clamp(0.25 * k, 0.0, 0.6) * signal * (1.0 - detailGuard));
 	}
 

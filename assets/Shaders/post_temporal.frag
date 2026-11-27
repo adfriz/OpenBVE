@@ -1,10 +1,7 @@
 #version 410 core
 precision highp float;
 
-// Lightweight shared temporal resolve. One history buffer is used for the whole
-// frame, so AO, AA and any later effect share the same reprojection instead of
-// each owning a history. FSR2 can replace this pass later without changing the
-// pass boundary.
+// Shared temporal resolve: one history for the whole frame. A future FSR2 pass can replace it.
 
 #include "common_ao.glsl"
 
@@ -52,7 +49,7 @@ void main()
 	vec4 histSample = texture(uHistory, prevUv);
 	float depthDiff = abs(histSample.a - linearDepth) / max(linearDepth, 0.1);
 
-	// 3x3 neighbourhood variance clipping (Intel TAA: main anti-ghosting step).
+	// 3x3 variance clipping removes ghosting.
 	vec2 texel = 1.0 / max(uResolution, vec2(1.0));
 	vec3 mean = vec3(0.0);
 	vec3 meanSq = vec3(0.0);
@@ -72,9 +69,7 @@ void main()
 	vec3 hi = mean + sigma;
 	vec3 hist = clamp(histSample.rgb, lo, hi);
 
-	// EMA: the past is trusted when depth agrees, and is dropped entirely on a
-	// cut or a large reprojection error. No velocity buffer is required because
-	// the scene is mostly static; camera motion is handled by the matrices.
+	// Keep history only where depth agrees; camera motion is handled by the matrices.
 	float depthWeight = clamp(1.0 - depthDiff * 4.0, 0.0, 1.0);
 	float alpha = clamp(uBlend, 0.0, 1.0) * depthWeight;
 	vec3 resolved = mix(current, hist, alpha);

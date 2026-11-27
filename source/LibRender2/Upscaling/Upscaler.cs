@@ -336,8 +336,7 @@ namespace LibRender2.Upscaling
                                         ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit, BlitFramebufferFilter.Nearest);
                         }
 
-                        // 1b. Compute AO, but apply it after EASU/RCAS so the upscaler
-                        // cannot sharpen AO noise into stripes.
+                        // Compute AO now; apply it after EASU/RCAS.
                         int sourceTexture = sceneTexture;
                         Compositor compositor = renderer.Compositor;
                         bool aoPrepared = false;
@@ -465,15 +464,12 @@ namespace LibRender2.Upscaling
                         {
                                 RestoreCallerTarget(windowW, windowH);
                                 int finalTexture = afterTarget.ColorTexture;
-                                // Temporal AA needs a texture to read, so AO must not
-                                // present straight to the window when it is active.
+                                // TAA needs a texture, so AO cannot present directly.
                                 bool temporal = compositor.TemporalAA != null && compositor.TemporalAA.Enabled;
                                 bool fullResPasses = compositor.HasFullResolutionPasses || temporal;
                                 if (aoPrepared)
                                 {
-                                        // With no full-resolution effect queued, let the AO
-                                        // composite write to the window instead of rendering
-                                        // to another target and copying it in a second pass.
+                                        // Skip the extra copy when no full-res effect is queued.
                                         finalTexture = compositor.AmbientOcclusion.ApplyAfterUpscale(
                                                 renderer, finalTexture, sceneDepthTexture, windowW, windowH,
                                                 configuredSceneW, configuredSceneH, !fullResPasses);
@@ -481,7 +477,7 @@ namespace LibRender2.Upscaling
                                 if (temporal)
                                 {
                                         finalTexture = compositor.TemporalAA.ResolveUpscaled(
-                                                renderer, finalTexture, sceneDepthTexture, windowW, windowH);
+                                                finalTexture, sceneDepthTexture, windowW, windowH);
                                 }
                                 if (compositor.HasFullResolutionPasses)
                                 {

@@ -1,8 +1,6 @@
 #version 430
 
-// Edge-aware a-trous filter for AO. Two levels with a 5x5 B-spline kernel and
-// increasing stride give a much wider footprint than the 3x3 bilateral alone,
-// at a fixed 25 taps per level. Runs on the reduced AO grid.
+// Edge-aware a-trous filter: two 5x5 levels on the AO grid, stride 1 and 2.
 
 #include "common_ao.glsl"
 
