@@ -39,11 +39,25 @@ const float PI_HALF = 1.57079632679;
 
 // Slice visibility is integrated inline below (gamma-clamped Riemann sum).
 
-void StoreAo(ivec2 px, float ao, vec3 bent)
+void StoreAo(ivec2 px, float ao, vec3 bent, vec3 N)
 {
 #ifdef AO_BENT_NORMALS
-	vec3 b = normalize(bent + vec3(0.0, 0.0, 1e-4));
-	imageStore(uAoImg, px, vec4(b * 0.5 + 0.5, ao));
+	// XeGTAO stores a bent *cone*, not an arbitrary direction. Limit the tilt
+	// to the visibility-implied cone: thin occluders otherwise bend the normal
+	// far off the surface and paint a wide dark ring on flat ground.
+	vec3 b = bent;
+	float bl = length(b);
+	b = bl > 1e-5 ? b / bl : N;
+	float maxTilt = 0.62 * (1.0 - ao);
+	float c = cos(maxTilt);
+	float d = clamp(dot(b, N), -1.0, 1.0);
+	if (d < c)
+	{
+		vec3 t = b - d * N;
+		float tl = length(t);
+		b = tl > 1e-5 ? N * c + (t / tl) * sqrt(max(0.0, 1.0 - c * c)) : N;
+	}
+	imageStore(uAoImg, px, vec4(normalize(b) * 0.5 + 0.5, ao));
 #else
 	imageStore(uAoImg, px, vec4(ao, 0.0, 0.0, 1.0));
 #endif
@@ -73,7 +87,7 @@ void main()
 	// Sky -> AO=1 (clean sky, never occluded).
 	if (IsSkyLinear(centerDepth, uFar))
 	{
-		StoreAo(px, 1.0, vec3(0.0, 0.0, 1.0));
+		StoreAo(px, 1.0, vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0));
 		return;
 	}
 
@@ -93,7 +107,7 @@ void main()
 	vec3 vdir = normalize(-P); // per-pixel view ray: horizons are measured from here
 
 	float visSum = 0.0;
-	vec3 bentNormal = vec3(0.0, 0.0, 1.0);
+	vec3 bentNormal = vec3(0.0); // XeGTAO: accumulate from zero, normalize at output
 	// No XeGTAO small-radius fade here: without TAA it shows up as a bright disc.
 	for (int i = 0; i < MAX_SLICES; ++i)
 	{
@@ -200,5 +214,5 @@ void main()
 	ao = max(ao, 0.03); // a visible pixel is never fully occluded
 	ao = clamp(ao, 0.0, 1.0);
 
-	StoreAo(px, ao, bentNormal);
+	StoreAo(px, ao, bentNormal, N);
 }

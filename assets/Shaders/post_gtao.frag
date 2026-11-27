@@ -78,7 +78,9 @@ void main()
 		float dir = clamp(dot(bent, normalize(uBentLightDir)) * 0.5 + 0.5, 0.0, 1.0);
 		// Fade with the AO signal: at AO=1 (sky/far) the weight is zero, with no hard edge.
 		float signal = clamp((1.0 - ao) * 4.0, 0.0, 1.0);
-		bentFactor = mix(1.0, dir, clamp(0.35 * k, 0.0, 0.85) * signal);
+		// Cone tilt is suppressed at depth discontinuities so a thin pole cannot
+		// darken a wide ring on the ground around its silhouette.
+		bentFactor = mix(1.0, dir, clamp(0.25 * k, 0.0, 0.6) * signal * (1.0 - detailGuard));
 	}
 
 	if (uDebugView == 1)
