@@ -99,9 +99,8 @@ void main()
 	float radiusPix = ComputeRadiusPix(uRadius, uProj, halfRes, centerDepth);
 	// No radius early-out: the hard cutoff draws a disc at the vanishing point.
 
-	// Hilbert/R2 jitter spreads samples without the stripes of world-anchored noise.
-	uint hilbert = HilbertIndex(uint(px.x) & 63u, uint(px.y) & 63u);
-	vec2 stNoise = R2Noise(hilbert);
+	// Hilbert/R2 jitter from the LUT spreads samples without world-anchored stripes.
+	vec2 stNoise = R2Noise(px);
 	int nSlices = clamp(uSlices, 1, MAX_SLICES);
 	int nSteps = clamp(uSteps, 1, MAX_STEPS);
 	vec3 vdir = normalize(-P); // per-pixel view ray: horizons are measured from here

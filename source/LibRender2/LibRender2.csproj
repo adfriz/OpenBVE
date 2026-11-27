@@ -185,6 +185,7 @@
     <EmbeddedResource Include="..\..\assets\Shaders\ao_vbao.comp" />
     <EmbeddedResource Include="..\..\assets\Shaders\ao_smoke.comp" />
     <EmbeddedResource Include="..\..\assets\Shaders\bilateral.comp" />
+    <EmbeddedResource Include="..\..\assets\Shaders\ao_atrous.comp" />
     <EmbeddedResource Include="..\..\assets\Shaders\common_ao.glsl" />
     <EmbeddedResource Include="..\..\assets\Shaders\common_color.glsl" />
     <EmbeddedResource Include="..\..\assets\Shaders\post.vert" />

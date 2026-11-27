@@ -87,9 +87,8 @@ void main()
 
 	if (uDebugView == 1)
 	{
-		// Debug shows the AO term only: multiplying in bentFactor would make the
-		// comparison against bent-normals-off unfair (it adds directional shading).
-		color.rgb = vec3(pow(clamp(aoM, 0.0, 1.0), 0.4545));
+		// Gamma-encode so the AO buffer's detail is visible.
+		color.rgb = vec3(pow(clamp(aoM * bentFactor, 0.0, 1.0), 0.4545));
 	}
 	else
 	{

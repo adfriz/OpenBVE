@@ -1,0 +1,71 @@
+#version 430
+
+// Edge-aware a-trous filter for AO. Two levels with a 5x5 B-spline kernel and
+// increasing stride give a much wider footprint than the 3x3 bilateral alone,
+// at a fixed 25 taps per level. Runs on the reduced AO grid.
+
+#include "common_ao.glsl"
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+uniform sampler2D uValueTex;  // AO from the previous level, unit 6
+uniform sampler2D uEdgesTex;  // packed depth edges LRTB, unit 7
+uniform vec2 uResolution;     // AO grid size
+uniform int uStep;            // 1 or 2
+
+#ifdef AO_BENT_NORMALS
+layout(binding = 2, rgba16f) writeonly uniform image2D uOutImg;
+#define VALUE vec4
+#define READ(uv) texture(uValueTex, uv)
+#else
+layout(binding = 2, r16f) writeonly uniform image2D uOutImg;
+#define VALUE float
+#define READ(uv) texture(uValueTex, uv).r
+#endif
+
+void main()
+{
+	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 outSize = imageSize(uOutImg);
+	if (px.x >= outSize.x || px.y >= outSize.y)
+	{
+		return;
+	}
+
+	vec2 res = max(uResolution, vec2(1.0));
+	vec2 uv = (vec2(px) + vec2(0.5)) / res;
+	vec4 eC = UnpackEdges(texture(uEdgesTex, uv).r);
+
+	// Cubic B-spline weights [1,4,6,4,1] / 16.
+	const float w[5] = float[5](0.0625, 0.25, 0.375, 0.25, 0.0625);
+	vec2 stepUv = float(uStep) / res;
+
+	VALUE sum = READ(uv) * (w[2] * w[2]);
+	float wsum = w[2] * w[2];
+	for (int j = -2; j <= 2; ++j)
+	{
+		for (int i = -2; i <= 2; ++i)
+		{
+			if (i == 0 && j == 0)
+			{
+				continue;
+			}
+			float edge = 1.0;
+			if (i < 0) edge *= eC.x; else if (i > 0) edge *= eC.y;
+			if (j < 0) edge *= eC.w; else if (j > 0) edge *= eC.z;
+			// A small floor lets the filter smooth inside dense thin geometry
+			// (e.g. a metal grid) where every neighbour looks like an edge.
+			edge = clamp(edge, 0.15, 1.0);
+			VALUE v = READ(clamp(uv + vec2(float(i), float(j)) * stepUv, 0.0, 1.0));
+			float weight = w[i + 2] * w[j + 2] * edge;
+			sum += v * weight;
+			wsum += weight;
+		}
+	}
+	VALUE v = clamp(sum / max(wsum, 1e-6), 0.0, 1.0);
+#ifdef AO_BENT_NORMALS
+	imageStore(uOutImg, px, v);
+#else
+	imageStore(uOutImg, px, vec4(v, 0.0, 0.0, 1.0));
+#endif
+}

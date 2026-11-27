@@ -77,8 +77,7 @@ void main()
 
 	// Screen-space Hilbert + R2 noise (see ao_gtao.comp): world-cell noise
 	// produced visible horizontal banding on flat surfaces.
-	uint hilbert = HilbertIndex(uint(px.x) & 63u, uint(px.y) & 63u);
-	vec2 stNoise = R2Noise(hilbert);
+	vec2 stNoise = R2Noise(px);
 
 	int nSlices = clamp(uSlices, 1, 8);
 	int nSteps = clamp(uSteps, 1, 8);
