@@ -188,6 +188,11 @@ namespace ObjectViewer.Graphics
 				Upscaler.EndScene();
 			}
 
+			// Present the post-processed scene before drawing the HUD and menu. Otherwise
+			// full-screen effects such as the kaleidoscope warp the interface as well,
+			// leaving the user unable to see or click the switch that disables them.
+			EndFrame();
+
             ResetOpenGlState();
 			OptionLighting = false;
 			UnsetAlphaFunc();

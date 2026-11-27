@@ -695,10 +695,9 @@ namespace LibRender2.PostProcessing.Passes
 
 		private void SetCompositeUniforms(AoUniformState state, bool write)
 		{
-			if (!write)
-			{
-				return;
-			}
+			// The composite program is rebound by other full-screen passes between AO frames,
+			// so its cached uniform values cannot be trusted. Writing these few scalars every
+			// frame keeps the clamp and intensity correct regardless of dispatch caching.
 			material.SetInt("uAo", aoUnit);
 			material.SetInt("uDepth", DepthUnit);
 			material.SetFloat("uIntensity", state.Intensity);
