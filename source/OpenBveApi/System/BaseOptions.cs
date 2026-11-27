@@ -183,15 +183,15 @@ namespace OpenBveApi
 		public int GtaoSteps = 3;
 		/// <summary>Fraction of the effect radius inside which GTAO keeps full weight.</summary>
 		public float GtaoFalloffRange = 0.615f;
-		/// <summary>Compensates the inherent screen-space radius bias (XeGTAO auto-tuned: 1.457).</summary>
+		/// <summary>Radius bias for the height-field assumption.</summary>
 		public float GtaoRadiusMultiplier = 1.457f;
-		/// <summary>Bias the falloff along the view ray to reduce over-occlusion by thin occluders (0..0.7).</summary>
+		/// <summary>Thin-occluder falloff bias (0..0.7).</summary>
 		public float GtaoThinOccluder = 0.25f;
-		/// <summary>Log2 offset used to select a depth MIP for distant GTAO taps (bandwidth/quality trade-off).</summary>
+		/// <summary>Depth MIP offset for distant taps.</summary>
 		public float GtaoDepthMipOffset = 3.30f;
-		/// <summary>Use the polynomial fast acos/sqrt approximation in the GTAO kernels.</summary>
+		/// <summary>Use polynomial acos/sqrt in the GTAO kernels.</summary>
 		public bool AoFastMath = true;
-		/// <summary>Compute and denoise a bent normal alongside AO (directional contact shading).</summary>
+		/// <summary>Add directional shading from bent normals.</summary>
 		public bool AoBentNormals;
 		/// <summary>When true the AO pass shows the occlusion term instead of the shaded scene.</summary>
 		public bool AoDebugView;

@@ -336,10 +336,8 @@ namespace LibRender2.Upscaling
                                         ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit, BlitFramebufferFilter.Nearest);
                         }
 
-                        // 1b. Compute the AO buffer at render resolution but composite it only
-                        // after EASU/RCAS. The expensive GTAO hemisphere stays cheap (half of
-                        // the render target, 4x3 taps); moving the composite past RCAS is what
-                        // stops the upscaler from sharpening AO noise into stripes.
+                        // 1b. Compute AO, but apply it after EASU/RCAS so the upscaler
+                        // cannot sharpen AO noise into stripes.
                         int sourceTexture = sceneTexture;
                         Compositor compositor = renderer.Compositor;
                         bool aoPrepared = false;
@@ -352,15 +350,12 @@ namespace LibRender2.Upscaling
                                                 renderer, sceneDepthTexture, configuredSceneW, configuredSceneH,
                                                 windowW, windowH);
                                 }
-                                // Photo-mode effects run at render resolution before EASU/RCAS,
-                                // so a long chain costs no more than it does without upscaling.
-                                // With no active pass the source texture is returned untouched.
+                                // Other effects run at render resolution before the upscale.
                                 sourceTexture = compositor.ProcessBeforeUpscale(renderer, sourceTexture,
                                         sceneDepthTexture, configuredSceneW, configuredSceneH);
                         }
 
-                        // 2. Upscale + sharpen. High-frequency post effects need the finished
-                        // full-resolution image, so render into an offscreen target for them.
+                        // 2. Upscale + sharpen into an offscreen target for full-res effects.
                         bool afterPasses = compositor != null && (compositor.HasFullResolutionPasses || aoPrepared);
                         if (afterPasses)
                         {

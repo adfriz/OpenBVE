@@ -1,14 +1,8 @@
 #version 430
 
-// AO depth linearize + normal-from-depth.
-// Derived from the published SAO paper math (McGuire et al.), not a copy of
-// any reference repo. Only observable behavior is matched:
-//   - non-linear depth -> precise viewspace-Z (SAO paper S2.1, per-layer near/far)
-//   - XeGTAO-style GatherRed cross normal-from-depth (center + L/R/T/B)
-//   - sky (depth ~= far) -> downstream AO=1 path (writes far + up normal here)
-// Full-res depth (DepthComponent24 sampler) -> half-res linear R16F + normal RGBA16F.
-// The hierarchical depth MIP chain used by the AO kernels is built separately
-// in ao_depth_mips.comp.
+// Linearizes scene depth and reconstructs normals and packed edges.
+// The edge mask gates the bilateral denoiser; the depth MIP chain is built
+// separately in ao_depth_mips.comp.
 
 #include "common_ao.glsl"
 
@@ -66,13 +60,7 @@ void main()
 	viewDist = clamp(viewDist, uNear, uFar);
 	imageStore(uLinearImg, px, vec4(viewDist, 0.0, 0.0, 1.0));
 
-	// XeGTAO-style GatherRed: ONE textureGatherOffsets call returns all four
-	// cross neighbours. Verified on the target GL 4.6 driver: component k reads
-	// the texel at i00 + offsets[k], i.e. .x=off0, .y=off1, .z=off2, .w=off3.
-	// P is the centre texel, so the offsets land exactly on C+/-step, preserving
-	// the original cross footprint while cutting 4 neighbour fetches to 1.
-	// The driver requires an inline constant array constructor (a local array
-	// variable is rejected), so the three discrete AO scales are unrolled.
+	// One gather returns all four cross neighbours; offsets must be inline constants.
 	int step = int(round(resScale.x));
 	step = step <= 1 ? 1 : (step <= 2 ? 2 : 4);
 	vec4 crossTaps;
@@ -109,13 +97,10 @@ void main()
 	vec3 pU = ReconstructViewPos(uvU, dU);
 	vec3 pC = ReconstructViewPos(uv, d); // center for the edge-weighted normal
 
-	// Depth-discontinuity edges from the same taps (Intel shape): gate the
-	// normal average below AND the denoise pass. Cyclic order L->U->R->D->L
-	// matches GL orientation (the DX reference cycles L->T->R->B).
+	// Depth edges from the same taps gate both the normal average and denoising.
 	vec4 edgesLRTB = ComputeEdges(viewDist, -pL.z, -pR.z, -pU.z, -pD.z);
 	imageStore(uEdgesImg, px, vec4(PackEdges(edgesLRTB), 0.0, 0.0, 1.0));
-	// Edge-weighted normal: taps across discontinuities barely count, so thin
-	// geometry and silhouettes get cleaner normals than a plain cross product.
+	// Edge-weighted normal ignores taps across discontinuities.
 	vec3 cL = pL - pC;
 	vec3 cR = pR - pC;
 	vec3 cU = pU - pC;
@@ -137,10 +122,7 @@ void main()
 	{
 		n = n / len;
 	}
-	// Face the camera along the VIEW RAY, never the Z axis: under pitch/roll,
-	// up/down normals tilt forward/backward in Z, and a Z test flips them
-	// into the ground (black trailing side when pitched). Backfaces (Face2
-	// seen from behind) flip like two-sided lighting instead.
+	// Face the normal toward the view ray, not the Z axis.
 	vec3 viewVecC = normalize(-pC);
 	if (dot(n, viewVecC) < 0.0)
 	{

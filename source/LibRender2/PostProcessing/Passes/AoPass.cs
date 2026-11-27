@@ -9,24 +9,10 @@ using OpenTK.Graphics.OpenGL;
 namespace LibRender2.PostProcessing.Passes
 {
 	/// <summary>
-	/// Screen-space ambient occlusion inside the compositor chain.
-	///
-	/// Geometry path (GL 4.3): full-res scene depth -&gt; half-res linear depth,
-	/// normal and packed depth edges -&gt; weighted 5-level depth MIP chain (hierarchical
-	/// sampling) -&gt; GTAO horizon estimate (optionally with a bent normal) or GT-VBAO
-	/// sector masks -&gt; edge-aware 3x3 denoise + upsample -&gt; full-screen composite.
-	/// The composite is a fragment pass so it works with both SDR and internal-HDR
-	/// scenes and never needs to bind the scene colour as a writable image.
-	///
-	/// Fallbacks: GL &lt; 4.3, failed smoke test, missing kernels, unsupported float
-	/// image formats and a missing scene depth texture bypass to a plain copy. The
-	/// upscaler's low-resolution depth texture is used when upscaling is active, so AO
-	/// and spatial upscaling compose correctly. A per-frame dispatch failure bypasses
-	/// only that frame. Nothing here changes scene state permanently.
-	///
-	/// AZDO: uniform locations are cached once, uniforms go through ProgramUniform*
-	/// (no program rebinding for writes), sampler binds use the GL 4.5 DSA path with a
-	/// GL 4.1 fallback, and an unchanged configuration skips every uniform write.
+	/// Screen-space ambient occlusion through GTAO or VBAO compute kernels.
+	/// Scene depth is linearized and used for normals and edges, then AO is denoised
+	/// with an edge-aware filter and applied by a full-screen pass. Anything that
+	/// cannot run (GL 4.3, float images, depth) falls back to a plain copy.
 	/// </summary>
 	public sealed class AoPass : PostProcessPass
 	{
@@ -55,8 +41,8 @@ namespace LibRender2.PostProcessing.Passes
 		private PostMaterial material;
 		private PostMaterial copyMaterial;
 		private FullScreenTriangle quad;
-		// Low-resolution colour target used by the AO-before-upscale path.
-		private RenderTarget sceneColorTarget;
+		// Target for the full-screen composite.
+		private RenderTarget compositeTarget;
 		private AoUniformState? afterUpscaleState;
 
 		private int linearDepthTexture;
@@ -100,18 +86,14 @@ namespace LibRender2.PostProcessing.Passes
 		/// <summary>True when the GL 4.3 kernels are compiled and the smoke test passed.</summary>
 		public bool Available { get; private set; }
 
-		/// <summary>
-		/// Zero intensity means the four compute dispatches cannot change the image, so both the
-		/// compositor chain and the upscaler's before-upscale path skip them entirely.
-		/// </summary>
+		/// <summary>Zero intensity disables AO entirely.</summary>
 		public override bool IsNoOp => renderer.currentOptions.AoIntensity <= 0.0f;
 
 		public AoPass(BaseRenderer renderer)
 		{
 			this.renderer = renderer;
 			Enabled = false;
-			// Unit 1 is scene depth; reserve two units for the AO sampler and any
-			// future auxiliary input without colliding with other chain passes.
+			// Unit 1 is scene depth; reserve two more for AO inputs.
 			aoUnit = renderer.Compositor.ReserveTextureUnits(2);
 		}
 
@@ -200,8 +182,7 @@ namespace LibRender2.PostProcessing.Passes
 				Passthrough(source);
 				return;
 			}
-			// When upscaling is active AO is applied inside the upscaler (before EASU/RCAS),
-			// following AMD's pipeline guidance, so this compositor pass is not used then.
+			// With the upscaler active, AO runs through PrepareAfterUpscale instead.
 			int depthTexture = renderer.Compositor == null ? 0 : renderer.Compositor.SceneDepthTexture;
 			if (depthTexture == 0)
 			{
@@ -226,7 +207,7 @@ namespace LibRender2.PostProcessing.Passes
 				material.Activate(source.ColorTexture, 0.0f);
 				TextureBinder.Bind(aoUnit, aoDenoisedTexture);
 				TextureBinder.Bind(DepthUnit, depthTexture);
-				SetCompositeUniforms(state, write);
+				SetCompositeUniforms(state);
 				quad.Draw();
 			}
 			catch (Exception ex)
@@ -251,94 +232,9 @@ namespace LibRender2.PostProcessing.Passes
 		}
 
 		/// <summary>
-		/// Applies AO to the low-resolution scene colour *before* the spatial upscaler runs.
-		/// AMD places screen-space ambient occlusion in "Post processing A", i.e. at render
-		/// resolution ahead of FSR. The returned texture must be used as the upscaler source.
-		/// Returns the untouched input when AO is unavailable, so this is always safe to call.
-		/// </summary>
-		public int ApplyBeforeUpscale(BaseRenderer host, int inputTexture, int depthTexture, int width, int height)
-		{
-			if (disposed || inputTexture == 0 || depthTexture == 0)
-			{
-				return inputTexture;
-			}
-			EnsureInitialized();
-			if (!Available || failed)
-			{
-				return inputTexture;
-			}
-			try
-			{
-				// Honour the user's AO Resolution setting here too. The old code forced
-				// fullScale=true, so a 50% setting still ran every GTAO tap at the full
-				// render resolution - a large cost that grew with the window size. The
-				// bilateral pass already upsamples from the AO resolution to `width`x`height`,
-				// so the upscaler still receives a full render-resolution colour texture.
-				AoUniformState state = BuildState(host, width, height, true);
-				EnsureTextures(state);
-				bool write = NeedUniforms(state);
-
-				GL.MemoryBarrier(MemoryBarrierFlags.TextureFetchBarrierBit);
-				DispatchDepth(depthTexture, state, write);
-				DispatchDepthMips(state, write);
-				DispatchOcclusion(state, write);
-				DispatchDenoise(true, state);
-				DispatchDenoise(false, state);
-
-				if (sceneColorTarget == null || sceneColorTarget.Width != width || sceneColorTarget.Height != height)
-				{
-					sceneColorTarget?.Dispose();
-					sceneColorTarget = new RenderTarget(width, height, false, RenderTargetFormat.Sdr, false, true);
-				}
-				GL.GetInteger(GetPName.FramebufferBinding, out int savedFbo);
-				int[] savedViewport = new int[4];
-				GL.GetInteger(GetPName.Viewport, savedViewport);
-				bool depthTest = GL.IsEnabled(EnableCap.DepthTest);
-				bool cullFace = GL.IsEnabled(EnableCap.CullFace);
-				bool blend = GL.IsEnabled(EnableCap.Blend);
-				try
-				{
-					// The scene pass left depth/cull/blend enabled; a fullscreen triangle must
-					// not inherit them or the AO composite is silently discarded.
-					GL.Disable(EnableCap.DepthTest);
-					GL.Disable(EnableCap.CullFace);
-					GL.Disable(EnableCap.Blend);
-					sceneColorTarget.Bind();
-					material.Activate(inputTexture, 0.0f);
-					TextureBinder.Bind(aoUnit, aoDenoisedTexture);
-					TextureBinder.Bind(DepthUnit, depthTexture);
-					SetCompositeUniforms(state, write);
-					quad.Draw();
-				}
-				finally
-				{
-					GL.BindFramebuffer(FramebufferTarget.Framebuffer, savedFbo);
-					GL.Viewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
-					if (depthTest) GL.Enable(EnableCap.DepthTest); else GL.Disable(EnableCap.DepthTest);
-					if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
-					if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
-				}
-				return sceneColorTarget.ColorTexture;
-			}
-			catch (Exception ex)
-			{
-				Log("[AO] before-upscale dispatch failed, using original colour: " + ex.Message);
-				return inputTexture;
-			}
-			finally
-			{
-				ComputeShader.Deactivate();
-				UnbindImages();
-				TextureBinder.ResetActiveUnit();
-			}
-		}
-
-		/// <summary>
-		/// Computes the AO buffer only, at the cheap half-render-resolution, without
-		/// compositing it. The result is applied by ApplyAfterUpscale once EASU/RCAS is
-		/// finished. Keeping the heavy hemisphere sampling at low resolution and moving
-		/// only the composite after the upscaler avoids RCAS sharpening AO noise into
-		/// stripes while adding just one full-screen pass at native resolution.
+		/// Computes the AO buffer from the native window size, without applying it.
+		/// Denoising still writes at render resolution; ApplyAfterUpscale composites
+		/// the result after EASU/RCAS so the upscaler cannot sharpen AO noise.
 		/// </summary>
 		public bool PrepareAfterUpscale(BaseRenderer host, int depthTexture, int width, int height,
 			int windowWidth, int windowHeight)
@@ -354,11 +250,7 @@ namespace LibRender2.PostProcessing.Passes
 			}
 			try
 			{
-				// width/height = render resolution (denoise output); windowWidth/Height =
-				// native resolution the AO grid is derived from, so AO quality is
-				// independent of the upscaler preset. 50% is only the default value
-				// of the Resolution slider - it is not forced here. 4x3 GTAO taps
-				// keep even the 100% setting affordable.
+				// The AO grid follows the window, not the upscaler preset.
 				AoUniformState state = BuildState(host, width, height, true, windowWidth, windowHeight);
 				EnsureTextures(state);
 				bool write = NeedUniforms(state);
@@ -385,12 +277,7 @@ namespace LibRender2.PostProcessing.Passes
 			}
 		}
 
-		/// <summary>
-		/// Composites the already-computed AO over the finished full-resolution image.
-		/// The upscaled colour and the render-resolution depth are sampled with linear
-		/// filtering, so the render-resolution AO buffer is reconstructed smoothly onto
-		/// the native grid. No extra GTAO work happens here - this is one textured quad.
-		/// </summary>
+		/// <summary>Applies the computed AO over the upscaled, full-resolution image.</summary>
 		public int ApplyAfterUpscale(BaseRenderer host, int inputTexture, int depthTexture, int width, int height)
 		{
 			AoUniformState? state = afterUpscaleState;
@@ -400,10 +287,10 @@ namespace LibRender2.PostProcessing.Passes
 			}
 			try
 			{
-				if (sceneColorTarget == null || sceneColorTarget.Width != width || sceneColorTarget.Height != height)
+				if (compositeTarget == null || compositeTarget.Width != width || compositeTarget.Height != height)
 				{
-					sceneColorTarget?.Dispose();
-					sceneColorTarget = new RenderTarget(width, height, false, RenderTargetFormat.Sdr, false, true);
+					compositeTarget?.Dispose();
+					compositeTarget = new RenderTarget(width, height, false, RenderTargetFormat.Sdr, false, true);
 				}
 				GL.GetInteger(GetPName.FramebufferBinding, out int savedFbo);
 				int[] savedViewport = new int[4];
@@ -416,11 +303,11 @@ namespace LibRender2.PostProcessing.Passes
 					GL.Disable(EnableCap.DepthTest);
 					GL.Disable(EnableCap.CullFace);
 					GL.Disable(EnableCap.Blend);
-					sceneColorTarget.Bind();
+					compositeTarget.Bind();
 					material.Activate(inputTexture, 0.0f);
 					TextureBinder.Bind(aoUnit, aoDenoisedTexture);
 					TextureBinder.Bind(DepthUnit, depthTexture);
-					SetCompositeUniforms(state.Value, false);
+					SetCompositeUniforms(state.Value);
 					quad.Draw();
 				}
 				finally
@@ -431,7 +318,7 @@ namespace LibRender2.PostProcessing.Passes
 					if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
 					if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
 				}
-				return sceneColorTarget.ColorTexture;
+				return compositeTarget.ColorTexture;
 			}
 			catch (Exception ex)
 			{
@@ -560,20 +447,14 @@ namespace LibRender2.PostProcessing.Passes
 			state.Mode = host.currentOptions.AoMode;
 			state.Near = (float)Math.Max(0.01, host.currentOptions.NearClipScenery);
 			state.Far = Math.Max(state.Near + 1.0f, (float)host.currentOptions.ViewingDistance);
-			// XeGTAO's ray-traced auto-tune: the requested world radius is multiplied
-			// by 1.457 to counter the inherent screen-space (height-field) bias.
+			// Bias counteracts the height-field assumption.
 			state.Radius = Clamp(host.currentOptions.AoRadius, 0.1f, 5.0f)
 				* Clamp(host.currentOptions.GtaoRadiusMultiplier, 0.3f, 3.0f);
 			state.Power = Clamp(host.currentOptions.AoPower, 0.5f, 3.0f);
 			state.Intensity = Clamp(host.currentOptions.AoIntensity, 0.0f, 2.0f);
 			state.ResolutionScale = host.currentOptions.AoResolutionScale;
 			if (state.ResolutionScale <= 0.0f) state.ResolutionScale = 0.5f;
-			// AO quality must not follow the upscaler preset: with Ultra Performance
-			// the render target is only 33% of the window, so deriving AO from it
-			// makes the "100%" resolution setting meaningless. Compute from the
-			// native window size instead and honour the user's Resolution value
-			// literally (50% is just the DEFAULT, not a hard cap). The denoise V
-			// pass still writes at render resolution, keeping the composite cheap.
+			// AO resolution is relative to the window, not the upscaler target.
 			int aoSourceWidth = computeWidth > 0 ? computeWidth : width;
 			int aoSourceHeight = computeHeight > 0 ? computeHeight : height;
 			state.HalfWidth = Math.Max(1, (int)Math.Round(aoSourceWidth * state.ResolutionScale));
@@ -582,17 +463,9 @@ namespace LibRender2.PostProcessing.Passes
 			state.FullHeight = Math.Max(1, height);
 			state.Proj = host.CurrentProjectionMatrix;
 			state.InvProj = InvertSafe(state.Proj);
-			state.InvView = InvertSafe(host.CurrentViewMatrix);
-			state.CameraPos = new OpenTK.Vector3(
-				(float)host.Camera.AbsolutePosition.X,
-				(float)host.Camera.AbsolutePosition.Y,
-				(float)-host.Camera.AbsolutePosition.Z);
 			state.Slices = Clamp(host.currentOptions.GtaoSlices, 1, 8);
 			state.Steps = Clamp(host.currentOptions.GtaoSteps, 1, 8);
-			// 6x4 means 48 depth fetches per AO pixel. On top of the half-resolution
-			// AO buffer that is still the largest single cost with FSR enabled, so
-			// keep the same 4x3 hemisphere budget in the upscaler path. The bilateral
-			// upsample and the FSR pass both hide the difference.
+			// 4x3 keeps the hemisphere affordable in the upscaler path.
 			if ((upscalerPath || state.ResolutionScale >= 0.9f) && state.Mode == AmbientOcclusionMode.Gtao)
 			{
 				state.Slices = Math.Min(state.Slices, 4);
@@ -600,11 +473,7 @@ namespace LibRender2.PostProcessing.Passes
 			}
 			if (state.Mode == AmbientOcclusionMode.Vbao)
 			{
-				// Paper recommendations (Table 1 / section 4.1): 8-16 depth
-				// samples per side, radius 0.8-3 m, stepped quadratically and
-				// jittered. The paper can afford fewer slices because it
-				// accumulates jittered slices over frames; we have no history
-				// buffer, so keep at least 4 slices and 8 steps per side.
+				// Without temporal accumulation VBAO needs more samples than GTAO.
 				state.Slices = Math.Max(state.Slices, 4);
 				state.Steps = Math.Max(state.Steps, 8);
 			}
@@ -863,8 +732,6 @@ namespace LibRender2.PostProcessing.Passes
 					shader.SetVector2("uResolution", state.HalfWidth, state.HalfHeight);
 					shader.SetMatrix4("uProj", state.Proj);
 					shader.SetMatrix4("uInvProj", state.InvProj);
-					shader.SetMatrix4("uInvView", state.InvView);
-					shader.SetVector3("uCameraPos", state.CameraPos.X, state.CameraPos.Y, state.CameraPos.Z);
 					shader.SetFloat("uRadius", state.Radius);
 					shader.SetFloat("uPower", state.Power);
 					shader.SetInt("uSlices", state.Slices);
@@ -962,11 +829,10 @@ namespace LibRender2.PostProcessing.Passes
 			GL.BindImageTexture(8, 0, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.R16f);
 		}
 
-		private void SetCompositeUniforms(AoUniformState state, bool write)
+		private void SetCompositeUniforms(AoUniformState state)
 		{
-			// The composite program is rebound by other full-screen passes between AO frames,
-			// so its cached uniform values cannot be trusted. Writing these few scalars every
-			// frame keeps the clamp and intensity correct regardless of dispatch caching.
+			// Other full-screen passes rebind this program between AO frames, so write
+			// the composite uniforms every frame.
 			material.SetInt("uAo", aoUnit);
 			material.SetInt("uDepth", DepthUnit);
 			material.SetFloat("uIntensity", state.Intensity);
@@ -1051,11 +917,11 @@ namespace LibRender2.PostProcessing.Passes
 			material?.Dispose();
 			copyMaterial?.Dispose();
 			quad?.Dispose();
-			sceneColorTarget?.Dispose();
+			compositeTarget?.Dispose();
 			material = null;
 			copyMaterial = null;
 			quad = null;
-			sceneColorTarget = null;
+			compositeTarget = null;
 			GL.DeleteTexture(linearDepthTexture);
 			GL.DeleteTexture(depthMipsTexture);
 			GL.DeleteTexture(normalTexture);
@@ -1082,8 +948,6 @@ namespace LibRender2.PostProcessing.Passes
 			public int FullHeight;
 			public Matrix4D Proj;
 			public Matrix4D InvProj;
-			public Matrix4D InvView;
-			public OpenTK.Vector3 CameraPos;
 			public int Slices;
 			public int Steps;
 			public float FalloffRange;
@@ -1104,7 +968,6 @@ namespace LibRender2.PostProcessing.Passes
 					&& ResolutionScale == other.ResolutionScale && HalfWidth == other.HalfWidth
 					&& HalfHeight == other.HalfHeight && FullWidth == other.FullWidth && FullHeight == other.FullHeight
 					&& Proj.Equals(other.Proj) && InvProj.Equals(other.InvProj)
-					&& InvView.Equals(other.InvView) && CameraPos.Equals(other.CameraPos)
 					&& Slices == other.Slices && Steps == other.Steps && FalloffRange == other.FalloffRange
 					&& ThinOccluder == other.ThinOccluder && MipOffset == other.MipOffset
 					&& FastMath == other.FastMath && UseBentNormals == other.UseBentNormals
