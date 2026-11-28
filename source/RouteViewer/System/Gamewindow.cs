@@ -9,6 +9,7 @@ using OpenTK.Graphics;
 using OpenTK.Graphics.OpenGL;
 using SoundManager;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Threading;
 using Vector3 = OpenBveApi.Math.Vector3;
@@ -37,6 +38,11 @@ namespace RouteViewer
         }
 
         private static bool IsApple64 => Program.CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4;
+
+        // OpenTK's RenderFrequency is the reciprocal of the last frame time, which jitters
+        // around the vsync interval. Average a short window so the overlay shows a steady rate.
+        private readonly Queue<double> frameTimes = new Queue<double>();
+        private double frameTimeSum;
 
         private void Init()
         {
@@ -181,7 +187,16 @@ namespace RouteViewer
 		        return;
 	        }
 			Program.MouseMovement();
-			Program.Renderer.FrameRate = RenderFrequency;
+			if (e.Time > 0.0 && e.Time < 0.25)
+			{
+				frameTimes.Enqueue(e.Time);
+				frameTimeSum += e.Time;
+				if (frameTimes.Count > 30)
+				{
+					frameTimeSum -= frameTimes.Dequeue();
+				}
+				Program.Renderer.FrameRate = frameTimes.Count / frameTimeSum;
+			}
 
             if (Program.Renderer.RenderThreadJobWaiting)
             {
