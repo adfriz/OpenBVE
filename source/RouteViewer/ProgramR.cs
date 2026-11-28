@@ -244,9 +244,20 @@ namespace RouteViewer
 				Renderer.GameWindow.TargetRenderFrequency = Interface.CurrentOptions.FPSLimit;
 			}
 			processCommandLineArgs = true;
-			Renderer.GameWindow.Run();
-			//Unload
-			Sounds.DeInitialize();
+			try
+			{
+				Renderer.GameWindow.Run();
+			}
+			catch (ObjectDisposedException)
+			{
+				// OpenTK 3.x dispatches one more ProcessEvents() after the close message has
+				// already disposed the native window. At that point shutdown is complete.
+			}
+			finally
+			{
+				//Unload
+				Sounds.DeInitialize();
+			}
 		}
 		
 		// crash handling
