@@ -23,6 +23,10 @@ namespace LibRender2.Primitives
 		public bool IsEditing = false;
 		/// <summary>Insertion point inside the edited text.</summary>
 		public int Caret { get; private set; }
+		/// <summary>Highlighted range, either end may be larger than the other.</summary>
+		public int SelectionStart { get; private set; }
+		public int SelectionEnd { get; private set; }
+		public bool HasSelection => SelectionStart != SelectionEnd;
 		public EventHandler ValueChanged;
 
 		private const float ArrowWidth = 14f;
@@ -31,8 +35,26 @@ namespace LibRender2.Primitives
 		private bool dragging;
 		private bool moved;
 		private bool replaceOnNextKey;
+		private bool selecting;
 		private int hoveredArrow = -1;
 		private int pressedArrow = -1;
+		/// <summary>Shared blink phase for every scrub field.</summary>
+		public bool CaretVisible => (Environment.TickCount / GLTheme.CaretBlinkMilliseconds) % 2 == 0;
+
+		/// <summary>Screen X of the insertion point.</summary>
+		public float CaretX
+		{
+			get
+			{
+				string before = input == null ? "" : input.Substring(0, System.Math.Min(Caret, input.Length));
+				float start = TextStartX(input);
+				if (Renderer == null || Renderer.Fonts == null)
+				{
+					return (float)(start + Size.X / ((input == null ? 0 : input.Length) + 1f) * Caret);
+				}
+				return start + GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, before);
+			}
+		}
 		private float pressX;
 		private float startValue;
 
@@ -73,6 +95,7 @@ namespace LibRender2.Primitives
 		public void CommitEdit()
 		{
 			if (!IsEditing) return;
+			ClearSelection();
 			string text = input.Replace(',', '.');
 			float parsed;
 			if (GLTextUtils.IsValidNumber(text, IntegerOnly) &&
@@ -91,6 +114,7 @@ namespace LibRender2.Primitives
 			IsEditing = true;
 			input = Value.ToString(ValueFormat, System.Globalization.CultureInfo.CurrentCulture);
 			Caret = input.Length;
+			ClearSelection();
 			replaceOnNextKey = true;
 			FocusedControl = this;
 		}
@@ -103,6 +127,15 @@ namespace LibRender2.Primitives
 			if (number != null) number.CommitEdit();
 			GLScrubControl scrub = focused as GLScrubControl;
 			if (scrub != null) scrub.CommitEdit();
+		}
+
+		private int SelectionMin => System.Math.Min(SelectionStart, SelectionEnd);
+		private int SelectionMax => System.Math.Max(SelectionStart, SelectionEnd);
+
+		private void ClearSelection()
+		{
+			SelectionStart = Caret;
+			SelectionEnd = Caret;
 		}
 
 		private float TextWidth(string text)
@@ -156,6 +189,12 @@ namespace LibRender2.Primitives
 			if (!IsVisible || !Enabled) return;
 			CurrentlySelected = x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
 			hoveredArrow = InArrowZone(x, true, CurrentlySelected) ? 0 : InArrowZone(x, false, CurrentlySelected) ? 1 : -1;
+			if (selecting)
+			{
+				Caret = CaretFromX(x);
+				SelectionEnd = Caret;
+				return;
+			}
 			if (!dragging) return;
 
 			float delta = x - pressX;
@@ -198,6 +237,10 @@ namespace LibRender2.Primitives
 			if (IsEditing)
 			{
 				Caret = CaretFromX(x);
+				SelectionStart = Caret;
+				SelectionEnd = Caret;
+				selecting = true;
+				IsPressed = true;
 				replaceOnNextKey = false;
 				FocusedControl = this;
 				return;
@@ -217,6 +260,7 @@ namespace LibRender2.Primitives
 			if (dragging && !moved) BeginEdit();
 			dragging = false;
 			moved = false;
+			selecting = false;
 			pressedArrow = -1;
 			IsPressed = false;
 		}
@@ -234,6 +278,7 @@ namespace LibRender2.Primitives
 			if (key == Key.Escape)
 			{
 				IsEditing = false;
+				ClearSelection();
 				if (FocusedControl == this) FocusedControl = null;
 				return;
 			}
@@ -242,24 +287,36 @@ namespace LibRender2.Primitives
 				CommitEdit();
 				return;
 			}
-			if (key == Key.Left) { replaceOnNextKey = false; if (Caret > 0) Caret--; return; }
-			if (key == Key.Right) { replaceOnNextKey = false; if (Caret < input.Length) Caret++; return; }
-			if (key == Key.Home) { replaceOnNextKey = false; Caret = 0; return; }
-			if (key == Key.End) { replaceOnNextKey = false; Caret = input.Length; return; }
+			if (key == Key.Left) { replaceOnNextKey = false; Caret = HasSelection ? SelectionMin : Math.Max(0, Caret - 1); ClearSelection(); return; }
+			if (key == Key.Right) { replaceOnNextKey = false; Caret = HasSelection ? SelectionMax : Math.Min(input.Length, Caret + 1); ClearSelection(); return; }
+			if (key == Key.Home) { replaceOnNextKey = false; Caret = 0; ClearSelection(); return; }
+			if (key == Key.End) { replaceOnNextKey = false; Caret = input.Length; ClearSelection(); return; }
 			if (key == Key.BackSpace)
 			{
-				if (Caret > 0)
+				replaceOnNextKey = false;
+				if (HasSelection)
+				{
+					input = input.Remove(SelectionMin, SelectionMax - SelectionMin);
+					Caret = SelectionMin;
+					ClearSelection();
+				}
+				else if (Caret > 0)
 				{
 					input = input.Remove(Caret - 1, 1);
 					Caret--;
 				}
-				replaceOnNextKey = false;
 				return;
 			}
 			if (key == Key.Delete)
 			{
-				if (Caret < input.Length) input = input.Remove(Caret, 1);
 				replaceOnNextKey = false;
+				if (HasSelection)
+				{
+					input = input.Remove(SelectionMin, SelectionMax - SelectionMin);
+					Caret = SelectionMin;
+					ClearSelection();
+				}
+				else if (Caret < input.Length) input = input.Remove(Caret, 1);
 				return;
 			}
 			string character = "";
@@ -280,16 +337,24 @@ namespace LibRender2.Primitives
 				character = "-";
 			}
 			if (character.Length == 0) return;
+			string baseText = input;
+			int insertAt = Caret;
 			if (replaceOnNextKey)
 			{
-				input = "";
-				Caret = 0;
+				baseText = "";
+				insertAt = 0;
 				replaceOnNextKey = false;
 			}
-			string candidate = input.Insert(Caret, character);
+			else if (HasSelection)
+			{
+				baseText = input.Remove(SelectionMin, SelectionMax - SelectionMin);
+				insertAt = SelectionMin;
+			}
+			string candidate = baseText.Insert(insertAt, character);
 			if (!GLTextUtils.IsValidNumber(candidate, IntegerOnly)) return;
 			input = candidate;
-			Caret++;
+			Caret = insertAt + 1;
+			ClearSelection();
 		}
 
 		private static void DrawArrow(BaseRenderer renderer, bool left, double x, double y, Color128 color)
@@ -361,12 +426,26 @@ namespace LibRender2.Primitives
 				: CurrentlySelected ? GLTheme.AccentHover : GLTheme.Accent;
 			Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X, 1f), 4f, border);
 
-			string text = IsEditing ? input.Insert(Caret, "|") : Value.ToString(ValueFormat, System.Globalization.CultureInfo.CurrentCulture);
+			string text = IsEditing ? input : Value.ToString(ValueFormat, System.Globalization.CultureInfo.CurrentCulture);
 			Color128 textColor = dimmed ? GLTheme.DimmedText : Color128.White;
 			float textX = TextStartX(text);
 			float textY = (float)(Location.Y + (Size.Y - GLTextUtils.MeasureHeight(Renderer.Fonts.NormalFont, text)) * 0.5);
+			if (IsEditing && HasSelection)
+			{
+				var font = Renderer.Fonts.NormalFont;
+				float selectionX = TextStartX(input) + GLTextUtils.MeasureWidth(font, input.Substring(0, SelectionMin));
+				float selectionWidth = GLTextUtils.MeasureWidth(font, input.Substring(SelectionMin, SelectionMax - SelectionMin));
+				Renderer.Rectangle.Draw(null, new Vector2(selectionX, Location.Y + 3f),
+					new Vector2(selectionWidth, Size.Y - 6f), GLTheme.WithAlpha(GLTheme.Accent, 0.45f));
+			}
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, text,
 				new Vector2(textX, textY), TextAlignment.TopLeft, textColor);
+
+			if (IsEditing && !HasSelection && CaretVisible)
+			{
+				Renderer.Rectangle.Draw(null, new Vector2(CaretX, Location.Y + 3f),
+					new Vector2(2f, Size.Y - 6f), GLTheme.AccentHover);
+			}
 
 			if (ShowStepArrows)
 			{
