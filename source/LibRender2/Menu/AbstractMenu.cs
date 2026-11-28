@@ -590,6 +590,7 @@ namespace LibRender2.Menu
 			if (lightingTab != null)
 			{
 				var form = new GLForm(Renderer, lightingTab);
+				form.AddSection("Shadow");
 
 				var resValues = new[] { ShadowMapResolution.Off, ShadowMapResolution.Low, ShadowMapResolution.Medium, ShadowMapResolution.High, ShadowMapResolution.Ultra };
 				var resLabels = new[] { "Off", "Low (512)", "Medium (1024)", "High (2048)", "Ultra (4096)" };
@@ -650,6 +651,7 @@ namespace LibRender2.Menu
 				});
 
 				form.AddDivider();
+				form.AddSection("Sun");
 
 				form.AddScrub("Azimuth (Phi)", (float)System.Math.Max(-180.0, System.Math.Min(180.0, CurrentOptions.LightAzimuth)), -180f, 180f, 1f, "0°").OnChanged((s, v) =>
 				{

@@ -91,5 +91,7 @@ namespace LibRender2.Primitives
 		}
 
 		public static GLDivider Divider(BaseRenderer renderer) => new GLDivider(renderer);
+
+		public static GLSectionHeader Section(BaseRenderer renderer, string text) => new GLSectionHeader(renderer, text);
 	}
 }
