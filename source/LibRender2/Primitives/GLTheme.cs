@@ -42,6 +42,8 @@ namespace LibRender2.Primitives
 		public const float IconSize = 18f;
 		/// <summary>Size at which the chevron artwork is drawn</summary>
 		public const float ChevronSize = 22f;
+		/// <summary>Half period of the text caret blink, in milliseconds</summary>
+		public const int CaretBlinkMilliseconds = 500;
 
 		/// <summary>Returns the accent with a custom alpha, for tinted lines and highlights</summary>
 		public static Color128 WithAlpha(Color128 color, float alpha)
