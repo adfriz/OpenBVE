@@ -3,19 +3,12 @@ using System.Collections.Generic;
 
 namespace LibRender2.Primitives
 {
-	/// <summary>
-	/// One-line constructors for the GL controls, with theme defaults already applied.
-	/// UI code describes what it wants instead of repeating size, format and event plumbing.
-	/// </summary>
+	/// <summary>One-line constructors for GL controls, with theme defaults applied.</summary>
 	public static class GLUi
 	{
-		/// <summary>Creates a labelled option row.</summary>
 		public static GLHBoxContainer Row(BaseRenderer renderer, string label, float spacing = 12f)
-		{
-			return GLMenuControls.CreateRow(renderer, label, spacing);
-		}
+			=> GLMenuControls.CreateRow(renderer, label, spacing);
 
-		/// <summary>Creates a text label sized to its content.</summary>
 		public static GLLabel Label(BaseRenderer renderer, string text)
 		{
 			var label = new GLLabel(renderer) { Text = text };
@@ -23,16 +16,11 @@ namespace LibRender2.Primitives
 			return label;
 		}
 
-		/// <summary>Creates a switch without an inline caption.</summary>
 		public static GLToggle Toggle(BaseRenderer renderer, bool value)
-		{
-			return new GLToggle(renderer) { Checked = value, Text = "" };
-		}
+			=> new GLToggle(renderer) { Checked = value, Text = "" };
 
-		/// <summary>Creates a numeric field.</summary>
 		public static GLNumericUpDown Number(BaseRenderer renderer, float value, float minimum, float maximum, float increment, string format = "0.##")
-		{
-			return new GLNumericUpDown(renderer)
+			=> new GLNumericUpDown(renderer)
 			{
 				Value = value,
 				Minimum = minimum,
@@ -40,12 +28,9 @@ namespace LibRender2.Primitives
 				Increment = increment,
 				ValueFormat = format
 			};
-		}
 
-		/// <summary>Creates a slider with a formatted value readout.</summary>
 		public static GLSlider Slider(BaseRenderer renderer, double value, double minimum, double maximum, string format = "0.00")
-		{
-			return new GLSlider(renderer)
+			=> new GLSlider(renderer)
 			{
 				Value = value,
 				Minimum = minimum,
@@ -53,9 +38,8 @@ namespace LibRender2.Primitives
 				ShowValue = true,
 				ValueFormat = format
 			};
-		}
 
-		/// <summary>Creates a dropdown over typed values. Unknown selections fall back to the given value.</summary>
+		/// <summary>Unknown selections fall back to the given value.</summary>
 		public static GLBoundDropdown<T> Dropdown<T>(BaseRenderer renderer, IEnumerable<T> values, T selected,
 			Func<T, string> format = null, T fallback = default(T))
 		{
@@ -66,7 +50,19 @@ namespace LibRender2.Primitives
 			return dropdown;
 		}
 
-		/// <summary>Creates a plain dropdown from display strings.</summary>
+		/// <summary>Pairs values with display labels instead of formatting each value in a switch.</summary>
+		public static GLBoundDropdown<T> Dropdown<T>(BaseRenderer renderer, IEnumerable<T> values, IList<string> labels,
+			T selected, T fallback = default(T))
+		{
+			var items = new List<T>(values);
+			var names = new Dictionary<T, string>();
+			for (int i = 0; i < items.Count && i < labels.Count; i++)
+			{
+				names[items[i]] = labels[i];
+			}
+			return Dropdown(renderer, items, selected, v => names.TryGetValue(v, out string text) ? text : v.ToString(), fallback);
+		}
+
 		public static GLDropdown Dropdown(BaseRenderer renderer, IEnumerable<string> items, int selected)
 		{
 			var dropdown = new GLDropdown(renderer);
@@ -75,7 +71,6 @@ namespace LibRender2.Primitives
 			return dropdown;
 		}
 
-		/// <summary>Creates a styled button.</summary>
 		public static GLButton Button(BaseRenderer renderer, string text, EventHandler onClick)
 		{
 			var button = new GLButton(renderer) { Text = text };
@@ -83,10 +78,6 @@ namespace LibRender2.Primitives
 			return button;
 		}
 
-		/// <summary>Creates a separator line.</summary>
-		public static GLDivider Divider(BaseRenderer renderer)
-		{
-			return new GLDivider(renderer);
-		}
+		public static GLDivider Divider(BaseRenderer renderer) => new GLDivider(renderer);
 	}
 }
