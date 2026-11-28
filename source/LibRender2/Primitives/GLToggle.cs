@@ -52,7 +52,7 @@ namespace LibRender2.Primitives
                         // Draw label text
                         if (!string.IsNullOrEmpty(Text))
                         {
-                                Color128 labelColor = dimmed ? new Color128(0.45f, 0.45f, 0.45f, 1f) : Color128.White;
+                                Color128 labelColor = dimmed ? GLTheme.DimmedText : Color128.White;
                                 Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text, new Vector2(Location.X + 44, Location.Y + 1), TextAlignment.TopLeft, labelColor);
                         }
 
