@@ -446,10 +446,10 @@ namespace LibRender2.Menu
 			qualityTab.Children.Add(transRow);
 
 			var distRow = CreateRow("Viewing Distance (m)");
-			var distUpDown = new GLNumericUpDown(Renderer) { Minimum = 10f, Maximum = 9999f, Increment = 50f, Value = CurrentOptions.ViewingDistance };
-			distUpDown.ValueChanged += (s, e) =>
+			var distScrub = GLUi.Scrub(Renderer, CurrentOptions.ViewingDistance, 10f, 9999f, 50f, "0", true);
+			distScrub.ValueChanged += (s, e) =>
 			{
-				CurrentOptions.ViewingDistance = (int)distUpDown.Value;
+				CurrentOptions.ViewingDistance = (int)distScrub.Value;
 				Renderer.UpdateViewport(ViewportChangeMode.ChangeToScenery);
 				if (Renderer.CameraTrackFollower != null)
 				{
@@ -457,18 +457,18 @@ namespace LibRender2.Menu
 				}
 				OnOptionChanged(OptionType.ViewingDistance);
 			};
-			distRow.Children.Add(distUpDown);
+			distRow.Children.Add(distScrub);
 			qualityTab.Children.Add(distRow);
 
 			var clipRow = CreateRow("Near Clip (m)");
-			var clipUpDown = new GLNumericUpDown(Renderer) { Minimum = 0.01f, Maximum = 100f, Increment = 0.01f, ValueFormat = "0.###", Value = (float)CurrentOptions.NearClipBase };
-			clipUpDown.ValueChanged += (s, e) =>
+			var clipScrub = GLUi.Scrub(Renderer, (float)CurrentOptions.NearClipBase, 0.01f, 100f, 0.01f, "0.###");
+			clipScrub.ValueChanged += (s, e) =>
 			{
-				CurrentOptions.NearClipBase = clipUpDown.Value;
+				CurrentOptions.NearClipBase = clipScrub.Value;
 				Renderer.UpdateViewport(ViewportChangeMode.ChangeToScenery);
 				OnOptionChanged(OptionType.NearClip);
 			};
-			clipRow.Children.Add(clipUpDown);
+			clipRow.Children.Add(clipScrub);
 			qualityTab.Children.Add(clipRow);
 
 			if (host == HostApplication.RouteViewer || host == HostApplication.ObjectViewer)
@@ -565,13 +565,13 @@ namespace LibRender2.Menu
 				otherTab.Children.Add(groundRow);
 
 				var groundHeightRow = CreateRow("Height (m)");
-				var groundHeightNum = new GLNumericUpDown(Renderer) { Minimum = -100f, Maximum = 100f, Increment = 0.5f, ValueFormat = "0.0", Value = (float)GroundHeightValue };
-				groundHeightNum.ValueChanged += (s, e) =>
+				var groundHeightScrub = GLUi.Scrub(Renderer, (float)GroundHeightValue, -100f, 100f, 0.5f, "0.0");
+				groundHeightScrub.ValueChanged += (s, e) =>
 				{
-					GroundHeightValue = groundHeightNum.Value;
+					GroundHeightValue = groundHeightScrub.Value;
 					RefreshGround();
 				};
-				groundHeightRow.Children.Add(groundHeightNum);
+				groundHeightRow.Children.Add(groundHeightScrub);
 				otherTab.Children.Add(groundHeightRow);
 
 				var groundColorRow = CreateRow("Ground Color");
@@ -622,15 +622,15 @@ namespace LibRender2.Menu
 				});
 
 				int strength = (int)System.Math.Max(1.0, System.Math.Min(100.0, System.Math.Round(CurrentOptions.ShadowStrength * 100.0)));
-				form.AddInt("Strength (0 - 100%)", strength, 1, 100).OnChanged((s, v) =>
+				form.AddScrub("Strength (0 - 100%)", strength, 1f, 100f, 1f, "0", true).OnChanged((s, v) =>
 				{
 					CurrentOptions.ShadowStrength = v / 100.0;
 				});
-				form.AddFloat("Shadow Bias", (float)CurrentOptions.ShadowBias, 0f, 1f, 0.000001f, "0.000000").OnChanged((s, v) =>
+				form.AddScrub("Shadow Bias", (float)CurrentOptions.ShadowBias, 0f, 1f, 0.000001f, "0.000000").OnChanged((s, v) =>
 				{
 					CurrentOptions.ShadowBias = v;
 				});
-				form.AddFloat("Normal Bias", (float)CurrentOptions.ShadowNormalBias, 0f, 10f, 0.1f, "0.0").OnChanged((s, v) =>
+				form.AddScrub("Normal Bias", (float)CurrentOptions.ShadowNormalBias, 0f, 10f, 0.1f, "0.0").OnChanged((s, v) =>
 				{
 					CurrentOptions.ShadowNormalBias = v;
 				});
@@ -1144,6 +1144,10 @@ namespace LibRender2.Menu
 			{
 				// Clicking away from a numeric field commits the value and releases keyboard focus
 				focusedNumber.CommitEdit();
+			}
+			if (GLControl.FocusedControl is GLScrubControl focusedScrub && !focusedScrub.HitTest(x, y))
+			{
+				focusedScrub.CommitEdit();
 			}
 			if (CurrMenu >= 0 && Menus.Length > 0 && Menus[CurrMenu].Type == MenuType.Options)
 			{
