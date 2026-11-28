@@ -36,7 +36,7 @@ namespace LibRender2.Primitives
 		public GLIntField AddInt(string label, int value, int minimum, int maximum, string format = "0")
 		{
 			var row = NewRow(label);
-			var number = GLUi.Number(renderer, value, minimum, maximum, 1f, format);
+			var number = GLUi.Number(renderer, value, minimum, maximum, 1f, format, true);
 			row.Children.Add(number);
 			return new GLIntField(row, number);
 		}
@@ -78,10 +78,10 @@ namespace LibRender2.Primitives
 			return new GLSliderField(row, slider);
 		}
 
-		public GLScrubField AddScrub(string label, float value, float minimum, float maximum, float increment, string format = "0.00")
+		public GLScrubField AddScrub(string label, float value, float minimum, float maximum, float increment, string format = "0.00", bool integerOnly = false)
 		{
 			var row = NewRow(label);
-			var scrub = GLUi.Scrub(renderer, value, minimum, maximum, increment, format);
+			var scrub = GLUi.Scrub(renderer, value, minimum, maximum, increment, format, integerOnly);
 			row.Children.Add(scrub);
 			return new GLScrubField(row, scrub);
 		}
