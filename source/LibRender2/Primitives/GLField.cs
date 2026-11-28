@@ -84,6 +84,20 @@ namespace LibRender2.Primitives
 		public override T Value { get => dropdown.Value; set => dropdown.Value = value; }
 	}
 
+	public sealed class GLScrubField : GLField<float>
+	{
+		private readonly GLScrubControl scrub;
+
+		public GLScrubField(GLHBoxContainer row, GLScrubControl scrub) : base(row)
+		{
+			this.scrub = scrub;
+			scrub.ValueChanged += (s, e) => EmitChanged();
+		}
+
+		public override GLControl Control => scrub;
+		public override float Value { get => scrub.Value; set => scrub.Value = value; }
+	}
+
 	public sealed class GLSliderField : GLField<double>
 	{
 		private readonly GLSlider slider;

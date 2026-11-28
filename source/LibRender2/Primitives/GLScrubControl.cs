@@ -1,0 +1,245 @@
+using System;
+using OpenBveApi.Colors;
+using OpenBveApi.Graphics;
+using OpenBveApi.Math;
+using OpenTK.Input;
+
+namespace LibRender2.Primitives
+{
+	/// <summary>
+	/// A Blender-style number field: drag to scrub, click to type, hover arrows to step.
+	/// The fill bar doubles as a slider, so one control covers both input styles.
+	/// </summary>
+	public class GLScrubControl : GLControl
+	{
+		public float Value = 0f;
+		public float Minimum = 0f;
+		public float Maximum = 100f;
+		public float Increment = 1f;
+		public string ValueFormat = "0.00";
+		public bool ShowSlider = true;
+		public bool IsEditing = false;
+		public EventHandler ValueChanged;
+
+		private const float ArrowWidth = 14f;
+		private const float DragThreshold = 3f;
+		private string input = "";
+		private bool dragging;
+		private bool moved;
+		private bool replaceOnNextKey;
+		private float pressX;
+		private float startValue;
+
+		public GLScrubControl(BaseRenderer renderer) : base(renderer)
+		{
+			IsVisible = true;
+			Size = new Vector2(160f, 24f);
+			BackgroundColor = GLTheme.ControlBackground;
+		}
+
+		public override float DesiredWidth => 140f;
+
+		private void SetValue(float value, bool notify = true)
+		{
+			float clamped = Math.Max(Minimum, Math.Min(Maximum, value));
+			if (clamped == Value) return;
+			Value = clamped;
+			if (notify)
+			{
+				ValueChanged?.Invoke(this, EventArgs.Empty);
+				OnClick?.Invoke(this, EventArgs.Empty);
+			}
+		}
+
+		private void Step(float direction)
+		{
+			CommitEdit();
+			SetValue(Value + direction * Increment);
+		}
+
+		public void CommitEdit()
+		{
+			if (!IsEditing) return;
+			float parsed;
+			bool ok = float.TryParse(input, System.Globalization.NumberStyles.Float,
+				System.Globalization.CultureInfo.InvariantCulture, out parsed);
+			if (!ok)
+			{
+				ok = float.TryParse(input.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+					System.Globalization.CultureInfo.InvariantCulture, out parsed);
+			}
+			if (ok) SetValue(parsed);
+			IsEditing = false;
+			if (FocusedControl == this) FocusedControl = null;
+		}
+
+		private void BeginEdit()
+		{
+			CommitOtherField();
+			IsEditing = true;
+			input = Value.ToString(ValueFormat, System.Globalization.CultureInfo.InvariantCulture);
+			replaceOnNextKey = true;
+			FocusedControl = this;
+		}
+
+		private void CommitOtherField()
+		{
+			GLControl focused = FocusedControl;
+			if (focused == null || focused == this) return;
+			GLNumericUpDown number = focused as GLNumericUpDown;
+			if (number != null) number.CommitEdit();
+			GLScrubControl scrub = focused as GLScrubControl;
+			if (scrub != null) scrub.CommitEdit();
+		}
+
+		private bool InArrowZone(int x, bool left, bool hovered)
+		{
+			if (!hovered) return false;
+			return left
+				? x >= Location.X && x < Location.X + ArrowWidth
+				: x > Location.X + Size.X - ArrowWidth && x <= Location.X + Size.X;
+		}
+
+		public override void MouseMove(int x, int y)
+		{
+			if (!IsVisible || !Enabled) return;
+			CurrentlySelected = x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
+			if (!dragging) return;
+
+			float delta = x - pressX;
+			if (!moved && Math.Abs(delta) < DragThreshold) return;
+			moved = true;
+
+			double track = Math.Max(1.0, Size.X - ArrowWidth * 2);
+			float perPixel = (float)((Maximum - Minimum) / track);
+			float next = startValue + delta * perPixel;
+			var keys = Keyboard.GetState();
+			if (keys.IsKeyDown(Key.LShift) || keys.IsKeyDown(Key.RShift)) next = startValue + delta * perPixel * 0.1f;
+			if (keys.IsKeyDown(Key.LControl) || keys.IsKeyDown(Key.RControl))
+			{
+				next = (float)Math.Round(next / Increment) * Increment;
+			}
+			SetValue(next);
+		}
+
+		public override void MouseDown(int x, int y)
+		{
+			if (!IsVisible || !Enabled) return;
+			bool hovered = x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
+			if (InArrowZone(x, true, hovered))
+			{
+				Step(-1f);
+				return;
+			}
+			if (InArrowZone(x, false, hovered))
+			{
+				Step(1f);
+				return;
+			}
+			CommitEdit();
+			dragging = true;
+			moved = false;
+			pressX = x;
+			startValue = Value;
+			IsPressed = true;
+		}
+
+		public override void MouseUp(int x, int y)
+		{
+			if (dragging && !moved) BeginEdit();
+			dragging = false;
+			moved = false;
+			IsPressed = false;
+		}
+
+		public override void KeyDown(Key key)
+		{
+			if (!IsEditing) return;
+			if (key == Key.Escape)
+			{
+				IsEditing = false;
+				if (FocusedControl == this) FocusedControl = null;
+				return;
+			}
+			if (key == Key.Enter || key == Key.KeypadEnter)
+			{
+				CommitEdit();
+				return;
+			}
+			if (key == Key.BackSpace)
+			{
+				if (input.Length > 0) input = input.Substring(0, input.Length - 1);
+				return;
+			}
+			string character = "";
+			if (key >= Key.Number0 && key <= Key.Number9)
+			{
+				character = ((int)(key - Key.Number0)).ToString();
+			}
+			else if (key >= Key.Keypad0 && key <= Key.Keypad9)
+			{
+				character = ((int)(key - Key.Keypad0)).ToString();
+			}
+			else if (key == Key.Period || key == Key.KeypadPeriod || key == Key.Comma)
+			{
+				character = ".";
+			}
+			else if (key == Key.Minus || key == Key.KeypadMinus)
+			{
+				character = "-";
+			}
+			if (character.Length != 0)
+			{
+				if (replaceOnNextKey)
+				{
+					input = "";
+					replaceOnNextKey = false;
+				}
+				input += character;
+			}
+		}
+
+		private static void DrawArrow(BaseRenderer renderer, bool left, double x, double y, Color128 color)
+		{
+			int[] widths = { 1, 3, 5, 3, 1 };
+			for (int row = 0; row < widths.Length; row++)
+			{
+				double px = left ? x + (5 - widths[row]) : x;
+				renderer.Rectangle.Draw(null, new Vector2(px, y + row), new Vector2(widths[row], 1f), color);
+			}
+		}
+
+		public override void Draw()
+		{
+			if (!IsVisible) return;
+			bool dimmed = !Enabled;
+			Renderer.Rectangle.DrawRounded(null, Location, Size, 6f,
+				dimmed ? GLTheme.PanelBackground : BackgroundColor);
+
+			if (ShowSlider && !dimmed && Maximum > Minimum)
+			{
+				float ratio = (Value - Minimum) / (Maximum - Minimum);
+				Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X * ratio, Size.Y), 6f,
+					GLTheme.WithAlpha(GLTheme.Accent, 0.35f));
+			}
+
+			Color128 border = dimmed ? GLTheme.ControlBorder : IsEditing ? Color128.Orange : GLTheme.Accent;
+			Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X, 1f), 4f, border);
+
+			string text = IsEditing ? input + "|" : Value.ToString(ValueFormat, System.Globalization.CultureInfo.InvariantCulture);
+			Color128 textColor = dimmed ? GLTheme.DimmedText : Color128.White;
+			float textX = (float)(Location.X + ArrowWidth + 4);
+			float textY = (float)(Location.Y + (Size.Y - GLTextUtils.MeasureHeight(Renderer.Fonts.NormalFont, text)) * 0.5);
+			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, text,
+				new Vector2(textX, textY), TextAlignment.TopLeft, textColor);
+
+			if (CurrentlySelected && !dimmed && !IsEditing)
+			{
+				Color128 arrow = GLTheme.Icon;
+				DrawArrow(Renderer, true, Location.X + 5f, Location.Y + (Size.Y - 5) * 0.5, arrow);
+				DrawArrow(Renderer, false, Location.X + Size.X - 10f, Location.Y + (Size.Y - 5) * 0.5, arrow);
+			}
+			if (!dimmed) DrawFocusRing();
+		}
+	}
+}

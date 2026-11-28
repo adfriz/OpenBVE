@@ -78,6 +78,14 @@ namespace LibRender2.Primitives
 			return new GLSliderField(row, slider);
 		}
 
+		public GLScrubField AddScrub(string label, float value, float minimum, float maximum, float increment, string format = "0.00")
+		{
+			var row = NewRow(label);
+			var scrub = GLUi.Scrub(renderer, value, minimum, maximum, increment, format);
+			row.Children.Add(scrub);
+			return new GLScrubField(row, scrub);
+		}
+
 		public GLDivider AddDivider()
 		{
 			var divider = GLUi.Divider(renderer);
