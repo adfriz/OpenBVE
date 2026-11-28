@@ -48,6 +48,9 @@ namespace LibRender2
 				for (int i = 0; i < count; i++)
 				{
 					handles[i] = GL.GenBuffer();
+					// AMD's compatibility driver rejects DSA storage on a fresh buffer name
+					// until it has been bound once, just as it does for texture storage.
+					GL.BindBuffer(target, handles[i]);
 					if (named)
 					{
 						GL.NamedBufferStorage(handles[i], Capacity, IntPtr.Zero, storageFlags);
@@ -55,11 +58,10 @@ namespace LibRender2
 					}
 					else
 					{
-						GL.BindBuffer(target, handles[i]);
 						GL.BufferStorage(target, Capacity, IntPtr.Zero, storageFlags);
 						mapped[i] = GL.MapBufferRange(target, IntPtr.Zero, Capacity, access);
-						GL.BindBuffer(target, 0);
 					}
+					GL.BindBuffer(target, 0);
 					if (mapped[i] == IntPtr.Zero)
 					{
 						ok = false;
@@ -92,16 +94,16 @@ namespace LibRender2
 					{
 						handles[i] = GL.GenBuffer();
 					}
+					GL.BindBuffer(target, handles[i]);
 					if (named)
 					{
 						GL.NamedBufferData(handles[i], Capacity, IntPtr.Zero, BufferUsageHint.DynamicDraw);
 					}
 					else
 					{
-						GL.BindBuffer(target, handles[i]);
 						GL.BufferData(target, Capacity, IntPtr.Zero, BufferUsageHint.DynamicDraw);
-						GL.BindBuffer(target, 0);
 					}
+					GL.BindBuffer(target, 0);
 				}
 			}
 		}
