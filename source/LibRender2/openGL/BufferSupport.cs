@@ -7,15 +7,23 @@ namespace LibRender2
 	public static class BufferSupport
 	{
 		private static bool persistentMapping;
+		private static bool directStateAccess;
 
 		public static bool PersistentMapping
 		{
 			get { return persistentMapping; }
 		}
 
+		/// <summary>True when named buffer operations (GL 4.5) are available.</summary>
+		public static bool DirectStateAccess
+		{
+			get { return directStateAccess; }
+		}
+
 		public static void Configure(GlCapabilities capabilities)
 		{
 			persistentMapping = capabilities != null && capabilities.IsAtLeast(4, 4);
+			directStateAccess = capabilities != null && capabilities.IsAtLeast(4, 5);
 		}
 	}
 }

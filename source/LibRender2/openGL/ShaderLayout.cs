@@ -84,6 +84,44 @@ namespace LibRender2
 		public short LightModel = -1;
 
 		/// <summary>
+		/// The handle of "uSceneLightCount" within the shader
+		/// </summary>
+		public short SceneLightCount = -1;
+
+		/// <summary>The handle of "uUseFroxels" within the shader</summary>
+		public short UseFroxels = -1;
+
+		/// <summary>The handle of "uFroxelViewport" within the shader</summary>
+		public short FroxelViewport = -1;
+
+		/// <summary>The handle of "uFroxelDepthRange" within the shader</summary>
+		public short FroxelDepthRange = -1;
+
+		/// <summary>The handle of "uDfgLut" within the shader</summary>
+		public short DfgLut = -1;
+
+		/// <summary>The handle of "uPrefilteredEnv" within the shader</summary>
+		public short PrefilteredEnv = -1;
+
+		/// <summary>The handle of "uTextureArray" within the shader</summary>
+		public short TextureArray = -1;
+
+		/// <summary>The handle of "uUseTextureArray" within the shader</summary>
+		public short UseTextureArray = -1;
+
+		/// <summary>The handle of "uTextureLayer" within the shader</summary>
+		public short TextureLayer = -1;
+
+		/// <summary>The handle of "uHasDfgLut" within the shader</summary>
+		public short HasDfgLut = -1;
+
+		/// <summary>The handle of "uHasPrefilteredEnv" within the shader</summary>
+		public short HasPrefilteredEnv = -1;
+
+		/// <summary>The handle of "uCubeMaxLod" within the shader</summary>
+		public short CubeMaxLod = -1;
+
+		/// <summary>
 		/// The handle of "uMaterial.ambient" within the shader
 		/// </summary>
 		public short MaterialAmbient = -1;
