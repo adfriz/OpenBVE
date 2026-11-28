@@ -67,6 +67,14 @@ uniform bool              uAlphaToCoverage;
 // 1 = no compositor tone map (SDR / post FX off), so PBR must display-encode itself.
 uniform int               uTonemapInShader;
 uniform sampler2D uTexture;
+uniform sampler2DArray uTextureArray;
+uniform int uUseTextureArray;
+uniform float uTextureLayer;
+
+vec4 SampleAlbedo(vec2 uv)
+{
+	return uUseTextureArray != 0 ? texture(uTextureArray, vec3(uv, uTextureLayer)) : texture(uTexture, uv);
+}
 
 // --- PBR metallic-roughness (glTF and friends), GLSL 410 / macOS 4.1 safe ---
 // BRDF after Filament (google/filament, Apache 2.0): GGX NDF + height-correlated
@@ -101,6 +109,62 @@ uniform sampler2D uEnvMap;
 uniform float     uEnvMaxLod;
 uniform int       uHasEnv;
 uniform vec3      uCameraWorldPos;
+
+// Dynamic lights: one mat4 per light, view-space data from the CPU.
+#define SCENE_LIGHT_COUNT 256
+layout(std140) uniform uSceneLights
+{
+	mat4 sceneLights[SCENE_LIGHT_COUNT];
+};
+uniform int uSceneLightCount;
+
+// Froxel light list: 16x9x16 grid, CPU/UBO on 4.1, compute/SSBO on 4.3+.
+#define FROXEL_TILES_X 16
+#define FROXEL_TILES_Y 9
+#define FROXEL_SLICES 16
+#define FROXEL_COUNT (FROXEL_TILES_X * FROXEL_TILES_Y * FROXEL_SLICES)
+#if __VERSION__ >= 430
+layout(std430, binding = 4) buffer uFroxelGrid
+{
+	uint froxelEntries[FROXEL_COUNT];
+};
+layout(std430, binding = 5) buffer uFroxelIndices
+{
+	uint froxelLightIndices[4096];
+};
+#else
+layout(std140) uniform uFroxelGrid
+{
+	uint froxelEntries[FROXEL_COUNT];
+};
+layout(std140) uniform uFroxelIndices
+{
+	uint froxelLightIndices[4096];
+};
+#endif
+uniform int uUseFroxels;
+uniform vec2 uFroxelViewport;
+uniform vec2 uFroxelDepthRange;
+
+// Split-sum BRDF LUT: R = DFG1 (F0 scale), G = DFG2 (F90 scale).
+uniform sampler2D uDfgLut;
+uniform int uHasDfgLut;
+
+// GGX-prefiltered cubemap; equirect HDR is the fallback.
+uniform samplerCube uPrefilteredEnv;
+uniform int uHasPrefilteredEnv;
+uniform float uCubeMaxLod;
+
+vec2 PBR_EnvUV(vec3 d);
+
+vec3 SampleEnvironment(vec3 direction, float lod)
+{
+	if (uHasPrefilteredEnv != 0)
+	{
+		return textureLod(uPrefilteredEnv, direction, min(lod, uCubeMaxLod)).rgb;
+	}
+	return textureLod(uEnvMap, PBR_EnvUV(direction), lod).rgb;
+}
 
 struct Light
 {
@@ -378,12 +442,12 @@ void main(void)
 	vec4 finalColor;
 	if((uMaterialFlags & 16) == 0)
 	{
-		finalColor = vec4(oColor.rgb, 1.0) * texture(uTexture, oUv); // NOTE: only want the RGB of the color, A is passed in as part of opacity
+		finalColor = vec4(oColor.rgb, 1.0) * SampleAlbedo(oUv); // NOTE: only want the RGB of the color, A is passed in as part of opacity
 	}
 	else
 	{
 		// disable alpha channel when rendering texture (MSTS shape)
-		finalColor = vec4(oColor.rgb, 1.0) * vec4(texture(uTexture, oUv).xyz, 1.0);
+		finalColor = vec4(oColor.rgb, 1.0) * vec4(SampleAlbedo(oUv).xyz, 1.0);
 	}
 
 	if((uMaterialFlags & 1) == 0 && (uMaterialFlags & 4) == 0 && (uMaterialFlags & 128) == 0)
@@ -469,6 +533,8 @@ void main(void)
 	{
 		// Material is not emissive, apply shadow to the light factor
 		finalColor.rgb *= (oLightResult.rgb * shadow);
+		// Dynamic lamps are independent of the sun's shadow map.
+		finalColor.rgb += SceneDynamicDiffuse(finalColor.rgb, normalize(vNormal), oViewPos.xyz);
 		finalColor.a *= oLightResult.a;
 	}
 	else
