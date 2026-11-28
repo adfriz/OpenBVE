@@ -27,6 +27,7 @@ using LibRender2.Viewports;
 using OpenBveApi;
 using OpenBveApi.Colors;
 using OpenBveApi.FileSystem;
+using OpenBveApi.Graphics;
 using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
@@ -1639,6 +1640,8 @@ namespace LibRender2
 		/// <summary>World texture arrays; null keeps the legacy 2D albedo path.</summary>
 		private TextureArrayAtlas textureAtlas;
 		private int boundArrayTexture;
+		private InterpolationMode appliedInterpolation = (InterpolationMode)(-1);
+		private int appliedAnisotropy = -1;
 
 		/// <summary>Dynamic point / spot lights submitted for the current frame.</summary>
 		public SceneLightManager SceneLights;
@@ -1739,6 +1742,15 @@ namespace LibRender2
 		/// <summary>Binds a world texture from the array atlas; false keeps the 2D sampler path.</summary>
 		private bool TryBindArrayTexture(Texture texture, OpenGlTextureWrapMode wrap, Shader shader)
 		{
+			if (textureAtlas != null &&
+				(appliedInterpolation != currentOptions.Interpolation || appliedAnisotropy != currentOptions.AnisotropicFilteringLevel))
+			{
+				// Filtering changes are global GL state on the array textures; update them
+				// here instead of waiting for a route reload to recreate the atlas.
+				textureAtlas.SetFiltering(currentOptions.Interpolation, currentOptions.AnisotropicFilteringLevel);
+				appliedInterpolation = currentOptions.Interpolation;
+				appliedAnisotropy = currentOptions.AnisotropicFilteringLevel;
+			}
 			TextureArrayBinding binding;
 			if (textureAtlas == null || !textureAtlas.TryGet(texture, wrap, out binding))
 			{

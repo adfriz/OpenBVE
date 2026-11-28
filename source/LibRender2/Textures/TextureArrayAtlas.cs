@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using OpenBveApi.Graphics;
 using OpenBveApi.Textures;
 using OpenTK.Graphics.OpenGL;
 using PixelFormat = OpenBveApi.Textures.PixelFormat;
@@ -23,7 +24,20 @@ namespace LibRender2.Textures
 
 		private readonly Dictionary<Key, Atlas> atlases = new Dictionary<Key, Atlas>();
 		private readonly HashSet<Texture> unsupported = new HashSet<Texture>();
+		private InterpolationMode interpolation = InterpolationMode.TrilinearMipmapped;
+		private int anisotropy;
 		private bool disposed;
+
+		/// <summary>Updates sampling on every existing array, so filtering changes apply without a route reload.</summary>
+		public void SetFiltering(InterpolationMode mode, int level)
+		{
+			interpolation = mode;
+			anisotropy = level;
+			foreach (Atlas atlas in atlases.Values)
+			{
+				atlas.ApplyFiltering(mode, level);
+			}
+		}
 
 		/// <summary>Returns the atlas layer for a texture, or false to keep using 2D</summary>
 		public bool TryGet(Texture texture, OpenGlTextureWrapMode wrap, out TextureArrayBinding binding)
@@ -53,6 +67,7 @@ namespace LibRender2.Textures
 			if (!knownAtlas)
 			{
 				atlas = new Atlas(texture.Width, texture.Height, wrap);
+				atlas.ApplyFiltering(interpolation, anisotropy);
 				atlases.Add(key, atlas);
 			}
 			if (!atlas.TryAdd(texture, pixels, out layer))
@@ -118,6 +133,53 @@ namespace LibRender2.Textures
 
 			public int Texture { get; private set; }
 
+			/// <summary>Applies the current interpolation and anisotropic level to this array.</summary>
+			public void ApplyFiltering(InterpolationMode mode, int level)
+			{
+				TextureMinFilter min = TextureMinFilter.LinearMipmapLinear;
+				TextureMagFilter mag = TextureMagFilter.Linear;
+				switch (mode)
+				{
+					case InterpolationMode.NearestNeighbor:
+						min = TextureMinFilter.Nearest;
+						mag = TextureMagFilter.Nearest;
+						break;
+					case InterpolationMode.Bilinear:
+						min = TextureMinFilter.Linear;
+						mag = TextureMagFilter.Linear;
+						break;
+					case InterpolationMode.NearestNeighborMipmapped:
+						min = TextureMinFilter.NearestMipmapNearest;
+						mag = TextureMagFilter.Nearest;
+						break;
+					case InterpolationMode.BilinearMipmapped:
+						min = TextureMinFilter.NearestMipmapLinear;
+						mag = TextureMagFilter.Linear;
+						break;
+				}
+				if (TextureBinder.DirectStateAccess)
+				{
+					GL.TextureParameter(Texture, TextureParameterName.TextureMinFilter, (int)min);
+					GL.TextureParameter(Texture, TextureParameterName.TextureMagFilter, (int)mag);
+					if (mode == InterpolationMode.AnisotropicFiltering && level > 0)
+					{
+						GL.TextureParameter(Texture, (TextureParameterName)ExtTextureFilterAnisotropic.TextureMaxAnisotropyExt, level);
+					}
+				}
+				else
+				{
+					GL.BindTexture(TextureTarget.Texture2DArray, Texture);
+					GL.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureMinFilter, (float)min);
+					GL.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureMagFilter, (float)mag);
+					if (mode == InterpolationMode.AnisotropicFiltering && level > 0)
+					{
+						GL.TexParameter(TextureTarget.Texture2DArray,
+							(TextureParameterName)ExtTextureFilterAnisotropic.TextureMaxAnisotropyExt, (float)level);
+					}
+					GL.BindTexture(TextureTarget.Texture2DArray, 0);
+				}
+			}
+
 			/// <summary>Lookup without converting pixels; called on every draw call.</summary>
 			public bool TryGetLayer(Texture texture, out int layer)
 			{
@@ -138,8 +200,6 @@ namespace LibRender2.Textures
 				if (TextureBinder.DirectStateAccess)
 				{
 					GL.TextureStorage3D(name, levels, SizedInternalFormat.Rgba8, width, height, MaxLayers);
-					GL.TextureParameter(name, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
-					GL.TextureParameter(name, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
 					GL.TextureParameter(name, TextureParameterName.TextureWrapS, Wrap(wrap, true));
 					GL.TextureParameter(name, TextureParameterName.TextureWrapT, Wrap(wrap, false));
 					GL.BindTexture(target, 0);
@@ -155,8 +215,6 @@ namespace LibRender2.Textures
 						GL.TexImage3D(target, 0, PixelInternalFormat.Rgba8, width, height, MaxLayers,
 							0, OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, IntPtr.Zero);
 					}
-					GL.TexParameter(target, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
-					GL.TexParameter(target, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
 					GL.TexParameter(target, TextureParameterName.TextureWrapS, Wrap(wrap, true));
 					GL.TexParameter(target, TextureParameterName.TextureWrapT, Wrap(wrap, false));
 					GL.BindTexture(target, 0);
