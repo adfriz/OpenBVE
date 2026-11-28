@@ -13,6 +13,8 @@ namespace LibRender2.Primitives
                 public float Increment = 1f;
                 /// <summary>Numeric format string for the displayed and edited value</summary>
                 public string ValueFormat = "0.##";
+                /// <summary>Rejects decimal input and rounds committed values to whole numbers.</summary>
+                public bool IntegerOnly = false;
                 public EventHandler ValueChanged;
 
                 private bool upPressed = false;
@@ -84,7 +86,7 @@ namespace LibRender2.Primitives
                         if (!IsEditing)
                         {
                                 IsEditing = true;
-                                currentInputString = Value.ToString(ValueFormat);
+                                currentInputString = Value.ToString(ValueFormat, System.Globalization.CultureInfo.InvariantCulture);
                                 FocusedControl = this;
                         }
                 }
@@ -137,7 +139,7 @@ namespace LibRender2.Primitives
                                                 otherNum.CommitEdit();
                                         }
                                         IsEditing = true;
-                                        currentInputString = Value.ToString(ValueFormat);
+                                        currentInputString = Value.ToString(ValueFormat, System.Globalization.CultureInfo.InvariantCulture);
                                         FocusedControl = this;
                                 }
                         }
@@ -157,15 +159,13 @@ namespace LibRender2.Primitives
                 public void CommitEdit()
                 {
                         if (!IsEditing) return;
-                        if (float.TryParse(currentInputString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float parsed))
+                        string text = currentInputString.Replace(',', '.');
+                        float parsed;
+                        if (GLTextUtils.IsValidNumber(text, IntegerOnly) &&
+                            float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out parsed))
                         {
+                                if (IntegerOnly) parsed = (float)System.Math.Round(parsed);
                                 Value = System.Math.Max(Minimum, System.Math.Min(Maximum, parsed));
-                                ValueChanged?.Invoke(this, EventArgs.Empty);
-                                OnClick?.Invoke(this, EventArgs.Empty);
-                        }
-                        else if (float.TryParse(currentInputString.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float parsedAlt))
-                        {
-                                Value = System.Math.Max(Minimum, System.Math.Min(Maximum, parsedAlt));
                                 ValueChanged?.Invoke(this, EventArgs.Empty);
                                 OnClick?.Invoke(this, EventArgs.Empty);
                         }
@@ -220,10 +220,9 @@ namespace LibRender2.Primitives
                                 charToAdd = "-";
                         }
 
-                        if (!string.IsNullOrEmpty(charToAdd))
-                        {
-                                currentInputString += charToAdd;
-                        }
+                        if (charToAdd.Length == 0) return;
+                        string candidate = currentInputString + charToAdd;
+                        if (GLTextUtils.IsValidNumber(candidate, IntegerOnly)) currentInputString = candidate;
                 }
         }
 }

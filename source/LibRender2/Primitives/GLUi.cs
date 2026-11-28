@@ -19,14 +19,15 @@ namespace LibRender2.Primitives
 		public static GLToggle Toggle(BaseRenderer renderer, bool value)
 			=> new GLToggle(renderer) { Checked = value, Text = "" };
 
-		public static GLNumericUpDown Number(BaseRenderer renderer, float value, float minimum, float maximum, float increment, string format = "0.##")
+		public static GLNumericUpDown Number(BaseRenderer renderer, float value, float minimum, float maximum, float increment, string format = "0.##", bool integerOnly = false)
 			=> new GLNumericUpDown(renderer)
 			{
 				Value = value,
 				Minimum = minimum,
 				Maximum = maximum,
 				Increment = increment,
-				ValueFormat = format
+				ValueFormat = format,
+				IntegerOnly = integerOnly
 			};
 
 		public static GLSlider Slider(BaseRenderer renderer, double value, double minimum, double maximum, string format = "0.00")
@@ -39,14 +40,15 @@ namespace LibRender2.Primitives
 				ValueFormat = format
 			};
 
-		public static GLScrubControl Scrub(BaseRenderer renderer, float value, float minimum, float maximum, float increment, string format = "0.00")
+		public static GLScrubControl Scrub(BaseRenderer renderer, float value, float minimum, float maximum, float increment, string format = "0.00", bool integerOnly = false)
 			=> new GLScrubControl(renderer)
 			{
 				Value = value,
 				Minimum = minimum,
 				Maximum = maximum,
 				Increment = increment,
-				ValueFormat = format
+				ValueFormat = format,
+				IntegerOnly = integerOnly
 			};
 
 		/// <summary>Unknown selections fall back to the given value.</summary>

@@ -17,6 +17,8 @@ namespace LibRender2.Primitives
 		public float Maximum = 100f;
 		public float Increment = 1f;
 		public string ValueFormat = "0.00";
+		/// <summary>Rejects decimal input and rounds scrubbed values to whole numbers.</summary>
+		public bool IntegerOnly = false;
 		public bool ShowSlider = true;
 		public bool IsEditing = false;
 		public EventHandler ValueChanged;
@@ -41,6 +43,7 @@ namespace LibRender2.Primitives
 
 		private void SetValue(float value, bool notify = true)
 		{
+			if (IntegerOnly) value = (float)Math.Round(value);
 			float clamped = Math.Max(Minimum, Math.Min(Maximum, value));
 			if (clamped == Value) return;
 			Value = clamped;
@@ -60,15 +63,14 @@ namespace LibRender2.Primitives
 		public void CommitEdit()
 		{
 			if (!IsEditing) return;
+			string text = input.Replace(',', '.');
 			float parsed;
-			bool ok = float.TryParse(input, System.Globalization.NumberStyles.Float,
-				System.Globalization.CultureInfo.InvariantCulture, out parsed);
-			if (!ok)
+			if (GLTextUtils.IsValidNumber(text, IntegerOnly) &&
+				float.TryParse(text, System.Globalization.NumberStyles.Float,
+					System.Globalization.CultureInfo.InvariantCulture, out parsed))
 			{
-				ok = float.TryParse(input.Replace(',', '.'), System.Globalization.NumberStyles.Float,
-					System.Globalization.CultureInfo.InvariantCulture, out parsed);
+				SetValue(parsed);
 			}
-			if (ok) SetValue(parsed);
 			IsEditing = false;
 			if (FocusedControl == this) FocusedControl = null;
 		}
@@ -188,15 +190,11 @@ namespace LibRender2.Primitives
 			{
 				character = "-";
 			}
-			if (character.Length != 0)
-			{
-				if (replaceOnNextKey)
-				{
-					input = "";
-					replaceOnNextKey = false;
-				}
-				input += character;
-			}
+			if (character.Length == 0) return;
+			string candidate = (replaceOnNextKey ? "" : input) + character;
+			if (!GLTextUtils.IsValidNumber(candidate, IntegerOnly)) return;
+			input = candidate;
+			replaceOnNextKey = false;
 		}
 
 		private static void DrawArrow(BaseRenderer renderer, bool left, double x, double y, Color128 color)

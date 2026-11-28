@@ -19,6 +19,37 @@ namespace LibRender2.Primitives
 			return (float)font.MeasureString(text).Y;
 		}
 
+		/// <summary>Accepts only digits, one leading minus and one decimal separator.</summary>
+		public static bool IsValidNumber(string text, bool integerOnly)
+		{
+			if (string.IsNullOrEmpty(text)) return false;
+			bool minus = false;
+			bool separator = false;
+			bool digit = false;
+			for (int i = 0; i < text.Length; i++)
+			{
+				char c = text[i];
+				if (c >= '0' && c <= '9')
+				{
+					digit = true;
+					continue;
+				}
+				if (c == '-')
+				{
+					if (i != 0 || minus) return false;
+					minus = true;
+					continue;
+				}
+				if (!integerOnly && (c == '.' || c == ',') && !separator)
+				{
+					separator = true;
+					continue;
+				}
+				return false;
+			}
+			return digit;
+		}
+
 		/// <summary>Shortens text to fit a width, appending an ellipsis when it does not fit.</summary>
 		public static string Truncate(OpenGlFont font, string text, float maxWidth, string ellipsis = "...")
 		{
