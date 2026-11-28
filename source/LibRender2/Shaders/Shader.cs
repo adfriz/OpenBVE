@@ -558,7 +558,9 @@ namespace LibRender2.Shaders
 		/// <summary>Selects the array layer used by the next draws</summary>
 		public void SetTextureLayer(int layer)
 		{
-			if (UniformLayout.TextureLayer >= 0) GL.ProgramUniform1(Handle, UniformLayout.TextureLayer, layer);
+			// uTextureLayer is a float in GLSL; the int overload would set a float
+			// uniform with glProgramUniform1i and silently leave the layer at 0.
+			if (UniformLayout.TextureLayer >= 0) GL.ProgramUniform1(Handle, UniformLayout.TextureLayer, (float)layer);
 		}
 
 		/// <summary>Binds the split-sum BRDF LUT sampler</summary>

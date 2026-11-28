@@ -116,6 +116,10 @@ namespace LibRender2
 		public static void Allocate2D(int texture, TextureTarget target, int levels,
 			PixelInternalFormat internalFormat,SizedInternalFormat sized, PixelFormat format, int width, int height)
 		{
+			// Establish the target once: AMD's compatibility driver rejects DSA storage
+			// calls on a texture that has never been bound, and the immutable path needs
+			// the texture bound to TexStorage2D as well.
+			GL.BindTexture(target, texture);
 			if (directStateAccess)
 			{
 				GL.TextureStorage2D(texture, levels, sized, width, height);
@@ -126,10 +130,9 @@ namespace LibRender2
 			}
 			else
 			{
-				GL.BindTexture(target, texture);
 				GL.TexImage2D(target, 0, internalFormat, width, height, 0, format, PixelType.Float, IntPtr.Zero);
-				GL.BindTexture(target, 0);
 			}
+			GL.BindTexture(target, 0);
 		}
 
 		/// <summary>Uploads float pixels, avoiding a bind on the DSA path.</summary>
@@ -151,6 +154,7 @@ namespace LibRender2
 		/// <summary>Allocates a cubemap: DSA/immutable storage once, or one TexImage per face on 4.1.</summary>
 		public static void AllocateCube(int texture, int levels, int size, SizedInternalFormat sized)
 		{
+			GL.BindTexture(TextureTarget.TextureCubeMap, texture);
 			if (directStateAccess)
 			{
 				GL.TextureStorage2D(texture, levels, sized, size, size);
@@ -159,6 +163,7 @@ namespace LibRender2
 			{
 				GL.TexStorage2D(TextureTarget2d.TextureCubeMap, levels, sized, size, size);
 			}
+			GL.BindTexture(TextureTarget.TextureCubeMap, 0);
 		}
 
 		/// <summary>Uploads one cubemap face. Amount of storage comes from AllocateCube or TexImage.</summary>

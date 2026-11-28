@@ -22,31 +22,42 @@ namespace LibRender2.Textures
 		private const int MaxLayers = 256;
 
 		private readonly Dictionary<Key, Atlas> atlases = new Dictionary<Key, Atlas>();
+		private readonly HashSet<Texture> unsupported = new HashSet<Texture>();
 		private bool disposed;
 
 		/// <summary>Returns the atlas layer for a texture, or false to keep using 2D</summary>
 		public bool TryGet(Texture texture, OpenGlTextureWrapMode wrap, out TextureArrayBinding binding)
 		{
 			binding = new TextureArrayBinding();
-			if (texture == null || texture.Bytes == null || texture.Width <= 0 || texture.Height <= 0)
-			{
-				return false;
-			}
-			byte[] pixels = ToRgba(texture);
-			if (pixels == null)
+			if (texture == null || unsupported.Contains(texture) || texture.Width <= 0 || texture.Height <= 0)
 			{
 				return false;
 			}
 			Key key = new Key(texture.Width, texture.Height, wrap);
 			Atlas atlas;
-			if (!atlases.TryGetValue(key, out atlas))
+			bool knownAtlas = atlases.TryGetValue(key, out atlas);
+			int layer;
+			if (knownAtlas && atlas.TryGetLayer(texture, out layer))
+			{
+				// Hot path: this texture is already uploaded. Never touch the pixel buffer here.
+				binding.Texture = atlas.Texture;
+				binding.Layer = layer;
+				return true;
+			}
+			byte[] pixels = ToRgba(texture);
+			if (pixels == null)
+			{
+				// Format may become loadable later (lazy decode, animated frame).
+				return false;
+			}
+			if (!knownAtlas)
 			{
 				atlas = new Atlas(texture.Width, texture.Height, wrap);
 				atlases.Add(key, atlas);
 			}
-			int layer;
 			if (!atlas.TryAdd(texture, pixels, out layer))
 			{
+				unsupported.Add(texture);
 				return false;
 			}
 			binding.Texture = atlas.Texture;
@@ -107,6 +118,12 @@ namespace LibRender2.Textures
 
 			public int Texture { get; private set; }
 
+			/// <summary>Lookup without converting pixels; called on every draw call.</summary>
+			public bool TryGetLayer(Texture texture, out int layer)
+			{
+				return layers.TryGetValue(texture, out layer);
+			}
+
 			public Atlas(int width, int height, OpenGlTextureWrapMode wrap)
 			{
 				this.width = width;
@@ -115,6 +132,9 @@ namespace LibRender2.Textures
 				Texture = name;
 				int levels = 1 + (int)Math.Floor(Math.Log(Math.Max(width, height), 2.0));
 				TextureTarget target = TextureTarget.Texture2DArray;
+				// AMD's compatibility driver rejects DSA storage calls on a freshly generated
+				// texture until its target has been established by one bind.
+				GL.BindTexture(target, name);
 				if (TextureBinder.DirectStateAccess)
 				{
 					GL.TextureStorage3D(name, levels, SizedInternalFormat.Rgba8, width, height, MaxLayers);
@@ -122,10 +142,10 @@ namespace LibRender2.Textures
 					GL.TextureParameter(name, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
 					GL.TextureParameter(name, TextureParameterName.TextureWrapS, Wrap(wrap, true));
 					GL.TextureParameter(name, TextureParameterName.TextureWrapT, Wrap(wrap, false));
+					GL.BindTexture(target, 0);
 				}
 				else
 				{
-					GL.BindTexture(target, name);
 					if (TextureBinder.ImmutableStorage)
 					{
 						GL.TexStorage3D(TextureTarget3d.Texture2DArray, levels, SizedInternalFormat.Rgba8, width, height, MaxLayers);
@@ -182,7 +202,7 @@ namespace LibRender2.Textures
 					GL.BindTexture(TextureTarget.Texture2DArray, Texture);
 					GL.TexSubImage3D(TextureTarget.Texture2DArray, 0, 0, 0, layer, width, height, 1,
 						OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, pixels);
-					GL.GenerateMipmap(GenerateMipmapTarget.Texture3D);
+					GL.GenerateMipmap(GenerateMipmapTarget.Texture2DArray);
 					GL.BindTexture(TextureTarget.Texture2DArray, 0);
 				}
 			}
