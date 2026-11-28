@@ -60,6 +60,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Newtonsoft.Json.Linq;
+using OpenBveApi.Graphics;
 
 namespace Object.Gltf
 {
@@ -212,6 +213,8 @@ namespace Object.Gltf
 	{
 		/// <summary>Every material in the file</summary>
 		public readonly List<GltfMaterial> Materials = new List<GltfMaterial>();
+		/// <summary>Punctual lights from KHR_lights_punctual</summary>
+		public readonly List<SceneLight> Lights = new List<SceneLight>();
 		/// <summary>The geometry, already flattened and split by material</summary>
 		public readonly List<GltfMesh> Meshes = new List<GltfMesh>();
 		/// <summary>Spec features found in the file but disabled by GltfOptions (diagnostics)</summary>
@@ -414,6 +417,7 @@ namespace Object.Gltf
 
 				LoadBuffers(glbBin);
 				LoadMaterials();
+				GltfLights.Parse(root, model.Lights, logger);
 				ReportDisabledFeatures();
 
 				// Default scene, or the first one if the file doesn't say
@@ -470,7 +474,10 @@ namespace Object.Gltf
 					foreach (JProperty p in ext.Properties())
 					{
 						string n = p.Name;
-						if (n == "KHR_lights_punctual") Disabled("KHR_lights_punctual");
+						if (n == "KHR_lights_punctual")
+						{
+							// Parsed by GltfLights into model.Lights.
+						}
 						else if (n.StartsWith("KHR_draco", StringComparison.Ordinal)) Disabled("KHR_draco_mesh_compression");
 						else if (n.StartsWith("EXT_", StringComparison.Ordinal) || n.StartsWith("KHR_", StringComparison.Ordinal)) Disabled(n);
 					}

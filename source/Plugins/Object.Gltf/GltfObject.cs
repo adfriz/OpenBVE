@@ -36,6 +36,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using OpenBveApi.Colors;
+using OpenBveApi.Graphics;
 using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
@@ -73,6 +74,10 @@ namespace Plugin
 		internal static StaticObject ReadObject(string fileName)
 		{
 			GltfModel model = GltfParser.ParseFile(fileName, new HostGltfLogger(Plugin.CurrentHost));
+			for (int i = 0; i < model.Lights.Count; i++)
+			{
+				SceneLightRegistry.Add(model.Lights[i]);
+			}
 			StaticObject parsedObject = new StaticObject(Plugin.CurrentHost);
 			Convert(model, ref parsedObject);
 			parsedObject.Mesh.FinalizeMesh();
