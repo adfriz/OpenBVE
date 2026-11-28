@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using OpenBveApi.Routes;
 using RouteManager2.Climate;
 namespace CsvRwRouteParser
@@ -49,28 +50,28 @@ namespace CsvRwRouteParser
 		internal Block(bool PreviewOnly)
 		{
 			Rails = new Dictionary<int, Rail>();
-			Limits = new Limit[] { };
-			StopPositions = new Stop[] { };
+			Limits = Array.Empty<Limit>();
+			StopPositions = Array.Empty<Stop>();
 			Station = -1;
 			StationPassAlarm = false;
-			Switches = new Switch[] { };
+			Switches = Array.Empty<Switch>();
 			if (!PreviewOnly)
 			{
-				BrightnessChanges = new Brightness[] { };
-				Forms = new Form[] { };
-				Cracks = new Crack[] { };
-				Signals = new Signal[] { };
-				Sections = new Section[] { };
-				SoundEvents = new Sound[] { };
-				Transponders = new Transponder[] { };
-				DestinationChanges = new DestinationEvent[] { };
-				HornBlows = new HornBlowEvent[] { };
+				BrightnessChanges = Array.Empty<Brightness>();
+				Forms = Array.Empty<Form>();
+				Cracks = Array.Empty<Crack>();
+				Signals = Array.Empty<Signal>();
+				Sections = Array.Empty<Section>();
+				SoundEvents = Array.Empty<Sound>();
+				Transponders = Array.Empty<Transponder>();
+				DestinationChanges = Array.Empty<DestinationEvent>();
+				HornBlows = Array.Empty<HornBlowEvent>();
 				RailFreeObj = new Dictionary<int, List<FreeObj>>();
 				GroundFreeObj = new List<FreeObj>();
-				PointsOfInterest = new PointOfInterest[] { };
+				PointsOfInterest = Array.Empty<PointOfInterest>();
 				DynamicLightDefinition = -1;
 				LightDefinition = new LightDefinition();
-				LightingChanges = new LightingChange[] { };
+				LightingChanges = Array.Empty<LightingChange>();
 				RailSounds = new List<RailSound>();
 			}
 		}

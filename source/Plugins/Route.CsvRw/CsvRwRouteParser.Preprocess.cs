@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using OpenBveApi;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
@@ -11,8 +12,8 @@ namespace CsvRwRouteParser
 	internal partial class Parser
 	{
 		private void PreprocessSplitIntoExpressions(string FileName, List<string> Lines, out IList<Expression> Expressions, bool AllowRwRouteDescription, double trackPositionOffset = 0.0) {
-			// use a high initial capacity to try and minimize churn
-			Expressions = new List<Expression>(20000); 
+			Expressions = new List<Expression>(1024);
+			StringBuilder comment = new StringBuilder(CurrentRoute.Comment);
 			// RW comments
 			if (Data.FileFormat == RoutefileFormat.RW) {
 				for (int i = 0; i < Lines.Count; i++) {
@@ -54,12 +55,13 @@ namespace CsvRwRouteParser
 						Lines[i].StartsWith("$")
 					) {
 						AllowRwRouteDescription = false;
-						CurrentRoute.Comment = CurrentRoute.Comment.Trim();
+						comment = new StringBuilder(comment.ToString().Trim());
 					} else {
-						if (CurrentRoute.Comment.Length != 0) {
-							CurrentRoute.Comment += "\n";
+						if (comment.Length != 0)
+						{
+							comment.Append('\n');
 						}
-						CurrentRoute.Comment += Lines[i];
+						comment.Append(Lines[i]);
 						continue;
 					}
 				}
@@ -168,6 +170,7 @@ namespace CsvRwRouteParser
 					}
 				}
 			}
+			CurrentRoute.Comment = comment.ToString();
 		}
 
 		/// <summary>This function processes the list of expressions for $Char, $Rnd, $If and $Sub directives, and evaluates them into the final expressions dataset</summary>
