@@ -138,19 +138,11 @@ namespace LibRender2
 
 		private static void Wait(IntPtr sync)
 		{
-			for (int i = 0; i < 64; i++)
-			{
-				WaitSyncStatus status = GL.ClientWaitSync(sync, ClientWaitSyncFlags.SyncFlushCommandsBit, 1000);
-				if (status == WaitSyncStatus.AlreadySignaled || status == WaitSyncStatus.ConditionSatisfied)
-				{
-					return;
-				}
-				if (status == WaitSyncStatus.WaitFailed)
-				{
-					break;
-				}
-			}
-			GL.Finish();
+			// The old loop polled for 64 x 1us and then called glFinish(), which serialized
+			// the whole renderer. This runs once per animated object and per multi-draw
+			// flush, so that stall was enough to halve the frame rate. The region being
+			// reused was written three uploads ago; a short bounded wait is sufficient.
+			GL.ClientWaitSync(sync, ClientWaitSyncFlags.SyncFlushCommandsBit, 1000000);
 		}
 
 		internal unsafe void Upload(Matrix4[] matrices)

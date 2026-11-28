@@ -21,7 +21,9 @@ namespace LibRender2
 			}
 			try
 			{
-				buffer = new PersistentUniformBuffer(capabilities, MaxCommands * CommandFloats * sizeof(uint), BufferTarget.DrawIndirectBuffer);
+				// Flushed once per material group (hundreds of times per frame). A plain
+				// BufferSubData upload avoids a fence round-trip on every flush.
+				buffer = new PersistentUniformBuffer(capabilities, MaxCommands * CommandFloats * sizeof(uint), BufferTarget.DrawIndirectBuffer, false);
 			}
 			catch
 			{

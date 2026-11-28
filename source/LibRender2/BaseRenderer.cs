@@ -479,7 +479,9 @@ namespace LibRender2
 			BufferSupport.Configure(Capabilities);
 			try
 			{
-				indirectBatcher = new IndirectDrawBatcher(Capabilities);
+				// MDI masih menimpa sebagian objek pada driver ini; pakai jalur instanced
+				// yang sudah terbukti benar sampai masalah command batching-nya beres.
+				indirectBatcher = null;
 				textureAtlas = new TextureArrayAtlas();
 				froxelCompute = new FroxelCompute(Capabilities);
 				Froxels = new FroxelLightGrid();
@@ -1431,6 +1433,9 @@ namespace LibRender2
 			shader.SetFog(false);
 			shader.DisableTexturing();
 			shader.SetTexture(0);
+			// A textured draw leaves the array sampler selected; callers that reset and
+			// bind a plain 2D texture (markers, background, cubes) would otherwise read it.
+			shader.SetUseTextureArray(false);
 			shader.SetBrightness(1.0f);
 			shader.SetOpacity(1.0f);
 			shader.SetObjectIndex(0);
