@@ -83,9 +83,9 @@ namespace LibRender2.Primitives
 			return dropdown;
 		}
 
-		public static GLButton Button(BaseRenderer renderer, string text, EventHandler onClick)
+		public static GLButton Button(BaseRenderer renderer, string text, EventHandler onClick, bool toggleMode = false, bool checkedValue = false)
 		{
-			var button = new GLButton(renderer) { Text = text };
+			var button = new GLButton(renderer) { Text = text, ToggleMode = toggleMode, Checked = checkedValue };
 			button.OnClick += onClick;
 			return button;
 		}

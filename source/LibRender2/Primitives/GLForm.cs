@@ -93,9 +93,9 @@ namespace LibRender2.Primitives
 			return divider;
 		}
 
-		public GLButton AddButton(string text, EventHandler onClick)
+		public GLButton AddButton(string text, EventHandler onClick, bool toggleMode = false, bool checkedValue = false)
 		{
-			var button = GLUi.Button(renderer, text, onClick);
+			var button = GLUi.Button(renderer, text, onClick, toggleMode, checkedValue);
 			button.Size = new Vector2(190f, GLTheme.RowHeight + 6f);
 			parent.Children.Add(button);
 			return button;

@@ -30,6 +30,7 @@ namespace LibRender2.Primitives
 		private bool moved;
 		private bool replaceOnNextKey;
 		private int hoveredArrow = -1;
+		private int pressedArrow = -1;
 		private float pressX;
 		private float startValue;
 
@@ -132,11 +133,13 @@ namespace LibRender2.Primitives
 			bool hovered = x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
 			if (InArrowZone(x, true, hovered))
 			{
+				pressedArrow = 0;
 				Step(-1f);
 				return;
 			}
 			if (InArrowZone(x, false, hovered))
 			{
+				pressedArrow = 1;
 				Step(1f);
 				return;
 			}
@@ -153,6 +156,7 @@ namespace LibRender2.Primitives
 			if (dragging && !moved) BeginEdit();
 			dragging = false;
 			moved = false;
+			pressedArrow = -1;
 			IsPressed = false;
 		}
 
@@ -160,6 +164,7 @@ namespace LibRender2.Primitives
 		{
 			base.ClearHover();
 			hoveredArrow = -1;
+			pressedArrow = -1;
 		}
 
 		public override void KeyDown(Key key)
@@ -215,17 +220,44 @@ namespace LibRender2.Primitives
 			}
 		}
 
-		private void DrawArrowButton(bool left, bool active)
+		private GLButtonState ArrowState(int index)
+		{
+			if (!Enabled) return GLButtonState.Disabled;
+			if (pressedArrow == index) return hoveredArrow == index ? GLButtonState.HoverPressed : GLButtonState.Pressed;
+			if (hoveredArrow == index) return GLButtonState.Hover;
+			return GLButtonState.Normal;
+		}
+
+		private void DrawArrowButton(bool left, GLButtonState state)
 		{
 			double x = left ? Location.X : Location.X + Size.X - ArrowWidth;
-			Color128 background = active
-				? GLTheme.WithAlpha(GLTheme.Accent, 0.45f)
-				: GLTheme.WithAlpha(GLTheme.Icon, 0.12f);
+			Color128 background = GLTheme.WithAlpha(GLTheme.Icon, 0.12f);
+			Color128 border = GLTheme.ControlBorder;
+			Color128 arrow = GLTheme.Icon;
+			switch (state)
+			{
+				case GLButtonState.Disabled:
+					background = GLTheme.WithAlpha(GLTheme.Icon, 0.04f);
+					arrow = GLTheme.DimmedText;
+					break;
+				case GLButtonState.Hover:
+					background = GLTheme.WithAlpha(GLTheme.Accent, 0.45f);
+					border = GLTheme.AccentHover;
+					arrow = Color128.White;
+					break;
+				case GLButtonState.Pressed:
+					background = GLTheme.WithAlpha(GLTheme.AccentPress, 0.5f);
+					arrow = Color128.White;
+					break;
+				case GLButtonState.HoverPressed:
+					background = GLTheme.WithAlpha(GLTheme.AccentPress, 0.65f);
+					border = GLTheme.AccentHover;
+					arrow = Color128.White;
+					break;
+			}
 			Renderer.Rectangle.DrawRounded(null, new Vector2(x, Location.Y), new Vector2(ArrowWidth, Size.Y), 4f, background);
-			Renderer.Rectangle.DrawRounded(null, new Vector2(x, Location.Y + Size.Y - 1f), new Vector2(ArrowWidth, 1f), 3f,
-				active ? GLTheme.AccentHover : GLTheme.ControlBorder);
-			DrawArrow(Renderer, left, x + (left ? 4 : 5), Location.Y + (Size.Y - 7) * 0.5,
-				active ? Color128.White : GLTheme.Icon);
+			Renderer.Rectangle.DrawRounded(null, new Vector2(x, Location.Y + Size.Y - 1f), new Vector2(ArrowWidth, 1f), 3f, border);
+			DrawArrow(Renderer, left, x + (left ? 4 : 5), Location.Y + (Size.Y - 7) * 0.5, arrow);
 		}
 
 		public override void Draw()
@@ -256,8 +288,8 @@ namespace LibRender2.Primitives
 
 			if (CurrentlySelected && !dimmed && !IsEditing)
 			{
-				DrawArrowButton(true, hoveredArrow == 0);
-				DrawArrowButton(false, hoveredArrow == 1);
+				DrawArrowButton(true, ArrowState(0));
+				DrawArrowButton(false, ArrowState(1));
 			}
 			if (!dimmed) DrawFocusRing();
 		}
