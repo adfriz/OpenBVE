@@ -470,14 +470,7 @@ namespace RouteViewer
 						compositor.Passes.Add(ordered[i]);
 					}
 				}
-				if (PostProcessingEnabledPasses != null)
-				{
-					var enabled = new HashSet<string>(PostProcessingEnabledPasses, StringComparer.OrdinalIgnoreCase);
-					foreach (PostProcessPass pass in compositor.Passes)
-					{
-						pass.Enabled = enabled.Contains(pass.Name);
-					}
-				}
+				bool hasEnabledPassList = PostProcessingEnabledPasses != null;
 				if (PostProcessingTunings != null)
 				{
 					foreach (PostProcessPass pass in compositor.Passes)
@@ -502,12 +495,21 @@ namespace RouteViewer
 						}
 					}
 				}
+				// Apply the saved pass list last: AO's "Method" tuning writes AoMode, so
+				// applying tunings afterwards used to switch a saved-off AO pass back on.
+				if (hasEnabledPassList)
+				{
+					var enabled = new HashSet<string>(PostProcessingEnabledPasses, StringComparer.OrdinalIgnoreCase);
+					foreach (PostProcessPass pass in compositor.Passes)
+					{
+						pass.Enabled = enabled.Contains(pass.Name);
+					}
+				}
 				compositor.ColorMode = PostProcessingHdr && compositor.HdrSupported
 					? CompositorColorMode.HdrInternal
 					: CompositorColorMode.Sdr;
-				// A stored pass list may predate the AO pass, but aomode from the cfg is
-				// authoritative at startup: keep the compositor pass in sync with it.
-				if (AoMode != OpenBveApi.Graphics.AmbientOcclusionMode.Off)
+				// Only configs predating the pass list need aomode to decide AO state.
+				if (!hasEnabledPassList && AoMode != OpenBveApi.Graphics.AmbientOcclusionMode.Off)
 				{
 					for (int i = 0; i < compositor.Passes.Count; i++)
 					{

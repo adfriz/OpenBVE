@@ -105,7 +105,14 @@ namespace LibRender2.PostProcessing.Passes
 		{
 			new PostProcessTuning("Method", new[] { "GTAO", "VBAO" },
 				() => renderer.currentOptions.AoMode == AmbientOcclusionMode.Vbao ? 1.0f : 0.0f,
-				v => renderer.currentOptions.AoMode = v > 0.5f ? AmbientOcclusionMode.Vbao : AmbientOcclusionMode.Gtao),
+				v =>
+				{
+					// Reading saved tunings must not resurrect AO after the user turned it off.
+					if (renderer.currentOptions.AoMode != AmbientOcclusionMode.Off)
+					{
+						renderer.currentOptions.AoMode = v > 0.5f ? AmbientOcclusionMode.Vbao : AmbientOcclusionMode.Gtao;
+					}
+				}),
 			new PostProcessTuning("Intensity", 0.0f, 2.0f,
 				() => renderer.currentOptions.AoIntensity, v => renderer.currentOptions.AoIntensity = v),
 			new PostProcessTuning("Radius (m)", 0.1f, 5.0f,
