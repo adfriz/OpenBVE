@@ -199,6 +199,7 @@ namespace LibRender2.Lightings
 	public sealed class EnvironmentMap : IDisposable
 	{
 		private int textureName;
+		private int cubeTextureName;
 		private bool disposed;
 
 		/// <summary>GL texture name, or 0 when unavailable</summary>
@@ -209,6 +210,15 @@ namespace LibRender2.Lightings
 
 		/// <summary>Deepest mipmap level (diffuse reads this LOD)</summary>
 		public float MaxLod { get; private set; }
+
+		/// <summary>Deepest mip of the GGX-prefiltered cubemap</summary>
+		public float CubeMaxLod { get; private set; }
+
+		/// <summary>Whether the GGX-prefiltered cubemap is available</summary>
+		public bool HasPrefilteredCube
+		{
+			get { return cubeTextureName != 0; }
+		}
 
 		/// <summary>Whether a texture is ready to bind</summary>
 		public bool IsReady
@@ -237,16 +247,25 @@ namespace LibRender2.Lightings
 			try
 			{
 				GL.GenTextures(1, out map.textureName);
-				GL.BindTexture(TextureTarget.Texture2D, map.textureName);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-				GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgb16f,
-					image.Width, image.Height, 0, PixelFormat.Rgb, PixelType.Float, image.Pixels);
-				GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
-				GL.BindTexture(TextureTarget.Texture2D, 0);
+				TextureTarget target = TextureTarget.Texture2D;
+				TextureBinder.SetParameter(map.textureName, target, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
+				TextureBinder.SetParameter(map.textureName, target, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+				TextureBinder.SetParameter(map.textureName, target, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
+				TextureBinder.SetParameter(map.textureName, target, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
 				map.MaxLod = (float)Math.Floor(Math.Log(Math.Max(image.Width, image.Height), 2.0));
+				int levels = (int)map.MaxLod + 1;
+				TextureBinder.Allocate2D(map.textureName, target, levels,
+					PixelInternalFormat.Rgb16f, SizedInternalFormat.Rgb16f, PixelFormat.Rgb, image.Width, image.Height);
+				TextureBinder.SubImage2D(map.textureName, target, PixelInternalFormat.Rgb16f,
+					PixelFormat.Rgb, image.Width, image.Height, image.Pixels);
+				TextureBinder.GenerateMipmap(map.textureName, target);
+				float cubeMaxLod;
+				int cubeName;
+				if (EnvironmentPrefilter.TryBuild(image, out cubeName, out cubeMaxLod))
+				{
+					map.cubeTextureName = cubeName;
+					map.CubeMaxLod = cubeMaxLod;
+				}
 				return map;
 			}
 			catch
@@ -261,6 +280,14 @@ namespace LibRender2.Lightings
 		{
 			if (textureName == 0) return;
 			TextureBinder.Bind((int)unit - (int)TextureUnit.Texture0, textureName);
+			TextureBinder.ResetActiveUnit();
+		}
+
+		/// <summary>Binds the GGX-prefiltered cubemap to the given unit</summary>
+		public void BindCube(TextureUnit unit)
+		{
+			if (cubeTextureName == 0) return;
+			TextureBinder.BindCube((int)unit - (int)TextureUnit.Texture0, cubeTextureName);
 			TextureBinder.ResetActiveUnit();
 		}
 
@@ -280,6 +307,18 @@ namespace LibRender2.Lightings
 					// Shutdown path: context may already be gone
 				}
 				textureName = 0;
+			}
+			if (cubeTextureName != 0)
+			{
+				try
+				{
+					GL.DeleteTexture(cubeTextureName);
+				}
+				catch
+				{
+					// Shutdown path: context may already be gone
+				}
+				cubeTextureName = 0;
 			}
 			GC.SuppressFinalize(this);
 		}
