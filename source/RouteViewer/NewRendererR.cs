@@ -200,6 +200,8 @@ namespace RouteViewer
 	            DefaultShader.SetLightSpecular(Lighting.OptionSpecularColor);
 	            DefaultShader.SetLightModel(Lighting.LightModel);
             }
+            OpenBveApi.Graphics.SceneLightRegistry.CopyTo(SceneLights.Lights);
+            UploadSceneLights(DefaultShader, 1.0f);
 
             Fog.Set();
             DefaultShader.SetTexture(0);

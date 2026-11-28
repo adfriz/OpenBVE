@@ -129,6 +129,8 @@ namespace ObjectViewer.Graphics
 	            DefaultShader.SetLightSpecular(Lighting.OptionSpecularColor);
 	            DefaultShader.SetLightModel(Lighting.LightModel);
             }
+            OpenBveApi.Graphics.SceneLightRegistry.CopyTo(SceneLights.Lights);
+            UploadSceneLights(DefaultShader, 1.0f);
             DefaultShader.SetTexture(0);
             DefaultShader.SetCurrentProjectionMatrix(CurrentProjectionMatrix);
             ResetOpenGlState();

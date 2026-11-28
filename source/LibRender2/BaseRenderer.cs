@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -477,12 +477,35 @@ namespace LibRender2
 			fileSystem?.AppendToLogFile("[GL] Active context: " + Capabilities);
 			TextureBinder.Configure(Capabilities);
 			BufferSupport.Configure(Capabilities);
+			try
+			{
+				indirectBatcher = new IndirectDrawBatcher(Capabilities);
+				textureAtlas = new TextureArrayAtlas();
+				froxelCompute = new FroxelCompute(Capabilities);
+				Froxels = new FroxelLightGrid();
+			}
+			catch
+			{
+				indirectBatcher = null;
+				textureAtlas = null;
+				froxelCompute = null;
+			}
+			try
+			{
+				dfgLut = new DfgLut();
+				dfgLut.Bind(TextureUnit.Texture12);
+			}
+			catch
+			{
+				dfgLut = null;
+			}
 
 			try
 			{
 				if (DefaultShader == null)
 				{
-					DefaultShader = new Shader(this, "default", "default", true);
+					DefaultShader = new Shader(this, "default", "default", true,
+						Capabilities != null && Capabilities.IsAtLeast(4, 3));
 				}
 				DefaultShader.Activate();
 				DefaultShader.SetMaterialAmbient(Color32.White);
@@ -490,7 +513,15 @@ namespace LibRender2
 				DefaultShader.SetMaterialSpecular(Color32.White);
 				// PBR map samplers live on fixed units (0 is albedo, 4-7 shadows, 9 env)
 				DefaultShader.SetPBRMapUnits(1, 2, 3, 8, 10, 11);
+				DefaultShader.SetTextureArrayUnit(14);
+				DefaultShader.SetUseTextureArray(false);
 				DefaultShader.SetEnvMapUnit(9);
+				// Split-sum BRDF LUT on unit 12; the analytic Karis fallback is used
+				// if the texture could not be created on this context.
+				if (dfgLut != null)
+				{
+					DefaultShader.SetDfgLutUnit(12);
+				}
 				// Environment uploads lazily on the first PBR face: no PBR on screen,
 				// no HDR decode, no VRAM spent.
 				try
@@ -503,6 +534,20 @@ namespace LibRender2
 				}
 				lastColor = Color32.White;
 				DefaultShader.Deactivate();
+				SceneLights = new SceneLightManager(this);
+				Froxels = new FroxelLightGrid();
+				try
+				{
+					EnsureSceneLightBuffer();
+					EnsureFroxelBuffers();
+				}
+				catch
+				{
+					// A context without UBO support simply keeps the zero-filled default binding.
+					sceneLightBuffer = null;
+					froxelGridBuffer = null;
+					froxelIndexBuffer = null;
+				}
 				dummyVao = new VertexArrayObject();
 			}
 			catch
@@ -631,6 +676,20 @@ namespace LibRender2
 			Compositor?.Dispose();
 			pbrMaterialBuffer?.Dispose();
 			pbrMaterialBuffer = null;
+			sceneLightBuffer?.Dispose();
+			sceneLightBuffer = null;
+			froxelGridBuffer?.Dispose();
+			froxelGridBuffer = null;
+			froxelIndexBuffer?.Dispose();
+			froxelIndexBuffer = null;
+			dfgLut?.Dispose();
+			dfgLut = null;
+			indirectBatcher?.Dispose();
+			indirectBatcher = null;
+			textureAtlas?.Dispose();
+			textureAtlas = null;
+			froxelCompute?.Dispose();
+			froxelCompute = null;
 			UniformBufferStore.DisposeAll();
 			// Flush caches while the GL context is alive. Don't dispose GameWindow here: this runs from
 			// OnClosing inside Run(), and disposing it mid-loop throws ObjectDisposedException.
@@ -1562,6 +1621,32 @@ namespace LibRender2
 
 		/// <summary>Uniform buffer for PBR material data: persistent on GL 4.4+, BufferSubData on GL 4.1.</summary>
 		private PersistentUniformBuffer pbrMaterialBuffer;
+
+		/// <summary>Uniform buffer for dynamic scene lights, bound to point 3.</summary>
+		private PersistentUniformBuffer sceneLightBuffer;
+
+		/// <summary>Split-sum BRDF LUT bound to texture unit 12.</summary>
+		private DfgLut dfgLut;
+
+		/// <summary>GL 4.3+ multi-draw batcher; null falls back to instanced draws.</summary>
+		private IndirectDrawBatcher indirectBatcher;
+
+		/// <summary>World texture arrays; null keeps the legacy 2D albedo path.</summary>
+		private TextureArrayAtlas textureAtlas;
+		private int boundArrayTexture;
+
+		/// <summary>Dynamic point / spot lights submitted for the current frame.</summary>
+		public SceneLightManager SceneLights;
+
+		/// <summary>CPU-built froxel light list.</summary>
+		public FroxelLightGrid Froxels;
+
+		/// <summary>GL 4.3+ GPU froxel assignment; null keeps the CPU path.</summary>
+		private FroxelCompute froxelCompute;
+
+		/// <summary>Uniform buffers for the froxel grid and its compacted index list.</summary>
+		private PersistentUniformBuffer froxelGridBuffer;
+		private PersistentUniformBuffer froxelIndexBuffer;
 		// std140: 8 scalars at 0..7, padding 8..11, emissive vec3 at 12..14,
 		// padding 15, specular vec3 at 16..18, padding 19.
 		private readonly float[] pbrMaterialData = new float[20];
@@ -1629,12 +1714,40 @@ namespace LibRender2
 				{
 					shader.SetEnvMaxLod(IblEnvironment.MaxLod);
 					shader.SetHasEnv(true);
+					if (IblEnvironment.HasPrefilteredCube)
+					{
+						IblEnvironment.BindCube(TextureUnit.Texture13);
+						shader.SetPrefilteredEnvUnit(13, IblEnvironment.CubeMaxLod);
+					}
+					else
+					{
+						shader.SetNoPrefilteredEnv();
+					}
 				}
 			}
 			catch
 			{
 				IblEnvironment = null;
 			}
+		}
+
+		/// <summary>Binds a world texture from the array atlas; false keeps the 2D sampler path.</summary>
+		private bool TryBindArrayTexture(Texture texture, OpenGlTextureWrapMode wrap, Shader shader)
+		{
+			TextureArrayBinding binding;
+			if (textureAtlas == null || !textureAtlas.TryGet(texture, wrap, out binding))
+			{
+				shader.SetUseTextureArray(false);
+				return false;
+			}
+			if (boundArrayTexture != binding.Texture)
+			{
+				TextureBinder.Bind(14, binding.Texture);
+				boundArrayTexture = binding.Texture;
+			}
+			shader.SetTextureLayer(binding.Layer);
+			shader.SetUseTextureArray(true);
+			return true;
 		}
 
 		/// <summary>Binds a PBR detail texture to a fixed unit, or white when absent (neutral for the BRDF)</summary>
@@ -1668,7 +1781,96 @@ namespace LibRender2
 				return;
 			}
 			pbrMaterialBuffer = new PersistentUniformBuffer(Capabilities, pbrMaterialData.Length * sizeof(float), BufferTarget.UniformBuffer);
-			GL.BindBufferBase(BufferTarget.UniformBuffer, 2, pbrMaterialBuffer.Handle);
+			pbrMaterialBuffer.Bind(2);
+		}
+
+		/// <summary>Creates the shared dynamic-light UBO and pins it to binding point 3.</summary>
+		private void EnsureSceneLightBuffer()
+		{
+			if (sceneLightBuffer != null)
+			{
+				return;
+			}
+			sceneLightBuffer = new PersistentUniformBuffer(Capabilities,
+				SceneLightManager.MaxLights * 16 * sizeof(float), BufferTarget.UniformBuffer);
+			sceneLightBuffer.Bind(3);
+		}
+
+		/// <summary>Creates the froxel grid and index UBOs, bound to points 4 and 5.</summary>
+		private void EnsureFroxelBuffers()
+		{
+			if (froxelGridBuffer != null && froxelIndexBuffer != null)
+			{
+				return;
+			}
+			if (froxelGridBuffer == null)
+			{
+				froxelGridBuffer = new PersistentUniformBuffer(Capabilities,
+					FroxelLightGrid.FroxelCount * sizeof(uint), BufferTarget.UniformBuffer);
+				froxelGridBuffer.Bind(4);
+			}
+			if (froxelIndexBuffer == null)
+			{
+				froxelIndexBuffer = new PersistentUniformBuffer(Capabilities,
+					FroxelLightGrid.MaxLightIndices * sizeof(uint), BufferTarget.UniformBuffer);
+				froxelIndexBuffer.Bind(5);
+			}
+		}
+
+		/// <summary>Uploads the frame's dynamic lights and froxel lists to the shader.</summary>
+		protected internal void UploadSceneLights(Shader shader, float exposure)
+		{
+			if (shader == null || SceneLights == null)
+			{
+				return;
+			}
+			try
+			{
+				if (sceneLightBuffer == null)
+				{
+					EnsureSceneLightBuffer();
+				}
+				SceneLights.Upload(shader, sceneLightBuffer, exposure);
+				sceneLightBuffer.Bind(3);
+				bool useFroxels = SceneLights.ActiveCount > 0
+					&& ((froxelGridBuffer != null && froxelIndexBuffer != null)
+						|| (froxelCompute != null && froxelCompute.Enabled));
+				if (useFroxels)
+				{
+					if (froxelCompute != null && froxelCompute.Enabled)
+					{
+						float tanY = (float)System.Math.Tan(Camera.VerticalViewingAngle * 0.5f);
+						if (tanY < 1e-4f)
+						{
+							tanY = 1e-4f;
+						}
+						froxelCompute.Dispatch(SceneLights.ActiveCount, Froxels.FirstSliceDepth,
+							Froxels.LastSliceDistance, tanY * (float)Screen.AspectRatio, tanY);
+					}
+					else
+					{
+						Froxels.Build(SceneLights.ViewSpaceLights, SceneLights.ActiveCount,
+							(float)Screen.AspectRatio, (float)Camera.VerticalViewingAngle, CurrentViewMatrix);
+						EnsureFroxelBuffers();
+						froxelGridBuffer.Upload(Froxels.Entries);
+						froxelIndexBuffer.Upload(Froxels.Indices);
+						froxelGridBuffer.Bind(4);
+						froxelIndexBuffer.Bind(5);
+					}
+					// gl_FragCoord uses the render target, not the native window.
+					int[] viewport = new int[4];
+					GL.GetInteger(GetPName.Viewport, viewport);
+					shader.SetFroxelViewport(viewport[2], viewport[3]);
+					shader.SetFroxelDepthRange(Froxels.FirstSliceDepth, Froxels.LastSliceDistance);
+				}
+				shader.SetUseFroxels(useFroxels);
+			}
+			catch
+			{
+				// Keep rendering with no dynamic lights if the context cannot supply the UBO.
+				shader.SetSceneLightCount(0);
+				shader.SetUseFroxels(false);
+			}
 		}
 
 		/// <summary>
@@ -1827,6 +2029,25 @@ namespace LibRender2
 			}
 		}
 
+		private static bool SameShadowState(ShadowDrawRange a, ShadowDrawRange b)
+		{
+			return a.Material == b.Material && a.Flags == b.Flags && a.Alpha == b.Alpha
+				&& a.MaterialFlags == b.MaterialFlags && ReferenceEquals(a.Texture, b.Texture) && a.Wrap == b.Wrap;
+		}
+
+		private static int CompareShadowState(ShadowDrawRange a, ShadowDrawRange b)
+		{
+			if (a.Material != b.Material) return a.Material.CompareTo(b.Material);
+			if (a.Flags != b.Flags) return a.Flags.CompareTo(b.Flags);
+			if (a.Alpha != b.Alpha) return a.Alpha.CompareTo(b.Alpha);
+			if (a.MaterialFlags != b.MaterialFlags) return a.MaterialFlags.CompareTo(b.MaterialFlags);
+			if (!ReferenceEquals(a.Texture, b.Texture))
+			{
+				return (a.Texture == null ? 0 : a.Texture.GetHashCode()).CompareTo(b.Texture == null ? 0 : b.Texture.GetHashCode());
+			}
+			return a.Wrap.CompareTo(b.Wrap);
+		}
+
 		/// <summary>Draws a face using the current shader</summary>
 		/// <param name="state">The FaceState to draw</param>
 		/// <param name="isDebugTouchMode">Whether debug touch mode</param>
@@ -1886,7 +2107,7 @@ namespace LibRender2
 				// n.b. if buffer has no data in it (matricies are of zero length), attempting to bind generates an InvalidValue
 				shader.SetCurrentAnimationMatricies(state);
 #pragma warning disable CS0618
-				GL.BindBufferBase(BufferTarget.UniformBuffer, 0, state.MatrixBufferIndex);
+				UniformBufferStore.Bind(0, state.MatrixBufferIndex);
 #pragma warning restore CS0618
 			}
 
@@ -1984,7 +2205,8 @@ namespace LibRender2
 				// ReSharper disable once PossibleInvalidOperationException
 				if (material.DaytimeTexture != null && currentHost.LoadTexture(ref material.DaytimeTexture, (OpenGlTextureWrapMode)material.WrapMode))
 				{
-					if (LastBoundTexture != material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode])
+					if (!TryBindArrayTexture(material.DaytimeTexture, (OpenGlTextureWrapMode)material.WrapMode, shader)
+						&& LastBoundTexture != material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode])
 					{
 						GL.BindTexture(TextureTarget.Texture2D,
 							material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
@@ -1994,6 +2216,7 @@ namespace LibRender2
 				else
 				{
 					shader.DisableTexturing();
+					shader.SetUseTextureArray(false);
 				}
 				// PBR detail maps on units 1-3 + 8/10/11 (missing map = white pixel = neutral).
 				// All per-face factors go through one UBO: persistent memcpy on GL 4.4+,
@@ -2037,6 +2260,7 @@ namespace LibRender2
 					data[17] = (float)material.SpecularColorFactor.Y;
 					data[18] = (float)material.SpecularColorFactor.Z;
 					pbrMaterialBuffer.Upload(data);
+					pbrMaterialBuffer.Bind(2);
 				}
 				// Calculate the brightness of the poly to render
 				float factor;
@@ -2103,7 +2327,8 @@ namespace LibRender2
 			if (blendFactor != 0 && material.NighttimeTexture != null && material.NighttimeTexture != material.DaytimeTexture && currentHost.LoadTexture(ref material.NighttimeTexture, (OpenGlTextureWrapMode)material.WrapMode))
 			{
 				// texture
-				if (LastBoundTexture != material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode])
+				if (!TryBindArrayTexture(material.NighttimeTexture, (OpenGlTextureWrapMode)material.WrapMode, shader)
+					&& LastBoundTexture != material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode])
 				{
 					GL.BindTexture(TextureTarget.Texture2D, material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
 					LastBoundTexture = material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode];
@@ -2428,9 +2653,17 @@ namespace LibRender2
 						int count = Math.Min(MaxInstancesPerBatch, instances.Count - start);
 						UploadInstanceMatrices(instances, start, count);
 
-						foreach (MeshFace face in batch.Value)
+						int indirectCalls;
+						if (TryDrawOpaqueIndirect(shader, instances[start], batch.Value, count, daytimeNighttimeBlend, out indirectCalls))
 						{
-							OpaqueDrawCalls += DrawFaceInstanced(shader, instances[start], face, count, daytimeNighttimeBlend);
+							OpaqueDrawCalls += indirectCalls;
+						}
+						else
+						{
+							foreach (MeshFace face in batch.Value)
+							{
+								OpaqueDrawCalls += DrawFaceInstanced(shader, instances[start], face, count, daytimeNighttimeBlend);
+							}
 						}
 
 						DrawNormalsInstanced(batch.Key, count);
@@ -2596,14 +2829,33 @@ namespace LibRender2
 					}
 
 					BuildShadowDrawRanges(mesh, batch.Value, shadowDrawRanges);
+					bool useIndirect = indirectBatcher != null && indirectBatcher.Enabled;
+					if (useIndirect)
+					{
+						shadowDrawRanges.Sort(CompareShadowState);
+					}
 
 					for (int start = 0; start < instances.Count; start += MaxInstancesPerBatch)
 					{
 						int count = Math.Min(MaxInstancesPerBatch, instances.Count - start);
 						UploadShadowInstanceMatrices(instances, start, count);
+						ShadowDrawRange previous = default(ShadowDrawRange);
+						bool havePrevious = false;
 
 						foreach (ShadowDrawRange range in shadowDrawRanges)
 						{
+							if (useIndirect && havePrevious && SameShadowState(previous, range))
+							{
+								indirectBatcher.Add(GetPrimitiveType(range.Flags), VAO.IndexType, range.Count, range.Start, count);
+								continue;
+							}
+							if (useIndirect && havePrevious)
+							{
+								int flushed = indirectBatcher.Flush();
+								ShadowDrawCalls += flushed;
+								ShadowInstancedDrawCalls += flushed;
+							}
+
 							MeshMaterial material = mesh.Materials[range.Material];
 
 							if (OptionBackFaceCulling)
@@ -2626,9 +2878,24 @@ namespace LibRender2
 							shader.SetMaterialAlpha(material.Color.A / 255.0f);
 							shader.SetMaterialFlags(material.Flags);
 
-							VAO.DrawInstanced(GetPrimitiveType(range.Flags), range.Start, range.Count, count);
-							ShadowDrawCalls++;
-							ShadowInstancedDrawCalls++;
+							if (useIndirect)
+							{
+								indirectBatcher.Add(GetPrimitiveType(range.Flags), VAO.IndexType, range.Count, range.Start, count);
+								previous = range;
+								havePrevious = true;
+							}
+							else
+							{
+								VAO.DrawInstanced(GetPrimitiveType(range.Flags), range.Start, range.Count, count);
+								ShadowDrawCalls++;
+								ShadowInstancedDrawCalls++;
+							}
+						}
+						if (useIndirect && havePrevious)
+						{
+							int flushed = indirectBatcher.Flush();
+							ShadowDrawCalls += flushed;
+							ShadowInstancedDrawCalls += flushed;
 						}
 					}
 				}
@@ -2694,7 +2961,7 @@ namespace LibRender2
 				if (st.Matricies != null && st.Matricies.Length > 0)
 				{
 					shader.SetCurrentAnimationMatricies(st);
-					GL.BindBufferBase(BufferTarget.UniformBuffer, 0, st.MatrixBufferIndex);
+					UniformBufferStore.Bind(0, st.MatrixBufferIndex);
 				}
 
 				VertexArrayObject vao = (VertexArrayObject)mesh.VAO;
@@ -2962,10 +3229,61 @@ namespace LibRender2
 			return drawCalls;
 		}
 
+		/// <summary>Queues opaque instanced faces into MDI groups; false means use the per-face path.</summary>
+		private bool TryDrawOpaqueIndirect(Shader shader, ObjectState representative, List<MeshFace> faces, int instanceCount, byte blend, out int drawCalls)
+		{
+			drawCalls = 0;
+			if (indirectBatcher == null || !indirectBatcher.Enabled || faces.Count < 2)
+			{
+				return false;
+			}
+			Mesh mesh = representative.Prototype.Mesh;
+			SortedDictionary<int, List<MeshFace>> groups = new SortedDictionary<int, List<MeshFace>>();
+			foreach (MeshFace face in faces)
+			{
+				if (face.Material < 0 || face.Material >= mesh.Materials.Length)
+				{
+					return false;
+				}
+				MeshMaterial material = mesh.Materials[face.Material];
+				if (material.BlendMode == MeshMaterialBlendMode.Additive)
+				{
+					return false;
+				}
+				if (material.NighttimeTexture != null && material.NighttimeTexture != material.DaytimeTexture)
+				{
+					return false;
+				}
+				FaceFlags type = face.Flags & FaceFlags.FaceTypeMask;
+				if (type != FaceFlags.Triangles && type != FaceFlags.TriangleStrip)
+				{
+					return false;
+				}
+				int cull = OptionBackFaceCulling && (face.Flags & FaceFlags.Face2Mask) == 0 ? 4 : 0;
+				int key = face.Material * 8 + cull + (type == FaceFlags.Triangles ? 1 : 2);
+				List<MeshFace> group;
+				if (!groups.TryGetValue(key, out group))
+				{
+					group = new List<MeshFace>();
+					groups.Add(key, group);
+				}
+				group.Add(face);
+			}
+			foreach (KeyValuePair<int, List<MeshFace>> group in groups)
+			{
+				foreach (MeshFace face in group.Value)
+				{
+					DrawFaceInstanced(shader, representative, face, instanceCount, blend, true);
+				}
+				drawCalls += indirectBatcher.Flush();
+			}
+			return true;
+		}
+
 		/// <summary>Draws a single face for every instance in the currently uploaded batch</summary>
 		/// <returns>The number of draw calls issued</returns>
 		/// <remarks>Mirrors the per-face portion of RenderFace, minus the model matrix handling (supplied per instance) and glow/normals debug output (batched faces never use them).</remarks>
-		private int DrawFaceInstanced(Shader shader, ObjectState representative, MeshFace face, int instanceCount, byte daytimeNighttimeBlend)
+		private int DrawFaceInstanced(Shader shader, ObjectState representative, MeshFace face, int instanceCount, byte daytimeNighttimeBlend, bool queueForIndirect = false)
 		{
 			int drawCalls = 0;
 			Mesh mesh = representative.Prototype.Mesh;
@@ -3040,7 +3358,8 @@ namespace LibRender2
 			{
 				if (material.DaytimeTexture != null && currentHost.LoadTexture(ref material.DaytimeTexture, (OpenGlTextureWrapMode)material.WrapMode))
 				{
-					if (LastBoundTexture != material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode])
+					if (!TryBindArrayTexture(material.DaytimeTexture, (OpenGlTextureWrapMode)material.WrapMode, shader)
+						&& LastBoundTexture != material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode])
 					{
 						GL.BindTexture(TextureTarget.Texture2D, material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
 						LastBoundTexture = material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode];
@@ -3049,6 +3368,7 @@ namespace LibRender2
 				else
 				{
 					shader.DisableTexturing();
+					shader.SetUseTextureArray(false);
 				}
 
 				float factor;
@@ -3077,13 +3397,21 @@ namespace LibRender2
 				shader.SetOpacity(inv255 * material.Color.A * alphaFactor);
 
 				drawCalls++;
-				VAO.DrawInstanced(drawMode, face.IboStartIndex, face.Vertices.Length, instanceCount);
+				if (queueForIndirect)
+				{
+					indirectBatcher.Add(drawMode, VAO.IndexType, face.Vertices.Length, face.IboStartIndex, instanceCount);
+				}
+				else
+				{
+					VAO.DrawInstanced(drawMode, face.IboStartIndex, face.Vertices.Length, instanceCount);
+				}
 			}
 
 			// nighttime polygon
-			if (blendFactor != 0 && material.NighttimeTexture != null && material.NighttimeTexture != material.DaytimeTexture && currentHost.LoadTexture(ref material.NighttimeTexture, (OpenGlTextureWrapMode)material.WrapMode))
+			if (!queueForIndirect && blendFactor != 0 && material.NighttimeTexture != null && material.NighttimeTexture != material.DaytimeTexture && currentHost.LoadTexture(ref material.NighttimeTexture, (OpenGlTextureWrapMode)material.WrapMode))
 			{
-				if (LastBoundTexture != material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode])
+				if (!TryBindArrayTexture(material.NighttimeTexture, (OpenGlTextureWrapMode)material.WrapMode, shader)
+					&& LastBoundTexture != material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode])
 				{
 					GL.BindTexture(TextureTarget.Texture2D, material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
 					LastBoundTexture = material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode];
@@ -3100,7 +3428,7 @@ namespace LibRender2
 				RestoreAlphaFunc();
 			}
 
-			if (material.BlendMode == MeshMaterialBlendMode.Additive)
+			if (!queueForIndirect && material.BlendMode == MeshMaterialBlendMode.Additive)
 			{
 				RestoreBlendFunc();
 				shader.SetFog(Fog.Enabled);
