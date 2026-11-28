@@ -86,7 +86,7 @@ namespace LibRender2.Primitives
                         if (!IsEditing)
                         {
                                 IsEditing = true;
-                                currentInputString = Value.ToString(ValueFormat, System.Globalization.CultureInfo.InvariantCulture);
+                                currentInputString = Value.ToString(ValueFormat, System.Globalization.CultureInfo.CurrentCulture);
                                 FocusedControl = this;
                         }
                 }
@@ -139,7 +139,7 @@ namespace LibRender2.Primitives
                                                 otherNum.CommitEdit();
                                         }
                                         IsEditing = true;
-                                        currentInputString = Value.ToString(ValueFormat, System.Globalization.CultureInfo.InvariantCulture);
+                                        currentInputString = Value.ToString(ValueFormat, System.Globalization.CultureInfo.CurrentCulture);
                                         FocusedControl = this;
                                 }
                         }
@@ -213,7 +213,7 @@ namespace LibRender2.Primitives
                         }
                         else if (key == OpenTK.Input.Key.Period || key == OpenTK.Input.Key.KeypadPeriod || key == OpenTK.Input.Key.Comma)
                         {
-                                charToAdd = ".";
+                                charToAdd = System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
                         }
                         else if (key == OpenTK.Input.Key.Minus || key == OpenTK.Input.Key.KeypadMinus)
                         {
