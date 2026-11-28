@@ -87,7 +87,7 @@ namespace LibRender2.Primitives
 		{
 			CommitOtherField();
 			IsEditing = true;
-			input = Value.ToString(ValueFormat, System.Globalization.CultureInfo.InvariantCulture);
+			input = Value.ToString(ValueFormat, System.Globalization.CultureInfo.CurrentCulture);
 			replaceOnNextKey = true;
 			FocusedControl = this;
 		}
@@ -205,7 +205,7 @@ namespace LibRender2.Primitives
 			}
 			else if (key == Key.Period || key == Key.KeypadPeriod || key == Key.Comma)
 			{
-				character = ".";
+				character = System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
 			}
 			else if (key == Key.Minus || key == Key.KeypadMinus)
 			{
@@ -287,7 +287,7 @@ namespace LibRender2.Primitives
 				: CurrentlySelected ? GLTheme.AccentHover : GLTheme.Accent;
 			Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X, 1f), 4f, border);
 
-			string text = IsEditing ? input + "|" : Value.ToString(ValueFormat, System.Globalization.CultureInfo.InvariantCulture);
+			string text = IsEditing ? input + "|" : Value.ToString(ValueFormat, System.Globalization.CultureInfo.CurrentCulture);
 			Color128 textColor = dimmed ? GLTheme.DimmedText : Color128.White;
 			float textX = (float)(Location.X + ArrowWidth + 4);
 			float textY = (float)(Location.Y + (Size.Y - GLTextUtils.MeasureHeight(Renderer.Fonts.NormalFont, text)) * 0.5);
