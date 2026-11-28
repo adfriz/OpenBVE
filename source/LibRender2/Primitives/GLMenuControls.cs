@@ -27,7 +27,7 @@ namespace LibRender2.Primitives
 		/// <summary>Adds a switch to a row and returns it for further customisation</summary>
 		public static GLToggle AddToggle(GLHBoxContainer row, BaseRenderer renderer, bool value, EventHandler changed)
 		{
-			var toggle = new GLToggle(renderer) { Checked = value, Text = "" };
+			var toggle = GLUi.Toggle(renderer, value);
 			toggle.ValueChanged += changed;
 			row.Children.Add(toggle);
 			return toggle;
@@ -36,9 +36,7 @@ namespace LibRender2.Primitives
 		/// <summary>Adds a dropdown to a row and returns it for further customisation</summary>
 		public static GLDropdown AddDropdown(GLHBoxContainer row, BaseRenderer renderer, IEnumerable<string> items, int selected, EventHandler changed)
 		{
-			var dropdown = new GLDropdown(renderer);
-			if (items != null) dropdown.Items.AddRange(items);
-			dropdown.SelectedIndex = selected;
+			var dropdown = GLUi.Dropdown(renderer, items, selected);
 			dropdown.SelectionChanged += changed;
 			row.Children.Add(dropdown);
 			return dropdown;
@@ -47,14 +45,7 @@ namespace LibRender2.Primitives
 		/// <summary>Adds a slider to a row and returns it for further customisation</summary>
 		public static GLSlider AddSlider(GLHBoxContainer row, BaseRenderer renderer, double minimum, double maximum, double value, EventHandler changed, string format = "0.00")
 		{
-			var slider = new GLSlider(renderer)
-			{
-				Minimum = minimum,
-				Maximum = maximum,
-				Value = value,
-				ShowValue = true,
-				ValueFormat = format
-			};
+			var slider = GLUi.Slider(renderer, value, minimum, maximum, format);
 			slider.ValueChanged += changed;
 			row.Children.Add(slider);
 			return slider;

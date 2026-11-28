@@ -589,8 +589,9 @@ namespace LibRender2.Menu
 			// Populate Lighting Tab (F8 Shadow & Lighting parity, viewers only)
 			if (lightingTab != null)
 			{
-				var shadowResRow = CreateRow("Resolution");
-				var shadowResDropdown = new GLBoundDropdown<ShadowMapResolution>(Renderer,
+				var form = new GLForm(Renderer, lightingTab);
+
+				var shadowRes = form.AddEnum("Resolution",
 					new[] { ShadowMapResolution.Off, ShadowMapResolution.Low, ShadowMapResolution.Medium, ShadowMapResolution.High, ShadowMapResolution.Ultra },
 					v =>
 					{
@@ -602,20 +603,15 @@ namespace LibRender2.Menu
 							case ShadowMapResolution.High: return "High (2048)";
 							default: return "Ultra (4096)";
 						}
-					}) { SelectedIndex = 3 };
-				shadowResDropdown.Value = CurrentOptions.ShadowResolution;
-				shadowResDropdown.SelectionChanged += (s, e) =>
+					}, CurrentOptions.ShadowResolution, ShadowMapResolution.High);
+				shadowRes.OnChanged((s, v) =>
 				{
-					ShadowMapResolution res = shadowResDropdown.Value;
-					if (res == CurrentOptions.ShadowResolution) return;
-					CurrentOptions.ShadowResolution = res;
+					if (v == CurrentOptions.ShadowResolution) return;
+					CurrentOptions.ShadowResolution = v;
 					Renderer.ReloadShadowSettings();
-				};
-				shadowResRow.Children.Add(shadowResDropdown);
-				lightingTab.Children.Add(shadowResRow);
+				});
 
-				var shadowDistRow = CreateRow("Draw Distance");
-				var shadowDistDropdown = new GLBoundDropdown<ShadowDistance>(Renderer,
+				var shadowDist = form.AddEnum("Draw Distance",
 					new[] { ShadowDistance.Near, ShadowDistance.Medium, ShadowDistance.Far, ShadowDistance.VeryFar, ShadowDistance.ViewingDistance },
 					v =>
 					{
@@ -627,115 +623,65 @@ namespace LibRender2.Menu
 							case ShadowDistance.VeryFar: return "Very Far (800m)";
 							default: return "Viewing Distance";
 						}
-					}) { SelectedIndex = 1 };
-				shadowDistDropdown.Value = CurrentOptions.ShadowDrawDistance;
-				shadowDistDropdown.SelectionChanged += (s, e) =>
+					}, CurrentOptions.ShadowDrawDistance, ShadowDistance.Medium);
+				shadowDist.OnChanged((s, v) =>
 				{
-					ShadowDistance dist = shadowDistDropdown.Value;
-					if (dist == CurrentOptions.ShadowDrawDistance) return;
-					CurrentOptions.ShadowDrawDistance = dist;
+					if (v == CurrentOptions.ShadowDrawDistance) return;
+					CurrentOptions.ShadowDrawDistance = v;
 					Renderer.ReloadShadowSettings();
-				};
-				shadowDistRow.Children.Add(shadowDistDropdown);
-				lightingTab.Children.Add(shadowDistRow);
+				});
 
-				var shadowCascadeRow = CreateRow("Cascades");
-				var shadowCascadeDropdown = new GLBoundDropdown<ShadowCascadeCount>(Renderer,
+				var shadowCascades = form.AddEnum("Cascades",
 					new[] { ShadowCascadeCount.Two, ShadowCascadeCount.Three, ShadowCascadeCount.Four },
-					v => (int)v + " Cascades") { SelectedIndex = 1 };
-				shadowCascadeDropdown.Value = CurrentOptions.ShadowCascades;
-				shadowCascadeDropdown.SelectionChanged += (s, e) =>
+					v => (int)v + " Cascades", CurrentOptions.ShadowCascades, ShadowCascadeCount.Three);
+				shadowCascades.OnChanged((s, v) =>
 				{
-					ShadowCascadeCount cascades = shadowCascadeDropdown.Value;
-					if (cascades == CurrentOptions.ShadowCascades) return;
-					CurrentOptions.ShadowCascades = cascades;
+					if (v == CurrentOptions.ShadowCascades) return;
+					CurrentOptions.ShadowCascades = v;
 					Renderer.ReloadShadowSettings();
-				};
-				shadowCascadeRow.Children.Add(shadowCascadeDropdown);
-				lightingTab.Children.Add(shadowCascadeRow);
+				});
 
-				var shadowStrengthRow = CreateRow("Strength (0 - 100%)");
-				var shadowStrengthNum = new GLNumericUpDown(Renderer) { Minimum = 1f, Maximum = 100f, Increment = 1f, ValueFormat = "0", Value = (float)System.Math.Max(1.0, System.Math.Min(100.0, System.Math.Round(CurrentOptions.ShadowStrength * 100.0))) };
-				shadowStrengthNum.ValueChanged += (s, e) =>
+				int strength = (int)System.Math.Max(1.0, System.Math.Min(100.0, System.Math.Round(CurrentOptions.ShadowStrength * 100.0)));
+				form.AddInt("Strength (0 - 100%)", strength, 1, 100).OnChanged((s, v) =>
 				{
-					CurrentOptions.ShadowStrength = shadowStrengthNum.Value / 100.0;
-				};
-				shadowStrengthRow.Children.Add(shadowStrengthNum);
-				lightingTab.Children.Add(shadowStrengthRow);
+					CurrentOptions.ShadowStrength = v / 100.0;
+				});
+				form.AddFloat("Shadow Bias", (float)CurrentOptions.ShadowBias, 0f, 1f, 0.000001f, "0.000000").OnChanged((s, v) =>
+				{
+					CurrentOptions.ShadowBias = v;
+				});
+				form.AddFloat("Normal Bias", (float)CurrentOptions.ShadowNormalBias, 0f, 10f, 0.1f, "0.0").OnChanged((s, v) =>
+				{
+					CurrentOptions.ShadowNormalBias = v;
+				});
+				form.AddBool("Per-cascade culling", CurrentOptions.ShadowFilterCascades).OnChanged((s, v) =>
+				{
+					CurrentOptions.ShadowFilterCascades = v;
+				});
+				form.AddBool("Smooth shadow", CurrentOptions.ShadowSmooth).OnChanged((s, v) =>
+				{
+					CurrentOptions.ShadowSmooth = v;
+				});
 
-				var shadowBiasRow = CreateRow("Shadow Bias");
-				var shadowBiasNum = new GLNumericUpDown(Renderer) { Minimum = 0f, Maximum = 1f, Increment = 0.000001f, ValueFormat = "0.000000", Value = (float)CurrentOptions.ShadowBias };
-				shadowBiasNum.ValueChanged += (s, e) =>
+				double radius = CurrentOptions.ShadowFilterRadius >= 2.5 ? 2.5 : CurrentOptions.ShadowFilterRadius <= 1.0 ? 1.0 : 1.5;
+				form.AddEnum("Smooth Radius", new[] { 1.0, 1.5, 2.5 },
+					v => v == 1.0 ? "Low" : v == 2.5 ? "High" : "Medium", radius, 1.5).OnChanged((s, v) =>
 				{
-					CurrentOptions.ShadowBias = shadowBiasNum.Value;
-				};
-				shadowBiasRow.Children.Add(shadowBiasNum);
-				lightingTab.Children.Add(shadowBiasRow);
+					CurrentOptions.ShadowFilterRadius = v;
+				});
 
-				var shadowNormalBiasRow = CreateRow("Normal Bias");
-				var shadowNormalBiasNum = new GLNumericUpDown(Renderer) { Minimum = 0f, Maximum = 10f, Increment = 0.1f, ValueFormat = "0.0", Value = (float)CurrentOptions.ShadowNormalBias };
-				shadowNormalBiasNum.ValueChanged += (s, e) =>
-				{
-					CurrentOptions.ShadowNormalBias = shadowNormalBiasNum.Value;
-				};
-				shadowNormalBiasRow.Children.Add(shadowNormalBiasNum);
-				lightingTab.Children.Add(shadowNormalBiasRow);
+				form.AddDivider();
 
-				var shadowFilterRow = CreateRow("Per-cascade culling");
-				var shadowFilterToggle = new GLToggle(Renderer) { Checked = CurrentOptions.ShadowFilterCascades, Text = "" };
-				shadowFilterToggle.ValueChanged += (s, e) =>
+				form.AddSlider("Azimuth (Phi)", System.Math.Max(-180.0, System.Math.Min(180.0, CurrentOptions.LightAzimuth)), -180.0, 180.0, "0°").OnChanged((s, v) =>
 				{
-					CurrentOptions.ShadowFilterCascades = shadowFilterToggle.Checked;
-				};
-				shadowFilterRow.Children.Add(shadowFilterToggle);
-				lightingTab.Children.Add(shadowFilterRow);
-
-				var shadowSmoothRow = CreateRow("Smooth shadow");
-				var shadowSmoothToggle = new GLToggle(Renderer) { Checked = CurrentOptions.ShadowSmooth, Text = "" };
-				shadowSmoothToggle.ValueChanged += (s, e) =>
-				{
-					CurrentOptions.ShadowSmooth = shadowSmoothToggle.Checked;
-				};
-				shadowSmoothRow.Children.Add(shadowSmoothToggle);
-				lightingTab.Children.Add(shadowSmoothRow);
-
-				var shadowRadiusRow = CreateRow("Smooth Radius");
-				var shadowRadiusDropdown = new GLDropdown(Renderer);
-				shadowRadiusDropdown.Items.AddRange(new[] { "Low", "Medium", "High" });
-				if (CurrentOptions.ShadowFilterRadius >= 2.5) shadowRadiusDropdown.SelectedIndex = 2;
-				else if (CurrentOptions.ShadowFilterRadius <= 1.0) shadowRadiusDropdown.SelectedIndex = 0;
-				else shadowRadiusDropdown.SelectedIndex = 1;
-				shadowRadiusDropdown.SelectionChanged += (s, e) =>
-				{
-					switch (shadowRadiusDropdown.SelectedIndex)
-					{
-						case 0: CurrentOptions.ShadowFilterRadius = 1.0; break;
-						case 2: CurrentOptions.ShadowFilterRadius = 2.5; break;
-						default: CurrentOptions.ShadowFilterRadius = 1.5; break;
-					}
-				};
-				shadowRadiusRow.Children.Add(shadowRadiusDropdown);
-				lightingTab.Children.Add(shadowRadiusRow);
-
-				var sunAzRow = CreateRow("Azimuth (Phi)");
-				var sunAzSlider = new GLSlider(Renderer) { Minimum = -180.0, Maximum = 180.0, ShowValue = true, ValueFormat = "0°", Value = System.Math.Max(-180.0, System.Math.Min(180.0, CurrentOptions.LightAzimuth)) };
-				sunAzSlider.ValueChanged += (s, e) =>
-				{
-					CurrentOptions.LightAzimuth = sunAzSlider.Value;
+					CurrentOptions.LightAzimuth = v;
 					ApplySunDirection();
-				};
-				sunAzRow.Children.Add(sunAzSlider);
-				lightingTab.Children.Add(sunAzRow);
-
-				var sunElRow = CreateRow("Elevation (Theta)");
-				var sunElSlider = new GLSlider(Renderer) { Minimum = -90.0, Maximum = 90.0, ShowValue = true, ValueFormat = "0°", Value = System.Math.Max(-90.0, System.Math.Min(90.0, CurrentOptions.LightElevation)) };
-				sunElSlider.ValueChanged += (s, e) =>
+				});
+				form.AddSlider("Elevation (Theta)", System.Math.Max(-90.0, System.Math.Min(90.0, CurrentOptions.LightElevation)), -90.0, 90.0, "0°").OnChanged((s, v) =>
 				{
-					CurrentOptions.LightElevation = sunElSlider.Value;
+					CurrentOptions.LightElevation = v;
 					ApplySunDirection();
-				};
-				sunElRow.Children.Add(sunElSlider);
-				lightingTab.Children.Add(sunElRow);
+				});
 			}
 		}
 
