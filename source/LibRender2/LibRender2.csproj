@@ -143,6 +143,7 @@
     <Compile Include="Primitives\GLForm.cs" />
     <Compile Include="Primitives\GLScrubControl.cs" />
     <Compile Include="Primitives\GLButtonState.cs" />
+    <Compile Include="Primitives\GLSectionHeader.cs" />
     <Compile Include="Primitives\GLColorPicker.cs" />
     <Compile Include="Primitives\GLSlider.cs" />
     <Compile Include="Primitives\GLNumericUpDown.cs" />

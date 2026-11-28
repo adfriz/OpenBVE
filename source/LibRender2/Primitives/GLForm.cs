@@ -93,6 +93,13 @@ namespace LibRender2.Primitives
 			return divider;
 		}
 
+		public GLSectionHeader AddSection(string title)
+		{
+			var header = GLUi.Section(renderer, title);
+			parent.Children.Add(header);
+			return header;
+		}
+
 		public GLButton AddButton(string text, EventHandler onClick, bool toggleMode = false, bool checkedValue = false)
 		{
 			var button = GLUi.Button(renderer, text, onClick, toggleMode, checkedValue);
