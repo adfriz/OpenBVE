@@ -3,10 +3,7 @@ using System.Collections.Generic;
 
 namespace LibRender2.Primitives
 {
-	/// <summary>
-	/// A dropdown bound to typed values instead of raw strings. Callers set and read Value,
-	/// so option code no longer has to map between a selected index and a parsed string.
-	/// </summary>
+	/// <summary>A dropdown bound to typed values instead of index/string parsing.</summary>
 	public class GLBoundDropdown<T> : GLDropdown
 	{
 		private readonly IList<T> values;
@@ -36,11 +33,7 @@ namespace LibRender2.Primitives
 		/// <summary>Gets or sets the selected value. Unknown values leave the selection unchanged.</summary>
 		public T Value
 		{
-			get
-			{
-				int index = SelectedIndex;
-				return index >= 0 && index < values.Count ? values[index] : default(T);
-			}
+			get => SelectedIndex >= 0 && SelectedIndex < values.Count ? values[SelectedIndex] : default(T);
 			set
 			{
 				int index = IndexOf(value);

@@ -591,19 +591,9 @@ namespace LibRender2.Menu
 			{
 				var form = new GLForm(Renderer, lightingTab);
 
-				var shadowRes = form.AddEnum("Resolution",
-					new[] { ShadowMapResolution.Off, ShadowMapResolution.Low, ShadowMapResolution.Medium, ShadowMapResolution.High, ShadowMapResolution.Ultra },
-					v =>
-					{
-						switch (v)
-						{
-							case ShadowMapResolution.Off: return "Off";
-							case ShadowMapResolution.Low: return "Low (512)";
-							case ShadowMapResolution.Medium: return "Medium (1024)";
-							case ShadowMapResolution.High: return "High (2048)";
-							default: return "Ultra (4096)";
-						}
-					}, CurrentOptions.ShadowResolution, ShadowMapResolution.High);
+				var resValues = new[] { ShadowMapResolution.Off, ShadowMapResolution.Low, ShadowMapResolution.Medium, ShadowMapResolution.High, ShadowMapResolution.Ultra };
+				var resLabels = new[] { "Off", "Low (512)", "Medium (1024)", "High (2048)", "Ultra (4096)" };
+				var shadowRes = form.AddEnum("Resolution", resValues, resLabels, CurrentOptions.ShadowResolution, ShadowMapResolution.High);
 				shadowRes.OnChanged((s, v) =>
 				{
 					if (v == CurrentOptions.ShadowResolution) return;
@@ -611,19 +601,9 @@ namespace LibRender2.Menu
 					Renderer.ReloadShadowSettings();
 				});
 
-				var shadowDist = form.AddEnum("Draw Distance",
-					new[] { ShadowDistance.Near, ShadowDistance.Medium, ShadowDistance.Far, ShadowDistance.VeryFar, ShadowDistance.ViewingDistance },
-					v =>
-					{
-						switch (v)
-						{
-							case ShadowDistance.Near: return "Near (150m)";
-							case ShadowDistance.Medium: return "Medium (300m)";
-							case ShadowDistance.Far: return "Far (500m)";
-							case ShadowDistance.VeryFar: return "Very Far (800m)";
-							default: return "Viewing Distance";
-						}
-					}, CurrentOptions.ShadowDrawDistance, ShadowDistance.Medium);
+				var distValues = new[] { ShadowDistance.Near, ShadowDistance.Medium, ShadowDistance.Far, ShadowDistance.VeryFar, ShadowDistance.ViewingDistance };
+				var distLabels = new[] { "Near (150m)", "Medium (300m)", "Far (500m)", "Very Far (800m)", "Viewing Distance" };
+				var shadowDist = form.AddEnum("Draw Distance", distValues, distLabels, CurrentOptions.ShadowDrawDistance, ShadowDistance.Medium);
 				shadowDist.OnChanged((s, v) =>
 				{
 					if (v == CurrentOptions.ShadowDrawDistance) return;
@@ -631,9 +611,9 @@ namespace LibRender2.Menu
 					Renderer.ReloadShadowSettings();
 				});
 
-				var shadowCascades = form.AddEnum("Cascades",
-					new[] { ShadowCascadeCount.Two, ShadowCascadeCount.Three, ShadowCascadeCount.Four },
-					v => (int)v + " Cascades", CurrentOptions.ShadowCascades, ShadowCascadeCount.Three);
+				var cascadeValues = new[] { ShadowCascadeCount.Two, ShadowCascadeCount.Three, ShadowCascadeCount.Four };
+				var shadowCascades = form.AddEnum("Cascades", cascadeValues,
+					new[] { "2 Cascades", "3 Cascades", "4 Cascades" }, CurrentOptions.ShadowCascades, ShadowCascadeCount.Three);
 				shadowCascades.OnChanged((s, v) =>
 				{
 					if (v == CurrentOptions.ShadowCascades) return;
@@ -664,8 +644,7 @@ namespace LibRender2.Menu
 				});
 
 				double radius = CurrentOptions.ShadowFilterRadius >= 2.5 ? 2.5 : CurrentOptions.ShadowFilterRadius <= 1.0 ? 1.0 : 1.5;
-				form.AddEnum("Smooth Radius", new[] { 1.0, 1.5, 2.5 },
-					v => v == 1.0 ? "Low" : v == 2.5 ? "High" : "Medium", radius, 1.5).OnChanged((s, v) =>
+				form.AddEnum("Smooth Radius", new[] { 1.0, 1.5, 2.5 }, new[] { "Low", "Medium", "High" }, radius, 1.5).OnChanged((s, v) =>
 				{
 					CurrentOptions.ShadowFilterRadius = v;
 				});
@@ -685,10 +664,7 @@ namespace LibRender2.Menu
 			}
 		}
 
-		private GLHBoxContainer CreateRow(string name)
-		{
-			return GLMenuControls.CreateRow(Renderer, name);
-		}
+		private GLHBoxContainer CreateRow(string name) => GLUi.Row(Renderer, name);
 
 		/// <summary>
 		/// Recreates the post-processing options from the compositor's registered passes, so all
