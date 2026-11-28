@@ -373,6 +373,9 @@ namespace LibRender2.Menu
 				{
 					CurrentOptions.VerticalSynchronization = vsyncToggle.Checked;
 					Renderer.GameWindow.VSync = vsyncToggle.Checked ? OpenTK.VSyncMode.On : OpenTK.VSyncMode.Off;
+					// OpenTK's timer must not fight the swap interval. The options dialog
+					// already does this; the live menu used to leave the old FPS cap in place.
+					Renderer.GameWindow.TargetRenderFrequency = vsyncToggle.Checked || FPSLimitValue <= 0 ? 0 : FPSLimitValue;
 					fpsDropdown.Enabled = !vsyncToggle.Checked;
 				};
 				fpsDropdown.SelectionChanged += (s, e) =>
