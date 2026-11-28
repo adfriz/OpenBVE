@@ -134,6 +134,8 @@
     <Compile Include="Primitives\GLToggle.cs" />
     <Compile Include="Primitives\GLLinkButton.cs" />
     <Compile Include="Primitives\GLDropdown.cs" />
+    <Compile Include="Primitives\GLBoundDropdown.cs" />
+    <Compile Include="Primitives\GLTextUtils.cs" />
     <Compile Include="Primitives\GLColorPicker.cs" />
     <Compile Include="Primitives\GLSlider.cs" />
     <Compile Include="Primitives\GLNumericUpDown.cs" />

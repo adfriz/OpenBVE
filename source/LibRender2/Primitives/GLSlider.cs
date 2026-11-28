@@ -32,9 +32,8 @@ namespace LibRender2.Primitives
                 private float ValueTextWidth()
                 {
                         var font = Renderer.Fonts.NormalFont;
-                        float w = (float)font.MeasureString(Maximum.ToString(ValueFormat)).X;
-                        w = System.Math.Max(w, (float)font.MeasureString(Minimum.ToString(ValueFormat)).X);
-                        return w;
+                        float w = GLTextUtils.MeasureWidth(font, Maximum.ToString(ValueFormat));
+                        return System.Math.Max(w, GLTextUtils.MeasureWidth(font, Minimum.ToString(ValueFormat)));
                 }
 
                 /// <summary>Track length after reserving the readout area</summary>
@@ -55,7 +54,7 @@ namespace LibRender2.Primitives
                         double centerY = Location.Y + Size.Y / 2.0 - 2.0;
                         double trackWidth = TrackWidth();
                         // Draw track background
-                        Color128 trackBg = dimmed ? new Color128(0.08f, 0.08f, 0.08f, 1f) : BackgroundColor;
+                        Color128 trackBg = dimmed ? GLTheme.PanelBackground : BackgroundColor;
                         Renderer.Rectangle.Draw(null, new Vector2(Location.X, centerY), new Vector2(trackWidth, 4.0), trackBg);
                         // Draw filled portion
                         double ratio = (Value - Minimum) / (Maximum - Minimum);
@@ -69,7 +68,7 @@ namespace LibRender2.Primitives
                         Renderer.Rectangle.Draw(null, new Vector2(knobX, Location.Y + 2.0), new Vector2(12.0, Size.Y - 4.0), knobColor);
                         if (ShowValue)
                         {
-                                Color128 valueColor = dimmed ? new Color128(0.45f, 0.45f, 0.45f, 1f) : Color128.White;
+                                Color128 valueColor = dimmed ? GLTheme.DimmedText : Color128.White;
                                 Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Value.ToString(ValueFormat), new Vector2((float)(Location.X + trackWidth + 4.0), Location.Y + 2), TextAlignment.TopLeft, valueColor);
                         }
 

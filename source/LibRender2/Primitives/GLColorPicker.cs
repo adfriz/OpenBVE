@@ -41,7 +41,7 @@ namespace LibRender2.Primitives
                 {
                         IsVisible = true;
                         Size = new Vector2(120, 24);
-                        BackgroundColor = new Color128(0.15f, 0.15f, 0.15f, 1f);
+                        BackgroundColor = GLTheme.ControlBackground;
                 }
 
                 /// <summary>Wide enough for the swatch, the hex readout and the arrow indicator</summary>
@@ -49,7 +49,7 @@ namespace LibRender2.Primitives
                 {
                         get
                         {
-                                float hexW = (float)Renderer.Fonts.NormalFont.MeasureString("#FFFFFF").X;
+                                float hexW = GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, "#FFFFFF");
                                 return 8f + 22f + 6f + hexW + 6f + 12f + 8f;
                         }
                 }
@@ -256,18 +256,18 @@ namespace LibRender2.Primitives
                         if (!IsVisible) return;
                         bool dimmed = !Enabled;
                         // Draw main box
-                        Color128 boxBg = dimmed ? new Color128(0.08f, 0.08f, 0.08f, 1f)
-                                : Expanded ? new Color128(0.22f, 0.22f, 0.26f, 1f) : BackgroundColor;
+                        Color128 boxBg = dimmed ? GLTheme.PanelBackground
+                                : Expanded ? GLTheme.ControlHover : BackgroundColor;
                         Renderer.Rectangle.DrawRounded(null, Location, Size, 6f, boxBg);
                         // Draw border
-                        Color128 border = dimmed ? new Color128(0.25f, 0.25f, 0.25f, 1f) : GLTheme.Accent;
+                        Color128 border = dimmed ? GLTheme.ControlBorder : GLTheme.Accent;
                         Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X, 1.0), 6f, border);
                         // Draw swatch
                         float swatchY = (float)(Location.Y + (Size.Y - 18) / 2);
-                        Color128 swatchColor = dimmed ? new Color128(0.25f, 0.25f, 0.25f, 1f) : ToColor128(SelectedColor);
+                        Color128 swatchColor = dimmed ? GLTheme.ControlBorder : ToColor128(SelectedColor);
                         Renderer.Rectangle.DrawRounded(null, new Vector2(Location.X + 8, swatchY), new Vector2(22, 18), 3f, swatchColor);
                         // Draw arrow indicator
-                        Color128 arrowColor = dimmed ? new Color128(0.45f, 0.45f, 0.45f, 1f) : Color128.White;
+                        Color128 arrowColor = dimmed ? GLTheme.DimmedText : Color128.White;
                         float arrowX = (float)(Location.X + Size.X - 18);
                         float arrowY = (float)(Location.Y + (Size.Y - 5) / 2);
                         if (Expanded)
@@ -287,7 +287,7 @@ namespace LibRender2.Primitives
                                 Renderer.Rectangle.Draw(null, new Vector2(arrowX + 4, arrowY + 4), new Vector2(1, 1), arrowColor);
                         }
 
-                        Color128 textColor = dimmed ? new Color128(0.45f, 0.45f, 0.45f, 1f) : Color128.White;
+                        Color128 textColor = dimmed ? GLTheme.DimmedText : Color128.White;
                         Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, ToHex(SelectedColor), new Vector2(Location.X + 8 + 22 + 6, Location.Y + 2), TextAlignment.TopLeft, textColor);
 
                         if (!dimmed) DrawFocusRing();
@@ -334,8 +334,8 @@ namespace LibRender2.Primitives
                                 StepperGeometry(k, out Vector2 minusLoc, out Vector2 plusLoc, out float rowY);
                                 Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, names[k], new Vector2(overlayLoc.X + 8, rowY + 4), TextAlignment.TopLeft, Color128.White);
                                 Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, values[k].ToString(), new Vector2(overlayLoc.X + 64, rowY + 4), TextAlignment.TopLeft, Color128.White);
-                                Renderer.Rectangle.DrawRounded(null, minusLoc, new Vector2(24, 22), 3f, new Color128(0.25f, 0.25f, 0.25f, 1f));
-                                Renderer.Rectangle.DrawRounded(null, plusLoc, new Vector2(24, 22), 3f, new Color128(0.25f, 0.25f, 0.25f, 1f));
+                                Renderer.Rectangle.DrawRounded(null, minusLoc, new Vector2(24, 22), 3f, GLTheme.ControlBorder);
+                                Renderer.Rectangle.DrawRounded(null, plusLoc, new Vector2(24, 22), 3f, GLTheme.ControlBorder);
                                 DrawCentered("+", plusLoc, 24, 22);
                                 DrawCentered("-", minusLoc, 24, 22);
                         }

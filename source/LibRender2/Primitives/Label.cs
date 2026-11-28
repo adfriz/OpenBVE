@@ -56,22 +56,9 @@ namespace LibRender2.Primitives
 			{
 				Renderer.Rectangle.Draw(Texture, Location, Size, BackgroundColor);
 			}
-			string toDraw = Text;
-			Vector2 measured = Font.MeasureString(Text);
-			if (Size.X > 0 && measured.X > Size.X)
-			{
-				// Truncate with an ellipsis so long labels never spill over the adjacent control
-				for (int n = Text.Length - 1; n >= 0; n--)
-				{
-					string candidate = Text.Substring(0, n) + "...";
-					if (Font.MeasureString(candidate).X <= Size.X)
-					{
-						toDraw = candidate;
-						break;
-					}
-				}
-			}
-			float textY = (float)(Location.Y + (Size.Y - Font.MeasureString(toDraw).Y) / 2.0f);
+			// Truncate with an ellipsis so long labels never spill over the adjacent control
+			string toDraw = GLTextUtils.Truncate(Font, Text, (float)Size.X);
+			float textY = (float)(Location.Y + (Size.Y - GLTextUtils.MeasureHeight(Font, toDraw)) / 2.0f);
 			Renderer.OpenGlString.Draw(Font, toDraw, new Vector2(Location.X, textY), TextAlignment.TopLeft, TextColor);
 		}
 	}
