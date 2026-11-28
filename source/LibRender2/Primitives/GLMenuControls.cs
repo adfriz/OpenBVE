@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using OpenBveApi.Colors;
 using OpenBveApi.Math;
 using LibRender2.PostProcessing;
 
@@ -18,9 +17,9 @@ namespace LibRender2.Primitives
 		{
 			var row = new GLHBoxContainer(renderer) { Spacing = spacing, DrawBackground = true };
 			row.Size = new Vector2(300f, GLTheme.RowHeight);
-			var text = new Label(renderer, label) { BackgroundColor = new Color128(0f, 0f, 0f, 0f) };
+			var text = new GLLabel(renderer) { Text = label };
 			// Keep the measured width so long labels never overflow
-			text.Size = new Vector2(Math.Max(text.Size.X, 24f), GLTheme.RowHeight);
+			text.Size = new Vector2(Math.Max(GLTextUtils.MeasureWidth(text.Font, label), 24f), GLTheme.RowHeight);
 			row.Children.Add(text);
 			return row;
 		}
