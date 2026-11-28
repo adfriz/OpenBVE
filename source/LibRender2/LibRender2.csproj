@@ -136,6 +136,11 @@
     <Compile Include="Primitives\GLDropdown.cs" />
     <Compile Include="Primitives\GLBoundDropdown.cs" />
     <Compile Include="Primitives\GLTextUtils.cs" />
+    <Compile Include="Primitives\GLSignal.cs" />
+    <Compile Include="Primitives\GLDivider.cs" />
+    <Compile Include="Primitives\GLUi.cs" />
+    <Compile Include="Primitives\GLField.cs" />
+    <Compile Include="Primitives\GLForm.cs" />
     <Compile Include="Primitives\GLColorPicker.cs" />
     <Compile Include="Primitives\GLSlider.cs" />
     <Compile Include="Primitives\GLNumericUpDown.cs" />
