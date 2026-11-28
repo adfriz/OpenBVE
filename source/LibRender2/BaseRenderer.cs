@@ -1831,6 +1831,14 @@ namespace LibRender2
 			}
 			try
 			{
+				if (SceneLights.Lights.Count == 0)
+				{
+					// No dynamic lamps in the route: skip the 16 KB UBO upload and its
+					// fence rotation, which otherwise runs on every single frame.
+					shader.SetSceneLightCount(0);
+					shader.SetUseFroxels(false);
+					return;
+				}
 				if (sceneLightBuffer == null)
 				{
 					EnsureSceneLightBuffer();
