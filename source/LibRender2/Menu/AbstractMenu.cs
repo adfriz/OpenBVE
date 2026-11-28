@@ -651,12 +651,12 @@ namespace LibRender2.Menu
 
 				form.AddDivider();
 
-				form.AddSlider("Azimuth (Phi)", System.Math.Max(-180.0, System.Math.Min(180.0, CurrentOptions.LightAzimuth)), -180.0, 180.0, "0°").OnChanged((s, v) =>
+				form.AddScrub("Azimuth (Phi)", (float)System.Math.Max(-180.0, System.Math.Min(180.0, CurrentOptions.LightAzimuth)), -180f, 180f, 1f, "0°").OnChanged((s, v) =>
 				{
 					CurrentOptions.LightAzimuth = v;
 					ApplySunDirection();
 				});
-				form.AddSlider("Elevation (Theta)", System.Math.Max(-90.0, System.Math.Min(90.0, CurrentOptions.LightElevation)), -90.0, 90.0, "0°").OnChanged((s, v) =>
+				form.AddScrub("Elevation (Theta)", (float)System.Math.Max(-90.0, System.Math.Min(90.0, CurrentOptions.LightElevation)), -90f, 90f, 1f, "0°").OnChanged((s, v) =>
 				{
 					CurrentOptions.LightElevation = v;
 					ApplySunDirection();
