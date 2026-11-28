@@ -105,6 +105,44 @@ namespace LibRender2.Primitives
 			if (scrub != null) scrub.CommitEdit();
 		}
 
+		private float TextWidth(string text)
+		{
+			if (Renderer == null || Renderer.Fonts == null) return 0f;
+			return GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, text);
+		}
+
+		private float TextStartX(string text)
+		{
+			return (float)System.Math.Max(Location.X, Location.X + (Size.X - TextWidth(text)) * 0.5);
+		}
+
+		/// <summary>Closest insertion point to a screen X, measured per glyph when a font is available.</summary>
+		private int CaretFromX(int x)
+		{
+			if (string.IsNullOrEmpty(input)) return 0;
+			float start = TextStartX(input);
+			if (Renderer == null || Renderer.Fonts == null)
+			{
+				float step = (float)(Size.X / (input.Length + 1f));
+				int rough = (int)System.Math.Round((x - start) / step);
+				return System.Math.Max(0, System.Math.Min(input.Length, rough));
+			}
+			float cursor = start;
+			float bestDistance = float.MaxValue;
+			int best = input.Length;
+			for (int i = 0; i <= input.Length; i++)
+			{
+				float distance = System.Math.Abs(x - cursor);
+				if (distance < bestDistance)
+				{
+					bestDistance = distance;
+					best = i;
+				}
+				if (i < input.Length) cursor += GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, input[i].ToString());
+			}
+			return best;
+		}
+
 		private bool InArrowZone(int x, bool left, bool hovered)
 		{
 			if (!hovered) return false;
@@ -140,6 +178,11 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible || !Enabled) return;
 			bool hovered = x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
+			if (!hovered)
+			{
+				CommitEdit();
+				return;
+			}
 			if (InArrowZone(x, true, hovered))
 			{
 				pressedArrow = 0;
@@ -150,6 +193,13 @@ namespace LibRender2.Primitives
 			{
 				pressedArrow = 1;
 				Step(1f);
+				return;
+			}
+			if (IsEditing)
+			{
+				Caret = CaretFromX(x);
+				replaceOnNextKey = false;
+				FocusedControl = this;
 				return;
 			}
 			CommitEdit();
@@ -313,8 +363,7 @@ namespace LibRender2.Primitives
 
 			string text = IsEditing ? input.Insert(Caret, "|") : Value.ToString(ValueFormat, System.Globalization.CultureInfo.CurrentCulture);
 			Color128 textColor = dimmed ? GLTheme.DimmedText : Color128.White;
-			float textWidth = GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, text);
-			float textX = (float)System.Math.Max(Location.X, Location.X + (Size.X - textWidth) * 0.5);
+			float textX = TextStartX(text);
 			float textY = (float)(Location.Y + (Size.Y - GLTextUtils.MeasureHeight(Renderer.Fonts.NormalFont, text)) * 0.5);
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, text,
 				new Vector2(textX, textY), TextAlignment.TopLeft, textColor);
