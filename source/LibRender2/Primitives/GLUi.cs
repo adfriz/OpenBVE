@@ -39,6 +39,16 @@ namespace LibRender2.Primitives
 				ValueFormat = format
 			};
 
+		public static GLScrubControl Scrub(BaseRenderer renderer, float value, float minimum, float maximum, float increment, string format = "0.00")
+			=> new GLScrubControl(renderer)
+			{
+				Value = value,
+				Minimum = minimum,
+				Maximum = maximum,
+				Increment = increment,
+				ValueFormat = format
+			};
+
 		/// <summary>Unknown selections fall back to the given value.</summary>
 		public static GLBoundDropdown<T> Dropdown<T>(BaseRenderer renderer, IEnumerable<T> values, T selected,
 			Func<T, string> format = null, T fallback = default(T))
