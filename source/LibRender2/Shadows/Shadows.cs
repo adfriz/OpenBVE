@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using LibRender2.Objects;
@@ -404,7 +404,7 @@ namespace LibRender2.ShadowMapping
 				if (state.Matricies != null && state.Matricies.Length > 0)
 				{
 					DepthShader.SetCurrentAnimationMatricies(state);
-					GL.BindBufferBase(BufferTarget.UniformBuffer, 0, state.MatrixBufferIndex);
+					UniformBufferStore.Bind(0, state.MatrixBufferIndex);
 				}
 
 				VertexArrayObject vao = (VertexArrayObject)face.Object.Prototype.Mesh.VAO;

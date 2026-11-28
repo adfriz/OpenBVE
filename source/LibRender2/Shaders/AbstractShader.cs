@@ -43,7 +43,7 @@ namespace LibRender2.Shaders
 		internal readonly BaseRenderer Renderer;
 
 		internal bool IsActive;
-		public AbstractShader(BaseRenderer renderer, string vertexShaderName, string fragmentShaderName, bool isFromStream, bool fragColor)
+		public AbstractShader(BaseRenderer renderer, string vertexShaderName, string fragmentShaderName, bool isFromStream, bool fragColor, bool useGlsl430 = false)
 		{
 			Handle = GL.CreateProgram();
 			Renderer = renderer;
@@ -56,7 +56,7 @@ namespace LibRender2.Shaders
 					{
 						using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
 						{
-							LoadShader(ResolveIncludes(reader.ReadToEnd(), null), ShaderType.VertexShader);
+							LoadShader(ApplyVersion(ResolveIncludes(reader.ReadToEnd(), null), useGlsl430), ShaderType.VertexShader);
 						}
 					}
 				}
@@ -66,15 +66,15 @@ namespace LibRender2.Shaders
 					{
 						using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
 						{
-							LoadShader(ResolveIncludes(reader.ReadToEnd(), null), ShaderType.FragmentShader);
+							LoadShader(ApplyVersion(ResolveIncludes(reader.ReadToEnd(), null), useGlsl430), ShaderType.FragmentShader);
 						}
 					}
 				}
 			}
 			else
 			{
-				LoadShader(ResolveIncludes(File.ReadAllText(vertexShaderName, Encoding.UTF8), Path.GetDirectoryName(vertexShaderName)), ShaderType.VertexShader);
-				LoadShader(ResolveIncludes(File.ReadAllText(fragmentShaderName, Encoding.UTF8), Path.GetDirectoryName(fragmentShaderName)), ShaderType.FragmentShader);
+				LoadShader(ApplyVersion(ResolveIncludes(File.ReadAllText(vertexShaderName, Encoding.UTF8), Path.GetDirectoryName(vertexShaderName)), useGlsl430), ShaderType.VertexShader);
+				LoadShader(ApplyVersion(ResolveIncludes(File.ReadAllText(fragmentShaderName, Encoding.UTF8), Path.GetDirectoryName(fragmentShaderName)), useGlsl430), ShaderType.FragmentShader);
 			}
 			GL.AttachShader(Handle, VertexShader);
 			GL.AttachShader(Handle, FragmentShader);
@@ -105,6 +105,19 @@ namespace LibRender2.Shaders
 		/// <param name="source">Shader source code, possibly containing include directives</param>
 		/// <param name="baseDirectory">Directory the parent shader lives in, or null for embedded resources</param>
 		/// <returns>The source with all includes expanded in place</returns>
+		/// <summary>Swaps the GLSL 410 header for 430 on contexts that support SSBOs</summary>
+		private static string ApplyVersion(string source, bool useGlsl430)
+		{
+			if (!useGlsl430)
+			{
+				return source;
+			}
+			const string header = "#version 410 core";
+			return source.StartsWith(header, StringComparison.Ordinal)
+				? "#version 430 core" + source.Substring(header.Length)
+				: source;
+		}
+
 		internal static string ResolveIncludes(string source, string baseDirectory)
 		{
 			return ResolveIncludes(source, baseDirectory, 0);

@@ -8,41 +8,65 @@ using OpenTK.Graphics.OpenGL;
 namespace LibRender2
 {
 	/// <summary>
-	/// Uniform buffer which is mapped once on GL 4.4+, so per-frame updates are a memcpy with no
-	/// buffer bind or reallocation. On GL 4.1 it falls back to BufferData/BufferSubData.
+	/// Uniform buffer mapped once on GL 4.4+. Three rotating regions with fences keep the CPU
+	/// from overwriting data the GPU is still reading. GL 4.1 uses BufferData/BufferSubData.
 	/// </summary>
 	public sealed class PersistentUniformBuffer : IDisposable
 	{
+		private const int RegionCount = 3;
+
 		private readonly BufferTarget target;
-		private IntPtr mapped;
+		private readonly int[] handles = new int[RegionCount];
+		private readonly IntPtr[] mapped = new IntPtr[RegionCount];
+		private readonly IntPtr[] fences = new IntPtr[RegionCount];
+		private readonly bool[] written = new bool[RegionCount];
+		private int current;
 		private bool persistent;
 		private bool disposed;
 
-		public int Handle { get; private set; }
+		/// <summary>Stable buffer identity (first region) for registry keys</summary>
+		public int Handle
+		{
+			get { return handles[0]; }
+		}
+
 		public int Capacity { get; private set; }
 
-		internal PersistentUniformBuffer(GlCapabilities capabilities, int capacityBytes, BufferTarget target)
+		internal PersistentUniformBuffer(GlCapabilities capabilities, int capacityBytes, BufferTarget target, bool allowPersistent = true)
 		{
 			this.target = target;
 			Capacity = Math.Max(1, capacityBytes);
-			Handle = GL.GenBuffer();
+			int count = allowPersistent && capabilities != null && capabilities.IsAtLeast(4, 4) ? RegionCount : 1;
+			bool named = BufferSupport.DirectStateAccess;
+			bool ok = true;
 
-			if (capabilities != null && capabilities.IsAtLeast(4, 4))
+			if (count == RegionCount)
 			{
-				GL.BindBuffer(target, Handle);
-				GL.BufferStorage(target, Capacity, IntPtr.Zero,
-					BufferStorageFlags.MapWriteBit | BufferStorageFlags.MapPersistentBit |
-					BufferStorageFlags.MapCoherentBit | BufferStorageFlags.DynamicStorageBit);
-				mapped = GL.MapBufferRange(target, IntPtr.Zero, Capacity,
-					BufferAccessMask.MapWriteBit | BufferAccessMask.MapPersistentBit | BufferAccessMask.MapCoherentBit);
-				GL.BindBuffer(target, 0);
-				if (mapped == IntPtr.Zero)
+				BufferStorageFlags storageFlags = BufferStorageFlags.MapWriteBit | BufferStorageFlags.MapPersistentBit |
+					BufferStorageFlags.MapCoherentBit | BufferStorageFlags.DynamicStorageBit;
+				BufferAccessMask access = BufferAccessMask.MapWriteBit | BufferAccessMask.MapPersistentBit | BufferAccessMask.MapCoherentBit;
+				for (int i = 0; i < count; i++)
 				{
-					// Driver refused the mapping - undo the immutable store and use the GL 4.1 path.
-					GL.DeleteBuffer(Handle);
-					Handle = GL.GenBuffer();
+					handles[i] = GL.GenBuffer();
+					if (named)
+					{
+						GL.NamedBufferStorage(handles[i], Capacity, IntPtr.Zero, storageFlags);
+						mapped[i] = GL.MapNamedBufferRange(handles[i], IntPtr.Zero, Capacity, access);
+					}
+					else
+					{
+						GL.BindBuffer(target, handles[i]);
+						GL.BufferStorage(target, Capacity, IntPtr.Zero, storageFlags);
+						mapped[i] = GL.MapBufferRange(target, IntPtr.Zero, Capacity, access);
+						GL.BindBuffer(target, 0);
+					}
+					if (mapped[i] == IntPtr.Zero)
+					{
+						ok = false;
+						break;
+					}
 				}
-				else
+				if (ok)
 				{
 					persistent = true;
 				}
@@ -50,10 +74,83 @@ namespace LibRender2
 
 			if (!persistent)
 			{
-				GL.BindBuffer(target, Handle);
-				GL.BufferData(target, Capacity, IntPtr.Zero, BufferUsageHint.DynamicDraw);
-				GL.BindBuffer(target, 0);
+				if (count == RegionCount)
+				{
+					for (int i = 0; i < count; i++)
+					{
+						if (handles[i] != 0)
+						{
+							GL.DeleteBuffer(handles[i]);
+							handles[i] = 0;
+						}
+					}
+					count = 1;
+				}
+				for (int i = 0; i < count; i++)
+				{
+					if (handles[i] == 0)
+					{
+						handles[i] = GL.GenBuffer();
+					}
+					if (named)
+					{
+						GL.NamedBufferData(handles[i], Capacity, IntPtr.Zero, BufferUsageHint.DynamicDraw);
+					}
+					else
+					{
+						GL.BindBuffer(target, handles[i]);
+						GL.BufferData(target, Capacity, IntPtr.Zero, BufferUsageHint.DynamicDraw);
+						GL.BindBuffer(target, 0);
+					}
+				}
 			}
+		}
+
+		/// <summary>Binds the active region to a uniform buffer binding point</summary>
+		public void Bind(int bindingPoint)
+		{
+			GL.BindBufferBase(target, bindingPoint, handles[current]);
+		}
+
+		/// <summary>Binds the active region to its buffer target (used for indirect draws)</summary>
+		public void BindRaw()
+		{
+			GL.BindBuffer(target, handles[current]);
+		}
+
+		/// <summary>Rotates regions, waiting on the fence guarding the one about to be reused</summary>
+		private void Rotate()
+		{
+			int previous = current;
+			current = (current + 1) % RegionCount;
+			if (fences[current] != IntPtr.Zero)
+			{
+				Wait(fences[current]);
+				GL.DeleteSync(fences[current]);
+				fences[current] = IntPtr.Zero;
+			}
+			if (written[previous] && fences[previous] == IntPtr.Zero)
+			{
+				fences[previous] = GL.FenceSync(SyncCondition.SyncGpuCommandsComplete, WaitSyncFlags.None);
+			}
+			written[current] = true;
+		}
+
+		private static void Wait(IntPtr sync)
+		{
+			for (int i = 0; i < 64; i++)
+			{
+				WaitSyncStatus status = GL.ClientWaitSync(sync, ClientWaitSyncFlags.SyncFlushCommandsBit, 1000);
+				if (status == WaitSyncStatus.AlreadySignaled || status == WaitSyncStatus.ConditionSatisfied)
+				{
+					return;
+				}
+				if (status == WaitSyncStatus.WaitFailed)
+				{
+					break;
+				}
+			}
+			GL.Finish();
 		}
 
 		internal unsafe void Upload(Matrix4[] matrices)
@@ -69,15 +166,23 @@ namespace LibRender2
 			}
 			if (persistent)
 			{
+				Rotate();
 				fixed (Matrix4* source = matrices)
 				{
-					System.Buffer.MemoryCopy(source, (void*)mapped, bytes, bytes);
+					System.Buffer.MemoryCopy(source, (void*)mapped[current], bytes, bytes);
 				}
 				return;
 			}
-			GL.BindBuffer(target, Handle);
-			GL.BufferSubData(target, IntPtr.Zero, bytes, matrices);
-			GL.BindBuffer(target, 0);
+			if (BufferSupport.DirectStateAccess)
+			{
+				GL.NamedBufferSubData(Handle, IntPtr.Zero, bytes, matrices);
+			}
+			else
+			{
+				GL.BindBuffer(target, Handle);
+				GL.BufferSubData(target, IntPtr.Zero, bytes, matrices);
+				GL.BindBuffer(target, 0);
+			}
 		}
 
 		/// <summary>Uploads raw floats, used by the PBR material block (one memcpy on GL 4.4+).</summary>
@@ -94,28 +199,82 @@ namespace LibRender2
 			}
 			if (persistent)
 			{
+				Rotate();
 				fixed (float* source = values)
 				{
-					System.Buffer.MemoryCopy(source, (void*)mapped, bytes, bytes);
+					System.Buffer.MemoryCopy(source, (void*)mapped[current], bytes, bytes);
 				}
 				return;
 			}
-			GL.BindBuffer(target, Handle);
-			GL.BufferSubData(target, IntPtr.Zero, bytes, values);
-			GL.BindBuffer(target, 0);
+			if (BufferSupport.DirectStateAccess)
+			{
+				GL.NamedBufferSubData(Handle, IntPtr.Zero, bytes, values);
+			}
+			else
+			{
+				GL.BindBuffer(target, Handle);
+				GL.BufferSubData(target, IntPtr.Zero, bytes, values);
+				GL.BindBuffer(target, 0);
+			}
+		}
+
+		/// <summary>Uploads unsigned integers, used by the froxel light-list blocks.</summary>
+		public unsafe void Upload(uint[] values)
+		{
+			if (values == null || values.Length == 0)
+			{
+				return;
+			}
+			int bytes = values.Length * sizeof(uint);
+			if (bytes > Capacity)
+			{
+				throw new InvalidOperationException("Uniform buffer is too small for the supplied data.");
+			}
+			if (persistent)
+			{
+				Rotate();
+				fixed (uint* source = values)
+				{
+					System.Buffer.MemoryCopy(source, (void*)mapped[current], bytes, bytes);
+				}
+				return;
+			}
+			if (BufferSupport.DirectStateAccess)
+			{
+				GL.NamedBufferSubData(Handle, IntPtr.Zero, bytes, values);
+			}
+			else
+			{
+				GL.BindBuffer(target, Handle);
+				GL.BufferSubData(target, IntPtr.Zero, bytes, values);
+				GL.BindBuffer(target, 0);
+			}
 		}
 
 		public void Dispose()
 		{
 			if (!disposed)
 			{
-				if (persistent)
+				for (int i = 0; i < RegionCount; i++)
 				{
-					GL.BindBuffer(target, Handle);
-					GL.UnmapBuffer(target);
-					GL.BindBuffer(target, 0);
+					if (fences[i] != IntPtr.Zero)
+					{
+						GL.DeleteSync(fences[i]);
+						fences[i] = IntPtr.Zero;
+					}
+					if (handles[i] == 0)
+					{
+						continue;
+					}
+					if (persistent && mapped[i] != IntPtr.Zero)
+					{
+						GL.BindBuffer(target, handles[i]);
+						GL.UnmapBuffer(target);
+						GL.BindBuffer(target, 0);
+					}
+					GL.DeleteBuffer(handles[i]);
+					handles[i] = 0;
 				}
-				GL.DeleteBuffer(Handle);
 				disposed = true;
 				GC.SuppressFinalize(this);
 			}
@@ -143,6 +302,16 @@ namespace LibRender2
 				buffers[buffer.Handle] = buffer;
 			}
 			buffer.Upload(matrices);
+		}
+
+		/// <summary>Binds a registered buffer's active region to a binding point</summary>
+		public static void Bind(int bindingPoint, int handle)
+		{
+			PersistentUniformBuffer buffer;
+			if (buffers.TryGetValue(handle, out buffer))
+			{
+				buffer.Bind(bindingPoint);
+			}
 		}
 
 		public static void DisposeAll()

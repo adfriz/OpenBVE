@@ -66,7 +66,7 @@ namespace LibRender2.Shaders
 		/// <param name="vertexShaderName">file path and name to vertex shader source</param>
 		/// <param name="fragmentShaderName">file path and name to fragment shader source</param>
 		/// <param name="isFromStream"></param>
-		public Shader(BaseRenderer Renderer, string vertexShaderName, string fragmentShaderName, bool isFromStream = false) : base(Renderer, vertexShaderName, fragmentShaderName, isFromStream, true)
+		public Shader(BaseRenderer Renderer, string vertexShaderName, string fragmentShaderName, bool isFromStream = false, bool useGlsl430 = false) : base(Renderer, vertexShaderName, fragmentShaderName, isFromStream, true, useGlsl430)
 		{
 			uShadowEnabledLocation = GL.GetUniformLocation(Handle, "uShadowEnabled");
 			uShadowStrengthLocation = GL.GetUniformLocation(Handle, "uShadowStrength");
@@ -121,6 +121,23 @@ namespace LibRender2.Shaders
 			if (pbrMaterialBlockIndex != -1)
 			{
 				GL.UniformBlockBinding(Handle, pbrMaterialBlockIndex, 2);
+			}
+			// Dynamic light UBO at binding 3.
+			int sceneLightBlockIndex = GL.GetUniformBlockIndex(Handle, "uSceneLights");
+			if (sceneLightBlockIndex != -1)
+			{
+				GL.UniformBlockBinding(Handle, sceneLightBlockIndex, 3);
+			}
+			// Froxel grid at 4, compacted light indices at 5.
+			int froxelGridIndex = GL.GetUniformBlockIndex(Handle, "uFroxelGrid");
+			if (froxelGridIndex != -1)
+			{
+				GL.UniformBlockBinding(Handle, froxelGridIndex, 4);
+			}
+			int froxelIndicesIndex = GL.GetUniformBlockIndex(Handle, "uFroxelIndices");
+			if (froxelIndicesIndex != -1)
+			{
+				GL.UniformBlockBinding(Handle, froxelIndicesIndex, 5);
 			}
 			uLightSpaceMatrixLocations = new[] { uLightSpaceMatrix0Location, uLightSpaceMatrix1Location, uLightSpaceMatrix2Location, uLightSpaceMatrix3Location };
 			uShadowMapLocations = new[] { uShadowMap0Location1, uShadowMap1Location1, uShadowMap2Location1, uShadowMap3Location1 };
@@ -188,6 +205,10 @@ namespace LibRender2.Shaders
 				LightDiffuse = (short)GL.GetUniformLocation(Handle, "uLight.diffuse"),
 				LightSpecular = (short)GL.GetUniformLocation(Handle, "uLight.specular"),
 				LightModel = (short)GL.GetUniformLocation(Handle, "uLight.lightModel"),
+				SceneLightCount = (short)GL.GetUniformLocation(Handle, "uSceneLightCount"),
+				UseFroxels = (short)GL.GetUniformLocation(Handle, "uUseFroxels"),
+				FroxelViewport = (short)GL.GetUniformLocation(Handle, "uFroxelViewport"),
+				FroxelDepthRange = (short)GL.GetUniformLocation(Handle, "uFroxelDepthRange"),
 				MaterialAmbient = (short)GL.GetUniformLocation(Handle, "uMaterial.ambient"),
 				MaterialDiffuse = (short)GL.GetUniformLocation(Handle, "uMaterial.diffuse"),
 				MaterialSpecular = (short)GL.GetUniformLocation(Handle, "uMaterial.specular"),
@@ -235,6 +256,14 @@ namespace LibRender2.Shaders
 				EnvMap = (short)GL.GetUniformLocation(Handle, "uEnvMap"),
 				EnvMaxLod = (short)GL.GetUniformLocation(Handle, "uEnvMaxLod"),
 				HasEnv = (short)GL.GetUniformLocation(Handle, "uHasEnv"),
+				TextureArray = (short)GL.GetUniformLocation(Handle, "uTextureArray"),
+				UseTextureArray = (short)GL.GetUniformLocation(Handle, "uUseTextureArray"),
+				TextureLayer = (short)GL.GetUniformLocation(Handle, "uTextureLayer"),
+				DfgLut = (short)GL.GetUniformLocation(Handle, "uDfgLut"),
+				PrefilteredEnv = (short)GL.GetUniformLocation(Handle, "uPrefilteredEnv"),
+				HasDfgLut = (short)GL.GetUniformLocation(Handle, "uHasDfgLut"),
+				HasPrefilteredEnv = (short)GL.GetUniformLocation(Handle, "uHasPrefilteredEnv"),
+				CubeMaxLod = (short)GL.GetUniformLocation(Handle, "uCubeMaxLod"),
 				CameraWorldPos = (short)GL.GetUniformLocation(Handle, "uCameraWorldPos"),
 				PBRTransmission = (short)GL.GetUniformLocation(Handle, "uPBRTransmission"),
 				PBRIor = (short)GL.GetUniformLocation(Handle, "uPBRIor"),
@@ -370,6 +399,42 @@ namespace LibRender2.Shaders
 			GL.ProgramUniform4(Handle, UniformLayout.LightModel, (float)LightModel.X, (float)LightModel.Y, (float)LightModel.Z, (float)LightModel.W);
 		}
 
+		/// <summary>Sets the number of active dynamic scene lights</summary>
+		public void SetSceneLightCount(int count)
+		{
+			if (UniformLayout.SceneLightCount >= 0)
+			{
+				GL.ProgramUniform1(Handle, UniformLayout.SceneLightCount, count);
+			}
+		}
+
+		/// <summary>Enables or disables the froxel light list</summary>
+		public void SetUseFroxels(bool use)
+		{
+			if (UniformLayout.UseFroxels >= 0)
+			{
+				GL.ProgramUniform1(Handle, UniformLayout.UseFroxels, use ? 1 : 0);
+			}
+		}
+
+		/// <summary>Sets the viewport size used to map fragments to froxel tiles</summary>
+		public void SetFroxelViewport(float width, float height)
+		{
+			if (UniformLayout.FroxelViewport >= 0)
+			{
+				GL.ProgramUniform2(Handle, UniformLayout.FroxelViewport, width, height);
+			}
+		}
+
+		/// <summary>Sets the near/far distances of the exponential froxel slices</summary>
+		public void SetFroxelDepthRange(float near, float far)
+		{
+			if (UniformLayout.FroxelDepthRange >= 0)
+			{
+				GL.ProgramUniform2(Handle, UniformLayout.FroxelDepthRange, near, far);
+			}
+		}
+
 		public void SetMaterialAmbient(Color32 MaterialAmbient)
 		{
 			GL.ProgramUniform4(Handle, UniformLayout.MaterialAmbient, MaterialAmbient.R / 255.0f, MaterialAmbient.G / 255.0f, MaterialAmbient.B / 255.0f, MaterialAmbient.A / 255.0f);
@@ -476,6 +541,48 @@ namespace LibRender2.Shaders
 		public void SetHasEnv(bool hasEnv)
 		{
 			if (UniformLayout.HasEnv >= 0) GL.ProgramUniform1(Handle, UniformLayout.HasEnv, hasEnv ? 1 : 0);
+		}
+
+		/// <summary>Binds the world texture array sampler</summary>
+		public void SetTextureArrayUnit(int unit)
+		{
+			if (UniformLayout.TextureArray >= 0) GL.ProgramUniform1(Handle, UniformLayout.TextureArray, unit);
+		}
+
+		/// <summary>Selects array sampling instead of the 2D albedo sampler</summary>
+		public void SetUseTextureArray(bool use)
+		{
+			if (UniformLayout.UseTextureArray >= 0) GL.ProgramUniform1(Handle, UniformLayout.UseTextureArray, use ? 1 : 0);
+		}
+
+		/// <summary>Selects the array layer used by the next draws</summary>
+		public void SetTextureLayer(int layer)
+		{
+			if (UniformLayout.TextureLayer >= 0) GL.ProgramUniform1(Handle, UniformLayout.TextureLayer, layer);
+		}
+
+		/// <summary>Binds the split-sum BRDF LUT sampler</summary>
+		public void SetDfgLutUnit(int unit)
+		{
+			if (UniformLayout.HasDfgLut >= 0)
+			{
+				GL.ProgramUniform1(Handle, UniformLayout.HasDfgLut, 1);
+			}
+			if (UniformLayout.DfgLut >= 0) GL.ProgramUniform1(Handle, UniformLayout.DfgLut, unit);
+		}
+
+		/// <summary>Binds the prefiltered environment cubemap sampler</summary>
+		public void SetPrefilteredEnvUnit(int unit, float maxLod)
+		{
+			if (UniformLayout.PrefilteredEnv >= 0) GL.ProgramUniform1(Handle, UniformLayout.PrefilteredEnv, unit);
+			if (UniformLayout.HasPrefilteredEnv >= 0) GL.ProgramUniform1(Handle, UniformLayout.HasPrefilteredEnv, 1);
+			if (UniformLayout.CubeMaxLod >= 0) GL.ProgramUniform1(Handle, UniformLayout.CubeMaxLod, maxLod);
+		}
+
+		/// <summary>Disables the prefiltered environment cubemap</summary>
+		public void SetNoPrefilteredEnv()
+		{
+			if (UniformLayout.HasPrefilteredEnv >= 0) GL.ProgramUniform1(Handle, UniformLayout.HasPrefilteredEnv, 0);
 		}
 
 		public void SetCameraWorldPos(Vector3 position)

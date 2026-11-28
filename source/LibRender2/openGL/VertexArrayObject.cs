@@ -32,6 +32,12 @@ namespace LibRender2
 			}
 		}
 
+		/// <summary>Index format used by this VAO</summary>
+		public DrawElementsType IndexType
+		{
+			get { return ibo is IndexBufferObjectUI ? DrawElementsType.UnsignedInt : DrawElementsType.UnsignedShort; }
+		}
+
 		/// <summary>
 		/// Binds the VAO ready for use
 		/// </summary>
