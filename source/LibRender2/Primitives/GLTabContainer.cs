@@ -15,7 +15,7 @@ namespace LibRender2.Primitives
 
                 public float TabHeaderHeight = 30f;
                 public Color128 SelectedTabColor = GLTheme.Accent;
-                public Color128 InactiveTabColor = new Color128(0.15f, 0.15f, 0.15f, 1.0f);
+                public Color128 InactiveTabColor = GLTheme.ControlBackground;
                 public Color128 HoverTabColor = new Color128(0.2f, 0.2f, 0.24f, 1.0f);
                 public Color128 ContentBackgroundColor = new Color128(0.1f, 0.1f, 0.12f, 1.0f);
                 /// <summary>Horizontal padding on each side of a tab title (tabs are content-sized, Blender-style)</summary>
@@ -77,15 +77,7 @@ namespace LibRender2.Primitives
                 {
                         float avail = width - TabPadding * 2f;
                         if (avail <= 0f) return "";
-                        if ((float)Renderer.Fonts.NormalFont.MeasureString(title).X <= avail) return title;
-                        const string dots = "...";
-                        if ((float)Renderer.Fonts.NormalFont.MeasureString(dots).X > avail) return "";
-                        string trimmed = title;
-                        while (trimmed.Length > 1 && (float)Renderer.Fonts.NormalFont.MeasureString(trimmed + dots).X > avail)
-                        {
-                                trimmed = trimmed.Substring(0, trimmed.Length - 1);
-                        }
-                        return trimmed + dots;
+                        return GLTextUtils.Truncate(Renderer.Fonts.NormalFont, title, avail);
                 }
 
                 /// <summary>Returns the tab index under the given x co-ordinate, or -1</summary>

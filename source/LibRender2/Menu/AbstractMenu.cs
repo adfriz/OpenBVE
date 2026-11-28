@@ -357,17 +357,9 @@ namespace LibRender2.Menu
 				var vsyncRow = CreateRow("Vertical Synchronization");
 				var vsyncToggle = new GLToggle(Renderer) { Checked = CurrentOptions.VerticalSynchronization, Text = "" };
 				var fpsRow = CreateRow("FPS Limit");
-				var fpsDropdown = new GLDropdown(Renderer);
-				fpsDropdown.Items.AddRange(new[] { "Unlimited", "30", "60", "120", "240" });
 				int[] fpsPresets = { 0, 30, 60, 120, 240 };
-				switch (FPSLimitValue)
-				{
-					case 30: fpsDropdown.SelectedIndex = 1; break;
-					case 60: fpsDropdown.SelectedIndex = 2; break;
-					case 120: fpsDropdown.SelectedIndex = 3; break;
-					case 240: fpsDropdown.SelectedIndex = 4; break;
-					default: fpsDropdown.SelectedIndex = 0; break;
-				}
+				var fpsDropdown = new GLBoundDropdown<int>(Renderer, fpsPresets, v => v == 0 ? "Unlimited" : v.ToString());
+				fpsDropdown.Value = FPSLimitValue;
 				fpsDropdown.Enabled = !vsyncToggle.Checked;
 				vsyncToggle.ValueChanged += (s, e) =>
 				{
@@ -380,8 +372,7 @@ namespace LibRender2.Menu
 				};
 				fpsDropdown.SelectionChanged += (s, e) =>
 				{
-					if (fpsDropdown.SelectedIndex < 0 || fpsDropdown.SelectedIndex >= fpsPresets.Length) return;
-					FPSLimitValue = fpsPresets[fpsDropdown.SelectedIndex];
+					FPSLimitValue = fpsDropdown.Value;
 					Renderer.GameWindow.TargetRenderFrequency = FPSLimitValue > 0 ? FPSLimitValue : 0;
 				};
 				vsyncRow.Children.Add(vsyncToggle);
@@ -393,12 +384,11 @@ namespace LibRender2.Menu
 			if (host == HostApplication.OpenBve)
 			{
 				var scaleRow = CreateRow("UI Scale");
-				var scaleDropdown = new GLDropdown(Renderer);
-				scaleDropdown.Items.AddRange(new[] { "1x", "2x", "3x", "4x", "5x", "6x" });
-				scaleDropdown.SelectedIndex = CurrentOptions.UserInterfaceScaleFactor - 1;
+				var scaleDropdown = new GLBoundDropdown<int>(Renderer, new[] { 1, 2, 3, 4, 5, 6 }, v => v + "x");
+				scaleDropdown.Value = CurrentOptions.UserInterfaceScaleFactor;
 				scaleDropdown.SelectionChanged += (s, e) =>
 				{
-					CurrentOptions.UserInterfaceScaleFactor = scaleDropdown.SelectedIndex + 1;
+					CurrentOptions.UserInterfaceScaleFactor = scaleDropdown.Value;
 				};
 				scaleRow.Children.Add(scaleDropdown);
 				displayTab.Children.Add(scaleRow);
@@ -421,14 +411,11 @@ namespace LibRender2.Menu
 			qualityTab.Children.Add(interpRow);
 
 			var anisoRow = CreateRow("Anisotropic Filtering Level");
-			var anisoDropdown = new GLDropdown(Renderer);
-			anisoDropdown.Items.AddRange(new[] { "0", "2", "4", "8", "16" });
-			int currentAniso = CurrentOptions.AnisotropicFilteringLevel;
-			int selectAnisoIdx = anisoDropdown.Items.IndexOf(currentAniso.ToString());
-			if (selectAnisoIdx >= 0) anisoDropdown.SelectedIndex = selectAnisoIdx;
+			var anisoDropdown = new GLBoundDropdown<int>(Renderer, new[] { 0, 2, 4, 8, 16 });
+			anisoDropdown.Value = CurrentOptions.AnisotropicFilteringLevel;
 			anisoDropdown.SelectionChanged += (s, e) =>
 			{
-				int newAniso = int.Parse(anisoDropdown.Items[anisoDropdown.SelectedIndex]);
+				int newAniso = anisoDropdown.Value;
 				if (newAniso == CurrentOptions.AnisotropicFilteringLevel) return;
 				CurrentOptions.AnisotropicFilteringLevel = newAniso;
 				Renderer.TextureManager.UnloadAllTextures(false);
@@ -438,14 +425,11 @@ namespace LibRender2.Menu
 			qualityTab.Children.Add(anisoRow);
 
 			var aaRow = CreateRow("Antialiasing Level");
-			var aaDropdown = new GLDropdown(Renderer);
-			aaDropdown.Items.AddRange(new[] { "0", "2", "4", "8", "16" });
-			int currentAA = CurrentOptions.AntiAliasingLevel;
-			int selectAAIdx = aaDropdown.Items.IndexOf(currentAA.ToString());
-			if (selectAAIdx >= 0) aaDropdown.SelectedIndex = selectAAIdx;
+			var aaDropdown = new GLBoundDropdown<int>(Renderer, new[] { 0, 2, 4, 8, 16 });
+			aaDropdown.Value = CurrentOptions.AntiAliasingLevel;
 			aaDropdown.SelectionChanged += (s, e) =>
 			{
-				CurrentOptions.AntiAliasingLevel = int.Parse(aaDropdown.Items[aaDropdown.SelectedIndex]);
+				CurrentOptions.AntiAliasingLevel = aaDropdown.Value;
 			};
 			aaRow.Children.Add(aaDropdown);
 			qualityTab.Children.Add(aaRow);
@@ -606,29 +590,23 @@ namespace LibRender2.Menu
 			if (lightingTab != null)
 			{
 				var shadowResRow = CreateRow("Resolution");
-				var shadowResDropdown = new GLDropdown(Renderer);
-				shadowResDropdown.Items.AddRange(new[] { "Off", "Low (512)", "Medium (1024)", "High (2048)", "Ultra (4096)" });
-				switch (CurrentOptions.ShadowResolution)
-				{
-					case ShadowMapResolution.Off: shadowResDropdown.SelectedIndex = 0; break;
-					case ShadowMapResolution.Low: shadowResDropdown.SelectedIndex = 1; break;
-					case ShadowMapResolution.Medium: shadowResDropdown.SelectedIndex = 2; break;
-					case ShadowMapResolution.High: shadowResDropdown.SelectedIndex = 3; break;
-					case ShadowMapResolution.Ultra: shadowResDropdown.SelectedIndex = 4; break;
-					default: shadowResDropdown.SelectedIndex = 3; break;
-				}
+				var shadowResDropdown = new GLBoundDropdown<ShadowMapResolution>(Renderer,
+					new[] { ShadowMapResolution.Off, ShadowMapResolution.Low, ShadowMapResolution.Medium, ShadowMapResolution.High, ShadowMapResolution.Ultra },
+					v =>
+					{
+						switch (v)
+						{
+							case ShadowMapResolution.Off: return "Off";
+							case ShadowMapResolution.Low: return "Low (512)";
+							case ShadowMapResolution.Medium: return "Medium (1024)";
+							case ShadowMapResolution.High: return "High (2048)";
+							default: return "Ultra (4096)";
+						}
+					}) { SelectedIndex = 3 };
+				shadowResDropdown.Value = CurrentOptions.ShadowResolution;
 				shadowResDropdown.SelectionChanged += (s, e) =>
 				{
-					ShadowMapResolution res;
-					switch (shadowResDropdown.SelectedIndex)
-					{
-						case 0: res = ShadowMapResolution.Off; break;
-						case 1: res = ShadowMapResolution.Low; break;
-						case 2: res = ShadowMapResolution.Medium; break;
-						case 3: res = ShadowMapResolution.High; break;
-						case 4: res = ShadowMapResolution.Ultra; break;
-						default: return;
-					}
+					ShadowMapResolution res = shadowResDropdown.Value;
 					if (res == CurrentOptions.ShadowResolution) return;
 					CurrentOptions.ShadowResolution = res;
 					Renderer.ReloadShadowSettings();
@@ -637,29 +615,23 @@ namespace LibRender2.Menu
 				lightingTab.Children.Add(shadowResRow);
 
 				var shadowDistRow = CreateRow("Draw Distance");
-				var shadowDistDropdown = new GLDropdown(Renderer);
-				shadowDistDropdown.Items.AddRange(new[] { "Near (150m)", "Medium (300m)", "Far (500m)", "Very Far (800m)", "Viewing Distance" });
-				switch (CurrentOptions.ShadowDrawDistance)
-				{
-					case ShadowDistance.Near: shadowDistDropdown.SelectedIndex = 0; break;
-					case ShadowDistance.Medium: shadowDistDropdown.SelectedIndex = 1; break;
-					case ShadowDistance.Far: shadowDistDropdown.SelectedIndex = 2; break;
-					case ShadowDistance.VeryFar: shadowDistDropdown.SelectedIndex = 3; break;
-					case ShadowDistance.ViewingDistance: shadowDistDropdown.SelectedIndex = 4; break;
-					default: shadowDistDropdown.SelectedIndex = 1; break;
-				}
+				var shadowDistDropdown = new GLBoundDropdown<ShadowDistance>(Renderer,
+					new[] { ShadowDistance.Near, ShadowDistance.Medium, ShadowDistance.Far, ShadowDistance.VeryFar, ShadowDistance.ViewingDistance },
+					v =>
+					{
+						switch (v)
+						{
+							case ShadowDistance.Near: return "Near (150m)";
+							case ShadowDistance.Medium: return "Medium (300m)";
+							case ShadowDistance.Far: return "Far (500m)";
+							case ShadowDistance.VeryFar: return "Very Far (800m)";
+							default: return "Viewing Distance";
+						}
+					}) { SelectedIndex = 1 };
+				shadowDistDropdown.Value = CurrentOptions.ShadowDrawDistance;
 				shadowDistDropdown.SelectionChanged += (s, e) =>
 				{
-					ShadowDistance dist;
-					switch (shadowDistDropdown.SelectedIndex)
-					{
-						case 0: dist = ShadowDistance.Near; break;
-						case 1: dist = ShadowDistance.Medium; break;
-						case 2: dist = ShadowDistance.Far; break;
-						case 3: dist = ShadowDistance.VeryFar; break;
-						case 4: dist = ShadowDistance.ViewingDistance; break;
-						default: return;
-					}
+					ShadowDistance dist = shadowDistDropdown.Value;
 					if (dist == CurrentOptions.ShadowDrawDistance) return;
 					CurrentOptions.ShadowDrawDistance = dist;
 					Renderer.ReloadShadowSettings();
@@ -668,25 +640,13 @@ namespace LibRender2.Menu
 				lightingTab.Children.Add(shadowDistRow);
 
 				var shadowCascadeRow = CreateRow("Cascades");
-				var shadowCascadeDropdown = new GLDropdown(Renderer);
-				shadowCascadeDropdown.Items.AddRange(new[] { "2 Cascades", "3 Cascades", "4 Cascades" });
-				switch (CurrentOptions.ShadowCascades)
-				{
-					case ShadowCascadeCount.Two: shadowCascadeDropdown.SelectedIndex = 0; break;
-					case ShadowCascadeCount.Three: shadowCascadeDropdown.SelectedIndex = 1; break;
-					case ShadowCascadeCount.Four: shadowCascadeDropdown.SelectedIndex = 2; break;
-					default: shadowCascadeDropdown.SelectedIndex = 1; break;
-				}
+				var shadowCascadeDropdown = new GLBoundDropdown<ShadowCascadeCount>(Renderer,
+					new[] { ShadowCascadeCount.Two, ShadowCascadeCount.Three, ShadowCascadeCount.Four },
+					v => (int)v + " Cascades") { SelectedIndex = 1 };
+				shadowCascadeDropdown.Value = CurrentOptions.ShadowCascades;
 				shadowCascadeDropdown.SelectionChanged += (s, e) =>
 				{
-					ShadowCascadeCount cascades;
-					switch (shadowCascadeDropdown.SelectedIndex)
-					{
-						case 0: cascades = ShadowCascadeCount.Two; break;
-						case 1: cascades = ShadowCascadeCount.Three; break;
-						case 2: cascades = ShadowCascadeCount.Four; break;
-						default: return;
-					}
+					ShadowCascadeCount cascades = shadowCascadeDropdown.Value;
 					if (cascades == CurrentOptions.ShadowCascades) return;
 					CurrentOptions.ShadowCascades = cascades;
 					Renderer.ReloadShadowSettings();

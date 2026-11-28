@@ -24,7 +24,7 @@ namespace LibRender2.Primitives
                 {
                         IsVisible = true;
                         Size = new Vector2(120, 24);
-                        BackgroundColor = new Color128(0.15f, 0.15f, 0.15f, 1f);
+                        BackgroundColor = GLTheme.ControlBackground;
                 }
 
                 /// <summary>Wide enough for the value text plus the +/- buttons</summary>
@@ -33,9 +33,9 @@ namespace LibRender2.Primitives
                         get
                         {
                                 var font = Renderer.Fonts.NormalFont;
-                                float w = (float)font.MeasureString(Value.ToString(ValueFormat)).X;
-                                w = System.Math.Max(w, (float)font.MeasureString(Minimum.ToString(ValueFormat)).X);
-                                w = System.Math.Max(w, (float)font.MeasureString(Maximum.ToString(ValueFormat)).X);
+                                float w = GLTextUtils.MeasureWidth(font, Value.ToString(ValueFormat));
+                                w = System.Math.Max(w, GLTextUtils.MeasureWidth(font, Minimum.ToString(ValueFormat)));
+                                w = System.Math.Max(w, GLTextUtils.MeasureWidth(font, Maximum.ToString(ValueFormat)));
                                 return 8f + w + 8f + 34f;
                         }
                 }
@@ -44,17 +44,17 @@ namespace LibRender2.Primitives
                 {
                         if (!IsVisible) return;
                         bool dimmed = !Enabled;
-                        Color128 fieldBg = dimmed ? new Color128(0.08f, 0.08f, 0.08f, 1f)
-                                : IsPressed ? new Color128(0.22f, 0.22f, 0.26f, 1f) : BackgroundColor;
+                        Color128 fieldBg = dimmed ? GLTheme.PanelBackground
+                                : IsPressed ? GLTheme.ControlHover : BackgroundColor;
                         Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X - 34, Size.Y), 6f, fieldBg);
 
                         // Draw active/edit border
-                        Color128 borderColor = dimmed ? new Color128(0.25f, 0.25f, 0.25f, 1f)
+                        Color128 borderColor = dimmed ? GLTheme.ControlBorder
                                 : IsEditing ? Color128.Orange : GLTheme.Accent;
                         Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X - 34, 1.0), 4f, borderColor);
 
                         string textToDraw = IsEditing ? currentInputString + "|" : Value.ToString(ValueFormat);
-                        Color128 numTextColor = dimmed ? new Color128(0.45f, 0.45f, 0.45f, 1f) : Color128.White;
+                        Color128 numTextColor = dimmed ? GLTheme.DimmedText : Color128.White;
                         Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, textToDraw, new Vector2(Location.X + 8, Location.Y + 2), TextAlignment.TopLeft, numTextColor);
 
                         Vector2 upLoc = new Vector2(Location.X + Size.X - 32, Location.Y);

@@ -18,7 +18,7 @@ namespace LibRender2.Primitives
                 {
                         IsVisible = true;
                         Size = new Vector2(160, 24);
-                        BackgroundColor = new Color128(0.15f, 0.15f, 0.15f, 1f);
+                        BackgroundColor = GLTheme.ControlBackground;
                 }
 
                 /// <summary>Wide enough for the longest item plus the arrow indicator</summary>
@@ -30,7 +30,7 @@ namespace LibRender2.Primitives
                                 var font = Renderer.Fonts.NormalFont;
                                 foreach (string item in Items)
                                 {
-                                        float w = (float)font.MeasureString(item).X;
+                                        float w = GLTextUtils.MeasureWidth(font, item);
                                         if (w > maxItem) maxItem = w;
                                 }
                                 return 8f + maxItem + 22f;
@@ -50,14 +50,14 @@ namespace LibRender2.Primitives
                         if (!IsVisible) return;
                         bool dimmed = !Enabled;
                         // Draw main box
-                        Color128 boxBg = dimmed ? new Color128(0.08f, 0.08f, 0.08f, 1f)
-                                : Expanded ? new Color128(0.22f, 0.22f, 0.26f, 1f) : BackgroundColor;
+                        Color128 boxBg = dimmed ? GLTheme.PanelBackground
+                                : Expanded ? GLTheme.ControlHover : BackgroundColor;
                         Renderer.Rectangle.DrawRounded(null, Location, Size, 6f, boxBg);
                         // Draw border
-                        Color128 border = dimmed ? new Color128(0.25f, 0.25f, 0.25f, 1f) : GLTheme.Accent;
+                        Color128 border = dimmed ? GLTheme.ControlBorder : GLTheme.Accent;
                         Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X, 1.0), 4f, border);
                         // Draw arrow indicator
-                        Color128 arrowColor = dimmed ? new Color128(0.45f, 0.45f, 0.45f, 1f) : Color128.White;
+                        Color128 arrowColor = dimmed ? GLTheme.DimmedText : Color128.White;
                         float arrowX = (float)(Location.X + Size.X - 18);
                         float arrowY = (float)(Location.Y + (Size.Y - 5) / 2);
                         if (Expanded)
@@ -79,7 +79,7 @@ namespace LibRender2.Primitives
 
                         if (SelectedIndex >= 0 && SelectedIndex < Items.Count)
                         {
-                                Color128 textColor = dimmed ? new Color128(0.45f, 0.45f, 0.45f, 1f) : Color128.White;
+                                Color128 textColor = dimmed ? GLTheme.DimmedText : Color128.White;
                                 Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Items[SelectedIndex], new Vector2(Location.X + 8, Location.Y + 2), TextAlignment.TopLeft, textColor);
                         }
 

@@ -23,6 +23,16 @@ namespace LibRender2.Primitives
 		public static readonly Color128 IconHoverBackground = new Color128(0.24f, 0.27f, 0.31f, 0.85f);
 		/// <summary>Body of the dragged ghost card</summary>
 		public static readonly Color128 GhostBackground = new Color128(0.16f, 0.19f, 0.23f, 0.97f);
+		/// <summary>Background of disabled or recessed areas</summary>
+		public static readonly Color128 PanelBackground = new Color128(0.08f, 0.08f, 0.08f, 1f);
+		/// <summary>Default background of editable controls</summary>
+		public static readonly Color128 ControlBackground = new Color128(0.15f, 0.15f, 0.15f, 1f);
+		/// <summary>Background of a hovered or pressed control</summary>
+		public static readonly Color128 ControlHover = new Color128(0.22f, 0.22f, 0.26f, 1f);
+		/// <summary>Border of a disabled control</summary>
+		public static readonly Color128 ControlBorder = new Color128(0.25f, 0.25f, 0.25f, 1f);
+		/// <summary>Text colour for disabled controls</summary>
+		public static readonly Color128 DimmedText = new Color128(0.45f, 0.45f, 0.45f, 1f);
 
 		/// <summary>Height of one list or options row</summary>
 		public const float RowHeight = 24f;
