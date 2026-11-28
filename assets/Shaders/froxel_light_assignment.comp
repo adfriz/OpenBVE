@@ -1,0 +1,96 @@
+#version 430 core
+
+// CPU-free froxel light assignment. One invocation per froxel: count the lights
+// whose influence sphere touches the froxel AABB, reserve a contiguous range in
+// the global index list, then write the indices. Mirrors FroxelLightGrid.BuildBox.
+
+#define TILES_X 16
+#define TILES_Y 9
+#define SLICES 16
+#define FROXEL_COUNT 2304
+#define MAX_LIGHTS 256
+#define MAX_LIGHT_INDICES 4096
+
+layout(local_size_x = 64) in;
+
+layout(std140, binding = 3) uniform uSceneLights
+{
+	mat4 sceneLights[MAX_LIGHTS];
+};
+
+layout(std430, binding = 4) buffer uFroxelGrid
+{
+	uint froxelEntries[FROXEL_COUNT];
+	uint counter;
+};
+
+layout(std430, binding = 5) buffer uFroxelIndices
+{
+	uint froxelLightIndices[MAX_LIGHT_INDICES];
+};
+
+uniform int uLightCount;
+uniform vec2 uDepthRange;
+uniform vec2 uTanFov;
+
+bool Touches(int i, float x0, float x1, float y0, float y1, float zNear, float zFar)
+{
+	mat4 light = sceneLights[i];
+	if (light[3].w < 0.5)
+	{
+		return false;
+	}
+	vec3 center = light[0].xyz;
+	float radius = light[0].w > 0.0 ? light[0].w : uDepthRange.y;
+	vec3 closest = vec3(clamp(center.x, x0, x1), clamp(center.y, y0, y1), clamp(center.z, -zFar, -zNear));
+	vec3 delta = closest - center;
+	return dot(delta, delta) <= radius * radius;
+}
+
+void main()
+{
+	uint index = gl_GlobalInvocationID.x;
+	if (index >= FROXEL_COUNT)
+	{
+		return;
+	}
+
+	int k = int(index / uint(TILES_X * TILES_Y));
+	int rem = int(index % uint(TILES_X * TILES_Y));
+	int ty = rem / TILES_X;
+	int tx = rem % TILES_X;
+
+	float ratio = uDepthRange.y / max(uDepthRange.x, 1e-3);
+	float zNear = uDepthRange.x * exp(log(ratio) * float(k) / float(SLICES));
+	float zFar = uDepthRange.x * exp(log(ratio) * float(k + 1) / float(SLICES));
+	float halfWidth = max(zFar * uTanFov.x, 1e-4);
+	float halfHeight = max(zFar * uTanFov.y, 1e-4);
+	float x0 = (-1.0 + 2.0 * float(tx) / float(TILES_X)) * halfWidth;
+	float x1 = (-1.0 + 2.0 * float(tx + 1) / float(TILES_X)) * halfWidth;
+	float y0 = (-1.0 + 2.0 * float(ty) / float(TILES_Y)) * halfHeight;
+	float y1 = (-1.0 + 2.0 * float(ty + 1) / float(TILES_Y)) * halfHeight;
+
+	uint count = 0u;
+	for (int i = 0; i < uLightCount; ++i)
+	{
+		if (Touches(i, x0, x1, y0, y1, zNear, zFar))
+		{
+			count++;
+		}
+	}
+	count = min(count, 255u);
+	uint start = atomicAdd(counter, count);
+	froxelEntries[index] = (start & 0xFFFFu) | ((count & 0xFFFFu) << 16);
+
+	uint write = start;
+	for (int i = 0; i < uLightCount; ++i)
+	{
+		if (Touches(i, x0, x1, y0, y1, zNear, zFar))
+		{
+			if (write < MAX_LIGHT_INDICES)
+			{
+				froxelLightIndices[write++] = uint(i);
+			}
+		}
+	}
+}
