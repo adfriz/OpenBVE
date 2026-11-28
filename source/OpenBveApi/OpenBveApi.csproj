@@ -122,6 +122,8 @@
     <Compile Include="Graphics\Colors.Color96.cs" />
     <Compile Include="Graphics\Colors.Color128.cs" />
     <Compile Include="Graphics\Colors.MessageColors.cs" />
+    <Compile Include="Graphics\SceneLight.cs" />
+    <Compile Include="Graphics\SceneLightRegistry.cs" />
     <Compile Include="Interface\Input\Control.cs" />
     <Compile Include="Interface\Input\ControlMethod.cs" />
     <Compile Include="Interface\Input\DigitalControlState.cs" />
