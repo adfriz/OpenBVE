@@ -43,6 +43,12 @@ namespace LibRender2.Primitives
 
 		public override float DesiredWidth => 140f;
 
+		/// <summary>True once a press has turned into a real scrub drag.</summary>
+		public bool IsScrubbing => dragging && moved;
+
+		/// <summary>Step arrows are only shown while hovering and not scrubbing or typing.</summary>
+		public bool ShowStepArrows => CurrentlySelected && Enabled && !IsEditing && !IsScrubbing;
+
 		private void SetValue(float value, bool notify = true)
 		{
 			if (IntegerOnly) value = (float)Math.Round(value);
@@ -144,6 +150,8 @@ namespace LibRender2.Primitives
 				return;
 			}
 			CommitEdit();
+			hoveredArrow = -1;
+			pressedArrow = -1;
 			dragging = true;
 			moved = false;
 			pressX = x;
@@ -286,7 +294,7 @@ namespace LibRender2.Primitives
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, text,
 				new Vector2(textX, textY), TextAlignment.TopLeft, textColor);
 
-			if (CurrentlySelected && !dimmed && !IsEditing)
+			if (ShowStepArrows)
 			{
 				DrawArrowButton(true, ArrowState(0));
 				DrawArrowButton(false, ArrowState(1));
