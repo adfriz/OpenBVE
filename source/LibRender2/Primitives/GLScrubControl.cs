@@ -21,6 +21,8 @@ namespace LibRender2.Primitives
 		public bool IntegerOnly = false;
 		public bool ShowSlider = true;
 		public bool IsEditing = false;
+		/// <summary>Insertion point inside the edited text.</summary>
+		public int Caret { get; private set; }
 		public EventHandler ValueChanged;
 
 		private const float ArrowWidth = 14f;
@@ -88,6 +90,7 @@ namespace LibRender2.Primitives
 			CommitOtherField();
 			IsEditing = true;
 			input = Value.ToString(ValueFormat, System.Globalization.CultureInfo.CurrentCulture);
+			Caret = input.Length;
 			replaceOnNextKey = true;
 			FocusedControl = this;
 		}
@@ -189,9 +192,24 @@ namespace LibRender2.Primitives
 				CommitEdit();
 				return;
 			}
+			if (key == Key.Left) { replaceOnNextKey = false; if (Caret > 0) Caret--; return; }
+			if (key == Key.Right) { replaceOnNextKey = false; if (Caret < input.Length) Caret++; return; }
+			if (key == Key.Home) { replaceOnNextKey = false; Caret = 0; return; }
+			if (key == Key.End) { replaceOnNextKey = false; Caret = input.Length; return; }
 			if (key == Key.BackSpace)
 			{
-				if (input.Length > 0) input = input.Substring(0, input.Length - 1);
+				if (Caret > 0)
+				{
+					input = input.Remove(Caret - 1, 1);
+					Caret--;
+				}
+				replaceOnNextKey = false;
+				return;
+			}
+			if (key == Key.Delete)
+			{
+				if (Caret < input.Length) input = input.Remove(Caret, 1);
+				replaceOnNextKey = false;
 				return;
 			}
 			string character = "";
@@ -212,10 +230,16 @@ namespace LibRender2.Primitives
 				character = "-";
 			}
 			if (character.Length == 0) return;
-			string candidate = (replaceOnNextKey ? "" : input) + character;
+			if (replaceOnNextKey)
+			{
+				input = "";
+				Caret = 0;
+				replaceOnNextKey = false;
+			}
+			string candidate = input.Insert(Caret, character);
 			if (!GLTextUtils.IsValidNumber(candidate, IntegerOnly)) return;
 			input = candidate;
-			replaceOnNextKey = false;
+			Caret++;
 		}
 
 		private static void DrawArrow(BaseRenderer renderer, bool left, double x, double y, Color128 color)
@@ -287,9 +311,10 @@ namespace LibRender2.Primitives
 				: CurrentlySelected ? GLTheme.AccentHover : GLTheme.Accent;
 			Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X, 1f), 4f, border);
 
-			string text = IsEditing ? input + "|" : Value.ToString(ValueFormat, System.Globalization.CultureInfo.CurrentCulture);
+			string text = IsEditing ? input.Insert(Caret, "|") : Value.ToString(ValueFormat, System.Globalization.CultureInfo.CurrentCulture);
 			Color128 textColor = dimmed ? GLTheme.DimmedText : Color128.White;
-			float textX = (float)(Location.X + ArrowWidth + 4);
+			float textWidth = GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, text);
+			float textX = (float)System.Math.Max(Location.X, Location.X + (Size.X - textWidth) * 0.5);
 			float textY = (float)(Location.Y + (Size.Y - GLTextUtils.MeasureHeight(Renderer.Fonts.NormalFont, text)) * 0.5);
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, text,
 				new Vector2(textX, textY), TextAlignment.TopLeft, textColor);
