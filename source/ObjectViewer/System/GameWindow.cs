@@ -7,6 +7,7 @@ using OpenBveApi.Interface;
 using OpenTK;
 using OpenTK.Graphics;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Threading;
 using Vector3 = OpenBveApi.Math.Vector3;
@@ -71,7 +72,8 @@ namespace ObjectViewer
         }
 
 		private double RenderRealTimeElapsed;
-		private double TotalTimeElapsedForInfo;
+		private readonly Queue<double> frameTimes = new Queue<double>();
+		private double frameTimeSum;
         
         private static double RotateXSpeed = 0.0;
         private static double RotateYSpeed = 0.0;
@@ -105,12 +107,17 @@ namespace ObjectViewer
 		}
 		double timeElapsed = RenderRealTimeElapsed;
 
-			// Use the OpenTK frame rate as this is much more accurate
-			// Also avoids running a calculation
-			if (TotalTimeElapsedForInfo >= 0.2)
+			// Average a short window: OpenTK's RenderFrequency is the reciprocal of the
+			// last frame time and jitters around the vsync interval.
+			if (e.Time > 0.0 && e.Time < 0.25)
 			{
-				Program.Renderer.FrameRate = RenderFrequency;
-				TotalTimeElapsedForInfo = 0.0;
+				frameTimes.Enqueue(e.Time);
+				frameTimeSum += e.Time;
+				if (frameTimes.Count > 30)
+				{
+					frameTimeSum -= frameTimes.Dequeue();
+				}
+				Program.Renderer.FrameRate = frameTimes.Count / frameTimeSum;
 			}
 
             Program.MouseMovement();
@@ -333,7 +340,6 @@ namespace ObjectViewer
 				Program.TrainManager.Trains[0].UpdateBrakeSystem(RealTimeElapsed, out _, out _); // dummy simulation
 			}
 
-			TotalTimeElapsedForInfo += RealTimeElapsed;
 			RenderRealTimeElapsed += RealTimeElapsed;
 
 			// Modeless options dialog pump (cross-platform realtime preview):
