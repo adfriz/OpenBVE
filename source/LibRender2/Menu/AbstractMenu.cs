@@ -678,7 +678,7 @@ namespace LibRender2.Menu
 				{
 					CurrentOptions.RealisticSky = v;
 				});
-				form.AddScrub("Moon phase (0 - 100%)", (float)(CurrentOptions.MoonPhase * 100.0), 0f, 100f, 1f, "0%").OnChanged((s, v) =>
+				form.AddScrub("Moon phase (0 - 100%)", (float)(CurrentOptions.MoonPhase * 100.0), 0f, 100f, 1f, "0").OnChanged((s, v) =>
 				{
 					CurrentOptions.MoonPhase = v / 100.0;
 				});

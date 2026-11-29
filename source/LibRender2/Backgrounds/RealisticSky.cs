@@ -74,12 +74,20 @@ namespace LibRender2.Backgrounds
 				try
 				{
 					shader = new Shader(renderer, "sky", "sky", true);
+					// glUniform* targets the currently bound program; activate sky before
+					// assigning the sampler, otherwise the value lands on another shader.
+					shader.Activate();
 					uLut = GL.GetUniformLocation(shader.Handle, "uSkyLut");
 					int block = GL.GetUniformBlockIndex(shader.Handle, "uSkyParams");
 					if (block >= 0) GL.UniformBlockBinding(shader.Handle, block, SkyBindingPoint);
-					uniforms = new PersistentUniformBuffer(renderer.Capabilities, UniformFloats * 4, BufferTarget.UniformBuffer);
-					uniforms.Bind(SkyBindingPoint);
 					GL.Uniform1(uLut, 15);
+					// One 192-byte upload per frame. Fence rotation in the persistent path is
+					// meant for many uploads per frame; here it only adds a ClientWaitSync
+					// stall every third frame. Plain BufferSubData is cheaper and is also the
+					// GL 4.1 fallback, so both paths behave identically.
+					uniforms = new PersistentUniformBuffer(renderer.Capabilities, UniformFloats * 4,
+						BufferTarget.UniformBuffer, false);
+					uniforms.Bind(SkyBindingPoint);
 					CreateGeometry();
 					CreateTexture();
 					BindTextureUnit();
@@ -149,6 +157,8 @@ namespace LibRender2.Backgrounds
 
 			GL.DepthMask(true);
 			GL.Enable(EnableCap.DepthTest);
+			// Restore the renderer's cached blend state without an IsEnabled query.
+			renderer.RestoreBlendFunc();
 			// Normal background rendering leaves the default shader active; do the same.
 			renderer.DefaultShader?.Activate();
 		}
