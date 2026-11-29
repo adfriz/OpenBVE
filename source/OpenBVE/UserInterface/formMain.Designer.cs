@@ -187,6 +187,7 @@ namespace OpenBve {
             this.comboboxShadowResolution = new System.Windows.Forms.ComboBox();
             this.checkboxShadowFilterCascades = new System.Windows.Forms.CheckBox();
             this.checkboxShadowAutoCascadeResolution = new System.Windows.Forms.CheckBox();
+            this.checkboxShadowHighPrecision = new System.Windows.Forms.CheckBox();
             this.checkboxShadowSmooth = new System.Windows.Forms.CheckBox();
             this.labelShadowDistance = new System.Windows.Forms.Label();
             this.comboboxShadowDistance = new System.Windows.Forms.ComboBox();
@@ -2701,6 +2702,7 @@ namespace OpenBve {
             this.groupboxShadows.Controls.Add(this.comboboxShadowFilterRadius);
             this.groupboxShadows.Controls.Add(this.checkboxShadowFilterCascades);
             this.groupboxShadows.Controls.Add(this.checkboxShadowAutoCascadeResolution);
+            this.groupboxShadows.Controls.Add(this.checkboxShadowHighPrecision);
             this.groupboxShadows.ForeColor = System.Drawing.Color.Black;
             this.groupboxShadows.Location = new System.Drawing.Point(330, 0);
             this.groupboxShadows.Name = "groupboxShadows";
@@ -2845,6 +2847,17 @@ namespace OpenBve {
             this.checkboxShadowAutoCascadeResolution.Text = "Auto cascade resolution";
             this.checkboxShadowAutoCascadeResolution.UseVisualStyleBackColor = true;
             // 
+            // checkboxShadowHighPrecision
+            //
+            this.checkboxShadowHighPrecision.AutoSize = true;
+            this.checkboxShadowHighPrecision.Location = new System.Drawing.Point(190, 253);
+            this.checkboxShadowHighPrecision.Name = "checkboxShadowHighPrecision";
+            this.checkboxShadowHighPrecision.Size = new System.Drawing.Size(104, 17);
+            this.checkboxShadowHighPrecision.TabIndex = 17;
+            this.checkboxShadowHighPrecision.Text = "High precision";
+            this.checkboxShadowHighPrecision.UseVisualStyleBackColor = true;
+            this.checkboxShadowHighPrecision.CheckedChanged += new System.EventHandler(this.checkboxShadowHighPrecision_CheckedChanged);
+            //
             // labelShadowDistance
             // 
             this.labelShadowDistance.AutoSize = true;
@@ -6826,6 +6839,7 @@ namespace OpenBve {
         private System.Windows.Forms.CheckBox checkboxShadowSmooth;
         private System.Windows.Forms.CheckBox checkboxShadowFilterCascades;
         private System.Windows.Forms.CheckBox checkboxShadowAutoCascadeResolution;
+        private System.Windows.Forms.CheckBox checkboxShadowHighPrecision;
         private System.Windows.Forms.Label labelShadowDistance;
         private System.Windows.Forms.ComboBox comboboxShadowDistance;
         private System.Windows.Forms.Label labelShadowCascades;

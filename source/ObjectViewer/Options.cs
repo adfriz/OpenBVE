@@ -125,6 +125,7 @@ namespace ObjectViewer
 				Builder.AppendLine("shadowfiltercascades = " + (ShadowFilterCascades ? "true" : "false"));
 				Builder.AppendLine("shadowsmooth = " + (ShadowSmooth ? "true" : "false"));
 				Builder.AppendLine("shadowautocascaderesolution = " + (ShadowAutoCascadeResolution ? "true" : "false"));
+				Builder.AppendLine("shadowhighprecision = " + (ShadowHighPrecision ? "true" : "false"));
 				Builder.AppendLine("shadowfilterradius = " + ShadowFilterRadius.ToString(Culture));
 				Builder.AppendLine("lightazimuth = " + LightAzimuth.ToString(Culture));
 				Builder.AppendLine("lightelevation = " + LightElevation.ToString(Culture));
@@ -278,6 +279,10 @@ namespace ObjectViewer
 							if (block.GetValue(OptionsKey.ShadowAutoCascadeResolution, out string autoResVal))
 							{
 								Interface.CurrentOptions.ShadowAutoCascadeResolution = autoResVal.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) || autoResVal.Trim() == "1";
+							}
+							if (block.GetValue(OptionsKey.ShadowHighPrecision, out string highPrecisionVal))
+							{
+								Interface.CurrentOptions.ShadowHighPrecision = highPrecisionVal.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) || highPrecisionVal.Trim() == "1";
 							}
 							block.TryGetValue(OptionsKey.ShadowFilterRadius, ref Interface.CurrentOptions.ShadowFilterRadius);
 							if (Interface.CurrentOptions.ShadowFilterRadius < 0.5) Interface.CurrentOptions.ShadowFilterRadius = 0.5;

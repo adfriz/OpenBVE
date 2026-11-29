@@ -61,6 +61,7 @@ namespace OpenBveApi
 		ShadowFilterCascades,
 		ShadowSmooth,
 		ShadowAutoCascadeResolution,
+		ShadowHighPrecision,
 		ShadowFilterRadius,
 		LightAzimuth,
 

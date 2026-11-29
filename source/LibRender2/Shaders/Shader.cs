@@ -52,6 +52,8 @@ namespace LibRender2.Shaders
 		private readonly int uInstancedLocation;
 		private readonly int[] uLightSpaceMatrixLocations;
 		private readonly int[] uShadowMapLocations;
+		private readonly int[] uShadowTileRectLocations;
+		private readonly int[] uShadowTileTexelSizeLocations;
 		private readonly int[] uShadowFilterLocations;
 		private readonly int[] uShadowSplitLocations;
 		private readonly int[] uShadowBiasLocations;
@@ -82,6 +84,20 @@ namespace LibRender2.Shaders
 			int uShadowMap1Location1 = GL.GetUniformLocation(Handle, "uShadowMap1");
 			int uShadowMap2Location1 = GL.GetUniformLocation(Handle, "uShadowMap2");
 			int uShadowMap3Location1 = GL.GetUniformLocation(Handle, "uShadowMap3");
+			uShadowTileRectLocations = new[]
+			{
+				GL.GetUniformLocation(Handle, "uShadowTileRect[0]"),
+				GL.GetUniformLocation(Handle, "uShadowTileRect[1]"),
+				GL.GetUniformLocation(Handle, "uShadowTileRect[2]"),
+				GL.GetUniformLocation(Handle, "uShadowTileRect[3]")
+			};
+			uShadowTileTexelSizeLocations = new[]
+			{
+				GL.GetUniformLocation(Handle, "uShadowTileTexelSize[0]"),
+				GL.GetUniformLocation(Handle, "uShadowTileTexelSize[1]"),
+				GL.GetUniformLocation(Handle, "uShadowTileTexelSize[2]"),
+				GL.GetUniformLocation(Handle, "uShadowTileTexelSize[3]")
+			};
 			int uShadowSplit0Location1 = GL.GetUniformLocation(Handle, "uShadowSplit0");
 			int uShadowSplit1Location1 = GL.GetUniformLocation(Handle, "uShadowSplit1");
 			int uShadowSplit2Location1 = GL.GetUniformLocation(Handle, "uShadowSplit2");
@@ -153,9 +169,15 @@ namespace LibRender2.Shaders
 			// Initialise shadow map units to something non-zero to avoid sampler collision with uTexture
 			// Note: GL spec forbids different sampler types (sampler2D and sampler2DShadow) targeting the same unit
 			GL.ProgramUniform1(Handle, uShadowMap0Location1, 4);
-			GL.ProgramUniform1(Handle, uShadowMap1Location1, 5);
-			GL.ProgramUniform1(Handle, uShadowMap2Location1, 6);
-			GL.ProgramUniform1(Handle, uShadowMap3Location1, 7);
+			if (uShadowMap1Location1 != -1) GL.ProgramUniform1(Handle, uShadowMap1Location1, 5);
+			if (uShadowMap2Location1 != -1) GL.ProgramUniform1(Handle, uShadowMap2Location1, 6);
+			if (uShadowMap3Location1 != -1) GL.ProgramUniform1(Handle, uShadowMap3Location1, 7);
+			// Safe defaults until Shadows.Bind supplies the actual atlas tile rectangles.
+			for (int i = 0; i < 4; i++)
+			{
+				if (uShadowTileRectLocations[i] != -1) GL.ProgramUniform4(Handle, uShadowTileRectLocations[i], 0f, 0f, 1f, 1f);
+				if (uShadowTileTexelSizeLocations[i] != -1) GL.ProgramUniform2(Handle, uShadowTileTexelSizeLocations[i], 1f, 1f);
+			}
 			// The GL 4.3 compute filter textures use a separate unit range: sampler2D and
 			// sampler2DShadow may not target the same texture unit.
 			for (int i = 0; i < uShadowFilterLocations.Length; i++)
@@ -767,6 +789,24 @@ namespace LibRender2.Shaders
 			int loc = CascadeLocation(uShadowMapLocations, cascade);
 			if (loc == -1) return;
 			GL.ProgramUniform1(Handle, loc, textureUnit);
+		}
+
+		/// <summary>
+		/// Supplies one cascade's rectangle in the shadow atlas: xy = UV origin, zw = UV size,
+		/// plus the size of one atlas texel (used to keep PCF taps inside the tile).
+		/// </summary>
+		public void SetShadowTile(int cascade, Vector4 rect, Vector2 texelSize)
+		{
+			int rectLocation = CascadeLocation(uShadowTileRectLocations, cascade);
+			if (rectLocation != -1)
+			{
+				GL.ProgramUniform4(Handle, rectLocation, (float)rect.X, (float)rect.Y, (float)rect.Z, (float)rect.W);
+			}
+			int texelLocation = CascadeLocation(uShadowTileTexelSizeLocations, cascade);
+			if (texelLocation != -1)
+			{
+				GL.ProgramUniform2(Handle, texelLocation, (float)texelSize.X, (float)texelSize.Y);
+			}
 		}
 
 		public void SetShadowSplitDistance(int cascade, float distance)
