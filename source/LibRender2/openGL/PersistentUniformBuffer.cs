@@ -140,19 +140,21 @@ namespace LibRender2
 
 		private static void Wait(IntPtr sync)
 		{
-			for (int i = 0; i < 64; i++)
+			// This runs once per upload, not once per frame: a route with many animated
+			// objects uploads a matrix buffer in both the colour and shadow passes, so a
+			// blocking glClientWaitSync with SyncFlushCommandsBit flushes and stalls the
+			// whole command stream dozens of times per frame and drops the frame rate
+			// into the 40s. The region being reused was written three uploads ago and the
+			// fences are created after interleaved draws, so it is normally already
+			// signaled. Poll without flushing first; only take the blocking path when
+			// the GPU genuinely has not finished reading that region yet.
+			WaitSyncStatus status = GL.ClientWaitSync(sync, ClientWaitSyncFlags.None, 0);
+			if (status == WaitSyncStatus.AlreadySignaled || status == WaitSyncStatus.ConditionSatisfied ||
+			    status == WaitSyncStatus.WaitFailed)
 			{
-				WaitSyncStatus status = GL.ClientWaitSync(sync, ClientWaitSyncFlags.SyncFlushCommandsBit, 1000);
-				if (status == WaitSyncStatus.AlreadySignaled || status == WaitSyncStatus.ConditionSatisfied)
-				{
-					return;
-				}
-				if (status == WaitSyncStatus.WaitFailed)
-				{
-					break;
-				}
+				return;
 			}
-			GL.Finish();
+			GL.ClientWaitSync(sync, ClientWaitSyncFlags.SyncFlushCommandsBit, 1000000);
 		}
 
 		internal unsafe void Upload(Matrix4[] matrices)
