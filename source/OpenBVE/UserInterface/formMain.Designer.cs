@@ -188,6 +188,7 @@ namespace OpenBve {
             this.checkboxShadowFilterCascades = new System.Windows.Forms.CheckBox();
             this.checkboxShadowAutoCascadeResolution = new System.Windows.Forms.CheckBox();
             this.checkboxShadowHighPrecision = new System.Windows.Forms.CheckBox();
+            this.checkboxRealisticSky = new System.Windows.Forms.CheckBox();
             this.checkboxShadowSmooth = new System.Windows.Forms.CheckBox();
             this.labelShadowDistance = new System.Windows.Forms.Label();
             this.comboboxShadowDistance = new System.Windows.Forms.ComboBox();
@@ -2707,10 +2708,11 @@ namespace OpenBve {
             this.groupboxShadows.Controls.Add(this.checkboxShadowFilterCascades);
             this.groupboxShadows.Controls.Add(this.checkboxShadowAutoCascadeResolution);
             this.groupboxShadows.Controls.Add(this.checkboxShadowHighPrecision);
+            this.groupboxShadows.Controls.Add(this.checkboxRealisticSky);
             this.groupboxShadows.ForeColor = System.Drawing.Color.Black;
             this.groupboxShadows.Location = new System.Drawing.Point(330, 0);
             this.groupboxShadows.Name = "groupboxShadows";
-            this.groupboxShadows.Size = new System.Drawing.Size(321, 280);
+            this.groupboxShadows.Size = new System.Drawing.Size(321, 300);
             this.groupboxShadows.TabIndex = 30;
             this.groupboxShadows.TabStop = false;
             this.groupboxShadows.Text = "Shadows";
@@ -2722,7 +2724,7 @@ namespace OpenBve {
             this.groupboxCamera.Controls.Add(this.labelCameraTransitionSpeed);
             this.groupboxCamera.Controls.Add(this.updownCameraTransitionSpeed);
             this.groupboxCamera.ForeColor = System.Drawing.Color.Black;
-            this.groupboxCamera.Location = new System.Drawing.Point(330, 291);
+            this.groupboxCamera.Location = new System.Drawing.Point(330, 311);
             this.groupboxCamera.Name = "groupboxCamera";
             this.groupboxCamera.Size = new System.Drawing.Size(321, 100);
             this.groupboxCamera.TabIndex = 22;
@@ -2861,6 +2863,17 @@ namespace OpenBve {
             this.checkboxShadowHighPrecision.Text = "High precision";
             this.checkboxShadowHighPrecision.UseVisualStyleBackColor = true;
             this.checkboxShadowHighPrecision.CheckedChanged += new System.EventHandler(this.checkboxShadowHighPrecision_CheckedChanged);
+            //
+            // checkboxRealisticSky
+            //
+            this.checkboxRealisticSky.AutoSize = true;
+            this.checkboxRealisticSky.Location = new System.Drawing.Point(8, 273);
+            this.checkboxRealisticSky.Name = "checkboxRealisticSky";
+            this.checkboxRealisticSky.Size = new System.Drawing.Size(96, 17);
+            this.checkboxRealisticSky.TabIndex = 23;
+            this.checkboxRealisticSky.Text = "Realistic sky";
+            this.checkboxRealisticSky.UseVisualStyleBackColor = true;
+            this.checkboxRealisticSky.CheckedChanged += new System.EventHandler(this.checkboxRealisticSky_CheckedChanged);
             //
             // labelShadowDistance
             // 
@@ -6882,6 +6895,7 @@ namespace OpenBve {
         private System.Windows.Forms.CheckBox checkboxShadowFilterCascades;
         private System.Windows.Forms.CheckBox checkboxShadowAutoCascadeResolution;
         private System.Windows.Forms.CheckBox checkboxShadowHighPrecision;
+        private System.Windows.Forms.CheckBox checkboxRealisticSky;
         private System.Windows.Forms.Label labelShadowDistance;
         private System.Windows.Forms.ComboBox comboboxShadowDistance;
         private System.Windows.Forms.Label labelShadowCascades;

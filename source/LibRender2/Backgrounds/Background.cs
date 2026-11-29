@@ -15,11 +15,19 @@ namespace LibRender2.Backgrounds
 			renderer = Renderer;
 		}
 
+		private bool DrawRealisticSky()
+		{
+			if (!renderer.currentOptions.RealisticSky || renderer.Sky == null) return false;
+			renderer.Sky.Render();
+			return true;
+		}
+
 		/// <summary>Renders a background</summary>
 		/// <param name="Data">The background to render</param>
 		/// <param name="Scale">The scale</param>
 		public void Render(BackgroundHandle Data, float Scale)
 		{
+			if (DrawRealisticSky()) return;
 			switch (Data)
 			{
 				case DynamicBackground dynamicBackground:
@@ -40,6 +48,7 @@ namespace LibRender2.Backgrounds
 		/// <param name="Scale">The scale</param>
 		public void Render(BackgroundHandle Data, float Alpha, float Scale)
 		{
+			if (DrawRealisticSky()) return;
 			switch (Data)
 			{
 				case DynamicBackground dynamicBackground:

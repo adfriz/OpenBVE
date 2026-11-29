@@ -515,6 +515,7 @@ namespace OpenBve {
 			else if (Interface.CurrentOptions.ShadowFilterRadius < 2.0) comboboxShadowFilterRadius.SelectedIndex = 1;
 			else comboboxShadowFilterRadius.SelectedIndex = 2;
 			updownShadowLightAngle.Value = (decimal)System.Math.Max(0.0, System.Math.Min(10.0, Interface.CurrentOptions.ShadowLightAngle));
+			checkboxRealisticSky.Checked = Interface.CurrentOptions.RealisticSky;
 			// Upscaler
 			// Setting the mode combobox populates the quality list with the
 			// vendor-recommended presets of the selected upscaler and syncs the
@@ -1396,6 +1397,7 @@ namespace OpenBve {
 			Interface.CurrentOptions.ShadowSmooth = checkboxShadowSmooth.Checked;
 			Interface.CurrentOptions.ShadowFilterRadius = comboboxShadowFilterRadius.SelectedIndex == 0 ? 1.0 : comboboxShadowFilterRadius.SelectedIndex == 2 ? 2.5 : 1.5;
 			Interface.CurrentOptions.ShadowLightAngle = (double)updownShadowLightAngle.Value;
+			Interface.CurrentOptions.RealisticSky = checkboxRealisticSky.Checked;
 			// Upscaler
 			if (comboboxUpscaler.SelectedIndex >= 0)
 			{
