@@ -47,6 +47,7 @@ namespace LibRender2.Shaders
 		private readonly int uShadowCascadeCountLocation;
 		private readonly int uShadowSmoothLocation;
 		private readonly int uShadowFilterRadiusLocation;
+		private readonly int uShadowLightAngleLocation;
 		private readonly int uShadowFilteredLocation;
 		private readonly int uCurrentViewMatrixLocation;
 		private readonly int uInstancedLocation;
@@ -75,6 +76,7 @@ namespace LibRender2.Shaders
 			uShadowCascadeCountLocation = GL.GetUniformLocation(Handle, "uShadowCascadeCount");
 			uShadowSmoothLocation = GL.GetUniformLocation(Handle, "uShadowSmooth");
 			uShadowFilterRadiusLocation = GL.GetUniformLocation(Handle, "uShadowFilterRadius");
+			uShadowLightAngleLocation = GL.GetUniformLocation(Handle, "uShadowLightAngle");
 			uShadowFilteredLocation = GL.GetUniformLocation(Handle, "uShadowFiltered");
 			int uShadowMap0Location1 = GL.GetUniformLocation(Handle, "uShadowMap0");
 			int uShadowFilter0Location = GL.GetUniformLocation(Handle, "uShadowFilter0");
@@ -198,6 +200,7 @@ namespace LibRender2.Shaders
 			if (uShadowTexelWorldSize3Location != -1) GL.ProgramUniform1(Handle, uShadowTexelWorldSize3Location, 0.05f);
 			if (uShadowSmoothLocation != -1) GL.ProgramUniform1(Handle, uShadowSmoothLocation, 1);
 			if (uShadowFilterRadiusLocation != -1) GL.ProgramUniform1(Handle, uShadowFilterRadiusLocation, 1.5f);
+			if (uShadowLightAngleLocation != -1) GL.ProgramUniform1(Handle, uShadowLightAngleLocation, 0.0f);
 		}
 		
 		public VertexLayout GetVertexLayout()
@@ -857,6 +860,12 @@ namespace LibRender2.Shaders
 		public void SetShadowFilterRadius(float radius)
 		{
 			if (uShadowFilterRadiusLocation != -1) GL.ProgramUniform1(Handle, uShadowFilterRadiusLocation, radius);
+		}
+
+		/// <summary>Sets the angular diameter of the directional light source in radians (0 = fixed radius).</summary>
+		public void SetShadowLightAngle(float radians)
+		{
+			if (uShadowLightAngleLocation != -1) GL.ProgramUniform1(Handle, uShadowLightAngleLocation, radians);
 		}
 
 		/// <summary>Enables sampling of the GL 4.3 compute-blurred depth instead of the 4.1 PCF loop.</summary>

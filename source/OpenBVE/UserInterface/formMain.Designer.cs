@@ -202,6 +202,8 @@ namespace OpenBve {
             this.updownShadowNormalBias = new System.Windows.Forms.NumericUpDown();
             this.labelShadowSoftness = new System.Windows.Forms.Label();
             this.comboboxShadowFilterRadius = new System.Windows.Forms.ComboBox();
+            this.labelShadowLightAngle = new System.Windows.Forms.Label();
+            this.updownShadowLightAngle = new System.Windows.Forms.NumericUpDown();
             this.buttonOptionsPrevious = new System.Windows.Forms.Button();
             this.buttonOptionsNext = new System.Windows.Forms.Button();
             this.panelOptionsPage3 = new System.Windows.Forms.Panel();
@@ -2700,6 +2702,8 @@ namespace OpenBve {
             this.groupboxShadows.Controls.Add(this.checkboxShadowSmooth);
             this.groupboxShadows.Controls.Add(this.labelShadowSoftness);
             this.groupboxShadows.Controls.Add(this.comboboxShadowFilterRadius);
+            this.groupboxShadows.Controls.Add(this.labelShadowLightAngle);
+            this.groupboxShadows.Controls.Add(this.updownShadowLightAngle);
             this.groupboxShadows.Controls.Add(this.checkboxShadowFilterCascades);
             this.groupboxShadows.Controls.Add(this.checkboxShadowAutoCascadeResolution);
             this.groupboxShadows.Controls.Add(this.checkboxShadowHighPrecision);
@@ -3013,6 +3017,44 @@ namespace OpenBve {
             this.comboboxShadowFilterRadius.TabIndex = 12;
             this.comboboxShadowFilterRadius.SelectedIndexChanged += new System.EventHandler(this.comboboxShadowFilterRadius_SelectedIndexChanged);
             // 
+            // labelShadowLightAngle
+            //
+            this.labelShadowLightAngle.AutoSize = true;
+            this.labelShadowLightAngle.Location = new System.Drawing.Point(172, 234);
+            this.labelShadowLightAngle.Name = "labelShadowLightAngle";
+            this.labelShadowLightAngle.Size = new System.Drawing.Size(79, 13);
+            this.labelShadowLightAngle.TabIndex = 20;
+            this.labelShadowLightAngle.Text = "Light angle (°):";
+            //
+            // updownShadowLightAngle
+            //
+            this.updownShadowLightAngle.DecimalPlaces = 2;
+            this.updownShadowLightAngle.Increment = new decimal(new int[] {
+            5,
+            0,
+            0,
+            131072});
+            this.updownShadowLightAngle.Location = new System.Drawing.Point(254, 231);
+            this.updownShadowLightAngle.Maximum = new decimal(new int[] {
+            1000,
+            0,
+            0,
+            131072});
+            this.updownShadowLightAngle.Minimum = new decimal(new int[] {
+            0,
+            0,
+            0,
+            131072});
+            this.updownShadowLightAngle.Name = "updownShadowLightAngle";
+            this.updownShadowLightAngle.Size = new System.Drawing.Size(52, 20);
+            this.updownShadowLightAngle.TabIndex = 21;
+            this.updownShadowLightAngle.Value = new decimal(new int[] {
+            53,
+            0,
+            0,
+            131072});
+            this.updownShadowLightAngle.ValueChanged += new System.EventHandler(this.updownShadowLightAngle_ValueChanged);
+            //
             // buttonOptionsPrevious
             // 
             this.buttonOptionsPrevious.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
@@ -6854,6 +6896,8 @@ namespace OpenBve {
         private System.Windows.Forms.Label labelShadowSoftness;
         private System.Windows.Forms.Label labelShadowSmooth;
         private System.Windows.Forms.ComboBox comboboxShadowFilterRadius;
+        private System.Windows.Forms.Label labelShadowLightAngle;
+        private System.Windows.Forms.NumericUpDown updownShadowLightAngle;
         private System.Windows.Forms.GroupBox groupboxShadows;
         private System.Windows.Forms.ComboBox comboboxVSync;
         private System.Windows.Forms.Label labelVSync;

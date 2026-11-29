@@ -105,6 +105,7 @@ namespace RouteViewer
 				Builder.AppendLine("shadowautocascaderesolution = " + (ShadowAutoCascadeResolution ? "true" : "false"));
 				Builder.AppendLine("shadowhighprecision = " + (ShadowHighPrecision ? "true" : "false"));
 				Builder.AppendLine("shadowfilterradius = " + ShadowFilterRadius.ToString(Culture));
+				Builder.AppendLine("shadowlightangle = " + ShadowLightAngle.ToString(Culture));
 				Builder.AppendLine("lightazimuth = " + LightAzimuth.ToString(Culture));
 				Builder.AppendLine("lightelevation = " + LightElevation.ToString(Culture));
 				Builder.AppendLine("upscalermode = " + (int)UpscalerMode);
@@ -259,6 +260,9 @@ namespace RouteViewer
 							block.TryGetValue(OptionsKey.ShadowFilterRadius, ref Interface.CurrentOptions.ShadowFilterRadius);
 							if (Interface.CurrentOptions.ShadowFilterRadius < 0.5) Interface.CurrentOptions.ShadowFilterRadius = 0.5;
 							if (Interface.CurrentOptions.ShadowFilterRadius > 3.0) Interface.CurrentOptions.ShadowFilterRadius = 3.0;
+							block.TryGetValue(OptionsKey.ShadowLightAngle, ref Interface.CurrentOptions.ShadowLightAngle);
+							if (Interface.CurrentOptions.ShadowLightAngle < 0.0) Interface.CurrentOptions.ShadowLightAngle = 0.0;
+							if (Interface.CurrentOptions.ShadowLightAngle > 10.0) Interface.CurrentOptions.ShadowLightAngle = 10.0;
 							block.TryGetValue(OptionsKey.LightAzimuth, ref Interface.CurrentOptions.LightAzimuth);
 							block.TryGetValue(OptionsKey.LightElevation, ref Interface.CurrentOptions.LightElevation);
 							// Upscaler

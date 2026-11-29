@@ -670,6 +670,10 @@ namespace LibRender2.Menu
 					CurrentOptions.LightElevation = v;
 					ApplySunDirection();
 				});
+				form.AddScrub("Angular size (0 - 10°)", (float)System.Math.Max(0.0, System.Math.Min(10.0, CurrentOptions.ShadowLightAngle)), 0f, 10f, 0.05f, "0.00°").OnChanged((s, v) =>
+				{
+					CurrentOptions.ShadowLightAngle = v;
+				});
 			}
 		}
 

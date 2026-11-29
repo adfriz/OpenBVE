@@ -108,6 +108,9 @@ namespace OpenBveApi
 		public bool ShadowHighPrecision = false;
 		/// <summary>Shadow filter radius in texels for smooth mode (1.0 = sharper, 2.5 = softer).</summary>
 		public double ShadowFilterRadius = 1.5;
+		/// <summary>Angular diameter of the directional light source in degrees (the sun is about 0.53).
+		/// <para>0 keeps the fixed texel radius; larger values give a wider world-space penumbra.</para></summary>
+		public double ShadowLightAngle = 0.53;
 
 
 		/// <summary>The sun azimuth in degrees</summary>

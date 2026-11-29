@@ -34,6 +34,13 @@ uniform float             uShadowStrength;
 uniform int               uShadowCascadeCount;
 uniform bool              uShadowSmooth;
 uniform float             uShadowFilterRadius;
+// Angular diameter of the directional light source, in radians (0 = fixed texel radius).
+uniform float             uShadowLightAngle;
+// Shared with default.vert: same program uniforms, already filled by Shadows.Bind.
+uniform float             uShadowTexelWorldSize0;
+uniform float             uShadowTexelWorldSize1;
+uniform float             uShadowTexelWorldSize2;
+uniform float             uShadowTexelWorldSize3;
 
 // All cascades live in one depth atlas; xy = tile origin, zw = tile size in atlas UV.
 uniform sampler2DShadow   uShadowMap0;
@@ -225,6 +232,15 @@ vec2 vogelDiskSample(int i, float cosPhi, float sinPhi) {
     return vec2(o.x * cosPhi - o.y * sinPhi, o.x * sinPhi + o.y * cosPhi);
 }
 
+/// World units covered by one texel of the given cascade (shared with default.vert).
+float GetShadowTexelWorldSize(int idx)
+{
+    if (idx == 0) return uShadowTexelWorldSize0;
+    if (idx == 1) return uShadowTexelWorldSize1;
+    if (idx == 2) return uShadowTexelWorldSize2;
+    return uShadowTexelWorldSize3;
+}
+
 /// Samples a single cascade using hardware PCF.
 /// When uShadowSmooth is true: 5-tap Vogel disk + IGN rotation (soft, no banding).
 /// Each tap is hardware PCF bilinear (2x2) -> 5 taps effectively cover a smooth disk.
@@ -269,13 +285,24 @@ float GetCascadeShadowFactor(sampler2DShadow shadowMap, int idx, vec4 posLightSp
     // Soft kernel spreads taps in UV; depth only needs a small guard, not full scaling.
     // Sharp (0.5 texel) -> 1.0x, max 3.0 -> ~1.6x (was ~2.9x, caused detachment in soft mode).
     float radiusScaled = uShadowSmooth ? clamp(uShadowFilterRadius, SHADOW_MIN_RADIUS, SHADOW_MAX_RADIUS) : SHADOW_MIN_RADIUS;
+    if (uShadowSmooth && uShadowLightAngle > 0.0)
+    {
+        // Blender-style angular size of the light source. Penumbra width in world
+        // units grows with receiver distance; converting with this cascade's
+        // world-per-texel keeps the *world* softness consistent across cascades.
+        // Receiver depth is a cheap stand-in for blocker-receiver separation:
+        // no blocker search and no extra texture taps.
+        float penumbraWorld = abs(oViewPos.z) * uShadowLightAngle;
+        radiusScaled = clamp(penumbraWorld / max(GetShadowTexelWorldSize(idx), 0.00001), SHADOW_MIN_RADIUS, SHADOW_MAX_RADIUS);
+    }
     float biasedDepth = projCoords.z - activeBias * (1.0 + (radiusScaled - SHADOW_MIN_RADIUS) * 0.25);
     // Hard clamp: never push more than ~4 texels of depth + epsilon.
     biasedDepth = max(biasedDepth, projCoords.z - (bias * SHADOW_BIAS_GUARD_TEXELS + SHADOW_BIAS_EPSILON));
 
     if (uShadowSmooth) {
         // Smooth path: Vogel disk + IGN - rotated per-pixel to hide sampling pattern.
-        // radius in texels: 1.5 = soft but detailed (exposed via uShadowFilterRadius, tune 1.0-2.5).
+        // radius in texels: fixed radius when light angle is 0, otherwise derived
+        // from the light's angular size in world units (see above).
         float phi = interleavedGradientNoise(gl_FragCoord.xy) * SHADOW_TWO_PI;
         float cosPhi = cos(phi);
         float sinPhi = sin(phi);
