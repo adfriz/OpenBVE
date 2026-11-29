@@ -622,6 +622,13 @@ namespace LibRender2.Menu
 					Renderer.ReloadShadowSettings();
 				});
 
+				form.AddBool("High precision", CurrentOptions.ShadowHighPrecision).OnChanged((s, v) =>
+				{
+					if (v == CurrentOptions.ShadowHighPrecision) return;
+					CurrentOptions.ShadowHighPrecision = v;
+					Renderer.ReloadShadowSettings();
+				});
+
 				int strength = (int)System.Math.Max(1.0, System.Math.Min(100.0, System.Math.Round(CurrentOptions.ShadowStrength * 100.0)));
 				form.AddScrub("Strength (0 - 100%)", strength, 1f, 100f, 1f, "0", true).OnChanged((s, v) =>
 				{

@@ -104,6 +104,8 @@ namespace OpenBveApi
 		public bool ShadowSmooth = false;
 		/// <summary>Whether far cascades progressively use a lower resolution. If false, every cascade uses the selected resolution.</summary>
 		public bool ShadowAutoCascadeResolution = true;
+		/// <summary>Use 24-bit depth for the shadow atlas instead of the default 16-bit. Costs more VRAM but reduces depth banding.</summary>
+		public bool ShadowHighPrecision = false;
 		/// <summary>Shadow filter radius in texels for smooth mode (1.0 = sharper, 2.5 = softer).</summary>
 		public double ShadowFilterRadius = 1.5;
 

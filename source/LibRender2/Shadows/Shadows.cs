@@ -80,6 +80,9 @@ namespace LibRender2.ShadowMapping
 			int resolution = Math.Max(1, (int)opts.ShadowResolution);
 			int cascadeCount = (int)opts.ShadowCascades;
 			bool autoResolution = opts.ShadowAutoCascadeResolution;
+			PixelInternalFormat depthFormat = opts.ShadowHighPrecision
+				? PixelInternalFormat.DepthComponent24
+				: PixelInternalFormat.DepthComponent16;
 			double shadowDistance = opts.ShadowDrawDistance == ShadowDistance.ViewingDistance ? opts.ViewingDistance : (double)(int)opts.ShadowDrawDistance;
 			shadowDistance = Math.Max(1.0, shadowDistance);
 			Strength = (float)opts.ShadowStrength;
@@ -88,11 +91,11 @@ namespace LibRender2.ShadowMapping
 			{
 				if (Map == null)
 				{
-					Map = new CascadedShadowMap(cascadeCount, resolution, autoResolution);
+					Map = new CascadedShadowMap(cascadeCount, resolution, autoResolution, depthFormat);
 				}
 				else
 				{
-					Map.Resize(cascadeCount, resolution, autoResolution);
+					Map.Resize(cascadeCount, resolution, autoResolution, depthFormat);
 				}
 
 				if (Caster == null || cascadeCount != Caster.CascadeCount)
@@ -140,7 +143,7 @@ namespace LibRender2.ShadowMapping
 
 				Enabled = true;
 				string cascadeResolutions = string.Join(", ", Map.Resolutions);
-				renderer.fileSystem.AppendToLogFile($"[CSM] Initialized: {cascadeCount} cascades [{cascadeResolutions}] (auto={autoResolution}), distance={shadowDistance}m, strength={Strength:P0}");
+				renderer.fileSystem.AppendToLogFile($"[CSM] Initialized: {cascadeCount} cascades [{cascadeResolutions}] in one {Map.AtlasWidth}x{Map.AtlasHeight} atlas, depth={(opts.ShadowHighPrecision ? 24 : 16)}bit, auto={autoResolution}, distance={shadowDistance}m, strength={Strength:P0}");
 			}
 			catch (Exception ex)
 			{
@@ -208,11 +211,12 @@ namespace LibRender2.ShadowMapping
 				// displaced edges. The fragment shader now filters the comparison results instead.
 				filterShader.SetInt("uRadius", 0);
 				int groups = (Map.Resolution + 7) / 8;
+				// Legacy path: the input is now one atlas texture shared by all cascades.
+				// This path is disabled by UseComputeFilter; tile-aware filtering is future work.
+				TextureBinder.Bind(0, Map.AtlasTexture);
 
 				for (int i = 0; i < Map.CascadeCount; i++)
 				{
-					// uDepth samples unit 0; BindTextureUnit avoids disturbing the active unit.
-					TextureBinder.Bind(0, Map.DepthTextures[i]);
 					Map.BindFilteredForWriting(i, FilterImageUnit);
 					filterShader.Dispatch(groups, groups, 1);
 				}
@@ -298,10 +302,13 @@ namespace LibRender2.ShadowMapping
 			GL.DepthMask(true);
 			DepthShader.SetTexture(0);
 
+			// One FBO and one atlas: clear once, then redirect each cascade to its tile.
+			Map.BindAtlasForWriting();
+			GL.Clear(ClearBufferMask.DepthBufferBit);
+
 			for (int i = 0; i < Caster.CascadeCount; i++)
 			{
-				Map.BindCascadeForWriting(i);
-				GL.Clear(ClearBufferMask.DepthBufferBit);
+				Map.SetCascadeViewport(i);
 				DepthShader.SetLightSpaceMatrix(Caster.LightSpaceMatrices[i]);
 
 				lock (renderer.VisibleObjects.LockObject)
@@ -318,8 +325,8 @@ namespace LibRender2.ShadowMapping
 					renderer.RenderShadowFaces(DepthShader, renderer.VisibleObjects.OpaqueFaces, maxDistanceSquared, ref lastVAO);
 					renderer.RenderShadowFaces(DepthShader, renderer.VisibleObjects.AlphaFaces, maxDistanceSquared, ref lastVAO);
 				}
-				Map.Unbind();
 			}
+			Map.Unbind();
 
 			// The GL 4.3 path blurs raw caster depth once per cascade, so the main shader can
 			// compare with a single fetch instead of a multi-tap PCF loop for every fragment.
@@ -431,6 +438,27 @@ namespace LibRender2.ShadowMapping
 		}
 
 		/// <summary>
+		/// Passes the atlas tile rectangles to the shader. Each cascade keeps its own light-space
+		/// matrix but shares one depth texture, so the shader needs the UV transform per cascade.
+		/// </summary>
+		private void SetTileUniforms(Shader shader)
+		{
+			double texelX = 1.0 / Map.AtlasWidth;
+			double texelY = 1.0 / Map.AtlasHeight;
+			Vector2 texelSize = new Vector2(texelX, texelY);
+			for (int i = 0; i < Caster.CascadeCount && i < Map.Tiles.Length; i++)
+			{
+				ShadowTile tile = Map.Tiles[i];
+				Vector4 rect = new Vector4(
+					tile.X * texelX,
+					tile.Y * texelY,
+					tile.Size * texelX,
+					tile.Size * texelY);
+				shader.SetShadowTile(i, rect, texelSize);
+			}
+		}
+
+		/// <summary>
 		/// Binds shadow data to the main scene shader.
 		/// </summary>
 		public void Bind(Shader shader)
@@ -471,7 +499,7 @@ namespace LibRender2.ShadowMapping
 			}
 			else
 			{
-				Map.BindAllCascadesForReading(TextureUnit.Texture4);
+				Map.BindAtlasForReading(TextureUnit.Texture4);
 				shader.SetShadowFiltered(false);
 				for (int i = 0; i < 4; i++)
 				{
@@ -480,6 +508,10 @@ namespace LibRender2.ShadowMapping
 				TextureBinder.ResetActiveUnit();
 			}
 
+			// Every cascade samples the same atlas sampler; the tile transform selects the region.
+			shader.SetCascadeShadowMapUnit(0, 4);
+			SetTileUniforms(shader);
+
 			int cascadeCount = Caster.CascadeCount;
 			// Normal bias is in Unity-style texel units (typical 0.3-1.0). Clamp so a stale
 			// config (old 2.0x multiplier default) can't detach shadows catastrophically.
@@ -487,7 +519,6 @@ namespace LibRender2.ShadowMapping
 			for (int i = 0; i < cascadeCount; i++)
 			{
 				shader.SetCascadeLightSpaceMatrix(i, Caster.LightSpaceMatrices[i]);
-				shader.SetCascadeShadowMapUnit(i, 4 + i);
 				// Split distance = the view-space Z where this cascade ends.
 				shader.SetShadowSplitDistance(i, (float)Caster.SplitDistances[i]);
 				shader.SetCascadeBias(i, Caster.CascadeBiases[i] + (float)renderer.currentOptions.ShadowBias);

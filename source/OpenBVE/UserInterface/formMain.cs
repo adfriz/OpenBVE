@@ -508,6 +508,7 @@ namespace OpenBve {
 			updownShadowNormalBias.Value = (decimal)Interface.CurrentOptions.ShadowNormalBias;
 			checkboxShadowFilterCascades.Checked = Interface.CurrentOptions.ShadowFilterCascades;
 			checkboxShadowAutoCascadeResolution.Checked = Interface.CurrentOptions.ShadowAutoCascadeResolution;
+			checkboxShadowHighPrecision.Checked = Interface.CurrentOptions.ShadowHighPrecision;
 			checkboxShadowSmooth.Checked = Interface.CurrentOptions.ShadowSmooth;
 			// Map filter radius to preset: Low=1.0, Medium=1.5, High=2.5
 			if (Interface.CurrentOptions.ShadowFilterRadius < 1.25) comboboxShadowFilterRadius.SelectedIndex = 0;
@@ -525,6 +526,7 @@ namespace OpenBve {
 			comboboxShadowCascades.Enabled = shadowEnabled;
 			checkboxShadowFilterCascades.Enabled = shadowEnabled;
 			checkboxShadowAutoCascadeResolution.Enabled = shadowEnabled;
+			checkboxShadowHighPrecision.Enabled = shadowEnabled;
 			checkboxShadowSmooth.Enabled = shadowEnabled;
 			bool softnessEnabled = shadowEnabled && checkboxShadowSmooth.Checked;
 			labelShadowSoftness.Enabled = softnessEnabled;
@@ -1387,6 +1389,7 @@ namespace OpenBve {
 			Interface.CurrentOptions.ShadowNormalBias = (double)updownShadowNormalBias.Value;
 			Interface.CurrentOptions.ShadowFilterCascades = checkboxShadowFilterCascades.Checked;
 			Interface.CurrentOptions.ShadowAutoCascadeResolution = checkboxShadowAutoCascadeResolution.Checked;
+			Interface.CurrentOptions.ShadowHighPrecision = checkboxShadowHighPrecision.Checked;
 			Interface.CurrentOptions.ShadowSmooth = checkboxShadowSmooth.Checked;
 			Interface.CurrentOptions.ShadowFilterRadius = comboboxShadowFilterRadius.SelectedIndex == 0 ? 1.0 : comboboxShadowFilterRadius.SelectedIndex == 2 ? 2.5 : 1.5;
 			// Upscaler

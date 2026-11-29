@@ -67,6 +67,7 @@ namespace OpenBve {
 			updownShadowNormalBias.Enabled = shadowEnabled;
 			checkboxShadowFilterCascades.Enabled = shadowEnabled;
 			checkboxShadowAutoCascadeResolution.Enabled = shadowEnabled;
+			checkboxShadowHighPrecision.Enabled = shadowEnabled;
 			checkboxShadowSmooth.Enabled = shadowEnabled;
 			bool softnessEnabled = shadowEnabled && checkboxShadowSmooth.Checked;
 			labelShadowSoftness.Enabled = softnessEnabled;
@@ -96,6 +97,21 @@ namespace OpenBve {
 		private void updownShadowNormalBias_ValueChanged(object sender, EventArgs e)
 		{
 			Interface.CurrentOptions.ShadowNormalBias = (double)updownShadowNormalBias.Value;
+		}
+
+		private void checkboxShadowHighPrecision_CheckedChanged(object sender, EventArgs e)
+		{
+			if (checkboxShadowHighPrecision.Checked == Interface.CurrentOptions.ShadowHighPrecision) return;
+			Interface.CurrentOptions.ShadowHighPrecision = checkboxShadowHighPrecision.Checked;
+			// Format change needs a GPU reallocation, so apply it immediately rather than waiting for OK.
+			try
+			{
+				Program.Renderer?.ReloadShadowSettings();
+			}
+			catch (Exception ex)
+			{
+				Program.FileSystem?.AppendToLogFile("[CSM] Runtime precision change failed: " + ex.Message);
+			}
 		}
 
 		private void comboboxShadowFilterRadius_SelectedIndexChanged(object sender, EventArgs e)

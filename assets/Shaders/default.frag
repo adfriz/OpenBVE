@@ -35,10 +35,10 @@ uniform int               uShadowCascadeCount;
 uniform bool              uShadowSmooth;
 uniform float             uShadowFilterRadius;
 
+// All cascades live in one depth atlas; xy = tile origin, zw = tile size in atlas UV.
 uniform sampler2DShadow   uShadowMap0;
-uniform sampler2DShadow   uShadowMap1;
-uniform sampler2DShadow   uShadowMap2;
-uniform sampler2DShadow   uShadowMap3;
+uniform vec4              uShadowTileRect[4];
+uniform vec2              uShadowTileTexelSize[4];
 
 // GL 4.3 compute path: blurred raw caster depth, sampled with regular sampler2D.
 uniform bool              uShadowFiltered;
@@ -232,18 +232,26 @@ vec2 vogelDiskSample(int i, float cosPhi, float sinPhi) {
 /// bias is ~1 texel of depth (auto per-cascade + user). normalBias is now Unity-style
 /// texels (typ. 0.3-1.0); slope acne is mostly handled by the vertex normal offset,
 /// so the depth-side slope term stays small to avoid peter-panning.
-float GetCascadeShadowFactor(sampler2DShadow shadowMap, vec4 posLightSpace, float bias, float normalBias)
+float GetCascadeShadowFactor(sampler2DShadow shadowMap, int idx, vec4 posLightSpace, float bias, float normalBias)
 {
     vec3 projCoords = posLightSpace.xyz / posLightSpace.w;
     projCoords = projCoords * 0.5 + 0.5;
 
-    // Out-of-bounds check
+    // Out-of-bounds check (within the cascade, before atlas remapping)
     if (projCoords.x < 0.0 || projCoords.x > 1.0 ||
         projCoords.y < 0.0 || projCoords.y > 1.0 ||
         projCoords.z < 0.0 || projCoords.z > 1.0)
     {
         return 1.0;
     }
+
+    // Remap the cascade's [0,1] coordinates into its tile in the shared atlas.
+    // Every tap is clamped half a texel inside the tile so PCF never reads a neighbour cascade.
+    vec4 tile = uShadowTileRect[idx];
+    vec2 tileTexel = uShadowTileTexelSize[idx];
+    vec2 tileMin = tile.xy + 0.5 * tileTexel;
+    vec2 tileMax = tile.xy + tile.zw - 0.5 * tileTexel;
+    vec2 atlasUV = clamp(tile.xy + projCoords.xy * tile.zw, tileMin, tileMax);
 
     // Slope-scaled Z-bias, deliberately small: 1 texel base + up to +1.5 texel at grazing.
     // Capped so a stale config can't push shadows off their caster.
@@ -256,7 +264,7 @@ float GetCascadeShadowFactor(sampler2DShadow shadowMap, vec4 posLightSpace, floa
     float slopeScale = clamp(normalBias, 0.0, 1.5);
     float activeBias = bias * (1.0 + slope * slopeScale);
 
-    vec2 texelSize = 1.0 / textureSize(shadowMap, 0);
+    vec2 texelSize = tileTexel;
     // Single clamp, reused for both depth guard and UV spread.
     // Soft kernel spreads taps in UV; depth only needs a small guard, not full scaling.
     // Sharp (0.5 texel) -> 1.0x, max 3.0 -> ~1.6x (was ~2.9x, caused detachment in soft mode).
@@ -275,17 +283,17 @@ float GetCascadeShadowFactor(sampler2DShadow shadowMap, vec4 posLightSpace, floa
         // 5 taps, constant loop bounds -> driver will unroll; each tap is HW PCF bilinear.
         for (int i = 0; i < 5; ++i) {
             vec2 offset = vogelDiskSample(i, cosPhi, sinPhi) * texelSize * radiusScaled;
-            shadow += texture(shadowMap, vec3(projCoords.xy + offset, biasedDepth));
+            shadow += texture(shadowMap, vec3(clamp(atlasUV + offset, tileMin, tileMax), biasedDepth));
         }
         shadow *= 0.2;
         return shadow;
     } else {
         // Sharp path: tight 4-tap grid at 0.5 texels, hardware PCF per tap.
         float shadow = 0.0;
-        shadow += texture(shadowMap, vec3(projCoords.xy + vec2(-0.5, -0.5) * texelSize, biasedDepth));
-        shadow += texture(shadowMap, vec3(projCoords.xy + vec2( 0.5, -0.5) * texelSize, biasedDepth));
-        shadow += texture(shadowMap, vec3(projCoords.xy + vec2(-0.5,  0.5) * texelSize, biasedDepth));
-        shadow += texture(shadowMap, vec3(projCoords.xy + vec2( 0.5,  0.5) * texelSize, biasedDepth));
+        shadow += texture(shadowMap, vec3(clamp(atlasUV + vec2(-0.5, -0.5) * texelSize, tileMin, tileMax), biasedDepth));
+        shadow += texture(shadowMap, vec3(clamp(atlasUV + vec2( 0.5, -0.5) * texelSize, tileMin, tileMax), biasedDepth));
+        shadow += texture(shadowMap, vec3(clamp(atlasUV + vec2(-0.5,  0.5) * texelSize, tileMin, tileMax), biasedDepth));
+        shadow += texture(shadowMap, vec3(clamp(atlasUV + vec2( 0.5,  0.5) * texelSize, tileMin, tileMax), biasedDepth));
         shadow *= 0.25;
         return shadow;
     }
@@ -365,10 +373,10 @@ float SampleCascadeByIndex(int idx)
         if (idx == 3) return GetCascadeShadowFactorFiltered(3, vPosLightSpace3, uShadowBias3, uShadowNormalBias3);
         return 1.0;
     }
-    if (idx == 0) return GetCascadeShadowFactor(uShadowMap0, vPosLightSpace0, uShadowBias0, uShadowNormalBias0);
-    if (idx == 1) return GetCascadeShadowFactor(uShadowMap1, vPosLightSpace1, uShadowBias1, uShadowNormalBias1);
-    if (idx == 2) return GetCascadeShadowFactor(uShadowMap2, vPosLightSpace2, uShadowBias2, uShadowNormalBias2);
-    if (idx == 3) return GetCascadeShadowFactor(uShadowMap3, vPosLightSpace3, uShadowBias3, uShadowNormalBias3);
+    if (idx == 0) return GetCascadeShadowFactor(uShadowMap0, 0, vPosLightSpace0, uShadowBias0, uShadowNormalBias0);
+    if (idx == 1) return GetCascadeShadowFactor(uShadowMap0, 1, vPosLightSpace1, uShadowBias1, uShadowNormalBias1);
+    if (idx == 2) return GetCascadeShadowFactor(uShadowMap0, 2, vPosLightSpace2, uShadowBias2, uShadowNormalBias2);
+    if (idx == 3) return GetCascadeShadowFactor(uShadowMap0, 3, vPosLightSpace3, uShadowBias3, uShadowNormalBias3);
     return 1.0;
 }
 
