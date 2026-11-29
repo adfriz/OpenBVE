@@ -514,6 +514,7 @@ namespace OpenBve {
 			if (Interface.CurrentOptions.ShadowFilterRadius < 1.25) comboboxShadowFilterRadius.SelectedIndex = 0;
 			else if (Interface.CurrentOptions.ShadowFilterRadius < 2.0) comboboxShadowFilterRadius.SelectedIndex = 1;
 			else comboboxShadowFilterRadius.SelectedIndex = 2;
+			updownShadowLightAngle.Value = (decimal)System.Math.Max(0.0, System.Math.Min(10.0, Interface.CurrentOptions.ShadowLightAngle));
 			// Upscaler
 			// Setting the mode combobox populates the quality list with the
 			// vendor-recommended presets of the selected upscaler and syncs the
@@ -531,6 +532,8 @@ namespace OpenBve {
 			bool softnessEnabled = shadowEnabled && checkboxShadowSmooth.Checked;
 			labelShadowSoftness.Enabled = softnessEnabled;
 			comboboxShadowFilterRadius.Enabled = softnessEnabled;
+			labelShadowLightAngle.Enabled = softnessEnabled;
+			updownShadowLightAngle.Enabled = softnessEnabled;
 			trackbarShadowStrength.Enabled = shadowEnabled;
 			updownShadowBias.Enabled = shadowEnabled;
 			updownShadowNormalBias.Enabled = shadowEnabled;
@@ -1392,6 +1395,7 @@ namespace OpenBve {
 			Interface.CurrentOptions.ShadowHighPrecision = checkboxShadowHighPrecision.Checked;
 			Interface.CurrentOptions.ShadowSmooth = checkboxShadowSmooth.Checked;
 			Interface.CurrentOptions.ShadowFilterRadius = comboboxShadowFilterRadius.SelectedIndex == 0 ? 1.0 : comboboxShadowFilterRadius.SelectedIndex == 2 ? 2.5 : 1.5;
+			Interface.CurrentOptions.ShadowLightAngle = (double)updownShadowLightAngle.Value;
 			// Upscaler
 			if (comboboxUpscaler.SelectedIndex >= 0)
 			{

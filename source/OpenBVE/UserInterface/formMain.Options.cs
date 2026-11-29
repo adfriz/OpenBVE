@@ -72,6 +72,8 @@ namespace OpenBve {
 			bool softnessEnabled = shadowEnabled && checkboxShadowSmooth.Checked;
 			labelShadowSoftness.Enabled = softnessEnabled;
 			comboboxShadowFilterRadius.Enabled = softnessEnabled;
+			labelShadowLightAngle.Enabled = softnessEnabled;
+			updownShadowLightAngle.Enabled = softnessEnabled;
 
 			if (!shadowEnabled)
 			{
@@ -128,6 +130,13 @@ namespace OpenBve {
 			bool softnessEnabled = shadowEnabled && checkboxShadowSmooth.Checked;
 			labelShadowSoftness.Enabled = softnessEnabled;
 			comboboxShadowFilterRadius.Enabled = softnessEnabled;
+			labelShadowLightAngle.Enabled = softnessEnabled;
+			updownShadowLightAngle.Enabled = softnessEnabled;
+		}
+
+		private void updownShadowLightAngle_ValueChanged(object sender, EventArgs e)
+		{
+			Interface.CurrentOptions.ShadowLightAngle = (double)updownShadowLightAngle.Value;
 		}
 
 		

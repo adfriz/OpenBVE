@@ -483,6 +483,8 @@ namespace LibRender2.ShadowMapping
 			shader.SetShadowStrength((float)renderer.currentOptions.ShadowStrength);
 			shader.SetShadowSmooth(renderer.currentOptions.ShadowSmooth);
 			shader.SetShadowFilterRadius(ComputeEffectiveFilterRadius());
+			// Blender-style angular size: degrees in options, radians in the shader.
+			shader.SetShadowLightAngle((float)(Math.Max(0.0, renderer.currentOptions.ShadowLightAngle) * Math.PI / 180.0));
 			shader.SetCurrentViewMatrix(renderer.CurrentViewMatrix);
 
 			if (computeAvailable && Map.FilteringEnabled)

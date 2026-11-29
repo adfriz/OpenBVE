@@ -325,6 +325,7 @@ namespace OpenBve
 				Builder.AppendLine("shadowautocascaderesolution = " + (ShadowAutoCascadeResolution ? "true" : "false"));
 				Builder.AppendLine("shadowhighprecision = " + (ShadowHighPrecision ? "true" : "false"));
 				Builder.AppendLine("shadowfilterradius = " + ShadowFilterRadius.ToString(Culture));
+				Builder.AppendLine("shadowlightangle = " + ShadowLightAngle.ToString(Culture));
 				Builder.AppendLine("fpslimit = " + FPSLimit.ToString(Culture));
 				Builder.AppendLine("upscalermode = " + (int)UpscalerMode);
 				Builder.AppendLine("upscalerquality = " + (int)UpscalerQuality);
@@ -578,6 +579,9 @@ namespace OpenBve
 							block.TryGetValue(OptionsKey.ShadowFilterRadius, ref CurrentOptions.ShadowFilterRadius);
 							if (CurrentOptions.ShadowFilterRadius < 0.5) CurrentOptions.ShadowFilterRadius = 0.5;
 							if (CurrentOptions.ShadowFilterRadius > 3.0) CurrentOptions.ShadowFilterRadius = 3.0;
+							block.TryGetValue(OptionsKey.ShadowLightAngle, ref CurrentOptions.ShadowLightAngle);
+							if (CurrentOptions.ShadowLightAngle < 0.0) CurrentOptions.ShadowLightAngle = 0.0;
+							if (CurrentOptions.ShadowLightAngle > 10.0) CurrentOptions.ShadowLightAngle = 10.0;
 							block.GetValue(OptionsKey.FPSLimit, out CurrentOptions.FPSLimit);
 							if (CurrentOptions.FPSLimit < 0)
 							{
