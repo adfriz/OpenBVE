@@ -58,6 +58,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Backgrounds\Background.cs" />
+    <Compile Include="Backgrounds\RealisticSky.cs" />
     <Compile Include="BaseRenderer.cs" />
     <Compile Include="Camera\Camera.cs" />
     <Compile Include="Camera\CameraAlignment.cs" />
@@ -190,6 +191,8 @@
   <ItemGroup>
     <EmbeddedResource Include="..\..\assets\Shaders\default.frag" />
     <EmbeddedResource Include="..\..\assets\Shaders\default.vert" />
+    <EmbeddedResource Include="..\..\assets\Shaders\sky.frag" />
+    <EmbeddedResource Include="..\..\assets\Shaders\sky.vert" />
     <EmbeddedResource Include="..\..\assets\Shaders\pbr.glsl" />
     <EmbeddedResource Include="..\..\assets\Shaders\tonemap\tonemap.glsl">
       <LogicalName>LibRender2.tonemap.tonemap.glsl</LogicalName>

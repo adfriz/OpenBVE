@@ -125,6 +125,9 @@ namespace LibRender2
 		public CameraProperties Camera;
 		public Lighting Lighting;
 		public Background Background;
+
+		/// <summary>Precomputed physically based sky (Nishita-style LUT), used instead of route backgrounds when enabled.</summary>
+		public RealisticSky Sky;
 		public Fog Fog;
 		public Marker Marker;
 		public OpenGlString OpenGlString;
@@ -533,6 +536,7 @@ namespace LibRender2
 			}
 
             Background = new Background(this);
+			Sky = new RealisticSky(this);
 			Fog = new Fog(this);
 			OpenGlString = new OpenGlString(this); //text shader shares the rectangle fragment shader
 			TextureManager = new TextureManager(currentHost, this);

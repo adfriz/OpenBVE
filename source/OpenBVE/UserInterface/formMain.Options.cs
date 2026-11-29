@@ -139,6 +139,11 @@ namespace OpenBve {
 			Interface.CurrentOptions.ShadowLightAngle = (double)updownShadowLightAngle.Value;
 		}
 
+		private void checkboxRealisticSky_CheckedChanged(object sender, EventArgs e)
+		{
+			Interface.CurrentOptions.RealisticSky = checkboxRealisticSky.Checked;
+		}
+
 		
 		// =======
 		// options

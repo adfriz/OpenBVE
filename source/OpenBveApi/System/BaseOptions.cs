@@ -111,6 +111,10 @@ namespace OpenBveApi
 		/// <summary>Angular diameter of the directional light source in degrees (the sun is about 0.53).
 		/// <para>0 keeps the fixed texel radius; larger values give a wider world-space penumbra.</para></summary>
 		public double ShadowLightAngle = 0.53;
+		/// <summary>Use a physically based precomputed sky (Nishita-style single scattering LUT) instead of the route background.</summary>
+		public bool RealisticSky = false;
+		/// <summary>Illuminated fraction of the moon in the realistic sky (0 = new, 1 = full).</summary>
+		public double MoonPhase = 1.0;
 
 
 		/// <summary>The sun azimuth in degrees</summary>

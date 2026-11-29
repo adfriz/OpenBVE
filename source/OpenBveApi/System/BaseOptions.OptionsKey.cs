@@ -64,6 +64,8 @@ namespace OpenBveApi
 		ShadowHighPrecision,
 		ShadowFilterRadius,
 		ShadowLightAngle,
+		RealisticSky,
+		MoonPhase,
 		LightAzimuth,
 
 		LightElevation,
