@@ -140,10 +140,20 @@ namespace LibRender2
 
 		private static void Wait(IntPtr sync)
 		{
-			// The old loop polled for 64 x 1us and then called glFinish(), which serialized
-			// the whole renderer. This runs once per animated object and per multi-draw
-			// flush, so that stall was enough to halve the frame rate. The region being
-			// reused was written three uploads ago; a short bounded wait is sufficient.
+			// This runs once per upload, not once per frame: a route with many animated
+			// objects uploads a matrix buffer in both the colour and shadow passes, so a
+			// blocking glClientWaitSync with SyncFlushCommandsBit flushes and stalls the
+			// whole command stream dozens of times per frame and drops the frame rate
+			// into the 40s. The region being reused was written three uploads ago and the
+			// fences are created after interleaved draws, so it is normally already
+			// signaled. Poll without flushing first; only take the blocking path when
+			// the GPU genuinely has not finished reading that region yet.
+			WaitSyncStatus status = GL.ClientWaitSync(sync, ClientWaitSyncFlags.None, 0);
+			if (status == WaitSyncStatus.AlreadySignaled || status == WaitSyncStatus.ConditionSatisfied ||
+			    status == WaitSyncStatus.WaitFailed)
+			{
+				return;
+			}
 			GL.ClientWaitSync(sync, ClientWaitSyncFlags.SyncFlushCommandsBit, 1000000);
 		}
 
