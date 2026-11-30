@@ -89,6 +89,67 @@ namespace LibRender2.Backgrounds
 			return MinElevation + (MaxElevation - MinElevation) * index / (Slices - 1);
 		}
 
+		// Ambient sky colour per slice, cached so a moving sun only costs one
+		// cheap sampling pass when it crosses into the next baked slice.
+		private static readonly float[] AmbientR = new float[Slices];
+		private static readonly float[] AmbientG = new float[Slices];
+		private static readonly float[] AmbientB = new float[Slices];
+		private static readonly bool[] AmbientReady = new bool[Slices];
+		private const float AmbientScale = 420.0f;
+
+		/// <summary>
+		/// Returns a Godot/UE-style sky-light colour: the average radiance of the upper
+		/// hemisphere of the LUT slice(s), scaled into the 0-255 ambient colour range.
+		/// </summary>
+		internal static void GetSkyAmbient(int slice0, int slice1, float blend, out byte r, out byte g, out byte b)
+		{
+			EnsureAmbient(slice0);
+			EnsureAmbient(slice1);
+			r = ToByte(AmbientR[slice0] + (AmbientR[slice1] - AmbientR[slice0]) * blend);
+			g = ToByte(AmbientG[slice0] + (AmbientG[slice1] - AmbientG[slice0]) * blend);
+			b = ToByte(AmbientB[slice0] + (AmbientB[slice1] - AmbientB[slice0]) * blend);
+		}
+
+		private static byte ToByte(float radiance)
+		{
+			int value = (int)Math.Round(radiance * AmbientScale);
+			return (byte)Math.Max(0, Math.Min(255, value));
+		}
+
+		private static void EnsureAmbient(int slice)
+		{
+			if (AmbientReady[slice])
+			{
+				return;
+			}
+			AmbientReady[slice] = true;
+			double sunElevation = SliceElevation(slice);
+			Vec3 sunDir = new Vec3(Math.Cos(sunElevation), Math.Sin(sunElevation), 0.0);
+			Vec3 origin = new Vec3(0.0, EarthRadius + 100.0, 0.0);
+			double sumR = 0.0, sumG = 0.0, sumB = 0.0;
+			int samples = 0;
+			for (int y = Height / 2; y < Height; y += 4)
+			{
+				double s = (y + 0.5) / Height * 2.0 - 1.0;
+				double elevation = s * s * HalfPi;
+				double ce = Math.Cos(elevation);
+				double se = Math.Sin(elevation);
+				for (int x = 0; x < Width; x += 8)
+				{
+					double azimuth = ((x + 0.5) / Width) * 2.0 * Math.PI - Math.PI;
+					Vec3 dir = new Vec3(ce * Math.Cos(azimuth), se, ce * Math.Sin(azimuth));
+					double[] radiance = InScatter(dir, sunDir, origin);
+					sumR += Math.Max(0.0, Math.Min(1000.0, radiance[0]));
+					sumG += Math.Max(0.0, Math.Min(1000.0, radiance[1]));
+					sumB += Math.Max(0.0, Math.Min(1000.0, radiance[2]));
+					samples++;
+				}
+			}
+			AmbientR[slice] = (float)(sumR / samples);
+			AmbientG[slice] = (float)(sumG / samples);
+			AmbientB[slice] = (float)(sumB / samples);
+		}
+
 		/// <summary>Generates the whole LUT: slices * height * width * RGB floats.</summary>
 		internal static float[] BuildAll()
 		{

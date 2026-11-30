@@ -144,6 +144,11 @@ namespace OpenBve {
 			Interface.CurrentOptions.RealisticSky = checkboxRealisticSky.Checked;
 		}
 
+		private void checkboxSkyAmbient_CheckedChanged(object sender, EventArgs e)
+		{
+			Interface.CurrentOptions.UseSkyAmbientLight = checkboxSkyAmbient.Checked;
+		}
+
 		private void comboboxToneMap_SelectedIndexChanged(object sender, EventArgs e)
 		{
 			Interface.CurrentOptions.ToneMapOperator = (ToneMappingOperator)comboboxToneMap.SelectedIndex;

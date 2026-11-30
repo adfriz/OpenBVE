@@ -678,9 +678,9 @@ namespace LibRender2.Menu
 				{
 					CurrentOptions.RealisticSky = v;
 				});
-				form.AddScrub("Moon phase (0 - 100%)", (float)(CurrentOptions.MoonPhase * 100.0), 0f, 100f, 1f, "0").OnChanged((s, v) =>
+				form.AddBool("Sky light as ambient", CurrentOptions.UseSkyAmbientLight).OnChanged((s, v) =>
 				{
-					CurrentOptions.MoonPhase = v / 100.0;
+					CurrentOptions.UseSkyAmbientLight = v;
 				});
 				form.AddEnum("Tone mapping", new[] { ToneMappingOperator.ACES, ToneMappingOperator.Filmic, ToneMappingOperator.AgX },
 					new[] { "ACES", "Filmic", "AgX" }, CurrentOptions.ToneMapOperator, ToneMappingOperator.ACES).OnChanged((s, v) =>

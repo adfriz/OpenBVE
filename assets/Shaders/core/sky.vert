@@ -9,10 +9,8 @@ layout(std140) uniform uSkyParams
 {
 	mat4 uProjection;
 	mat4 uView;
-	vec4 uSunDir;
-	vec4 uMoonDir;
-	vec4 uParams;  // sunAngle, moonPhase, nightMix, slice0
-	vec4 uSlices;  // slice1, blend, unused, unused
+	vec4 uSunDir;  // xyz direction, w angular diameter
+	vec4 uSlices;  // slice0, slice1, blend, unused
 	vec4 uToneMap; // operator, contrast, selfToneMap flag, exposure
 };
 

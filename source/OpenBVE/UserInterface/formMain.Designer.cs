@@ -189,6 +189,7 @@ namespace OpenBve {
             this.checkboxShadowAutoCascadeResolution = new System.Windows.Forms.CheckBox();
             this.checkboxShadowHighPrecision = new System.Windows.Forms.CheckBox();
             this.checkboxRealisticSky = new System.Windows.Forms.CheckBox();
+            this.checkboxSkyAmbient = new System.Windows.Forms.CheckBox();
             this.labelToneMap = new System.Windows.Forms.Label();
             this.comboboxToneMap = new System.Windows.Forms.ComboBox();
             this.labelToneMapLook = new System.Windows.Forms.Label();
@@ -2713,6 +2714,7 @@ namespace OpenBve {
             this.groupboxShadows.Controls.Add(this.checkboxShadowAutoCascadeResolution);
             this.groupboxShadows.Controls.Add(this.checkboxShadowHighPrecision);
             this.groupboxShadows.Controls.Add(this.checkboxRealisticSky);
+            this.groupboxShadows.Controls.Add(this.checkboxSkyAmbient);
             this.groupboxShadows.Controls.Add(this.labelToneMap);
             this.groupboxShadows.Controls.Add(this.comboboxToneMap);
             this.groupboxShadows.Controls.Add(this.labelToneMapLook);
@@ -2882,6 +2884,17 @@ namespace OpenBve {
             this.checkboxRealisticSky.Text = "Realistic sky";
             this.checkboxRealisticSky.UseVisualStyleBackColor = true;
             this.checkboxRealisticSky.CheckedChanged += new System.EventHandler(this.checkboxRealisticSky_CheckedChanged);
+            //
+            // checkboxSkyAmbient
+            //
+            this.checkboxSkyAmbient.AutoSize = true;
+            this.checkboxSkyAmbient.Location = new System.Drawing.Point(120, 273);
+            this.checkboxSkyAmbient.Name = "checkboxSkyAmbient";
+            this.checkboxSkyAmbient.Size = new System.Drawing.Size(130, 17);
+            this.checkboxSkyAmbient.TabIndex = 24;
+            this.checkboxSkyAmbient.Text = "Sky light as ambient";
+            this.checkboxSkyAmbient.UseVisualStyleBackColor = true;
+            this.checkboxSkyAmbient.CheckedChanged += new System.EventHandler(this.checkboxSkyAmbient_CheckedChanged);
             //
             // labelToneMap
             //
@@ -6950,6 +6963,7 @@ namespace OpenBve {
         private System.Windows.Forms.CheckBox checkboxShadowAutoCascadeResolution;
         private System.Windows.Forms.CheckBox checkboxShadowHighPrecision;
         private System.Windows.Forms.CheckBox checkboxRealisticSky;
+        private System.Windows.Forms.CheckBox checkboxSkyAmbient;
         private System.Windows.Forms.Label labelToneMap;
         private System.Windows.Forms.ComboBox comboboxToneMap;
         private System.Windows.Forms.Label labelToneMapLook;

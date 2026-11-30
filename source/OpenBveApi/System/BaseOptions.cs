@@ -113,8 +113,8 @@ namespace OpenBveApi
 		public double ShadowLightAngle = 0.53;
 		/// <summary>Use a physically based precomputed sky (Nishita-style single scattering LUT) instead of the route background.</summary>
 		public bool RealisticSky = false;
-		/// <summary>Illuminated fraction of the moon in the realistic sky (0 = new, 1 = full).</summary>
-		public double MoonPhase = 1.0;
+		/// <summary>Use the current sky colour as ambient light (Godot/UE-style sky light) instead of the route ambient colour.</summary>
+		public bool UseSkyAmbientLight = false;
 		/// <summary>Display transform used by both the in-shader scene path and the HDR compositor tone map.</summary>
 		public ToneMappingOperator ToneMapOperator = ToneMappingOperator.ACES;
 		/// <summary>View look applied before the display transform (Blender-style Low/Medium/High contrast).</summary>

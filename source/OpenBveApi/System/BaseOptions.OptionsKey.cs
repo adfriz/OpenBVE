@@ -65,7 +65,7 @@ namespace OpenBveApi
 		ShadowFilterRadius,
 		ShadowLightAngle,
 		RealisticSky,
-		MoonPhase,
+		SkyAmbientLight,
 		ToneMapOperator,
 		ToneMapContrast,
 		LightAzimuth,

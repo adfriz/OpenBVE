@@ -516,6 +516,7 @@ namespace OpenBve {
 			else comboboxShadowFilterRadius.SelectedIndex = 2;
 			updownShadowLightAngle.Value = (decimal)System.Math.Max(0.0, System.Math.Min(10.0, Interface.CurrentOptions.ShadowLightAngle));
 			checkboxRealisticSky.Checked = Interface.CurrentOptions.RealisticSky;
+			checkboxSkyAmbient.Checked = Interface.CurrentOptions.UseSkyAmbientLight;
 			comboboxToneMap.SelectedIndex = (int)Interface.CurrentOptions.ToneMapOperator;
 			comboboxToneMapLook.SelectedIndex = (int)Interface.CurrentOptions.ToneMapContrast;
 			// Upscaler
@@ -1400,6 +1401,7 @@ namespace OpenBve {
 			Interface.CurrentOptions.ShadowFilterRadius = comboboxShadowFilterRadius.SelectedIndex == 0 ? 1.0 : comboboxShadowFilterRadius.SelectedIndex == 2 ? 2.5 : 1.5;
 			Interface.CurrentOptions.ShadowLightAngle = (double)updownShadowLightAngle.Value;
 			Interface.CurrentOptions.RealisticSky = checkboxRealisticSky.Checked;
+			Interface.CurrentOptions.UseSkyAmbientLight = checkboxSkyAmbient.Checked;
 			if (comboboxToneMap.SelectedIndex >= 0)
 			{
 				Interface.CurrentOptions.ToneMapOperator = (ToneMappingOperator)comboboxToneMap.SelectedIndex;
