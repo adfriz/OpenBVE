@@ -336,25 +336,21 @@ namespace LibRender2.Upscaling
                                         ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit, BlitFramebufferFilter.Nearest);
                         }
 
-                        // Compute AO now; apply it after EASU/RCAS.
                         int sourceTexture = sceneTexture;
                         Compositor compositor = renderer.Compositor;
-                        bool aoPrepared = false;
                         if (compositor != null)
                         {
-                                if (compositor.AmbientOcclusion != null && compositor.AmbientOcclusion.Enabled
-                                        && !compositor.AmbientOcclusion.IsNoOp)
-                                {
-                                        aoPrepared = compositor.AmbientOcclusion.PrepareAfterUpscale(
-                                                renderer, sceneDepthTexture, windowW, windowH);
-                                }
-                                // Other effects run at render resolution before the upscale.
+                                // AO is prepared here only when it has to run after the upscale.
+                                // When it sits ahead of a low-resolution pass it runs inside
+                                // ProcessBeforeUpscale instead, preserving the configured order.
+                                compositor.PrepareAfterUpscale(renderer, sceneDepthTexture, windowW, windowH,
+                                        configuredSceneW, configuredSceneH);
                                 sourceTexture = compositor.ProcessBeforeUpscale(renderer, sourceTexture,
                                         sceneDepthTexture, configuredSceneW, configuredSceneH);
                         }
 
                         // 2. Upscale + sharpen into an offscreen target for full-res effects.
-                        bool afterPasses = compositor != null && (compositor.HasFullResolutionPasses || aoPrepared);
+                        bool afterPasses = compositor != null && compositor.HasFullResolutionPasses;
                         if (afterPasses)
                         {
                                 if (afterTarget == null || afterTarget.Width != windowW || afterTarget.Height != windowH)
@@ -463,35 +459,15 @@ namespace LibRender2.Upscaling
                         if (afterPasses)
                         {
                                 RestoreCallerTarget(windowW, windowH);
-                                int finalTexture = afterTarget.ColorTexture;
-                                // TAA needs a texture, so AO cannot present directly.
-                                bool temporal = compositor.TemporalAA != null && compositor.TemporalAA.Enabled;
-                                bool fullResPasses = compositor.HasFullResolutionPasses || temporal;
-                                if (aoPrepared)
-                                {
-                                        // Skip the extra copy when no full-res effect is queued.
-                                        finalTexture = compositor.AmbientOcclusion.ApplyAfterUpscale(
-                                                renderer, finalTexture, sceneDepthTexture, windowW, windowH,
-                                                configuredSceneW, configuredSceneH, !fullResPasses);
-                                }
-                                if (temporal)
-                                {
-                                        finalTexture = compositor.TemporalAA.ResolveUpscaled(
-                                                finalTexture, sceneDepthTexture, windowW, windowH);
-                                }
-                                if (compositor.HasFullResolutionPasses)
-                                {
-                                        compositor.ProcessAfterUpscale(renderer, finalTexture, windowW, windowH);
-                                }
-                                else if (finalTexture != 0)
-                                {
-                                        compositor.PresentUpscaled(renderer, finalTexture, windowW, windowH);
-                                }
+                                // Every remaining effect - including AO and TAA - runs in the
+                                // configured order; the compositor presents the last active one.
+                                compositor.ProcessAfterUpscale(renderer, afterTarget.ColorTexture, windowW, windowH,
+                                        configuredSceneW, configuredSceneH);
                         }
                 }
 
                 /// <summary>Compiles the shader program for the given mode. The GLSL sources
-                /// live in assets/Shaders/*.vert / *.frag and are compiled into LibRender2
+                /// live in assets/Shaders/core and assets/Shaders/upscale and are compiled into LibRender2
                 /// as embedded resources (same mechanism as AbstractShader).</summary>
                 private void CreateProgram(UpscalerMode mode, bool denoise)
                 {

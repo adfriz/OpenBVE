@@ -56,6 +56,10 @@ namespace LibRender2.PostProcessing
 		/// <summary>Prevents a transient per-frame failure from flooding the log</summary>
 		private bool loggedFrameFailure;
 		private int preUpscaleDepth;
+		/// <summary>True when AO was computed at window resolution for the after-upscale chain.</summary>
+		private bool aoPreparedAfterUpscale;
+		private int afterUpscaleDepthWidth;
+		private int afterUpscaleDepthHeight;
 
 		/// <summary>Whether the compositor's targets were created successfully.</summary>
 		public bool Available { get; private set; }
@@ -201,6 +205,80 @@ namespace LibRender2.PostProcessing
 		private static bool IsActive(PostProcessPass pass)
 		{
 			return pass.Enabled && !pass.IsNoOp;
+		}
+
+		/// <summary>
+		/// AO can run at render resolution (in-chain) or, for extra detail, at window resolution
+		/// after the upscale. Its configured position relative to the low-resolution group decides
+		/// which path is used, so dragging AO above DOF really does apply AO first.
+		/// </summary>
+		public bool AoRunsBeforeUpscale
+		{
+			get
+			{
+				if (!Enabled || AmbientOcclusion == null || !IsActive(AmbientOcclusion))
+				{
+					return false;
+				}
+				int aoIndex = passes.IndexOf(AmbientOcclusion);
+				for (int i = aoIndex + 1; i < passes.Count; i++)
+				{
+					if (RunsBeforeUpscale(passes[i]))
+					{
+						return true;
+					}
+				}
+				return false;
+			}
+		}
+
+		private bool RunsBeforeUpscale(PostProcessPass pass)
+		{
+			if (!IsActive(pass) || pass == TemporalAA || pass == AmbientOcclusion)
+			{
+				return false;
+			}
+			return pass.LowResolutionSuitable;
+		}
+
+		private bool RunsAfterUpscale(PostProcessPass pass)
+		{
+			if (!IsActive(pass))
+			{
+				return false;
+			}
+			if (pass == TemporalAA)
+			{
+				return true;
+			}
+			if (pass == AmbientOcclusion)
+			{
+				return aoPreparedAfterUpscale;
+			}
+			return !pass.LowResolutionSuitable;
+		}
+
+		/// <summary>
+		/// Computes AO at window resolution for the after-upscale chain. Call before
+		/// <see cref="ProcessBeforeUpscale"/>. Returns false when AO runs at render resolution
+		/// instead (or when AO is inactive), in which case the chain handles it normally.
+		/// </summary>
+		public bool PrepareAfterUpscale(BaseRenderer renderer, int depthTexture, int windowWidth, int windowHeight,
+			int depthWidth, int depthHeight)
+		{
+			aoPreparedAfterUpscale = false;
+			if (!Enabled || AmbientOcclusion == null || AoRunsBeforeUpscale || depthTexture == 0 ||
+			    windowWidth < 1 || windowHeight < 1)
+			{
+				return false;
+			}
+			aoPreparedAfterUpscale = AmbientOcclusion.PrepareAfterUpscale(renderer, depthTexture, windowWidth, windowHeight);
+			if (aoPreparedAfterUpscale)
+			{
+				afterUpscaleDepthWidth = depthWidth;
+				afterUpscaleDepthHeight = depthHeight;
+			}
+			return aoPreparedAfterUpscale;
 		}
 
 		/// <summary>True when at least one effect pass will change the image this frame</summary>
@@ -656,7 +734,7 @@ namespace LibRender2.PostProcessing
 				}
 				for (int i = 0; i < passes.Count; i++)
 				{
-					if (IsActive(passes[i]) && !passes[i].LowResolutionSuitable && passes[i] != AmbientOcclusion && passes[i] != TemporalAA)
+					if (RunsAfterUpscale(passes[i]))
 					{
 						return true;
 					}
@@ -666,7 +744,8 @@ namespace LibRender2.PostProcessing
 		}
 
 		/// <summary>
-		/// Runs render-resolution effects before EASU/RCAS. AO is applied by the upscaler.
+		/// Runs render-resolution effects before EASU/RCAS, following the configured pass
+		/// order. AO joins this group when it is positioned ahead of a low-resolution pass.
 		/// Returns the source texture unchanged when nothing is active.
 		/// </summary>
 		public int ProcessBeforeUpscale(BaseRenderer renderer, int sceneTexture, int depthTexture, int width, int height)
@@ -677,9 +756,10 @@ namespace LibRender2.PostProcessing
 			}
 			ReleaseFrameTargets();
 			int active = 0;
+			bool aoBefore = AoRunsBeforeUpscale;
 			for (int i = 0; i < passes.Count; i++)
 			{
-				if (IsActive(passes[i]) && passes[i].LowResolutionSuitable && passes[i] != AmbientOcclusion && passes[i] != TemporalAA)
+				if (RunsBeforeUpscale(passes[i]) || (aoBefore && passes[i] == AmbientOcclusion))
 				{
 					active++;
 				}
@@ -710,7 +790,7 @@ namespace LibRender2.PostProcessing
 				GL.Disable(EnableCap.Blend);
 				for (int i = 0; i < passes.Count; i++)
 				{
-					if (!IsActive(passes[i]) || !passes[i].LowResolutionSuitable || passes[i] == AmbientOcclusion || passes[i] == TemporalAA)
+					if (!RunsBeforeUpscale(passes[i]) && !(aoBefore && passes[i] == AmbientOcclusion))
 					{
 						continue;
 					}
@@ -746,7 +826,8 @@ namespace LibRender2.PostProcessing
 		/// <summary>
 		/// Runs effects that need the full-resolution image and presents the result.
 		/// </summary>
-		public void ProcessAfterUpscale(BaseRenderer renderer, int upscaledTexture, int width, int height)
+		public void ProcessAfterUpscale(BaseRenderer renderer, int upscaledTexture, int width, int height,
+			int depthWidth, int depthHeight)
 		{
 			if (!Enabled || upscaledTexture == 0 || width < 1 || height < 1)
 			{
@@ -757,7 +838,7 @@ namespace LibRender2.PostProcessing
 			int lastActive = -1;
 			for (int i = 0; i < passes.Count; i++)
 			{
-				if (IsActive(passes[i]) && !passes[i].LowResolutionSuitable && passes[i] != AmbientOcclusion && passes[i] != TemporalAA)
+				if (RunsAfterUpscale(passes[i]))
 				{
 					active++;
 					lastActive = i;
@@ -787,7 +868,7 @@ namespace LibRender2.PostProcessing
 				GL.Disable(EnableCap.Blend);
 				for (int i = 0; i < passes.Count; i++)
 				{
-					if (!IsActive(passes[i]) || passes[i].LowResolutionSuitable || passes[i] == AmbientOcclusion || passes[i] == TemporalAA)
+					if (!RunsAfterUpscale(passes[i]))
 					{
 						continue;
 					}
@@ -795,14 +876,14 @@ namespace LibRender2.PostProcessing
 					{
 						GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
 						GL.Viewport(0, 0, width, height);
-						passes[i].Execute(renderer, current);
+						ExecuteAfterUpscalePass(renderer, passes[i], current, width, height, depthWidth, depthHeight, true);
 						current = null;
 						continue;
 					}
 					RenderTarget destination = scratch[write];
 					destination.Bind();
-					passes[i].Execute(renderer, current);
-					current = destination;
+					current = ExecuteAfterUpscalePass(renderer, passes[i], current, width, height,
+						depthWidth, depthHeight, false) ?? destination;
 					if (targets > 1)
 					{
 						write = write == 0 ? 1 : 0;
@@ -837,6 +918,25 @@ namespace LibRender2.PostProcessing
 				renderer.lastVAO = -1;
 				renderer.LastBoundTexture = null;
 			}
+		}
+
+		/// <summary>
+		/// Executes one pass of the after-upscale chain at its configured position. AO uses its
+		/// window-resolution composite instead of the normal in-chain path; every other pass
+		/// (including TAA) draws to the framebuffer the caller has already bound.
+		/// Returns a replacement source texture for AO, or null when the pass wrote to the bound FBO.
+		/// </summary>
+		private RenderTarget ExecuteAfterUpscalePass(BaseRenderer renderer, PostProcessPass pass,
+			RenderTarget source, int width, int height, int depthWidth, int depthHeight, bool presentToScreen)
+		{
+			if (pass == AmbientOcclusion && aoPreparedAfterUpscale)
+			{
+				int texture = AmbientOcclusion.ApplyAfterUpscale(renderer, source.ColorTexture,
+					SceneDepthTexture, width, height, depthWidth, depthHeight, presentToScreen);
+				return texture == 0 ? null : RenderTarget.Wrap(texture, 0, width, height);
+			}
+			pass.Execute(renderer, source);
+			return null;
 		}
 
 		/// <summary>Presents an upscaled texture when no full-resolution pass needs to run.</summary>

@@ -192,7 +192,8 @@ namespace LibRender2.PostProcessing.Passes
 				Passthrough(source);
 				return;
 			}
-			// With the upscaler active, AO runs through PrepareAfterUpscale instead.
+			// With the upscaler active this in-chain path is used when AO is ordered ahead
+			// of a low-resolution pass; otherwise the compositor applies the prepared result.
 			int depthTexture = renderer.Compositor == null ? 0 : renderer.Compositor.SceneDepthTexture;
 			if (depthTexture == 0)
 			{
