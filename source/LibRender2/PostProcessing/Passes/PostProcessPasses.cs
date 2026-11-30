@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenBveApi.Graphics;
 using OpenTK;
 using OpenTK.Graphics.OpenGL;
 
@@ -31,6 +32,8 @@ namespace LibRender2.PostProcessing.Passes
 				quad = new FullScreenTriangle();
 			}
 			material.Activate(source.ColorTexture, 0.0f, exposure);
+			material.SetInt("uToneMapOperator", (int)renderer.currentOptions.ToneMapOperator);
+			material.SetFloat("uToneMapContrast", ToneMapping.ContrastValue(renderer.currentOptions.ToneMapContrast));
 			quad.Draw();
 		}
 

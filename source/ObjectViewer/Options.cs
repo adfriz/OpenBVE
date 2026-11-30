@@ -130,6 +130,8 @@ namespace ObjectViewer
 				Builder.AppendLine("shadowlightangle = " + ShadowLightAngle.ToString(Culture));
 				Builder.AppendLine("realisticsky = " + (RealisticSky ? "true" : "false"));
 				Builder.AppendLine("moonphase = " + MoonPhase.ToString(Culture));
+				Builder.AppendLine("tonemapoperator = " + (int)ToneMapOperator);
+				Builder.AppendLine("tonemapcontrast = " + (int)ToneMapContrast);
 				Builder.AppendLine("lightazimuth = " + LightAzimuth.ToString(Culture));
 				Builder.AppendLine("lightelevation = " + LightElevation.ToString(Culture));
 				Builder.AppendLine("upscalermode = " + (int)UpscalerMode);
@@ -300,6 +302,20 @@ namespace ObjectViewer
 							block.TryGetValue(OptionsKey.MoonPhase, ref Interface.CurrentOptions.MoonPhase);
 							if (Interface.CurrentOptions.MoonPhase < 0.0) Interface.CurrentOptions.MoonPhase = 0.0;
 							if (Interface.CurrentOptions.MoonPhase > 1.0) Interface.CurrentOptions.MoonPhase = 1.0;
+							if (block.GetValue(OptionsKey.ToneMapOperator, out int toneMapOperator))
+							{
+								if (toneMapOperator >= 0 && Enum.IsDefined(typeof(ToneMappingOperator), toneMapOperator))
+								{
+									Interface.CurrentOptions.ToneMapOperator = (ToneMappingOperator)toneMapOperator;
+								}
+							}
+							if (block.GetValue(OptionsKey.ToneMapContrast, out int toneMapContrast))
+							{
+								if (toneMapContrast >= 0 && Enum.IsDefined(typeof(ToneMappingContrast), toneMapContrast))
+								{
+									Interface.CurrentOptions.ToneMapContrast = (ToneMappingContrast)toneMapContrast;
+								}
+							}
 							block.TryGetValue(OptionsKey.LightAzimuth, ref Interface.CurrentOptions.LightAzimuth);
 							block.TryGetValue(OptionsKey.LightElevation, ref Interface.CurrentOptions.LightElevation);
 							// Upscaler

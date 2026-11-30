@@ -189,6 +189,10 @@ namespace OpenBve {
             this.checkboxShadowAutoCascadeResolution = new System.Windows.Forms.CheckBox();
             this.checkboxShadowHighPrecision = new System.Windows.Forms.CheckBox();
             this.checkboxRealisticSky = new System.Windows.Forms.CheckBox();
+            this.labelToneMap = new System.Windows.Forms.Label();
+            this.comboboxToneMap = new System.Windows.Forms.ComboBox();
+            this.labelToneMapLook = new System.Windows.Forms.Label();
+            this.comboboxToneMapLook = new System.Windows.Forms.ComboBox();
             this.checkboxShadowSmooth = new System.Windows.Forms.CheckBox();
             this.labelShadowDistance = new System.Windows.Forms.Label();
             this.comboboxShadowDistance = new System.Windows.Forms.ComboBox();
@@ -2709,10 +2713,14 @@ namespace OpenBve {
             this.groupboxShadows.Controls.Add(this.checkboxShadowAutoCascadeResolution);
             this.groupboxShadows.Controls.Add(this.checkboxShadowHighPrecision);
             this.groupboxShadows.Controls.Add(this.checkboxRealisticSky);
+            this.groupboxShadows.Controls.Add(this.labelToneMap);
+            this.groupboxShadows.Controls.Add(this.comboboxToneMap);
+            this.groupboxShadows.Controls.Add(this.labelToneMapLook);
+            this.groupboxShadows.Controls.Add(this.comboboxToneMapLook);
             this.groupboxShadows.ForeColor = System.Drawing.Color.Black;
             this.groupboxShadows.Location = new System.Drawing.Point(330, 0);
             this.groupboxShadows.Name = "groupboxShadows";
-            this.groupboxShadows.Size = new System.Drawing.Size(321, 300);
+            this.groupboxShadows.Size = new System.Drawing.Size(321, 345);
             this.groupboxShadows.TabIndex = 30;
             this.groupboxShadows.TabStop = false;
             this.groupboxShadows.Text = "Shadows";
@@ -2724,7 +2732,7 @@ namespace OpenBve {
             this.groupboxCamera.Controls.Add(this.labelCameraTransitionSpeed);
             this.groupboxCamera.Controls.Add(this.updownCameraTransitionSpeed);
             this.groupboxCamera.ForeColor = System.Drawing.Color.Black;
-            this.groupboxCamera.Location = new System.Drawing.Point(330, 311);
+            this.groupboxCamera.Location = new System.Drawing.Point(330, 356);
             this.groupboxCamera.Name = "groupboxCamera";
             this.groupboxCamera.Size = new System.Drawing.Size(321, 100);
             this.groupboxCamera.TabIndex = 22;
@@ -2874,6 +2882,52 @@ namespace OpenBve {
             this.checkboxRealisticSky.Text = "Realistic sky";
             this.checkboxRealisticSky.UseVisualStyleBackColor = true;
             this.checkboxRealisticSky.CheckedChanged += new System.EventHandler(this.checkboxRealisticSky_CheckedChanged);
+            //
+            // labelToneMap
+            //
+            this.labelToneMap.AutoSize = true;
+            this.labelToneMap.Location = new System.Drawing.Point(8, 296);
+            this.labelToneMap.Name = "labelToneMap";
+            this.labelToneMap.Size = new System.Drawing.Size(63, 13);
+            this.labelToneMap.TabIndex = 24;
+            this.labelToneMap.Text = "Tone map:";
+            //
+            // comboboxToneMap
+            //
+            this.comboboxToneMap.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboboxToneMap.FormattingEnabled = true;
+            this.comboboxToneMap.Items.AddRange(new object[] {
+            "ACES",
+            "Filmic",
+            "AgX"});
+            this.comboboxToneMap.Location = new System.Drawing.Point(120, 293);
+            this.comboboxToneMap.Name = "comboboxToneMap";
+            this.comboboxToneMap.Size = new System.Drawing.Size(113, 21);
+            this.comboboxToneMap.TabIndex = 25;
+            this.comboboxToneMap.SelectedIndexChanged += new System.EventHandler(this.comboboxToneMap_SelectedIndexChanged);
+            //
+            // labelToneMapLook
+            //
+            this.labelToneMapLook.AutoSize = true;
+            this.labelToneMapLook.Location = new System.Drawing.Point(8, 321);
+            this.labelToneMapLook.Name = "labelToneMapLook";
+            this.labelToneMapLook.Size = new System.Drawing.Size(62, 13);
+            this.labelToneMapLook.TabIndex = 26;
+            this.labelToneMapLook.Text = "Look:";
+            //
+            // comboboxToneMapLook
+            //
+            this.comboboxToneMapLook.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboboxToneMapLook.FormattingEnabled = true;
+            this.comboboxToneMapLook.Items.AddRange(new object[] {
+            "Low contrast",
+            "Medium contrast",
+            "High contrast"});
+            this.comboboxToneMapLook.Location = new System.Drawing.Point(120, 318);
+            this.comboboxToneMapLook.Name = "comboboxToneMapLook";
+            this.comboboxToneMapLook.Size = new System.Drawing.Size(113, 21);
+            this.comboboxToneMapLook.TabIndex = 27;
+            this.comboboxToneMapLook.SelectedIndexChanged += new System.EventHandler(this.comboboxToneMapLook_SelectedIndexChanged);
             //
             // labelShadowDistance
             // 
@@ -6896,6 +6950,10 @@ namespace OpenBve {
         private System.Windows.Forms.CheckBox checkboxShadowAutoCascadeResolution;
         private System.Windows.Forms.CheckBox checkboxShadowHighPrecision;
         private System.Windows.Forms.CheckBox checkboxRealisticSky;
+        private System.Windows.Forms.Label labelToneMap;
+        private System.Windows.Forms.ComboBox comboboxToneMap;
+        private System.Windows.Forms.Label labelToneMapLook;
+        private System.Windows.Forms.ComboBox comboboxToneMapLook;
         private System.Windows.Forms.Label labelShadowDistance;
         private System.Windows.Forms.ComboBox comboboxShadowDistance;
         private System.Windows.Forms.Label labelShadowCascades;

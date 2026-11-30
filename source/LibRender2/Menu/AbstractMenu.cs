@@ -682,6 +682,16 @@ namespace LibRender2.Menu
 				{
 					CurrentOptions.MoonPhase = v / 100.0;
 				});
+				form.AddEnum("Tone mapping", new[] { ToneMappingOperator.ACES, ToneMappingOperator.Filmic, ToneMappingOperator.AgX },
+					new[] { "ACES", "Filmic", "AgX" }, CurrentOptions.ToneMapOperator, ToneMappingOperator.ACES).OnChanged((s, v) =>
+				{
+					CurrentOptions.ToneMapOperator = v;
+				});
+				form.AddEnum("Tone map look", new[] { ToneMappingContrast.Low, ToneMappingContrast.Medium, ToneMappingContrast.High },
+					new[] { "Low contrast", "Medium contrast", "High contrast" }, CurrentOptions.ToneMapContrast, ToneMappingContrast.Medium).OnChanged((s, v) =>
+				{
+					CurrentOptions.ToneMapContrast = v;
+				});
 			}
 		}
 

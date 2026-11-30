@@ -2159,6 +2159,7 @@ namespace LibRender2
 			// so the material shaders must display-encode themselves. Otherwise enabling an
 			// effect suddenly adds a tone map and the whole image looks washed out.
 			bool tonemapInShader = Compositor == null || !Compositor.Enabled || !Compositor.HasActivePass()
+				|| (Upscaler != null && Upscaler.Active)
 				|| Compositor.ColorMode != CompositorColorMode.HdrInternal;
 			if (!ReferenceEquals(shader, lastTonemapShader) || tonemapInShader != lastTonemapInShader)
 			{

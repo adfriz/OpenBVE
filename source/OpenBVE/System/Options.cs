@@ -328,6 +328,8 @@ namespace OpenBve
 				Builder.AppendLine("shadowlightangle = " + ShadowLightAngle.ToString(Culture));
 				Builder.AppendLine("realisticsky = " + (RealisticSky ? "true" : "false"));
 				Builder.AppendLine("moonphase = " + MoonPhase.ToString(Culture));
+				Builder.AppendLine("tonemapoperator = " + (int)ToneMapOperator);
+				Builder.AppendLine("tonemapcontrast = " + (int)ToneMapContrast);
 				Builder.AppendLine("fpslimit = " + FPSLimit.ToString(Culture));
 				Builder.AppendLine("upscalermode = " + (int)UpscalerMode);
 				Builder.AppendLine("upscalerquality = " + (int)UpscalerQuality);
@@ -591,6 +593,20 @@ namespace OpenBve
 							block.TryGetValue(OptionsKey.MoonPhase, ref CurrentOptions.MoonPhase);
 							if (CurrentOptions.MoonPhase < 0.0) CurrentOptions.MoonPhase = 0.0;
 							if (CurrentOptions.MoonPhase > 1.0) CurrentOptions.MoonPhase = 1.0;
+							if (block.GetValue(OptionsKey.ToneMapOperator, out int toneMapOperator))
+							{
+								if (toneMapOperator >= 0 && Enum.IsDefined(typeof(ToneMappingOperator), toneMapOperator))
+								{
+									CurrentOptions.ToneMapOperator = (ToneMappingOperator)toneMapOperator;
+								}
+							}
+							if (block.GetValue(OptionsKey.ToneMapContrast, out int toneMapContrast))
+							{
+								if (toneMapContrast >= 0 && Enum.IsDefined(typeof(ToneMappingContrast), toneMapContrast))
+								{
+									CurrentOptions.ToneMapContrast = (ToneMappingContrast)toneMapContrast;
+								}
+							}
 							block.GetValue(OptionsKey.FPSLimit, out CurrentOptions.FPSLimit);
 							if (CurrentOptions.FPSLimit < 0)
 							{
