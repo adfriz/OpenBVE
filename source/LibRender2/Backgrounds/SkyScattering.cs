@@ -1,0 +1,265 @@
+using System;
+using System.IO;
+using System.Text;
+
+namespace LibRender2.Backgrounds
+{
+	/// <summary>
+	/// Pure CPU side of the realistic sky: single-scattering integration plus the
+	/// serialized LUT format. Deliberately free of GL and host dependencies so the
+	/// exact same code can run in the build-time LUT generator and as a runtime
+	/// fallback when the baked LUT is missing.
+	/// </summary>
+	internal static class SkyScattering
+	{
+		internal const int Width = 128;
+		internal const int Height = 64;
+		internal const int Slices = 24;
+		internal const int Channels = 3;
+		internal const int HeaderSize = 20;
+		internal const int LutVersion = 1;
+		internal const double MinElevation = -18.0 * Math.PI / 180.0;
+		internal const double MaxElevation = 90.0 * Math.PI / 180.0;
+
+		private const double EarthRadius = 6360e3;
+		private const double AtmosphereRadius = 6420e3;
+		private const double RayleighScale = 8e3;
+		private const double MieScale = 1.2e3;
+		private const double MieCoefficient = 21e-6;
+		private const double SunIntensity = 20.0;
+		private const int ScatterSteps = 16;
+		private const double HalfPi = Math.PI / 2.0;
+
+		private static readonly double[] RayleighCoefficients = { 5.8e-6, 13.5e-6, 33.1e-6 };
+		private static readonly double[] OzoneCoefficients = { 0.65e-6, 1.881e-6, 0.085e-6 };
+		// Gauss-Laguerre nodes/weights (scaled by exp(x)) used by Blender's Nishita implementation.
+		private static readonly double[] QuadNodes =
+		{
+			0.006811185292, 0.03614807107, 0.09004346519, 0.1706680068,
+			0.2818362161, 0.4303406404, 0.6296271457, 0.9145252695
+		};
+		private static readonly double[] QuadWeights =
+		{
+			0.01750893642, 0.04135477391, 0.06678839063, 0.09507698807,
+			0.1283416365, 0.1707430204, 0.2327233347, 0.3562490486
+		};
+
+		private struct Vec3
+		{
+			internal double X;
+			internal double Y;
+			internal double Z;
+
+			internal Vec3(double x, double y, double z)
+			{
+				X = x;
+				Y = y;
+				Z = z;
+			}
+
+			public static Vec3 operator +(Vec3 a, Vec3 b)
+			{
+				return new Vec3(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+			}
+
+			public static Vec3 operator *(Vec3 a, double s)
+			{
+				return new Vec3(a.X * s, a.Y * s, a.Z * s);
+			}
+
+			internal static double Dot(Vec3 a, Vec3 b)
+			{
+				return a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+			}
+
+			internal double NormSquared()
+			{
+				return X * X + Y * Y + Z * Z;
+			}
+
+			internal double Norm()
+			{
+				return Math.Sqrt(NormSquared());
+			}
+		}
+
+		/// <summary>Elevation of a baked slice index, matching the runtime slice blend.</summary>
+		internal static double SliceElevation(int index)
+		{
+			return MinElevation + (MaxElevation - MinElevation) * index / (Slices - 1);
+		}
+
+		/// <summary>Generates the whole LUT: slices * height * width * RGB floats.</summary>
+		internal static float[] BuildAll()
+		{
+			int pixels = Width * Height;
+			float[] data = new float[Slices * pixels * Channels];
+			for (int slice = 0; slice < Slices; slice++)
+			{
+				float[] one = BuildSlice(SliceElevation(slice));
+				int dst = slice * pixels * Channels;
+				for (int p = 0; p < pixels; p++)
+				{
+					data[dst + p * 3] = one[p * 4];
+					data[dst + p * 3 + 1] = one[p * 4 + 1];
+					data[dst + p * 3 + 2] = one[p * 4 + 2];
+				}
+			}
+			return data;
+		}
+
+		/// <summary>Writes a little-endian SKYL file: 20-byte header followed by raw RGB floats.</summary>
+		internal static void Bake(string path)
+		{
+			float[] data = BuildAll();
+			using (FileStream stream = new FileStream(path, FileMode.Create, FileAccess.Write))
+			using (BinaryWriter writer = new BinaryWriter(stream, Encoding.ASCII))
+			{
+				writer.Write(Encoding.ASCII.GetBytes("SKYL"));
+				writer.Write(LutVersion);
+				writer.Write(Width);
+				writer.Write(Height);
+				writer.Write(Slices);
+				for (int i = 0; i < data.Length; i++) writer.Write(data[i]);
+			}
+		}
+
+		/// <summary>Validates a 20-byte SKYL header and returns the float count in the payload.</summary>
+		internal static bool ValidateHeader(byte[] header, out int count)
+		{
+			count = 0;
+			if (header == null || header.Length < HeaderSize) return false;
+			if (Encoding.ASCII.GetString(header, 0, 4) != "SKYL") return false;
+			int version = BitConverter.ToInt32(header, 4);
+			int width = BitConverter.ToInt32(header, 8);
+			int height = BitConverter.ToInt32(header, 12);
+			int slices = BitConverter.ToInt32(header, 16);
+			if (version != LutVersion || width != Width || height != Height || slices != Slices) return false;
+			count = slices * height * width * Channels;
+			return true;
+		}
+
+		/// <summary>Validates and unpacks a whole SKYL file. Returns null on any mismatch.</summary>
+		internal static float[] Deserialize(byte[] file)
+		{
+			if (!ValidateHeader(file, out int count)) return null;
+			if (file.Length != HeaderSize + count * 4) return null;
+			float[] data = new float[count];
+			for (int i = 0; i < count; i++) data[i] = BitConverter.ToSingle(file, HeaderSize + i * 4);
+			return data;
+		}
+
+		internal static float[] BuildSlice(double sunElevation)
+		{
+			float[] data = new float[Width * Height * 4];
+			Vec3 sunDir = new Vec3(Math.Cos(sunElevation), Math.Sin(sunElevation), 0.0);
+			Vec3 origin = new Vec3(0.0, EarthRadius + 100.0, 0.0);
+
+			for (int y = 0; y < Height; y++)
+			{
+				double s = (y + 0.5) / Height * 2.0 - 1.0;
+				double elevation = Math.Sign(s) * s * s * HalfPi;
+				double ce = Math.Cos(elevation);
+				double se = Math.Sin(elevation);
+				for (int x = 0; x < Width; x++)
+				{
+					double azimuth = ((x + 0.5) / Width) * 2.0 * Math.PI - Math.PI;
+					Vec3 dir = new Vec3(ce * Math.Cos(azimuth), se, ce * Math.Sin(azimuth));
+					double[] radiance = InScatter(dir, sunDir, origin);
+					int index = (y * Width + x) * 4;
+					for (int c = 0; c < Channels; c++)
+					{
+						data[index + c] = (float)Math.Max(0.0, Math.Min(1000.0, radiance[c]));
+					}
+					data[index + 3] = 1.0f;
+				}
+			}
+
+			return data;
+		}
+
+		private static double[] InScatter(Vec3 dir, Vec3 sunDir, Vec3 origin)
+		{
+			double[] result = { 0.0, 0.0, 0.0 };
+			double rayLength = AtmosphereDistance(origin, dir);
+			if (rayLength <= 0.0) return result;
+
+			double segmentLength = rayLength / ScatterSteps;
+			Vec3 segment = dir * segmentLength;
+			double mu = Vec3.Dot(dir, sunDir);
+			double phaseR = 3.0 / (16.0 * Math.PI) * (1.0 + mu * mu);
+			double g2 = 0.76 * 0.76;
+			double phaseM = 3.0 * (1.0 - g2) / (8.0 * Math.PI * (2.0 + g2)) *
+				(1.0 + mu * mu) / Math.Pow(1.0 + g2 - 2.0 * 0.76 * mu, 1.5);
+
+			double odR = 0.0, odM = 0.0, odO = 0.0;
+			Vec3 p = origin + segment * 0.5;
+
+			for (int i = 0; i < ScatterSteps; i++)
+			{
+				double height = Math.Max(0.0, p.Norm() - EarthRadius);
+				double densR = Math.Exp(-height / RayleighScale);
+				double densM = Math.Exp(-height / MieScale);
+				double densO = Math.Max(0.0, 1.0 - Math.Abs(height - 25000.0) / 15000.0);
+
+				odR += segmentLength * densR;
+				odM += segmentLength * densM;
+				odO += segmentLength * densO;
+
+				if (!HitsEarth(p, sunDir))
+				{
+					OpticalDepthToSun(p, sunDir, out double sunR, out double sunM, out double sunO);
+					for (int c = 0; c < Channels; c++)
+					{
+						double tau = (odR + sunR) * RayleighCoefficients[c] +
+							(odM + sunM) * MieCoefficient + (odO + sunO) * OzoneCoefficients[c];
+						double attenuation = Math.Exp(-tau);
+						double scatter = segmentLength *
+							(densR * RayleighCoefficients[c] * phaseR + densM * MieCoefficient * phaseM);
+						result[c] += attenuation * scatter * SunIntensity;
+					}
+				}
+
+				p += segment;
+			}
+
+			return result;
+		}
+
+		private static void OpticalDepthToSun(Vec3 origin, Vec3 sunDir,
+			out double opticalR, out double opticalM, out double opticalO)
+		{
+			opticalR = opticalM = opticalO = 0.0;
+			double length = AtmosphereDistance(origin, sunDir);
+			if (length <= 0.0) return;
+			for (int i = 0; i < QuadNodes.Length; i++)
+			{
+				Vec3 p = origin + sunDir * (QuadNodes[i] * length);
+				double height = Math.Max(0.0, p.Norm() - EarthRadius);
+				double w = QuadWeights[i] * length;
+				opticalR += w * Math.Exp(-height / RayleighScale);
+				opticalM += w * Math.Exp(-height / MieScale);
+				opticalO += w * Math.Max(0.0, 1.0 - Math.Abs(height - 25000.0) / 15000.0);
+			}
+		}
+
+		private static double AtmosphereDistance(Vec3 origin, Vec3 dir)
+		{
+			double b = 2.0 * Vec3.Dot(origin, dir);
+			double c = origin.NormSquared() - AtmosphereRadius * AtmosphereRadius;
+			double discriminant = b * b - 4.0 * c;
+			if (discriminant <= 0.0) return 0.0;
+			return (-b + Math.Sqrt(discriminant)) / 2.0;
+		}
+
+		private static bool HitsEarth(Vec3 origin, Vec3 dir)
+		{
+			double b = 2.0 * Vec3.Dot(origin, dir);
+			double c = origin.NormSquared() - EarthRadius * EarthRadius;
+			double discriminant = b * b - 4.0 * c;
+			if (discriminant <= 0.0) return false;
+			double t = (-b - Math.Sqrt(discriminant)) / 2.0;
+			return t > 0.0;
+		}
+	}
+}

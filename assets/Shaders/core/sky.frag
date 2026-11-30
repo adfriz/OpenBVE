@@ -5,6 +5,8 @@ in vec3 vDirection;
 out vec4 fragColor;
 
 uniform sampler2DArray uSkyLut;
+uniform sampler2D uNoise;
+uniform sampler3D uToneMapLut;
 
 layout(std140) uniform uSkyParams
 {
@@ -14,6 +16,7 @@ layout(std140) uniform uSkyParams
 	vec4 uMoonDir;
 	vec4 uParams;  // sunAngle, moonPhase, nightMix, slice0
 	vec4 uSlices;  // slice1, blend, unused, unused
+	vec4 uToneMap; // operator, contrast, selfToneMap flag, exposure
 };
 
 const float PI = 3.14159265358979323846;
@@ -76,7 +79,8 @@ void main()
 		vec3 bandNormal = normalize(vec3(0.31, 0.86, 0.41));
 		float band = exp(-pow(abs(dot(dir, bandNormal)) / 0.20, 2.0));
 		vec2 bandUv = vec2(azimuth, elevation) * 90.0;
-		float dust = hash21(floor(bandUv)) * 0.6 + hash21(floor(bandUv * 2.7)) * 0.4;
+		// Bilinear-filtered noise texture: no floor() cells, and only one fetch.
+		float dust = texture(uNoise, bandUv / 128.0).r;
 		radiance += nightMix * vec3(0.016, 0.018, 0.030) * band * (0.4 + dust);
 
 		// Stars: Pogson magnitude scale (2.512x per magnitude), magnitude ~1..6.
@@ -87,7 +91,8 @@ void main()
 		{
 			float magnitude = 1.0 + hash21(cell + 13.7) * 5.0;
 			float brightness = pow(2.512, -magnitude) * 320.0;
-			vec2 delta = fract(grid) - 0.5;
+			// Jitter each star inside its cell so the grid is not visible.
+			vec2 delta = fract(grid) - (0.25 + 0.5 * vec2(hash21(cell + 3.1), hash21(cell + 7.7)));
 			float point = 1.0 - smoothstep(0.0, 0.22, length(delta));
 			vec3 colour = mix(vec3(1.0, 0.78, 0.58), vec3(0.68, 0.80, 1.0),
 				hash21(cell + 71.3));
@@ -109,5 +114,8 @@ void main()
 		}
 	}
 
-	fragColor = vec4(radiance, 1.0);
+	// SDR has no compositor tone map: one precomputed LUT fetch does the display
+	// transform. Internal HDR leaves the radiance linear for the compositor pass.
+	vec3 toneUv = clamp(log2(1.0 + max(radiance * uToneMap.w, vec3(0.0))) / 9.9657843, 0.0, 1.0);
+	fragColor = vec4(uToneMap.z > 0.5 ? texture(uToneMapLut, toneUv).rgb : radiance, 1.0);
 }
