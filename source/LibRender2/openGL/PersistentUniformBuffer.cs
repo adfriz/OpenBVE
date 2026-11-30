@@ -301,6 +301,9 @@ namespace LibRender2
 					buffers.Remove(state.MatrixBufferIndex);
 					buffer.Dispose();
 				}
+				// Keep the AZDO persistent-map path: one memcpy per animated object instead
+				// of a synchronous BufferSubData that stalls the command stream. Wait() is
+				// already poll-first (see 446cce91e), so fence rotation does not flush here.
 				buffer = new PersistentUniformBuffer(renderer.Capabilities, bytes, BufferTarget.UniformBuffer);
 				state.MatrixBufferIndex = buffer.Handle;
 				buffers[buffer.Handle] = buffer;

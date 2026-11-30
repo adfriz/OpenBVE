@@ -336,7 +336,8 @@ namespace LibRender2.Shaders
 				matriciesToShader[i] = ConvertToMatrix4(objectState.Matricies[i]);
 			}
 
-			// Persistent-mapped upload on GL 4.4+, BufferSubData fallback on GL 4.1.
+			// Plain BufferSubData (no persistent mapping / fence rotation) keeps the core
+			// UBO path without the client-wait stalls on animated routes.
 			UniformBufferStore.Upload(Renderer, objectState, matriciesToShader);
 
 		}
