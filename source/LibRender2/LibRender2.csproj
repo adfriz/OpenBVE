@@ -66,6 +66,11 @@
     <Compile Include="Fog\Fog.cs" />
     <Compile Include="Lighting\EnvironmentMap.cs" />
     <Compile Include="Lighting\Lighting.cs" />
+    <Compile Include="Lighting\SceneLightManager.cs" />
+    <Compile Include="Lighting\FroxelLightGrid.cs" />
+    <Compile Include="Lighting\DfgLut.cs" />
+    <Compile Include="Lighting\EnvironmentPrefilter.cs" />
+    <Compile Include="Lighting\FroxelCompute.cs" />
     <Compile Include="Loading\Loading.cs" />
     <Compile Include="Menu\Menu.OptionType.cs" />
     <Compile Include="Menu\Menu.RouteState.cs" />
@@ -88,6 +93,7 @@
     <Compile Include="openGL\GlCapabilities.cs" />
     <Compile Include="openGL\IndexBufferObject.cs" />
     <Compile Include="openGL\PersistentUniformBuffer.cs" />
+    <Compile Include="openGL\IndirectDrawBatcher.cs" />
     <Compile Include="openGL\ShaderLayout.cs" />
     <Compile Include="openGL\TextureBinder.cs" />
     <Compile Include="openGL\VertexArrayObject.cs" />
@@ -157,6 +163,7 @@
     <Compile Include="Shadows\FrustumUtils.cs" />
     <Compile Include="Shadows\Shadows.cs" />
     <Compile Include="Textures\TextureManager.cs" />
+    <Compile Include="Textures\TextureArrayAtlas.cs" />
     <Compile Include="Text\Fonts.BlockedFonts.cs" />
     <Compile Include="Text\Fonts.cs" />
     <Compile Include="Text\OpenGlFont.cs" />
@@ -181,6 +188,7 @@
     <EmbeddedResource Include="..\..\assets\Shaders\line.vert" />
     <EmbeddedResource Include="..\..\assets\Shaders\picking.frag" />
     <EmbeddedResource Include="..\..\assets\Shaders\ao_depth.comp" />
+    <EmbeddedResource Include="..\..\assets\Shaders\froxel_light_assignment.comp" />
     <EmbeddedResource Include="..\..\assets\Shaders\ao_depth_mips.comp" />
     <EmbeddedResource Include="..\..\assets\Shaders\ao_gtao.comp" />
     <EmbeddedResource Include="..\..\assets\Shaders\ao_vbao.comp" />
