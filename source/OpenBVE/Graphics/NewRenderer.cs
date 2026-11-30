@@ -141,7 +141,7 @@ namespace OpenBve.Graphics
 				Lighting.ShouldInitialize = false;
 			}
 			
-			Lighting.OptionLightingResultingAmount = (Lighting.OptionAmbientColor.R + Lighting.OptionAmbientColor.G + Lighting.OptionAmbientColor.B) / 480.0f;
+			Lighting.OptionLightingResultingAmount = (Lighting.AmbientColor.R + Lighting.AmbientColor.G + Lighting.AmbientColor.B) / 480.0f;
 
 			if (Lighting.OptionLightingResultingAmount > 1.0f)
 			{
@@ -206,7 +206,7 @@ namespace OpenBve.Graphics
             {
 	            DefaultShader.SetIsLight(true);
 	            DefaultShader.SetLightPosition(TransformedLightPosition);
-	            DefaultShader.SetLightAmbient(Lighting.OptionAmbientColor);
+	            DefaultShader.SetLightAmbient(Lighting.AmbientColor);
 	            DefaultShader.SetLightDiffuse(Lighting.OptionDiffuseColor);
 	            DefaultShader.SetLightSpecular(Lighting.OptionSpecularColor);
 	            DefaultShader.SetLightModel(Lighting.LightModel);

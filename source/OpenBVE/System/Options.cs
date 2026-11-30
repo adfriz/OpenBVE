@@ -327,7 +327,7 @@ namespace OpenBve
 				Builder.AppendLine("shadowfilterradius = " + ShadowFilterRadius.ToString(Culture));
 				Builder.AppendLine("shadowlightangle = " + ShadowLightAngle.ToString(Culture));
 				Builder.AppendLine("realisticsky = " + (RealisticSky ? "true" : "false"));
-				Builder.AppendLine("moonphase = " + MoonPhase.ToString(Culture));
+				Builder.AppendLine("skyambientlight = " + (UseSkyAmbientLight ? "true" : "false"));
 				Builder.AppendLine("tonemapoperator = " + (int)ToneMapOperator);
 				Builder.AppendLine("tonemapcontrast = " + (int)ToneMapContrast);
 				Builder.AppendLine("fpslimit = " + FPSLimit.ToString(Culture));
@@ -590,9 +590,10 @@ namespace OpenBve
 							{
 								Interface.CurrentOptions.RealisticSky = realisticSkyVal.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) || realisticSkyVal.Trim() == "1";
 							}
-							block.TryGetValue(OptionsKey.MoonPhase, ref CurrentOptions.MoonPhase);
-							if (CurrentOptions.MoonPhase < 0.0) CurrentOptions.MoonPhase = 0.0;
-							if (CurrentOptions.MoonPhase > 1.0) CurrentOptions.MoonPhase = 1.0;
+							if (block.GetValue(OptionsKey.SkyAmbientLight, out string skyAmbientVal))
+							{
+								Interface.CurrentOptions.UseSkyAmbientLight = skyAmbientVal.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) || skyAmbientVal.Trim() == "1";
+							}
 							if (block.GetValue(OptionsKey.ToneMapOperator, out int toneMapOperator))
 							{
 								if (toneMapOperator >= 0 && Enum.IsDefined(typeof(ToneMappingOperator), toneMapOperator))

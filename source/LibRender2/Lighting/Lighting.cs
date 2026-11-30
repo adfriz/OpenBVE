@@ -15,8 +15,22 @@ namespace LibRender2.Lightings
 		/// <summary>The current dynamic cab brightness</summary>
 		public double DynamicCabBrightness = 255;
 
-		/// <summary>The current ambient light color</summary>
+		/// <summary>The current ambient light color from the route or dynamic lighting</summary>
 		public Color24 OptionAmbientColor = Color24.LightGrey;
+
+		/// <summary>Ambient colour captured from the sky, filled by RealisticSky each frame.</summary>
+		public Color24 SkyAmbientColor = Color24.LightGrey;
+		/// <summary>Whether <see cref="SkyAmbientColor"/> was updated this frame.</summary>
+		public bool SkyAmbientValid;
+
+		/// <summary>
+		/// Ambient light actually used for rendering. When the sky-light option is on,
+		/// the sky colour replaces the route's ambient colour; if no realistic sky is
+		/// available, the current diffuse (sun/sky) colour is used instead.
+		/// </summary>
+		public Color24 AmbientColor => renderer.currentOptions.UseSkyAmbientLight
+			? (renderer.currentOptions.RealisticSky && SkyAmbientValid ? SkyAmbientColor : OptionDiffuseColor)
+			: OptionAmbientColor;
 
 		/// <summary>The current diffuse light color</summary>
 		public Color24 OptionDiffuseColor = Color24.LightGrey;

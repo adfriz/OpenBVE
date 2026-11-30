@@ -29,13 +29,11 @@ namespace LibRender2.Backgrounds
 		private int vao;
 		private int vbo;
 		private const int SkyBindingPoint = 6;
-		private const int UniformFloats = 52; // std140: 2 mat4 + 5 vec4
+		private const int UniformFloats = 44; // std140: 2 mat4 + 3 vec4
 		private PersistentUniformBuffer uniforms;
 		private readonly float[] paramData = new float[UniformFloats];
 		private int uLut;
-		private int uNoise;
 		private int uToneMapLut;
-		private int noiseTexture;
 		private int toneMapTexture;
 		// log2(1 + 1000): the same clamp the CPU scattering LUT uses.
 		private const double ToneLogMax = 9.965784284662087;
@@ -71,8 +69,6 @@ namespace LibRender2.Backgrounds
 					// assigning the sampler, otherwise the value lands on another shader.
 					shader.Activate();
 					uLut = GL.GetUniformLocation(shader.Handle, "uSkyLut");
-					uNoise = GL.GetUniformLocation(shader.Handle, "uNoise");
-					GL.Uniform1(uNoise, 14);
 					uToneMapLut = GL.GetUniformLocation(shader.Handle, "uToneMapLut");
 					GL.Uniform1(uToneMapLut, 7);
 					int block = GL.GetUniformBlockIndex(shader.Handle, "uSkyParams");
@@ -87,7 +83,6 @@ namespace LibRender2.Backgrounds
 					uniforms.Bind(SkyBindingPoint);
 					CreateGeometry();
 					CreateTexture();
-					CreateNoiseTexture();
 					CreateToneMapTexture();
 					BindTextureUnit();
 				}
@@ -108,20 +103,18 @@ namespace LibRender2.Backgrounds
 			int slice0 = (int)System.Math.Floor(slicePos);
 			int slice1 = System.Math.Min(slice0 + 1, ElevationSlices - 1);
 			float sliceBlend = (float)(slicePos - slice0);
+			if (renderer.currentOptions.UseSkyAmbientLight)
+			{
+				SkyScattering.GetSkyAmbient(slice0, slice1, sliceBlend,
+					out byte ambientR, out byte ambientG, out byte ambientB);
+				renderer.Lighting.SkyAmbientColor = new OpenBveApi.Colors.Color24(ambientR, ambientG, ambientB);
+				renderer.Lighting.SkyAmbientValid = true;
+			}
 			if (!bakedLutLoaded)
 			{
 				EnsureSlice(slice0);
 				if (slice1 != slice0) EnsureSlice(slice1);
 			}
-
-			// No date/latitude in a route: place the moon opposite the sun and let
-			// the phase option control how much of the disc is lit.
-			double moonAzimuth = System.Math.Atan2(sunDir.Z, sunDir.X) + System.Math.PI;
-			double moonElevation = System.Math.Max(0.12, System.Math.Min(1.25, -elevation + 0.35));
-			Vector3 moonDir = new Vector3(
-				System.Math.Cos(moonElevation) * System.Math.Cos(moonAzimuth),
-				System.Math.Sin(moonElevation),
-				System.Math.Cos(moonElevation) * System.Math.Sin(moonAzimuth));
 
 			// One persistent-buffer memcpy + one UBO bind replaces all per-frame uniforms.
 			WriteMatrix(renderer.CurrentProjectionMatrix, paramData, 0);
@@ -129,27 +122,21 @@ namespace LibRender2.Backgrounds
 			paramData[32] = (float)sunDir.X;
 			paramData[33] = (float)sunDir.Y;
 			paramData[34] = (float)sunDir.Z;
-			paramData[35] = 0.0f;
-			paramData[36] = (float)moonDir.X;
-			paramData[37] = (float)moonDir.Y;
-			paramData[38] = (float)moonDir.Z;
+			paramData[35] = (float)(System.Math.Max(0.0, renderer.currentOptions.ShadowLightAngle) * System.Math.PI / 180.0);
+			paramData[36] = slice0;
+			paramData[37] = slice1;
+			paramData[38] = sliceBlend;
 			paramData[39] = 0.0f;
-			paramData[40] = (float)(System.Math.Max(0.0, renderer.currentOptions.ShadowLightAngle) * System.Math.PI / 180.0);
-			paramData[41] = (float)System.Math.Max(0.0, System.Math.Min(1.0, renderer.currentOptions.MoonPhase));
-			paramData[42] = 1.0f - Smoothstep(-0.10f, 0.05f, (float)elevation);
-			paramData[43] = slice0;
-			paramData[44] = slice1;
-			paramData[45] = sliceBlend;
 			// SDR has no compositor tone map, so the sky display-encodes itself.
 			// Internal HDR leaves the radiance linear for the compositor pass.
-			paramData[48] = (int)renderer.currentOptions.ToneMapOperator;
-			paramData[49] = ToneMapping.ContrastValue(renderer.currentOptions.ToneMapContrast);
+			paramData[40] = (int)renderer.currentOptions.ToneMapOperator;
+			paramData[41] = ToneMapping.ContrastValue(renderer.currentOptions.ToneMapContrast);
 			bool compositorToneMaps = renderer.Compositor != null && renderer.Compositor.Enabled &&
 			                          (renderer.Upscaler == null || !renderer.Upscaler.Active) &&
 			                          renderer.Compositor.HasActivePass() &&
 			                          renderer.ColorMode == CompositorColorMode.HdrInternal;
-			paramData[50] = compositorToneMaps ? 0.0f : 1.0f;
-			paramData[51] = renderer.Compositor?.Exposure ?? 1.0f;
+			paramData[42] = compositorToneMaps ? 0.0f : 1.0f;
+			paramData[43] = renderer.Compositor?.Exposure ?? 1.0f;
 			EnsureToneMapLut();
 			uniforms.Upload(paramData);
 			uniforms.Bind(SkyBindingPoint);
@@ -203,19 +190,16 @@ namespace LibRender2.Backgrounds
 		private void BindTextureUnit()
 		{
 			// Bound once. Unit 7 is free (4/8 are shadow maps, 9/12/13 are IBL),
-			// 14 is noise and 15 is the scattering LUT.
+			// 15 is the scattering LUT.
 			if (TextureBinder.DirectStateAccess)
 			{
 				GL.BindTextureUnit(7, toneMapTexture);
-				GL.BindTextureUnit(14, noiseTexture);
 				GL.BindTextureUnit(15, texture);
 			}
 			else
 			{
 				GL.ActiveTexture(TextureUnit.Texture7);
 				GL.BindTexture(TextureTarget.Texture3D, toneMapTexture);
-				GL.ActiveTexture(TextureUnit.Texture14);
-				GL.BindTexture(TextureTarget.Texture2D, noiseTexture);
 				GL.ActiveTexture(TextureUnit.Texture15);
 				GL.BindTexture(TextureTarget.Texture2DArray, texture);
 				TextureBinder.ResetActiveUnit();
@@ -256,21 +240,6 @@ namespace LibRender2.Backgrounds
 			}
 			TryLoadBakedLut();
 			TextureBinder.ResetActiveUnit();
-		}
-
-		private void CreateNoiseTexture()
-		{
-			const int size = 128;
-			byte[] data = new byte[size * size * 4];
-			new Random(12345).NextBytes(data);
-			noiseTexture = GL.GenTexture();
-			GL.BindTexture(TextureTarget.Texture2D, noiseTexture);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
-			GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, size, size, 0,
-				PixelFormat.Rgba, PixelType.UnsignedByte, data);
 		}
 
 		private void CreateToneMapTexture()
@@ -525,23 +494,16 @@ namespace LibRender2.Backgrounds
 			return read;
 		}
 
-		private static float Smoothstep(float min, float max, float value)
-		{
-			float t = System.Math.Max(0.0f, System.Math.Min(1.0f, (value - min) / (max - min)));
-			return t * t * (3.0f - 2.0f * t);
-		}
-
 		public void Dispose()
 		{
 			uniforms?.Dispose();
 			uniforms = null;
 			if (texture != 0) GL.DeleteTexture(texture);
-			if (noiseTexture != 0) GL.DeleteTexture(noiseTexture);
 			if (toneMapTexture != 0) GL.DeleteTexture(toneMapTexture);
 			if (vbo != 0) GL.DeleteBuffer(vbo);
 			if (vao != 0) GL.DeleteVertexArray(vao);
 			shader?.Dispose();
-			texture = noiseTexture = toneMapTexture = vbo = vao = 0;
+			texture = toneMapTexture = vbo = vao = 0;
 			shader = null;
 		}
 	}
