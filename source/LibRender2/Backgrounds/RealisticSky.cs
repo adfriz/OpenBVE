@@ -1,6 +1,12 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Threading.Tasks;
+using LibRender2.PostProcessing;
 using LibRender2.Shaders;
+using OpenBveApi.Graphics;
 using OpenBveApi.Math;
 using OpenTK.Graphics.OpenGL;
 
@@ -12,34 +18,10 @@ namespace LibRender2.Backgrounds
 	/// </summary>
 	public sealed class RealisticSky : IDisposable
 	{
-		private const int LutWidth = 128;
-		private const int LutHeight = 64;
+		private const int LutWidth = SkyScattering.Width;
+		private const int LutHeight = SkyScattering.Height;
 		// Sun elevation is baked into slices so a route change never rebuilds the LUT.
-		private const int ElevationSlices = 24;
-		private const double MinElevation = -18.0 * System.Math.PI / 180.0;
-		private const double MaxElevation = 90.0 * System.Math.PI / 180.0;
-		private const double EarthRadius = 6360e3;
-		private const double AtmosphereRadius = 6420e3;
-		private const double RayleighScale = 8e3;
-		private const double MieScale = 1.2e3;
-		private const double MieCoefficient = 21e-6;
-		private const double SunIntensity = 20.0;
-		private const int ScatterSteps = 16;
-		private const double HalfPi = System.Math.PI / 2.0;
-
-		private static readonly double[] RayleighCoefficients = { 5.8e-6, 13.5e-6, 33.1e-6 };
-		private static readonly double[] OzoneCoefficients = { 0.65e-6, 1.881e-6, 0.085e-6 };
-		// Gauss-Laguerre nodes/weights (scaled by exp(x)) used by Blender's Nishita implementation.
-		private static readonly double[] QuadNodes =
-		{
-			0.006811185292, 0.03614807107, 0.09004346519, 0.1706680068,
-			0.2818362161, 0.4303406404, 0.6296271457, 0.9145252695
-		};
-		private static readonly double[] QuadWeights =
-		{
-			0.01750893642, 0.04135477391, 0.06678839063, 0.09507698807,
-			0.1283416365, 0.1707430204, 0.2327233347, 0.3562490486
-		};
+		private const int ElevationSlices = SkyScattering.Slices;
 
 		private readonly BaseRenderer renderer;
 		private Shader shader;
@@ -47,11 +29,22 @@ namespace LibRender2.Backgrounds
 		private int vao;
 		private int vbo;
 		private const int SkyBindingPoint = 6;
-		private const int UniformFloats = 48; // std140: 2 mat4 + 4 vec4
+		private const int UniformFloats = 52; // std140: 2 mat4 + 5 vec4
 		private PersistentUniformBuffer uniforms;
 		private readonly float[] paramData = new float[UniformFloats];
 		private int uLut;
+		private int uNoise;
+		private int uToneMapLut;
+		private int noiseTexture;
+		private int toneMapTexture;
+		// log2(1 + 1000): the same clamp the CPU scattering LUT uses.
+		private const double ToneLogMax = 9.965784284662087;
+		private const int ToneLutSize = 32;
+		private ToneMappingOperator cachedToneOperator = (ToneMappingOperator)(-1);
+		private ToneMappingContrast cachedToneContrast = (ToneMappingContrast)(-1);
 		private readonly bool[] uploaded = new bool[ElevationSlices];
+		private readonly ConcurrentDictionary<int, Task<float[]>> pendingSlices = new ConcurrentDictionary<int, Task<float[]>>();
+		private bool bakedLutLoaded;
 		private bool shaderAttempted;
 
 		/// <summary>CPU slices survive renderer/route changes; keyed by elevation slice index.</summary>
@@ -78,6 +71,10 @@ namespace LibRender2.Backgrounds
 					// assigning the sampler, otherwise the value lands on another shader.
 					shader.Activate();
 					uLut = GL.GetUniformLocation(shader.Handle, "uSkyLut");
+					uNoise = GL.GetUniformLocation(shader.Handle, "uNoise");
+					GL.Uniform1(uNoise, 14);
+					uToneMapLut = GL.GetUniformLocation(shader.Handle, "uToneMapLut");
+					GL.Uniform1(uToneMapLut, 7);
 					int block = GL.GetUniformBlockIndex(shader.Handle, "uSkyParams");
 					if (block >= 0) GL.UniformBlockBinding(shader.Handle, block, SkyBindingPoint);
 					GL.Uniform1(uLut, 15);
@@ -90,6 +87,8 @@ namespace LibRender2.Backgrounds
 					uniforms.Bind(SkyBindingPoint);
 					CreateGeometry();
 					CreateTexture();
+					CreateNoiseTexture();
+					CreateToneMapTexture();
 					BindTextureUnit();
 				}
 				catch (Exception ex)
@@ -104,13 +103,16 @@ namespace LibRender2.Backgrounds
 			if (length < 1e-6) return;
 			Vector3 sunDir = light * (1.0 / length);
 			double elevation = System.Math.Asin(System.Math.Max(-1.0, System.Math.Min(1.0, sunDir.Y)));
-			double slicePos = (elevation - MinElevation) / (MaxElevation - MinElevation) * (ElevationSlices - 1);
+			double slicePos = (elevation - SkyScattering.MinElevation) / (SkyScattering.MaxElevation - SkyScattering.MinElevation) * (ElevationSlices - 1);
 			slicePos = System.Math.Max(0.0, System.Math.Min(ElevationSlices - 1, slicePos));
 			int slice0 = (int)System.Math.Floor(slicePos);
 			int slice1 = System.Math.Min(slice0 + 1, ElevationSlices - 1);
 			float sliceBlend = (float)(slicePos - slice0);
-			EnsureSlice(slice0);
-			if (slice1 != slice0) EnsureSlice(slice1);
+			if (!bakedLutLoaded)
+			{
+				EnsureSlice(slice0);
+				if (slice1 != slice0) EnsureSlice(slice1);
+			}
 
 			// No date/latitude in a route: place the moon opposite the sun and let
 			// the phase option control how much of the disc is lit.
@@ -138,13 +140,27 @@ namespace LibRender2.Backgrounds
 			paramData[43] = slice0;
 			paramData[44] = slice1;
 			paramData[45] = sliceBlend;
-			paramData[46] = 0.0f;
-			paramData[47] = 0.0f;
+			// SDR has no compositor tone map, so the sky display-encodes itself.
+			// Internal HDR leaves the radiance linear for the compositor pass.
+			paramData[48] = (int)renderer.currentOptions.ToneMapOperator;
+			paramData[49] = ToneMapping.ContrastValue(renderer.currentOptions.ToneMapContrast);
+			bool compositorToneMaps = renderer.Compositor != null && renderer.Compositor.Enabled &&
+			                          (renderer.Upscaler == null || !renderer.Upscaler.Active) &&
+			                          renderer.Compositor.HasActivePass() &&
+			                          renderer.ColorMode == CompositorColorMode.HdrInternal;
+			paramData[50] = compositorToneMaps ? 0.0f : 1.0f;
+			paramData[51] = renderer.Compositor?.Exposure ?? 1.0f;
+			EnsureToneMapLut();
 			uniforms.Upload(paramData);
 			uniforms.Bind(SkyBindingPoint);
 
 			GL.Disable(EnableCap.DepthTest);
 			GL.Disable(EnableCap.Blend);
+			// The fullscreen quad is wound counter-clockwise, while the renderer culls
+			// front faces; without this the sky is discarded and only the clear colour shows.
+			// Every caller renders with culling enabled from ResetOpenGlState(), so there is
+			// no need for a glIsEnabled query here (which stalls on some AMD drivers).
+			GL.Disable(EnableCap.CullFace);
 			GL.DepthMask(false);
 
 			shader.Activate();
@@ -157,6 +173,7 @@ namespace LibRender2.Backgrounds
 
 			GL.DepthMask(true);
 			GL.Enable(EnableCap.DepthTest);
+			GL.Enable(EnableCap.CullFace);
 			// Restore the renderer's cached blend state without an IsEnabled query.
 			renderer.RestoreBlendFunc();
 			// Normal background rendering leaves the default shader active; do the same.
@@ -185,13 +202,20 @@ namespace LibRender2.Backgrounds
 
 		private void BindTextureUnit()
 		{
-			// Bound once; unit 15 is reserved for this LUT and no other pass uses it.
+			// Bound once. Unit 7 is free (4/8 are shadow maps, 9/12/13 are IBL),
+			// 14 is noise and 15 is the scattering LUT.
 			if (TextureBinder.DirectStateAccess)
 			{
+				GL.BindTextureUnit(7, toneMapTexture);
+				GL.BindTextureUnit(14, noiseTexture);
 				GL.BindTextureUnit(15, texture);
 			}
 			else
 			{
+				GL.ActiveTexture(TextureUnit.Texture7);
+				GL.BindTexture(TextureTarget.Texture3D, toneMapTexture);
+				GL.ActiveTexture(TextureUnit.Texture14);
+				GL.BindTexture(TextureTarget.Texture2D, noiseTexture);
 				GL.ActiveTexture(TextureUnit.Texture15);
 				GL.BindTexture(TextureTarget.Texture2DArray, texture);
 				TextureBinder.ResetActiveUnit();
@@ -222,135 +246,283 @@ namespace LibRender2.Backgrounds
 			GL.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
 			GL.TexImage3D(TextureTarget.Texture2DArray, 0, PixelInternalFormat.Rgba16f,
 				LutWidth, LutHeight, ElevationSlices, 0, PixelFormat.Rgba, PixelType.Float, IntPtr.Zero);
+			// Undefined texture contents would flash garbage while a fallback slice is
+			// generated on a worker thread; start from transparent black instead.
+			float[] zeros = new float[LutWidth * LutHeight * 4];
+			for (int slice = 0; slice < ElevationSlices; slice++)
+			{
+				GL.TexSubImage3D(TextureTarget.Texture2DArray, 0, 0, 0, slice,
+					LutWidth, LutHeight, 1, PixelFormat.Rgba, PixelType.Float, zeros);
+			}
+			TryLoadBakedLut();
+			TextureBinder.ResetActiveUnit();
+		}
+
+		private void CreateNoiseTexture()
+		{
+			const int size = 128;
+			byte[] data = new byte[size * size * 4];
+			new Random(12345).NextBytes(data);
+			noiseTexture = GL.GenTexture();
+			GL.BindTexture(TextureTarget.Texture2D, noiseTexture);
+			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
+			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
+			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
+			GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, size, size, 0,
+				PixelFormat.Rgba, PixelType.UnsignedByte, data);
+		}
+
+		private void CreateToneMapTexture()
+		{
+			toneMapTexture = GL.GenTexture();
+			GL.BindTexture(TextureTarget.Texture3D, toneMapTexture);
+			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
+			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureWrapR, (int)TextureWrapMode.ClampToEdge);
+			GL.TexImage3D(TextureTarget.Texture3D, 0, PixelInternalFormat.Rgb8,
+				ToneLutSize, ToneLutSize, ToneLutSize, 0, PixelFormat.Rgb, PixelType.UnsignedByte, IntPtr.Zero);
+		}
+
+		/// <summary>Rebuilds the display LUT only when the operator or look changes.</summary>
+		private void EnsureToneMapLut()
+		{
+			ToneMappingOperator op = renderer.currentOptions.ToneMapOperator;
+			ToneMappingContrast look = renderer.currentOptions.ToneMapContrast;
+			if (op == cachedToneOperator && look == cachedToneContrast) return;
+			cachedToneOperator = op;
+			cachedToneContrast = look;
+			byte[] data = BuildToneMapLut(op, look);
+			GL.BindTexture(TextureTarget.Texture3D, toneMapTexture);
+			GL.TexSubImage3D(TextureTarget.Texture3D, 0, 0, 0, 0,
+				ToneLutSize, ToneLutSize, ToneLutSize, PixelFormat.Rgb, PixelType.UnsignedByte, data);
+			TextureBinder.ResetActiveUnit();
+		}
+
+		private static byte[] BuildToneMapLut(ToneMappingOperator op, ToneMappingContrast look)
+		{
+			byte[] data = new byte[ToneLutSize * ToneLutSize * ToneLutSize * 3];
+			double contrast = ToneMapping.ContrastValue(look);
+			int index = 0;
+			for (int z = 0; z < ToneLutSize; z++)
+			{
+				for (int y = 0; y < ToneLutSize; y++)
+				{
+					for (int x = 0; x < ToneLutSize; x++)
+					{
+						double[] radiance =
+						{
+							System.Math.Pow(2.0, x / (double)(ToneLutSize - 1) * ToneLogMax) - 1.0,
+							System.Math.Pow(2.0, y / (double)(ToneLutSize - 1) * ToneLogMax) - 1.0,
+							System.Math.Pow(2.0, z / (double)(ToneLutSize - 1) * ToneLogMax) - 1.0
+						};
+						double[] colour = ToneMapLinear(radiance, op, contrast);
+						data[index++] = (byte)(colour[0] * 255.0 + 0.5);
+						data[index++] = (byte)(colour[1] * 255.0 + 0.5);
+						data[index++] = (byte)(colour[2] * 255.0 + 0.5);
+					}
+				}
+			}
+			return data;
+		}
+
+		private static readonly double[][] AcesIn =
+		{
+			new[] { 0.59719, 0.35458, 0.04823 },
+			new[] { 0.07600, 0.90834, 0.01566 },
+			new[] { 0.02840, 0.13383, 0.83777 }
+		};
+		private static readonly double[][] AcesOut =
+		{
+			new[] { 1.60475, -0.53108, -0.07367 },
+			new[] { -0.10208, 1.10813, -0.00605 },
+			new[] { -0.00327, -0.07276, 1.07602 }
+		};
+		private static readonly double[][] SrgbToRec2020 =
+		{
+			new[] { 0.6274, 0.3293, 0.0433 },
+			new[] { 0.0691, 0.9195, 0.0113 },
+			new[] { 0.0164, 0.0880, 0.8956 }
+		};
+		private static readonly double[][] Rec2020ToSrgb =
+		{
+			new[] { 1.6605, -0.5876, -0.0728 },
+			new[] { -0.1246, 1.1329, -0.0083 },
+			new[] { -0.0182, -0.1006, 1.1187 }
+		};
+		private static readonly double[][] AgxInset =
+		{
+			new[] { 0.856627153315983, 0.0951212405381588, 0.0482516061458583 },
+			new[] { 0.137318972929847, 0.761241990602591, 0.101439036467562 },
+			new[] { 0.11189821299995, 0.0767994186031903, 0.811302368396859 }
+		};
+		private static readonly double[][] AgxOutset =
+		{
+			new[] { 1.1271005818144368, -0.11060664309660323, -0.016493938717834573 },
+			new[] { -0.1413297634984383, 1.157823702216272, -0.016493938717834257 },
+			new[] { -0.14132976349843826, -0.11060664309660294, 1.2519364065950405 }
+		};
+
+		private static double[] Multiply(double[][] matrix, double[] value)
+		{
+			double[] result = new double[3];
+			for (int i = 0; i < 3; i++)
+			{
+				result[i] = matrix[i][0] * value[0] + matrix[i][1] * value[1] + matrix[i][2] * value[2];
+			}
+			return result;
+		}
+
+		private static double Clamp01(double v)
+		{
+			return System.Math.Max(0.0, System.Math.Min(1.0, v));
+		}
+
+		/// <summary>C# mirror of tonemap.glsl: scene-linear HDR to gamma-encoded display.</summary>
+		private static double[] ToneMapLinear(double[] radiance, ToneMappingOperator op, double contrast)
+		{
+			double[] x = new double[3];
+			for (int c = 0; c < 3; c++)
+			{
+				x[c] = 0.18 * System.Math.Pow(System.Math.Max(radiance[c], 1e-6) / 0.18, contrast);
+			}
+
+			double[] mapped;
+			if (op == ToneMappingOperator.AgX)
+			{
+				double[] v = Multiply(AgxInset, Multiply(SrgbToRec2020, x));
+				for (int c = 0; c < 3; c++)
+				{
+					v[c] = Clamp01((System.Math.Log(System.Math.Max(v[c], 1e-10), 2.0) + 12.47393) /
+					               (4.026069 + 12.47393));
+				}
+				for (int c = 0; c < 3; c++)
+				{
+					double t = v[c], t2 = t * t, t4 = t2 * t2;
+					v[c] = 15.5 * t4 * t2 - 40.14 * t4 * t + 31.96 * t4 - 6.868 * t2 * t +
+					       0.4298 * t2 + 0.1191 * t - 0.00232;
+				}
+				v = Multiply(AgxOutset, v);
+				for (int c = 0; c < 3; c++) v[c] = System.Math.Pow(System.Math.Max(v[c], 0.0), 2.2);
+				mapped = Multiply(Rec2020ToSrgb, v);
+			}
+			else if (op == ToneMappingOperator.Filmic)
+			{
+				mapped = new double[3];
+				for (int c = 0; c < 3; c++)
+				{
+					double t = System.Math.Max(0.0, x[c] - 0.004);
+					mapped[c] = (t * (6.2 * t + 0.5)) / (t * (6.2 * t + 1.7) + 0.06);
+				}
+			}
+			else
+			{
+				double[] v = Multiply(AcesIn, x);
+				for (int c = 0; c < 3; c++)
+				{
+					v[c] = (v[c] * (v[c] + 0.0245786) - 0.000090537) /
+					       (v[c] * (0.983729 * v[c] + 0.4329510) + 0.238081);
+				}
+				mapped = Multiply(AcesOut, v);
+			}
+
+			double[] result = new double[3];
+			for (int c = 0; c < 3; c++)
+			{
+				result[c] = System.Math.Pow(Clamp01(mapped[c]), 1.0 / 2.2);
+			}
+			return result;
 		}
 
 		private void EnsureSlice(int index)
 		{
 			if (uploaded[index]) return;
-			uploaded[index] = true;
-			if (!SliceCache.TryGetValue(index, out float[] data))
+			if (pendingSlices.TryGetValue(index, out Task<float[]> task))
 			{
-				double elevation = MinElevation + (MaxElevation - MinElevation) * index / (ElevationSlices - 1);
-				data = BuildSlice(elevation);
-				SliceCache[index] = data;
+				if (!task.IsCompleted) return;
+				if (task.IsFaulted)
+				{
+					pendingSlices.TryRemove(index, out _);
+					renderer.fileSystem?.AppendToLogFile("[Sky] Slice " + index + " generation failed: " + task.Exception?.Message);
+					return;
+				}
+				SliceCache[index] = task.Result;
+				pendingSlices.TryRemove(index, out _);
+				UploadSlice(index, task.Result);
+				return;
 			}
+			// The baked LUT covers every slice; this path only runs as a fallback.
+			double elevation = SkyScattering.SliceElevation(index);
+			pendingSlices.TryAdd(index, Task.Run(() => SkyScattering.BuildSlice(elevation)));
+		}
+
+		private void UploadSlice(int index, float[] data)
+		{
 			GL.BindTexture(TextureTarget.Texture2DArray, texture);
 			GL.TexSubImage3D(TextureTarget.Texture2DArray, 0, 0, 0, index,
 				LutWidth, LutHeight, 1, PixelFormat.Rgba, PixelType.Float, data);
 			TextureBinder.ResetActiveUnit();
+			uploaded[index] = true;
 		}
 
-		private static float[] BuildSlice(double sunElevation)
+		/// <summary>Loads the SKYL file baked at build time. No CPU scattering runs when this succeeds.</summary>
+		private void TryLoadBakedLut()
 		{
-			float[] data = new float[LutWidth * LutHeight * 4];
-			Vector3 sunDir = new Vector3(System.Math.Cos(sunElevation), System.Math.Sin(sunElevation), 0.0);
-			Vector3 origin = new Vector3(0.0, EarthRadius + 100.0, 0.0);
-
-			for (int y = 0; y < LutHeight; y++)
+			try
 			{
-				double s = (y + 0.5) / LutHeight * 2.0 - 1.0;
-				double elevation = System.Math.Sign(s) * s * s * HalfPi;
-				double ce = System.Math.Cos(elevation);
-				double se = System.Math.Sin(elevation);
-				for (int x = 0; x < LutWidth; x++)
+				using (Stream stream = typeof(RealisticSky).Assembly.GetManifestResourceStream("LibRender2.sky_lut.bin"))
 				{
-					double azimuth = ((x + 0.5) / LutWidth) * 2.0 * System.Math.PI - System.Math.PI;
-					Vector3 dir = new Vector3(ce * System.Math.Cos(azimuth), se, ce * System.Math.Sin(azimuth));
-					double[] radiance = InScatter(dir, sunDir, origin);
-					int index = (y * LutWidth + x) * 4;
-					for (int c = 0; c < 3; c++)
+					if (stream == null) return;
+					byte[] header = new byte[SkyScattering.HeaderSize];
+					if (ReadExactly(stream, header, 0, header.Length) != header.Length ||
+					    !SkyScattering.ValidateHeader(header, out int count))
 					{
-						data[index + c] = (float)System.Math.Max(0.0, System.Math.Min(1000.0, radiance[c]));
+						renderer.fileSystem?.AppendToLogFile("[Sky] Baked LUT has an invalid header; using CPU fallback.");
+						return;
 					}
-					data[index + 3] = 1.0f;
+					// Read straight into an exact-size buffer: no MemoryStream growth and no
+					// intermediate float[] copy of the whole LUT. Peak RAM stays ~2.4 MiB.
+					byte[] payload = new byte[count * 4];
+					if (ReadExactly(stream, payload, 0, payload.Length) != payload.Length)
+					{
+						renderer.fileSystem?.AppendToLogFile("[Sky] Baked LUT is truncated; using CPU fallback.");
+						return;
+					}
+					int pixels = LutWidth * LutHeight;
+					float[] rgba = new float[pixels * 4];
+					int src = 0;
+					for (int slice = 0; slice < ElevationSlices; slice++)
+					{
+						for (int p = 0; p < pixels; p++)
+						{
+							rgba[p * 4] = BitConverter.ToSingle(payload, src); src += 4;
+							rgba[p * 4 + 1] = BitConverter.ToSingle(payload, src); src += 4;
+							rgba[p * 4 + 2] = BitConverter.ToSingle(payload, src); src += 4;
+							rgba[p * 4 + 3] = 1.0f;
+						}
+						UploadSlice(slice, rgba);
+					}
+					bakedLutLoaded = true;
 				}
 			}
-
-			return data;
-		}
-
-		private static double[] InScatter(Vector3 dir, Vector3 sunDir, Vector3 origin)
-		{
-			double[] result = { 0.0, 0.0, 0.0 };
-			double rayLength = AtmosphereDistance(origin, dir);
-			if (rayLength <= 0.0) return result;
-
-			double segmentLength = rayLength / ScatterSteps;
-			Vector3 segment = dir * segmentLength;
-			double mu = Vector3.Dot(dir, sunDir);
-			double phaseR = 3.0 / (16.0 * System.Math.PI) * (1.0 + mu * mu);
-			double g2 = 0.76 * 0.76;
-			double phaseM = 3.0 * (1.0 - g2) / (8.0 * System.Math.PI * (2.0 + g2)) *
-				(1.0 + mu * mu) / System.Math.Pow(1.0 + g2 - 2.0 * 0.76 * mu, 1.5);
-
-			double odR = 0.0, odM = 0.0, odO = 0.0;
-			Vector3 p = origin + segment * 0.5;
-
-			for (int i = 0; i < ScatterSteps; i++)
+			catch (Exception ex)
 			{
-				double height = System.Math.Max(0.0, p.Norm() - EarthRadius);
-				double densR = System.Math.Exp(-height / RayleighScale);
-				double densM = System.Math.Exp(-height / MieScale);
-				double densO = System.Math.Max(0.0, 1.0 - System.Math.Abs(height - 25000.0) / 15000.0);
-
-				odR += segmentLength * densR;
-				odM += segmentLength * densM;
-				odO += segmentLength * densO;
-
-				if (!HitsEarth(p, sunDir))
-				{
-					OpticalDepthToSun(p, sunDir, out double sunR, out double sunM, out double sunO);
-					for (int c = 0; c < 3; c++)
-					{
-						double tau = (odR + sunR) * RayleighCoefficients[c] +
-							(odM + sunM) * MieCoefficient + (odO + sunO) * OzoneCoefficients[c];
-						double attenuation = System.Math.Exp(-tau);
-						double scatter = segmentLength *
-							(densR * RayleighCoefficients[c] * phaseR + densM * MieCoefficient * phaseM);
-						result[c] += attenuation * scatter * SunIntensity;
-					}
-				}
-
-				p += segment;
-			}
-
-			return result;
-		}
-
-		private static void OpticalDepthToSun(Vector3 origin, Vector3 sunDir,
-			out double opticalR, out double opticalM, out double opticalO)
-		{
-			opticalR = opticalM = opticalO = 0.0;
-			double length = AtmosphereDistance(origin, sunDir);
-			if (length <= 0.0) return;
-			for (int i = 0; i < QuadNodes.Length; i++)
-			{
-				Vector3 p = origin + sunDir * (QuadNodes[i] * length);
-				double height = System.Math.Max(0.0, p.Norm() - EarthRadius);
-				double w = QuadWeights[i] * length;
-				opticalR += w * System.Math.Exp(-height / RayleighScale);
-				opticalM += w * System.Math.Exp(-height / MieScale);
-				opticalO += w * System.Math.Max(0.0, 1.0 - System.Math.Abs(height - 25000.0) / 15000.0);
+				renderer.fileSystem?.AppendToLogFile("[Sky] Baked LUT unavailable: " + ex.Message);
 			}
 		}
 
-		private static double AtmosphereDistance(Vector3 origin, Vector3 dir)
+		private static int ReadExactly(Stream stream, byte[] buffer, int offset, int count)
 		{
-			double b = 2.0 * Vector3.Dot(origin, dir);
-			double c = origin.NormSquared() - AtmosphereRadius * AtmosphereRadius;
-			double discriminant = b * b - 4.0 * c;
-			if (discriminant <= 0.0) return 0.0;
-			return (-b + System.Math.Sqrt(discriminant)) / 2.0;
-		}
-
-		private static bool HitsEarth(Vector3 origin, Vector3 dir)
-		{
-			double b = 2.0 * Vector3.Dot(origin, dir);
-			double c = origin.NormSquared() - EarthRadius * EarthRadius;
-			double discriminant = b * b - 4.0 * c;
-			if (discriminant <= 0.0) return false;
-			double t = (-b - System.Math.Sqrt(discriminant)) / 2.0;
-			return t > 0.0;
+			int read = 0;
+			while (read < count)
+			{
+				int n = stream.Read(buffer, offset + read, count - read);
+				if (n <= 0) break;
+				read += n;
+			}
+			return read;
 		}
 
 		private static float Smoothstep(float min, float max, float value)
@@ -364,10 +536,12 @@ namespace LibRender2.Backgrounds
 			uniforms?.Dispose();
 			uniforms = null;
 			if (texture != 0) GL.DeleteTexture(texture);
+			if (noiseTexture != 0) GL.DeleteTexture(noiseTexture);
+			if (toneMapTexture != 0) GL.DeleteTexture(toneMapTexture);
 			if (vbo != 0) GL.DeleteBuffer(vbo);
 			if (vao != 0) GL.DeleteVertexArray(vao);
 			shader?.Dispose();
-			texture = vbo = vao = 0;
+			texture = noiseTexture = toneMapTexture = vbo = vao = 0;
 			shader = null;
 		}
 	}

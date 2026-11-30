@@ -115,6 +115,10 @@ namespace OpenBveApi
 		public bool RealisticSky = false;
 		/// <summary>Illuminated fraction of the moon in the realistic sky (0 = new, 1 = full).</summary>
 		public double MoonPhase = 1.0;
+		/// <summary>Display transform used by both the in-shader scene path and the HDR compositor tone map.</summary>
+		public ToneMappingOperator ToneMapOperator = ToneMappingOperator.ACES;
+		/// <summary>View look applied before the display transform (Blender-style Low/Medium/High contrast).</summary>
+		public ToneMappingContrast ToneMapContrast = ToneMappingContrast.Medium;
 
 
 		/// <summary>The sun azimuth in degrees</summary>
