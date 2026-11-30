@@ -16,5 +16,5 @@ out vec4 fragColor;
 void main()
 {
 	vec4 source = texture(uSource, vUv);
-	fragColor = vec4(PBR_ACES(source.rgb * uExposure), source.a);
+	fragColor = vec4(ToneMap(source.rgb, uToneMapOperator, uToneMapContrast, uExposure), source.a);
 }

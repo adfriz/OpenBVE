@@ -13,6 +13,7 @@ layout(std140) uniform uSkyParams
 	vec4 uMoonDir;
 	vec4 uParams;  // sunAngle, moonPhase, nightMix, slice0
 	vec4 uSlices;  // slice1, blend, unused, unused
+	vec4 uToneMap; // operator, contrast, selfToneMap flag, exposure
 };
 
 void main()

@@ -59,6 +59,7 @@
   <ItemGroup>
     <Compile Include="Backgrounds\Background.cs" />
     <Compile Include="Backgrounds\RealisticSky.cs" />
+    <Compile Include="Backgrounds\SkyScattering.cs" />
     <Compile Include="BaseRenderer.cs" />
     <Compile Include="Camera\Camera.cs" />
     <Compile Include="Camera\CameraAlignment.cs" />
@@ -189,79 +190,48 @@
     <Compile Include="Viewport\ViewportModes.cs" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="..\..\assets\Shaders\default.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\default.vert" />
-    <EmbeddedResource Include="..\..\assets\Shaders\sky.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\sky.vert" />
-    <EmbeddedResource Include="..\..\assets\Shaders\pbr.glsl" />
-    <EmbeddedResource Include="..\..\assets\Shaders\tonemap\tonemap.glsl">
-      <LogicalName>LibRender2.tonemap.tonemap.glsl</LogicalName>
+    <!-- Shaders are grouped by purpose on disk, but manifest names stay flat
+         (LibRender2.<file>) so the loaders and #include directives need no changes. -->
+    <EmbeddedResource Include="..\..\assets\Shaders\core\*.vert;..\..\assets\Shaders\core\*.frag">
+      <LogicalName>LibRender2.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\..\assets\Shaders\line.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\line.vert" />
-    <EmbeddedResource Include="..\..\assets\Shaders\picking.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\ao_depth.comp" />
-    <EmbeddedResource Include="..\..\assets\Shaders\froxel_light_assignment.comp" />
-    <EmbeddedResource Include="..\..\assets\Shaders\ao_depth_mips.comp" />
-    <EmbeddedResource Include="..\..\assets\Shaders\ao_gtao.comp" />
-    <EmbeddedResource Include="..\..\assets\Shaders\ao_vbao.comp" />
-    <EmbeddedResource Include="..\..\assets\Shaders\ao_smoke.comp" />
-    <EmbeddedResource Include="..\..\assets\Shaders\bilateral.comp" />
-    <EmbeddedResource Include="..\..\assets\Shaders\ao_atrous.comp" />
-    <EmbeddedResource Include="..\..\assets\Shaders\common_ao.glsl" />
-    <EmbeddedResource Include="..\..\assets\Shaders\common_color.glsl" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post.vert" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_copy.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_gtao.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_temporal.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_dof.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_dof_composite.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_fxaa.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_grade.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_sharpen.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_grain.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_chroma.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_lens.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_bloom.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_scanline.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_softfocus.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_pixelate.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_wave.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_whitebalance.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_levels.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_highlights.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_vibrance.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_splittone.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_hue.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_monochrome.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_sepia.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_letterbox.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_radial.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_posterize.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_halftone.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_edge.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_kaleido.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_dpx.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_technicolor.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_spd.comp" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_vignette.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\post_tonemap.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\rectangle.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\rectangle.vert" />
-    <EmbeddedResource Include="..\..\assets\Shaders\text.vert" />
-    <EmbeddedResource Include="..\..\assets\Shaders\shadow_depth.vert" />
-    <EmbeddedResource Include="..\..\assets\Shaders\shadow_depth.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\shadow_filter.comp" />
+    <EmbeddedResource Include="..\..\assets\Shaders\post\*.vert;..\..\assets\Shaders\post\*.frag;..\..\assets\Shaders\post\*.comp">
+      <LogicalName>LibRender2.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\Shaders\compute\*.comp">
+      <LogicalName>LibRender2.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\Shaders\common\*.glsl">
+      <LogicalName>LibRender2.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\Shaders\common\tonemap\*.glsl">
+      <LogicalName>LibRender2.tonemap.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\Shaders\upscale\*.frag">
+      <LogicalName>LibRender2.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\Shaders\shadow\*.vert;..\..\assets\Shaders\shadow\*.frag">
+      <LogicalName>LibRender2.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <!-- Explicit so a missing baked LUT fails the build instead of silently vanishing. -->
+    <EmbeddedResource Include="..\..\assets\Shaders\data\sky_lut.bin">
+      <LogicalName>LibRender2.sky_lut.bin</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="..\..\assets\Environments\pine_picnic_1k.hdr" />
     <EmbeddedResource Include="..\..\assets\Environments\studio_small_08_1k.hdr" />
-    <EmbeddedResource Include="..\..\assets\Shaders\fullscreen.vert" />
-    <EmbeddedResource Include="..\..\assets\Shaders\fsr1.frag" />
-    <EmbeddedResource Include="..\..\assets\Shaders\sgsr1.frag" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\OpenBveApi\OpenBveApi.csproj">
       <Project>{27134980-4415-4375-a564-40a9014dfa5f}</Project>
       <Name>OpenBveApi</Name>
+    </ProjectReference>
+    <!-- Builds the generator first; its post-build step bakes assets\Shaders\sky_lut.bin. -->
+    <ProjectReference Include="..\DevTools\SkyLutGenerator\SkyLutGenerator.csproj">
+      <Project>{B6FB5B25-3547-45C4-B891-09846A466888}</Project>
+      <Name>SkyLutGenerator</Name>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
