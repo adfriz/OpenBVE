@@ -118,6 +118,7 @@ namespace ObjectViewer
 					frameTimeSum -= frameTimes.Dequeue();
 				}
 				Program.Renderer.FrameRate = frameTimes.Count / frameTimeSum;
+				Program.Renderer.FrameTimeMs = 1000.0 * frameTimeSum / frameTimes.Count;
 			}
 
             Program.MouseMovement();

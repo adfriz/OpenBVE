@@ -27,6 +27,7 @@ namespace ObjectViewer.Graphics
 	{
 		// stats
 		internal bool RenderStatsOverlay = true;
+		internal double FrameTimeMs;
 
 		// options
 		internal bool OptionCoordinateSystem = false;
@@ -376,7 +377,7 @@ namespace ObjectViewer.Graphics
 						Keys.Render(4, Screen.Height - 142, 188, Fonts.SmallFont, new[] { new[] { "Renderer Statistics" } });
 						OpenGlString.Draw(Fonts.SmallFont, $"Total static objects: {objectCount}", new Vector2(4, Screen.Height - 128), TextAlignment.TopLeft, Color128.White, true);
 						OpenGlString.Draw(Fonts.SmallFont, $"Total animated objects: {animatedObjectsUsed}", new Vector2(4, Screen.Height - 116), TextAlignment.TopLeft, Color128.White, true);
-						OpenGlString.Draw(Fonts.SmallFont, $"Current frame rate: {FrameRate.ToString("0.0", culture)}fps", new Vector2(4, Screen.Height - 104), TextAlignment.TopLeft, Color128.White, true);
+						OpenGlString.Draw(Fonts.SmallFont, $"Current frame rate: {FrameRate.ToString("0.0", culture)}fps ({FrameTimeMs.ToString("0.0", culture)}ms)", new Vector2(4, Screen.Height - 104), TextAlignment.TopLeft, Color128.White, true);
 						OpenGlString.Draw(Fonts.SmallFont, $"Total faces: O {opaqueFaces} | A {alphaFaces}", new Vector2(4, Screen.Height - 92), TextAlignment.TopLeft, Color128.White, true);
 						OpenGlString.Draw(Fonts.SmallFont, $"Unique meshes: {OpaqueUniqueMeshes}", new Vector2(4, Screen.Height - 80), TextAlignment.TopLeft, Color128.White, true);
 						OpenGlString.Draw(Fonts.SmallFont, $"Draw calls: O {OpaqueDrawCalls} | A {AlphaDrawCalls} | S {ShadowDrawCalls}", new Vector2(4, Screen.Height - 68), TextAlignment.TopLeft, Color128.White, true);

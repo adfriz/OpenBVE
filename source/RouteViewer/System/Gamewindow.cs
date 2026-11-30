@@ -196,6 +196,7 @@ namespace RouteViewer
 					frameTimeSum -= frameTimes.Dequeue();
 				}
 				Program.Renderer.FrameRate = frameTimes.Count / frameTimeSum;
+				Program.Renderer.FrameTimeMs = 1000.0 * frameTimeSum / frameTimes.Count;
 			}
 
             if (Program.Renderer.RenderThreadJobWaiting)
