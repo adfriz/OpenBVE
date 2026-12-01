@@ -12,6 +12,9 @@ namespace LibRender2.Primitives
 		public float TabRowTop = 36f;
 		public float TabHeight = 24f;
 		public float ArrowWidth = 22f;
+		public float TabStripSpacing = 4f;
+		public float TabMinWidth = 56f;
+		public float TabPreferredWidth = 84f;
 		public string HideButtonText = "< hide";
 		public float ButtonBackgroundAlpha = 0.6f;
 		public float TabBackgroundAlpha = 0.55f;
@@ -33,25 +36,28 @@ namespace LibRender2.Primitives
 	}
 
 	/// <summary>
-	/// A reusable dark sidebar composed from a themed <see cref="GLPanel"/>, an anchored
-	/// container for the tab strip, and <see cref="GLButton"/> children. The caller supplies
-	/// bounds; children are laid out inside the panel automatically.
+	/// A reusable dark sidebar composed from a themed <see cref="GLPanel"/>, a hide-button row
+	/// and a <see cref="GLTabBar"/>. The caller supplies bounds; children are laid out inside
+	/// the panel automatically.
 	/// </summary>
 	public class GLSidebarPanel : GLContainer
 	{
 		private readonly GLPanel backgroundPanel;
-		private readonly GLHBoxContainer tabStrip;
+		private readonly GLVBoxContainer content;
+		private readonly GLHBoxContainer topRow;
+		private readonly GLTabBar tabBar;
 		private GLButton hideButton;
-		private GLButton previousButton;
-		private GLButton nextButton;
-		private GLButton[] tabButtons = new GLButton[0];
-		private string[] tabLabels = new string[0];
 
 		public float CornerRadius = 8f;
 		public float Padding = 12f;
 		public float TabRowTop = 36f;
 		public float TabHeight = 24f;
 		public float ArrowWidth = 22f;
+		public float TabStripSpacing = 4f;
+		public float TabMinWidth = 56f;
+		public float TabPreferredWidth = 84f;
+		/// <summary>Extra top margin for the content rows, e.g. to clear a host back row.</summary>
+		public float ContentTopOffset = 0f;
 		public string HideButtonText = "< hide";
 		public float ButtonBackgroundAlpha = 0.6f;
 		public float TabBackgroundAlpha = 0.55f;
@@ -62,19 +68,13 @@ namespace LibRender2.Primitives
 		public EventHandler HideClicked;
 		public EventHandler<int> TabChanged;
 
-		private int selectedTab;
+		/// <summary>The tab bar instance used by this sidebar, reusable outside it.</summary>
+		public GLTabBar TabBar => tabBar;
+
 		public int SelectedTab
 		{
-			get => selectedTab;
-			set
-			{
-				if (value < 0 || value >= tabButtons.Length) return;
-				if (selectedTab == value) return;
-				if (selectedTab >= 0 && selectedTab < tabButtons.Length) tabButtons[selectedTab].Checked = false;
-				selectedTab = value;
-				tabButtons[selectedTab].Checked = true;
-				TabChanged?.Invoke(this, selectedTab);
-			}
+			get => tabBar.SelectedTab;
+			set => tabBar.SelectedTab = value;
 		}
 
 		public GLSidebarPanel(BaseRenderer renderer) : base(renderer)
@@ -82,24 +82,23 @@ namespace LibRender2.Primitives
 			IsVisible = true;
 			Size = new Vector2(330, 720);
 
-			backgroundPanel = new GLPanel(renderer);
-			backgroundPanel.SetAnchors(0f, 0f, 1f, 1f);
+			backgroundPanel = GLUI.Anchor(GLUI.Panel(renderer, 330f, 720f), 0f, 0f, 1f, 1f);
 			Children.Add(backgroundPanel);
 
-			hideButton = new GLButton(renderer) { Text = HideButtonText, CornerRadius = 4f, BackgroundAlpha = ButtonBackgroundAlpha };
-			hideButton.OnClick += (sender, e) => HideClicked?.Invoke(this, EventArgs.Empty);
-			backgroundPanel.Children.Add(hideButton);
+			content = GLUI.Anchor(GLUI.Column(renderer), 0f, 0f, 1f, 1f, Padding, Padding, -Padding, -Padding);
+			backgroundPanel.Children.Add(content);
 
-			previousButton = new GLButton(renderer) { Text = "<", CornerRadius = 3f, BackgroundAlpha = ButtonBackgroundAlpha };
-			previousButton.OnClick += (sender, e) => SelectedTab = selectedTab - 1;
-			backgroundPanel.Children.Add(previousButton);
+			topRow = GLUI.Row(renderer, 3f);
+			content.Children.Add(topRow);
 
-			nextButton = new GLButton(renderer) { Text = ">", CornerRadius = 3f, BackgroundAlpha = ButtonBackgroundAlpha };
-			nextButton.OnClick += (sender, e) => SelectedTab = selectedTab + 1;
-			backgroundPanel.Children.Add(nextButton);
+			hideButton = GLUI.Button(renderer, HideButtonText, (sender, e) => HideClicked?.Invoke(this, EventArgs.Empty));
+			hideButton.CornerRadius = 4f;
+			hideButton.BackgroundAlpha = ButtonBackgroundAlpha;
+			topRow.Children.Add(hideButton);
 
-			tabStrip = new GLHBoxContainer(renderer) { Spacing = 4f };
-			backgroundPanel.Children.Add(tabStrip);
+			tabBar = new GLTabBar(renderer);
+			tabBar.TabChanged += (sender, index) => TabChanged?.Invoke(this, index);
+			content.Children.Add(tabBar);
 		}
 
 		/// <summary>Applies a complete style in one call.</summary>
@@ -111,6 +110,9 @@ namespace LibRender2.Primitives
 			TabRowTop = options.TabRowTop;
 			TabHeight = options.TabHeight;
 			ArrowWidth = options.ArrowWidth;
+			TabStripSpacing = options.TabStripSpacing;
+			TabMinWidth = options.TabMinWidth;
+			TabPreferredWidth = options.TabPreferredWidth;
 			HideButtonText = options.HideButtonText ?? "< hide";
 			ButtonBackgroundAlpha = options.ButtonBackgroundAlpha;
 			TabBackgroundAlpha = options.TabBackgroundAlpha;
@@ -118,35 +120,7 @@ namespace LibRender2.Primitives
 			SetTabs(options.Tabs);
 		}
 
-		/// <summary>Rebuilds the tab strip as buttons laid out by the inner HBox container.</summary>
-		public void SetTabs(string[] labels)
-		{
-			for (int i = 0; i < tabButtons.Length; i++) tabStrip.Children.Remove(tabButtons[i]);
-			tabLabels = labels ?? new string[0];
-			tabButtons = new GLButton[tabLabels.Length];
-			for (int i = 0; i < tabLabels.Length; i++)
-			{
-				GLButton tab = new GLButton(Renderer)
-				{
-					Text = tabLabels[i] ?? string.Empty,
-					ToggleMode = true,
-					CornerRadius = 3f,
-					BackgroundAlpha = TabBackgroundAlpha,
-					CheckedColor = GLTheme.ControlHover
-				};
-				tab.Size = new Vector2(80f, TabHeight);
-				int index = i;
-				tab.OnClick += (sender, e) => SelectedTab = index;
-				tabButtons[i] = tab;
-				tabStrip.Children.Add(tab);
-			}
-			selectedTab = -1;
-			if (tabButtons.Length > 0)
-			{
-				selectedTab = 0;
-				tabButtons[0].Checked = true;
-			}
-		}
+		public void SetTabs(string[] labels) => tabBar.SetTabs(labels);
 
 		/// <summary>Refreshes the composed children and their anchors.</summary>
 		public override void PerformLayout()
@@ -155,25 +129,43 @@ namespace LibRender2.Primitives
 			backgroundPanel.CornerRadius = CornerRadius;
 			if (panelColor.HasValue) backgroundPanel.BackgroundColor = panelColor.Value;
 
-			hideButton.SetAnchors(0f, 0f, 0f, 0f, Padding, Padding, 72f, 22f);
-			previousButton.SetAnchors(0f, 0f, 0f, 0f, Padding, TabRowTop, ArrowWidth, TabHeight);
-			nextButton.SetAnchors(1f, 0f, 1f, 0f, -Padding - ArrowWidth, TabRowTop, -Padding, TabHeight);
-			tabStrip.SetAnchors(0f, 0f, 1f, 0f, Padding + ArrowWidth + 4f, TabRowTop, -Padding - ArrowWidth - 4f, TabHeight);
-			tabStrip.ApplyAnchors(Location, Size);
-			if (tabButtons.Length > 0)
-			{
-				float width = (float)System.Math.Max(4.0, (tabStrip.Size.X - tabStrip.Spacing * (tabButtons.Length - 1)) / tabButtons.Length);
-				for (int i = 0; i < tabButtons.Length; i++) tabButtons[i].Size = new Vector2(width, TabHeight);
-			}
+			backgroundPanel.ApplyAnchors(Location, Size);
+			content.SetAnchors(0f, 0f, 1f, 1f, Padding, Padding + ContentTopOffset, -Padding, -Padding);
+			content.Spacing = (float)System.Math.Max(0.0, TabRowTop - 22.0);
+			content.ApplyAnchors(backgroundPanel.Location, backgroundPanel.Size);
+
+			float rowWidth = (float)System.Math.Max(0.0, content.Size.X);
+			topRow.Size = new Vector2(rowWidth, 22f);
+			hideButton.Size = new Vector2(52f, 22f);
+			hideButton.BackgroundAlpha = ButtonBackgroundAlpha;
+
+			tabBar.Size = new Vector2(rowWidth, TabHeight);
+			tabBar.ArrowWidth = ArrowWidth;
+			tabBar.Spacing = TabStripSpacing;
+			tabBar.TabMinWidth = TabMinWidth;
+			tabBar.TabPreferredWidth = TabPreferredWidth;
+			tabBar.ButtonBackgroundAlpha = ButtonBackgroundAlpha;
+			tabBar.TabBackgroundAlpha = TabBackgroundAlpha;
+
 			base.PerformLayout();
 		}
 
-		/// <summary>Draws only the panel background, without the hide button or tab strip.</summary>
+		/// <summary>Draws only the panel background, without the hide button or tab bar.</summary>
 		public void DrawBackground()
 		{
 			if (!IsVisible) return;
 			PerformLayout();
 			backgroundPanel.DrawBackground();
+		}
+
+		/// <summary>Draws the composed hide row and tab bar without redrawing the panel background,
+		/// so a host can place its content between them.</summary>
+		public void DrawButtons()
+		{
+			if (!IsVisible) return;
+			PerformLayout();
+			hideButton.Draw();
+			tabBar.Draw();
 		}
 	}
 }

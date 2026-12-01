@@ -11,6 +11,46 @@ namespace LibRender2.Primitives
 		public static GLHBoxContainer Row(BaseRenderer renderer, string label, float spacing = 12f)
 			=> GLMenuControls.CreateRow(renderer, label, spacing);
 
+		/// <summary>Plain horizontal box without a label or background.</summary>
+		public static GLHBoxContainer Row(BaseRenderer renderer, float spacing)
+			=> new GLHBoxContainer(renderer) { Spacing = spacing };
+
+		/// <summary>Vertical box that stacks its children with the given spacing.</summary>
+		public static GLVBoxContainer Column(BaseRenderer renderer, float spacing = 4f)
+			=> new GLVBoxContainer(renderer) { Spacing = spacing };
+
+		/// <summary>Lets a child of a horizontal box take a share of the spare width.</summary>
+		public static T ExpandHorizontal<T>(T control, float ratio = 1f) where T : GLControl
+		{
+			if (control.MinSize.X <= 0.0) control.MinSize = new Vector2(control.Size.X, control.MinSize.Y);
+			control.SizeFlagHorizontal = GLSizeFlag.Expand;
+			control.StretchRatio = ratio;
+			return control;
+		}
+
+		/// <summary>Lets a child of a vertical box take a share of the spare height.</summary>
+		public static T ExpandVertical<T>(T control, float ratio = 1f) where T : GLControl
+		{
+			if (control.MinSize.Y <= 0.0) control.MinSize = new Vector2(control.MinSize.X, control.Size.Y);
+			control.SizeFlagVertical = GLSizeFlag.Expand;
+			control.StretchRatio = ratio;
+			return control;
+		}
+
+		/// <summary>Makes a child of a horizontal box fill the available height.</summary>
+		public static T FillHorizontal<T>(T control) where T : GLControl
+		{
+			control.SizeFlagVertical = GLSizeFlag.Fill;
+			return control;
+		}
+
+		/// <summary>Makes a child of a vertical box fill the available width.</summary>
+		public static T FillVertical<T>(T control) where T : GLControl
+		{
+			control.SizeFlagHorizontal = GLSizeFlag.Fill;
+			return control;
+		}
+
 		public static GLLabel Label(BaseRenderer renderer, string text)
 		{
 			var label = new GLLabel(renderer) { Text = text };
@@ -92,6 +132,18 @@ namespace LibRender2.Primitives
 			return button;
 		}
 
+		/// <summary>A Godot-style tab bar with offset arrows and paged tabs.</summary>
+		public static GLTabBar TabBar(BaseRenderer renderer, float width, float height)
+			=> new GLTabBar(renderer) { Size = new Vector2(width, height) };
+
+		/// <summary>A tab which stays selected when clicked again, rather than toggling off.</summary>
+		public static GLTabButton TabButton(BaseRenderer renderer, string text, EventHandler onClick)
+		{
+			var tab = new GLTabButton(renderer) { Text = text ?? string.Empty };
+			tab.OnClick += onClick;
+			return tab;
+		}
+
 		public static GLTextField TextField(BaseRenderer renderer, string text = "", float width = 200f)
 		{
 			var field = new GLTextField(renderer) { Size = new Vector2(width, 28f) };
@@ -138,14 +190,14 @@ namespace LibRender2.Primitives
 		public static GLAnchorRoot Root(BaseRenderer renderer) => new GLAnchorRoot(renderer);
 
 		/// <summary>Pins a control to fractional parent edges with pixel margins.</summary>
-		public static GLControl Anchor(GLControl control, float left, float top, float right, float bottom)
+		public static T Anchor<T>(T control, float left, float top, float right, float bottom) where T : GLControl
 		{
 			control.SetAnchors(left, top, right, bottom);
 			return control;
 		}
 
-		public static GLControl Anchor(GLControl control, float left, float top, float right, float bottom,
-			float marginLeft, float marginTop, float marginRight, float marginBottom)
+		public static T Anchor<T>(T control, float left, float top, float right, float bottom,
+			float marginLeft, float marginTop, float marginRight, float marginBottom) where T : GLControl
 		{
 			control.SetAnchors(left, top, right, bottom, marginLeft, marginTop, marginRight, marginBottom);
 			return control;
@@ -175,6 +227,30 @@ namespace LibRender2.Primitives
 		public static GLSpacer Spacer(BaseRenderer renderer, float width, float height)
 		{
 			return new GLSpacer(renderer) { Size = new Vector2(width, height) };
+		}
+
+		/// <summary>Themed panel which expands its child to fill the available space.</summary>
+		public static GLPanelContainer PanelContainer(BaseRenderer renderer, float width, float height, float padding = 8f)
+		{
+			return new GLPanelContainer(renderer) { Size = new Vector2(width, height), Padding = padding };
+		}
+
+		/// <summary>Row which wraps children onto new lines when it runs out of width.</summary>
+		public static GLHFlowContainer HFlow(BaseRenderer renderer, float width, float height, float spacing = 4f)
+		{
+			return new GLHFlowContainer(renderer) { Size = new Vector2(width, height), Spacing = spacing };
+		}
+
+		/// <summary>Column which wraps children into new columns when it runs out of height.</summary>
+		public static GLVFlowContainer VFlow(BaseRenderer renderer, float width, float height, float spacing = 4f)
+		{
+			return new GLVFlowContainer(renderer) { Size = new Vector2(width, height), Spacing = spacing };
+		}
+
+		/// <summary>Container which keeps its child's aspect ratio while resizing.</summary>
+		public static GLAspectRatioContainer AspectRatio(BaseRenderer renderer, float width, float height, GLAspectMode mode = GLAspectMode.Fill)
+		{
+			return new GLAspectRatioContainer(renderer) { Size = new Vector2(width, height), Mode = mode };
 		}
 
 		public static GLBreadcrumb Breadcrumb(BaseRenderer renderer, string path)

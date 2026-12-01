@@ -130,6 +130,15 @@ namespace RouteViewer
 			sidebarPanel.HideClicked += (sender, e) => ToggleSidebar();
 			menuControls.Add(sidebarPanel);
 			InitializeOptionsTabContainer(HostApplication.RouteViewer);
+			if (OptionsTabContainer != null)
+			{
+				// Reuse the sidebar's composed tab strip for the options tabs instead of
+				// letting the host container draw a second, parallel tab bar.
+				string[] titles = new string[OptionsTabContainer.TabTitles.Count];
+				OptionsTabContainer.TabTitles.CopyTo(titles);
+				sidebarPanel.SetTabs(titles);
+				sidebarPanel.TabChanged += (sender, index) => OptionsTabContainer.SelectTab(index);
+			}
 			IsInitialized = true;
 		}
 
@@ -146,6 +155,15 @@ namespace RouteViewer
 			if (sidebarPanel != null)
 			{
 				bool options = CurrMenu >= 0 && CurrMenu < Menus.Length && Menus[CurrMenu] != null && Menus[CurrMenu].Type == MenuType.Options;
+				if (OptionsTabContainer != null)
+				{
+					// The sidebar draws the tab bar, so the host only needs to reserve room for
+					// its hide row, gap and tab row above the content area.
+					OptionsTabContainer.ShowTabHeader = !options;
+					float backRow = OptionsTabContainer.ShowBackButton ? OptionsTabContainer.BackRowHeight + OptionsTabContainer.BackGap : 0f;
+					sidebarPanel.ContentTopOffset = options ? backRow : 0f;
+					OptionsTabContainer.TabHeaderHeight = options ? sidebarPanel.Padding + sidebarPanel.TabRowTop + sidebarPanel.TabHeight : 30f;
+				}
 				if (options && OptionsTabContainer != null)
 				{
 					// Options draws its own tab strip and controls; match its bounds exactly so
@@ -337,6 +355,13 @@ namespace RouteViewer
 
 		}
 
+		protected override void ProcessSidebarInput(int x, int y, bool press)
+		{
+			if (sidebarPanel == null || !sidebarPanel.IsVisible) return;
+			if (press) sidebarPanel.MouseDown(x, y);
+			else sidebarPanel.MouseUp(x, y);
+		}
+
 		public override bool ProcessMouseMove(int x, int y)
 		{
 			if (HandleSidebarResizeMove(x, y))
@@ -350,6 +375,7 @@ namespace RouteViewer
 			}
 			if (Menus[CurrMenu].Type == MenuType.Options)
 			{
+				sidebarPanel?.MouseMove(x, y);
 				if (OptionsTabContainer != null && OptionsTabContainer.IsVisible)
 				{
 					OptionsTabContainer.MouseMove(x, y);
@@ -426,14 +452,18 @@ namespace RouteViewer
 
 			if (menu.Type == MenuType.Options)
 			{
-				// The options container draws its own tab strip, so only the panel background is drawn here.
 				sidebarPanel?.DrawBackground();
 				if (OptionsTabContainer != null)
 				{
+					// Keyboard navigation and tab clicks both end up here; keep the shared
+					// tab strip's checked state in sync with the host container's selection.
+					if (sidebarPanel != null) sidebarPanel.SelectedTab = OptionsTabContainer.SelectedTab;
 					OptionsTabContainer.Draw();
 					LibRender2.Primitives.GLDropdown.ActiveDropdown?.DrawOverlay();
 					LibRender2.Primitives.GLColorPicker.ActivePicker?.DrawOverlay();
 				}
+				// The sidebar owns the tab bar: draw its hide and tab rows over the panel background.
+				sidebarPanel?.DrawButtons();
 				// Draw the grip first so the toggle tab cuts a clean gap in the line
 				DrawSidebarResizeGrip();
 				DrawSidebarToggleButton(RealTimeElapsed);

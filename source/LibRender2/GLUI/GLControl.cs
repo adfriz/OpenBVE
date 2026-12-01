@@ -60,6 +60,14 @@ namespace LibRender2.Primitives
                 public Vector2 Location;
                 /// <summary>The stored size for the control</summary>
                 public Vector2 Size;
+                /// <summary>Minimum size. Box containers use this as the base for Expand children,
+                /// so repeated layout passes do not accumulate extra space.</summary>
+                public Vector2 MinSize;
+                /// <summary>Size flag used when this control is a child of a box container (main or cross axis).</summary>
+                public GLSizeFlag SizeFlagHorizontal = GLSizeFlag.None;
+                public GLSizeFlag SizeFlagVertical = GLSizeFlag.None;
+                /// <summary>Share of extra space this control takes when several siblings expand.</summary>
+                public float StretchRatio = 1f;
                 /// <summary>The width this control needs to display its content without clipping</summary>
                 public virtual float DesiredWidth => (float)Size.X;
                 /// <summary>Whether the control is currently selected by the mouse</summary>

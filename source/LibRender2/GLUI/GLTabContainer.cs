@@ -14,6 +14,8 @@ namespace LibRender2.Primitives
                 public int SelectedTab = 0;
 
                 public float TabHeaderHeight = 30f;
+                /// <summary>Whether this container draws its own tab bar. Set false when a host supplies the tab strip.</summary>
+                public bool ShowTabHeader = true;
                 public Color128 SelectedTabColor = GLTheme.Accent;
                 public Color128 InactiveTabColor = GLTheme.ControlBackground;
                 public Color128 HoverTabColor = new Color128(0.2f, 0.2f, 0.24f, 1.0f);
@@ -147,35 +149,38 @@ namespace LibRender2.Primitives
                         {
                                 DrawBackRow();
                         }
-                        float[] tabWidths = GetTabWidths();
-                        float tabX = (float)Location.X;
-                        for (int i = 0; i < TabTitles.Count; i++)
+                        if (ShowTabHeader)
                         {
-                                Vector2 headerLoc = new Vector2(tabX, HeaderY);
-                                Vector2 headerSize = new Vector2(tabWidths[i], TabHeaderHeight);
-
-                                bool isSelected = (i == SelectedTab);
-                                bool isHovered = (i == hoveredTab);
-                                if (isSelected)
+                                float[] tabWidths = GetTabWidths();
+                                float tabX = (float)Location.X;
+                                for (int i = 0; i < TabTitles.Count; i++)
                                 {
-                                        Color128 tabBg = new Color128(0.2f, 0.22f, 0.25f, 0.9f);
-                                        Renderer.Rectangle.DrawRounded(null, headerLoc, headerSize, 6f, tabBg);
-                                        // Square off the bottom corners so the tab merges into the content below
-                                        Renderer.Rectangle.Draw(null, new Vector2(headerLoc.X, headerLoc.Y + TabHeaderHeight - 6f), new Vector2(headerSize.X, 6f), tabBg);
-                                        // Draw active underline
-                                        Renderer.Rectangle.Draw(null, new Vector2(headerLoc.X, headerLoc.Y + TabHeaderHeight - 3f), new Vector2(headerSize.X, 3f), SelectedTabColor);
-                                }
-                                else if (isHovered)
-                                {
-                                        Renderer.Rectangle.DrawRounded(null, headerLoc, headerSize, 6f, HoverTabColor);
-                                }
+                                        Vector2 headerLoc = new Vector2(tabX, HeaderY);
+                                        Vector2 headerSize = new Vector2(tabWidths[i], TabHeaderHeight);
 
-                                // Draw text title left-aligned with padding (trimmed on narrow bars)
-                                string title = FitTitle(TabTitles[i], tabWidths[i]);
-                                Vector2 textSize = Renderer.Fonts.NormalFont.MeasureString(title);
-                                Vector2 textPos = new Vector2(headerLoc.X + TabPadding, headerLoc.Y + (TabHeaderHeight - textSize.Y) / 2f);
-                                Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, title, textPos, TextAlignment.TopLeft, Color128.White);
-                                tabX += tabWidths[i];
+                                        bool isSelected = (i == SelectedTab);
+                                        bool isHovered = (i == hoveredTab);
+                                        if (isSelected)
+                                        {
+                                                Color128 tabBg = new Color128(0.2f, 0.22f, 0.25f, 0.9f);
+                                                Renderer.Rectangle.DrawRounded(null, headerLoc, headerSize, 6f, tabBg);
+                                                // Square off the bottom corners so the tab merges into the content below
+                                                Renderer.Rectangle.Draw(null, new Vector2(headerLoc.X, headerLoc.Y + TabHeaderHeight - 6f), new Vector2(headerSize.X, 6f), tabBg);
+                                                // Draw active underline
+                                                Renderer.Rectangle.Draw(null, new Vector2(headerLoc.X, headerLoc.Y + TabHeaderHeight - 3f), new Vector2(headerSize.X, 3f), SelectedTabColor);
+                                        }
+                                        else if (isHovered)
+                                        {
+                                                Renderer.Rectangle.DrawRounded(null, headerLoc, headerSize, 6f, HoverTabColor);
+                                        }
+
+                                        // Draw text title left-aligned with padding (trimmed on narrow bars)
+                                        string title = FitTitle(TabTitles[i], tabWidths[i]);
+                                        Vector2 textSize = Renderer.Fonts.NormalFont.MeasureString(title);
+                                        Vector2 textPos = new Vector2(headerLoc.X + TabPadding, headerLoc.Y + (TabHeaderHeight - textSize.Y) / 2f);
+                                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, title, textPos, TextAlignment.TopLeft, Color128.White);
+                                        tabX += tabWidths[i];
+                                }
                         }
 
                         // Draw content area background
@@ -202,7 +207,7 @@ namespace LibRender2.Primitives
                         {
                                 hoveredBack = true;
                         }
-                        else if (x >= Location.X && x <= Location.X + Size.X && y >= HeaderY && y <= HeaderY + TabHeaderHeight)
+                        else if (ShowTabHeader && x >= Location.X && x <= Location.X + Size.X && y >= HeaderY && y <= HeaderY + TabHeaderHeight)
                         {
                                 hoveredTab = TabAtX(x);
                         }
@@ -219,7 +224,7 @@ namespace LibRender2.Primitives
                                 BackClicked?.Invoke(this, EventArgs.Empty);
                                 return;
                         }
-                        if (x >= Location.X && x <= Location.X + Size.X && y >= HeaderY && y <= HeaderY + TabHeaderHeight)
+                        if (ShowTabHeader && x >= Location.X && x <= Location.X + Size.X && y >= HeaderY && y <= HeaderY + TabHeaderHeight)
                         {
                                 int clickedTab = TabAtX(x);
                                 if (clickedTab >= 0 && clickedTab < TabTitles.Count)

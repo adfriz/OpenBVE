@@ -124,6 +124,8 @@
     <Compile Include="GLUI\GLPanel.cs" />
     <Compile Include="GLUI\GLBoxContainer.cs" />
     <Compile Include="GLUI\GLButton.cs" />
+    <Compile Include="GLUI\GLTabButton.cs" />
+    <Compile Include="GLUI\GLTabBar.cs" />
     <Compile Include="GLUI\GLLabel.cs" />
     <Compile Include="GLUI\GLTheme.cs" />
     <Compile Include="GLUI\GLThemePalette.cs" />
@@ -140,6 +142,9 @@
     <Compile Include="GLUI\GLSpacer.cs" />
     <Compile Include="GLUI\GLAnchorRoot.cs" />
     <Compile Include="GLUI\GLSidebarPanel.cs" />
+    <Compile Include="GLUI\GLPanelContainer.cs" />
+    <Compile Include="GLUI\GLFlowContainer.cs" />
+    <Compile Include="GLUI\GLAspectRatioContainer.cs" />
     <Compile Include="GLUI\GLIconButton.cs" />
     <Compile Include="GLUI\GLCollapsibleGroup.cs" />
     <Compile Include="GLUI\GLReorderableList.cs" />

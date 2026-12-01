@@ -1159,6 +1159,9 @@ namespace LibRender2.Menu
 			ComputePosition();
 		}
 
+		/// <summary>Hook for host-specific controls that share input with the options panel (e.g. sidebar buttons).</summary>
+		protected virtual void ProcessSidebarInput(int x, int y, bool press) { }
+
 		/// <summary>Processes a mouse down event</summary>
 		/// <param name="x">The screen-relative x coordinate of the down event</param>
 		/// <param name="y">The screen-relative y coordinate of the down event</param>
@@ -1192,6 +1195,7 @@ namespace LibRender2.Menu
 			}
 			if (CurrMenu >= 0 && Menus.Length > 0 && Menus[CurrMenu].Type == MenuType.Options)
 			{
+				ProcessSidebarInput(x, y, true);
 				if (OptionsTabContainer != null && OptionsTabContainer.IsVisible)
 				{
 					OptionsTabContainer.MouseDown(x, y);
@@ -1312,6 +1316,7 @@ namespace LibRender2.Menu
 			SetSidebarResizeCursor(IsOnResizeEdge(x, y));
 			if (CurrMenu >= 0 && Menus.Length > 0 && Menus[CurrMenu].Type == MenuType.Options)
 			{
+				ProcessSidebarInput(x, y, false);
 				if (OptionsTabContainer != null && OptionsTabContainer.IsVisible)
 				{
 					OptionsTabContainer.MouseUp(x, y);

@@ -9,6 +9,10 @@ namespace LibRender2.Primitives
         public class GLButton : GLControl
         {
                 public string Text = "";
+                /// <summary>Truncates the label with an ellipsis when the button is too narrow.</summary>
+                public bool TruncateText = false;
+                /// <summary>Minimum space kept on each side of a truncated label.</summary>
+                public float TextPadding = 4f;
 
                 private Color128? normalColor;
                 private Color128? hoverColor;
@@ -53,6 +57,8 @@ namespace LibRender2.Primitives
 
                 /// <summary>When true, activation toggles Checked instead of firing once.</summary>
                 public bool ToggleMode = false;
+                /// <summary>Radio behaviour: activation always checks the button instead of unchecking it.</summary>
+                public bool RadioMode = false;
                 public bool Checked = false;
 
                 /// <summary>Current visual state, recalculated on input and draw.</summary>
@@ -125,10 +131,13 @@ namespace LibRender2.Primitives
                                 if (BorderRight) Renderer.Rectangle.Draw(null, new Vector2(Location.X + Size.X - BorderThickness, Location.Y), new Vector2(BorderThickness, Size.Y), BorderColor);
                         }
 
-                        Vector2 textSize = Renderer.Fonts.NormalFont.MeasureString(Text);
+                        string label = TruncateText
+                                ? GLTextUtils.Truncate(Renderer.Fonts.NormalFont, Text, (float)System.Math.Max(0.0, Size.X - TextPadding * 2f))
+                                : Text;
+                        Vector2 textSize = Renderer.Fonts.NormalFont.MeasureString(label);
                         Vector2 textPos = new Vector2(Location.X + (Size.X - textSize.X) / 2.0, Location.Y + (Size.Y - textSize.Y) / 2.0);
                         Color128 labelColor = State == GLButtonState.Disabled ? GLTheme.DimmedText : TextColor;
-                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text, textPos, TextAlignment.TopLeft, labelColor);
+                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, label, textPos, TextAlignment.TopLeft, labelColor);
                 }
 
                 public override void MouseMove(int x, int y)
@@ -162,8 +171,12 @@ namespace LibRender2.Primitives
                         if (!Enabled) return;
                         if (ToggleMode)
                         {
-                                Checked = !Checked;
-                                Toggled.Emit(this, Checked);
+                                bool next = RadioMode || !Checked;
+                                if (next != Checked)
+                                {
+                                        Checked = next;
+                                        Toggled.Emit(this, Checked);
+                                }
                         }
                         OnClick?.Invoke(this, EventArgs.Empty);
                 }
