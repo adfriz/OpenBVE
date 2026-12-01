@@ -266,6 +266,34 @@ namespace LibRender2.Primitives
 			return browser;
 		}
 
+		/// <summary>Transparent button with a full outline. Background follows the text colour on hover.</summary>
+		public static GLButton GhostButton(BaseRenderer renderer, string text, EventHandler onClick, float width = 120f)
+		{
+			var button = Button(renderer, text, onClick);
+			button.Size = new Vector2(width, 28f);
+			button.BackgroundAlpha = 0f;
+			button.DrawBorder = true;
+			button.BorderTop = button.BorderBottom = button.BorderLeft = button.BorderRight = true;
+			button.CornerRadius = 4f;
+			return button;
+		}
+
+		/// <summary>Transparent, fully outlined button with rounded corners.</summary>
+		public static GLButton OutlinedButton(BaseRenderer renderer, string text, EventHandler onClick, float width = 120f)
+		{
+			return GhostButton(renderer, text, onClick, width);
+		}
+
+		/// <summary>Solid button with a lightweight drop shadow.</summary>
+		public static GLButton RaisedButton(BaseRenderer renderer, string text, EventHandler onClick, float width = 120f)
+		{
+			var button = Button(renderer, text, onClick);
+			button.Size = new Vector2(width, 28f);
+			button.DropShadow = true;
+			button.CornerRadius = 4f;
+			return button;
+		}
+
 		public static GLDivider Divider(BaseRenderer renderer) => new GLDivider(renderer);
 
 		public static GLSectionHeader Section(BaseRenderer renderer, string text) => new GLSectionHeader(renderer, text);

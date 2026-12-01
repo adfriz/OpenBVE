@@ -25,6 +25,7 @@ namespace LibRender2.Primitives
 		public Color128 DisabledColor;
 		public Color128 ScrollbarTrack;
 		public Color128 ScrollbarHandle;
+		public Color128 ShadowColor;
 
 		/// <summary>The desaturated blue palette historically used by the GL UI.</summary>
 		public static GLThemePalette Default => new GLThemePalette
@@ -44,7 +45,8 @@ namespace LibRender2.Primitives
 			DimmedText = new Color128(0.45f, 0.45f, 0.45f, 1f),
 			DisabledColor = new Color128(0.20f, 0.20f, 0.20f, 1f),
 			ScrollbarTrack = new Color128(0.08f, 0.08f, 0.08f, 1f),
-			ScrollbarHandle = new Color128(0.451f, 0.600f, 0.702f, 1f)
+			ScrollbarHandle = new Color128(0.451f, 0.600f, 0.702f, 1f),
+			ShadowColor = new Color128(0f, 0f, 0f, 1f)
 		};
 
 		/// <summary>A neutral dark palette with a warmer accent.</summary>
@@ -65,7 +67,8 @@ namespace LibRender2.Primitives
 			DimmedText = new Color128(0.47f, 0.45f, 0.42f, 1f),
 			DisabledColor = new Color128(0.19f, 0.18f, 0.17f, 1f),
 			ScrollbarTrack = new Color128(0.07f, 0.07f, 0.07f, 1f),
-			ScrollbarHandle = new Color128(0.72f, 0.55f, 0.36f, 1f)
+			ScrollbarHandle = new Color128(0.72f, 0.55f, 0.36f, 1f),
+			ShadowColor = new Color128(0f, 0f, 0f, 1f)
 		};
 
 		/// <summary>A light palette for bright environments.</summary>
@@ -86,7 +89,8 @@ namespace LibRender2.Primitives
 			DimmedText = new Color128(0.40f, 0.43f, 0.46f, 1f),
 			DisabledColor = new Color128(0.62f, 0.65f, 0.68f, 1f),
 			ScrollbarTrack = new Color128(0.82f, 0.84f, 0.86f, 1f),
-			ScrollbarHandle = new Color128(0.18f, 0.42f, 0.62f, 1f)
+			ScrollbarHandle = new Color128(0.18f, 0.42f, 0.62f, 1f),
+			ShadowColor = new Color128(0.25f, 0.28f, 0.30f, 1f)
 		};
 
 		public GLThemePalette Clone()

@@ -28,7 +28,28 @@ namespace LibRender2.Primitives
                 public Color128 TextColor { get => textColor ?? GLTheme.Text; set => textColor = value; }
                 public float BorderThickness = 1f;
                 public bool Flat = false;
-                public float CornerRadius = 3f;
+
+                /// <summary>Corner rounding. Zero keeps the classic square look.</summary>
+                public float CornerRadius = 0f;
+
+                /// <summary>Multiplies the background alpha. 0 makes the background fully transparent.</summary>
+                public float BackgroundAlpha = 1f;
+
+                /// <summary>Granular border control. Default draws only the top edge, matching the original style.</summary>
+                public bool DrawBorder = true;
+                public bool BorderTop = true;
+                public bool BorderBottom;
+                public bool BorderLeft;
+                public bool BorderRight;
+
+                /// <summary>Lightweight drop shadow: one offset quad, no blur.</summary>
+                public bool DropShadow;
+                public float ShadowOffsetX = 2f;
+                public float ShadowOffsetY = 2f;
+                public float ShadowAlpha = 0.35f;
+
+                private Color128? shadowColor;
+                public Color128 ShadowColor { get => shadowColor ?? GLTheme.ShadowColor; set => shadowColor = value; }
 
                 /// <summary>When true, activation toggles Checked instead of firing once.</summary>
                 public bool ToggleMode = false;
@@ -79,10 +100,29 @@ namespace LibRender2.Primitives
                         UpdateState();
                         if (State != GLButtonState.Disabled) DrawFocusRing();
 
-                        Renderer.Rectangle.Draw(null, Location, Size, StateColor());
-                        if (!Flat && State != GLButtonState.Disabled && BorderThickness > 0f)
+                        Color128 background = StateColor();
+                        if (BackgroundAlpha < 1f)
                         {
-                                Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, BorderThickness), BorderColor);
+                                background = GLTheme.WithAlpha(background, background.A * System.Math.Max(0f, BackgroundAlpha));
+                        }
+
+                        if (DropShadow && ShadowAlpha > 0f)
+                        {
+                                Vector2 shadowLocation = new Vector2(Location.X + ShadowOffsetX, Location.Y + ShadowOffsetY);
+                                Color128 shadow = GLTheme.WithAlpha(ShadowColor, ShadowAlpha);
+                                if (CornerRadius > 0f) Renderer.Rectangle.DrawRounded(null, shadowLocation, Size, CornerRadius, shadow);
+                                else Renderer.Rectangle.Draw(null, shadowLocation, Size, shadow);
+                        }
+
+                        if (CornerRadius > 0f) Renderer.Rectangle.DrawRounded(null, Location, Size, CornerRadius, background);
+                        else Renderer.Rectangle.Draw(null, Location, Size, background);
+
+                        if (DrawBorder && !Flat && State != GLButtonState.Disabled && BorderThickness > 0f)
+                        {
+                                if (BorderTop) Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, BorderThickness), BorderColor);
+                                if (BorderBottom) Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + Size.Y - BorderThickness), new Vector2(Size.X, BorderThickness), BorderColor);
+                                if (BorderLeft) Renderer.Rectangle.Draw(null, Location, new Vector2(BorderThickness, Size.Y), BorderColor);
+                                if (BorderRight) Renderer.Rectangle.Draw(null, new Vector2(Location.X + Size.X - BorderThickness, Location.Y), new Vector2(BorderThickness, Size.Y), BorderColor);
                         }
 
                         Vector2 textSize = Renderer.Fonts.NormalFont.MeasureString(Text);

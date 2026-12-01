@@ -118,6 +118,7 @@ namespace LibRender2.Primitives
 		public static Color128 DisabledColor => current.DisabledColor;
 		public static Color128 ScrollbarTrack => current.ScrollbarTrack;
 		public static Color128 ScrollbarHandle => current.ScrollbarHandle;
+		public static Color128 ShadowColor => current.ShadowColor;
 
 		/// <summary>Height of one list or options row</summary>
 		public const float RowHeight = 24f;
