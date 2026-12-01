@@ -31,7 +31,7 @@ namespace LibRender2.Primitives
 			{
 				if (fields[i].FieldType != typeof(Color128)) continue;
 				string name = fields[i].Name;
-				GLHBoxContainer row = GLUi.Row(Renderer, name);
+				GLHBoxContainer row = GLUI.Row(Renderer, name);
 				var swatch = new GLColorSwatch(Renderer)
 				{
 					ShowLabel = false,

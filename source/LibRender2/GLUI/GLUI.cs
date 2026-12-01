@@ -6,7 +6,7 @@ using OpenBveApi.Math;
 namespace LibRender2.Primitives
 {
 	/// <summary>One-line constructors for GL controls, with theme defaults applied.</summary>
-	public static class GLUi
+	public static class GLUI
 	{
 		public static GLHBoxContainer Row(BaseRenderer renderer, string label, float spacing = 12f)
 			=> GLMenuControls.CreateRow(renderer, label, spacing);
@@ -134,7 +134,7 @@ namespace LibRender2.Primitives
 			return panel;
 		}
 
-		/// <summary>Full-screen root whose children can be anchored with GLUi.Anchor.</summary>
+		/// <summary>Full-screen root whose children can be anchored with GLUI.Anchor.</summary>
 		public static GLAnchorRoot Root(BaseRenderer renderer) => new GLAnchorRoot(renderer);
 
 		/// <summary>Pins a control to fractional parent edges with pixel margins.</summary>

@@ -4,7 +4,7 @@ using OpenBveApi.Math;
 
 namespace LibRender2.Primitives
 {
-	/// <summary>Style options for <see cref="GLSidebarPanel"/>. Pass to GLUi.SidebarPanel.</summary>
+	/// <summary>Style options for <see cref="GLSidebarPanel"/>. Pass to GLUI.SidebarPanel.</summary>
 	public sealed class GLSidebarPanelOptions
 	{
 		public float CornerRadius = 8f;

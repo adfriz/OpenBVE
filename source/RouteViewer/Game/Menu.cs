@@ -126,7 +126,7 @@ namespace RouteViewer
 			
 			menuControls.Add(routePictureBox);
 			menuControls.Add(routeDescriptionBox);
-			sidebarPanel = GLUi.SidebarPanel(Program.Renderer, GLSidebarPanelOptions.RouteViewer);
+			sidebarPanel = GLUI.SidebarPanel(Program.Renderer, GLSidebarPanelOptions.RouteViewer);
 			sidebarPanel.HideClicked += (sender, e) => ToggleSidebar();
 			menuControls.Add(sidebarPanel);
 			InitializeOptionsTabContainer(HostApplication.RouteViewer);

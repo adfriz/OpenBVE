@@ -446,7 +446,7 @@ namespace LibRender2.Menu
 			qualityTab.Children.Add(transRow);
 
 			var distRow = CreateRow("Viewing Distance (m)");
-			var distScrub = GLUi.Scrub(Renderer, CurrentOptions.ViewingDistance, 10f, 9999f, 50f, "0", true);
+			var distScrub = GLUI.Scrub(Renderer, CurrentOptions.ViewingDistance, 10f, 9999f, 50f, "0", true);
 			distScrub.ValueChanged += (s, e) =>
 			{
 				CurrentOptions.ViewingDistance = (int)distScrub.Value;
@@ -461,7 +461,7 @@ namespace LibRender2.Menu
 			qualityTab.Children.Add(distRow);
 
 			var clipRow = CreateRow("Near Clip (m)");
-			var clipScrub = GLUi.Scrub(Renderer, (float)CurrentOptions.NearClipBase, 0.01f, 100f, 0.01f, "0.###");
+			var clipScrub = GLUI.Scrub(Renderer, (float)CurrentOptions.NearClipBase, 0.01f, 100f, 0.01f, "0.###");
 			clipScrub.ValueChanged += (s, e) =>
 			{
 				CurrentOptions.NearClipBase = clipScrub.Value;
@@ -565,7 +565,7 @@ namespace LibRender2.Menu
 				otherTab.Children.Add(groundRow);
 
 				var groundHeightRow = CreateRow("Height (m)");
-				var groundHeightScrub = GLUi.Scrub(Renderer, (float)GroundHeightValue, -100f, 100f, 0.5f, "0.0");
+				var groundHeightScrub = GLUI.Scrub(Renderer, (float)GroundHeightValue, -100f, 100f, 0.5f, "0.0");
 				groundHeightScrub.ValueChanged += (s, e) =>
 				{
 					GroundHeightValue = groundHeightScrub.Value;
@@ -695,7 +695,7 @@ namespace LibRender2.Menu
 			}
 		}
 
-		private GLHBoxContainer CreateRow(string name) => GLUi.Row(Renderer, name);
+		private GLHBoxContainer CreateRow(string name) => GLUI.Row(Renderer, name);
 
 		/// <summary>
 		/// Recreates the post-processing options from the compositor's registered passes, so all
