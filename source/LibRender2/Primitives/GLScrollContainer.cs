@@ -141,6 +141,8 @@ namespace LibRender2.Primitives
                         PerformLayout();
                 }
 
+                public override bool HandlesMouseWheel => true;
+
                 public override void MouseWheel(int delta)
                 {
                         ScrollBy(-delta * Step);

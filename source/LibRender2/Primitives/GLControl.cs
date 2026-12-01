@@ -100,6 +100,9 @@ namespace LibRender2.Primitives
                         IsPressed = false;
                 }
 
+                /// <summary>Whether this control consumes mouse wheel events when hovered.</summary>
+                public virtual bool HandlesMouseWheel => false;
+
                 /// <summary>Passes a mouse wheel event to the control</summary>
                 /// <param name="delta">The scroll wheel delta</param>
                 public virtual void MouseWheel(int delta)

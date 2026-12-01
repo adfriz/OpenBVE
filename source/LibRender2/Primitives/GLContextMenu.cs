@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+using OpenBveApi.Colors;
+using OpenBveApi.Graphics;
+using OpenBveApi.Math;
+
+namespace LibRender2.Primitives
+{
+	/// <summary>A reusable right-click style menu popup.</summary>
+	public class GLContextMenu : GLContainer
+	{
+		private sealed class Entry
+		{
+			internal string Text;
+			internal EventHandler Click;
+		}
+
+		private readonly List<Entry> entries = new List<Entry>();
+		private const float ItemHeight = 26f;
+		private float itemWidth = 140f;
+
+		public GLContextMenu(BaseRenderer renderer) : base(renderer)
+		{
+			IsVisible = false;
+		}
+
+		public void Add(string text, EventHandler onClick)
+		{
+			entries.Add(new Entry { Text = text ?? string.Empty, Click = onClick });
+			float width = GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, text ?? string.Empty) + 24f;
+			if (width > itemWidth) itemWidth = width;
+		}
+
+		public void Show(int x, int y)
+		{
+			Location = new Vector2(x, y);
+			Size = new Vector2(itemWidth, entries.Count * ItemHeight);
+			IsVisible = true;
+		}
+
+		public void Hide()
+		{
+			IsVisible = false;
+		}
+
+		/// <summary>Call from the parent when a click lands outside the popup.</summary>
+		public bool HandleOutsideClick(int x, int y)
+		{
+			if (!IsVisible) return false;
+			if (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y) return false;
+			Hide();
+			return true;
+		}
+
+		public override void Draw()
+		{
+			if (!IsVisible) return;
+			Renderer.Rectangle.DrawRounded(null, Location, Size, 4f, GLTheme.PanelBackground);
+			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			for (int i = 0; i < entries.Count; i++)
+			{
+				float y = (float)(Location.Y + i * ItemHeight);
+				if (CurrentlySelected && y <= LastPointerY && y + ItemHeight >= LastPointerY)
+				{
+					Renderer.Rectangle.Draw(null, new Vector2(Location.X, y), new Vector2(Size.X, ItemHeight), GLTheme.ControlHover);
+				}
+				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, entries[i].Text,
+					new Vector2(Location.X + 8f, y + 4f), TextAlignment.TopLeft, Color128.White);
+			}
+		}
+
+		public override void MouseMove(int x, int y)
+		{
+			CurrentlySelected = x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
+		}
+
+		public override void MouseDown(int x, int y)
+		{
+			if (!IsVisible) return;
+			int index = (int)((y - Location.Y) / ItemHeight);
+			Hide();
+			if (index < 0 || index >= entries.Count) return;
+			entries[index].Click?.Invoke(this, EventArgs.Empty);
+		}
+	}
+}

@@ -228,6 +228,9 @@ namespace OpenBve
 			timeSinceLastMouseEvent = 0;
 			if (Program.Renderer.CurrentInterface >= InterfaceType.Menu)
 			{
+				MouseState mouse = Mouse.GetState();
+				Game.Menu.lastMouseX = mouse.X;
+				Game.Menu.lastMouseY = mouse.Y;
 				Game.Menu.ProcessMouseScroll(e.Delta);
 			}
 		}

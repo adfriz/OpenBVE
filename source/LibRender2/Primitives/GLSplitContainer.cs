@@ -1,0 +1,140 @@
+using OpenBveApi.Math;
+using OpenTK.Input;
+
+namespace LibRender2.Primitives
+{
+	public enum GLSplitOrientation
+	{
+		/// <summary>Vertical divider, giving a left and a right pane.</summary>
+		Vertical,
+		/// <summary>Horizontal divider, giving a top and a bottom pane.</summary>
+		Horizontal
+	}
+
+	/// <summary>A reusable container with two panes separated by a draggable divider.</summary>
+	public class GLSplitContainer : GLContainer
+	{
+		private const float DividerThickness = 8f;
+
+		public readonly GLPanel Panel1;
+		public readonly GLPanel Panel2;
+
+		public GLSplitOrientation Orientation = GLSplitOrientation.Vertical;
+
+		/// <summary>Divider position as a fraction of the available extent (0..1).</summary>
+		public double SplitPosition = 0.5;
+
+		private bool dragging;
+
+		public GLSplitContainer(BaseRenderer renderer) : base(renderer)
+		{
+			IsVisible = true;
+			Size = new Vector2(400, 300);
+			Panel1 = new GLPanel(renderer) { IsVisible = true, BackgroundColor = GLTheme.ControlBackground };
+			Panel2 = new GLPanel(renderer) { IsVisible = true, BackgroundColor = GLTheme.ControlBackground };
+			Children.Add(Panel1);
+			Children.Add(Panel2);
+		}
+
+		private float DividerExtent => Orientation == GLSplitOrientation.Vertical ? (float)Size.X : (float)Size.Y;
+
+		private float DividerOffset => (float)(DividerExtent * SplitPosition);
+
+		private bool IsOnDivider(int x, int y)
+		{
+			if (Orientation == GLSplitOrientation.Vertical)
+			{
+				return y >= Location.Y && y <= Location.Y + Size.Y &&
+				       x >= Location.X + DividerOffset - DividerThickness / 2f &&
+				       x <= Location.X + DividerOffset + DividerThickness / 2f;
+			}
+			return x >= Location.X && x <= Location.X + Size.X &&
+			       y >= Location.Y + DividerOffset - DividerThickness / 2f &&
+			       y <= Location.Y + DividerOffset + DividerThickness / 2f;
+		}
+
+		public override void PerformLayout()
+		{
+			double extent = Orientation == GLSplitOrientation.Vertical ? Size.X : Size.Y;
+			double cross = Orientation == GLSplitOrientation.Vertical ? Size.Y : Size.X;
+			double first = System.Math.Max(0.0, System.Math.Min(extent - DividerThickness, extent * SplitPosition));
+			double second = System.Math.Max(0.0, extent - first - DividerThickness);
+			if (Orientation == GLSplitOrientation.Vertical)
+			{
+				Panel1.Location = new Vector2(Location.X, Location.Y);
+				Panel1.Size = new Vector2((float)first, (float)cross);
+				Panel2.Location = new Vector2(Location.X + first + DividerThickness, Location.Y);
+				Panel2.Size = new Vector2((float)second, (float)cross);
+			}
+			else
+			{
+				Panel1.Location = new Vector2(Location.X, Location.Y);
+				Panel1.Size = new Vector2((float)cross, (float)first);
+				Panel2.Location = new Vector2(Location.X, Location.Y + first + DividerThickness);
+				Panel2.Size = new Vector2((float)cross, (float)second);
+			}
+			base.PerformLayout();
+		}
+
+		public override void Draw()
+		{
+			if (!IsVisible) return;
+			PerformLayout();
+			base.Draw();
+			if (Orientation == GLSplitOrientation.Vertical)
+			{
+				Renderer.Rectangle.Draw(null, new Vector2(Location.X + DividerOffset - DividerThickness / 2f, Location.Y),
+					new Vector2(DividerThickness, (float)Size.Y), GLTheme.ControlBorder);
+			}
+			else
+			{
+				Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + DividerOffset - DividerThickness / 2f),
+					new Vector2((float)Size.X, DividerThickness), GLTheme.ControlBorder);
+			}
+			DrawFocusRing();
+		}
+
+		public override void MouseDown(int x, int y)
+		{
+			if (!IsVisible || !Enabled) return;
+			if (IsOnDivider(x, y))
+			{
+				dragging = true;
+				FocusedControl = this;
+				return;
+			}
+			base.MouseDown(x, y);
+		}
+
+		public override void MouseMove(int x, int y)
+		{
+			if (dragging)
+			{
+				double extent = Orientation == GLSplitOrientation.Vertical ? Size.X : Size.Y;
+				double pointer = Orientation == GLSplitOrientation.Vertical ? x - Location.X : y - Location.Y;
+				if (extent > DividerThickness)
+				{
+					SplitPosition = System.Math.Max(0.0, System.Math.Min(1.0, pointer / extent));
+				}
+				PerformLayout();
+				return;
+			}
+			base.MouseMove(x, y);
+		}
+
+		public override void MouseUp(int x, int y)
+		{
+			dragging = false;
+			base.MouseUp(x, y);
+		}
+
+		public override void KeyDown(Key key)
+		{
+			double step = 0.02;
+			if (key == Key.Left || key == Key.Up) SplitPosition = System.Math.Max(0.0, SplitPosition - step);
+			else if (key == Key.Right || key == Key.Down) SplitPosition = System.Math.Min(1.0, SplitPosition + step);
+			else return;
+			PerformLayout();
+		}
+	}
+}

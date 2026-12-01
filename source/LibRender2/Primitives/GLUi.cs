@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenBveApi.Math;
 
 namespace LibRender2.Primitives
 {
@@ -88,6 +89,96 @@ namespace LibRender2.Primitives
 			var button = new GLButton(renderer) { Text = text, ToggleMode = toggleMode, Checked = checkedValue };
 			button.OnClick += onClick;
 			return button;
+		}
+
+		public static GLTextField TextField(BaseRenderer renderer, string text = "", float width = 200f)
+		{
+			var field = new GLTextField(renderer) { Size = new Vector2(width, 28f) };
+			field.Text = text;
+			return field;
+		}
+
+		public static GLSearchBox SearchBox(BaseRenderer renderer, float width = 200f)
+		{
+			return new GLSearchBox(renderer) { Size = new Vector2(width, 28f) };
+		}
+
+		public static GLTooltip Tooltip(BaseRenderer renderer) => new GLTooltip(renderer);
+
+		public static GLCheckBox CheckBox(BaseRenderer renderer, string text, bool value = false)
+		{
+			return new GLCheckBox(renderer) { Text = text ?? string.Empty, Checked = value };
+		}
+
+		public static GLRadioButton RadioButton(BaseRenderer renderer, string text, string group, bool value = false)
+		{
+			var button = new GLRadioButton(renderer) { Text = text ?? string.Empty, GroupName = group ?? string.Empty };
+			if (value) button.Select();
+			return button;
+		}
+
+		public static GLContextMenu ContextMenu(BaseRenderer renderer) => new GLContextMenu(renderer);
+
+		public static GLPanel Panel(BaseRenderer renderer, float width, float height)
+		{
+			return new GLPanel(renderer) { Size = new Vector2(width, height) };
+		}
+
+		public static GLSplitContainer Splitter(BaseRenderer renderer, float width, float height,
+			GLSplitOrientation orientation = GLSplitOrientation.Vertical)
+		{
+			return new GLSplitContainer(renderer) { Size = new Vector2(width, height), Orientation = orientation };
+		}
+
+		public static GLMultilineTextbox TextArea(BaseRenderer renderer, float width, float height, string text = null)
+		{
+			var area = new GLMultilineTextbox(renderer) { Size = new Vector2(width, height) };
+			if (text != null) area.Text = text;
+			return area;
+		}
+
+		public static GLTableView Table(BaseRenderer renderer, float width, float height)
+		{
+			return new GLTableView(renderer) { Size = new Vector2(width, height) };
+		}
+
+		public static GLFileDialog FileDialog(BaseRenderer renderer, float width, float height)
+		{
+			return new GLFileDialog(renderer) { Size = new Vector2(width, height) };
+		}
+
+		public static GLLogView LogView(BaseRenderer renderer, float width, float height)
+		{
+			return new GLLogView(renderer) { Size = new Vector2(width, height) };
+		}
+
+		public static GLIconListBox IconList(BaseRenderer renderer, float width, float height)
+		{
+			return new GLIconListBox(renderer) { Size = new Vector2(width, height) };
+		}
+
+		public static GLDialog Dialog(BaseRenderer renderer, float width, float height)
+		{
+			return new GLDialog(renderer) { Size = new Vector2(width, height) };
+		}
+
+		public static GLEditableComboBox EditableDropdown(BaseRenderer renderer, IEnumerable<string> items, string text = "", float width = 200f)
+		{
+			var combo = new GLEditableComboBox(renderer) { Size = new Vector2(width, 28f) };
+			if (items != null)
+			{
+				foreach (string item in items) combo.Items.Add(item);
+			}
+			combo.Text = text;
+			return combo;
+		}
+
+		/// <summary>Ready-made folder picker, initialised to the given directory.</summary>
+		public static GLDirectoryBrowser DirectoryBrowser(BaseRenderer renderer, string path, float width, float height)
+		{
+			var browser = new GLDirectoryBrowser(renderer) { Size = new Vector2(width, height) };
+			browser.Navigate(path);
+			return browser;
 		}
 
 		public static GLDivider Divider(BaseRenderer renderer) => new GLDivider(renderer);

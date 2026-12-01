@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using OpenBveApi.Colors;
+using OpenBveApi.Graphics;
+using OpenBveApi.Math;
+using OpenTK.Input;
+
+namespace LibRender2.Primitives
+{
+	/// <summary>A reusable read-only table with headers, row selection and scrolling.</summary>
+	public class GLTableView : GLControl
+	{
+		private sealed class Column
+		{
+			internal string Title;
+			internal float Width;
+		}
+
+		private readonly List<Column> columns = new List<Column>();
+		private readonly List<string[]> rows = new List<string[]>();
+		private const float RowHeight = 24f;
+		private const float ScrollbarWidth = 8f;
+
+		private int scroll;
+		private int selected = -1;
+
+		public IList<string[]> Rows => rows;
+
+		public override bool HandlesMouseWheel => true;
+
+		public GLTableView(BaseRenderer renderer) : base(renderer)
+		{
+			IsVisible = true;
+			Size = new Vector2(420, 240);
+			BackgroundColor = GLTheme.ControlBackground;
+		}
+
+		public void AddColumn(string title, float width)
+		{
+			columns.Add(new Column { Title = title ?? string.Empty, Width = width });
+		}
+
+		public void AddRow(params string[] values)
+		{
+			rows.Add(values ?? new string[0]);
+		}
+
+		public void Clear()
+		{
+			columns.Clear();
+			rows.Clear();
+			scroll = 0;
+			selected = -1;
+		}
+
+		private int VisibleRows => System.Math.Max(1, (int)((Size.Y - RowHeight) / RowHeight));
+
+		private void ClampScroll()
+		{
+			if (scroll < 0) scroll = 0;
+			int max = System.Math.Max(0, rows.Count - VisibleRows);
+			if (scroll > max) scroll = max;
+		}
+
+		private int IndexAt(int y)
+		{
+			if (y < Location.Y + RowHeight || y > Location.Y + Size.Y) return -1;
+			int index = scroll + (int)((y - Location.Y - RowHeight) / RowHeight);
+			return index >= 0 && index < rows.Count && index < scroll + VisibleRows ? index : -1;
+		}
+
+		private string Truncate(string text, float maxWidth)
+		{
+			if (string.IsNullOrEmpty(text)) return string.Empty;
+			if (GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, text) <= maxWidth) return text;
+			string result = text;
+			while (result.Length > 1 && GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, result + "...") > maxWidth)
+			{
+				result = result.Substring(0, result.Length - 1);
+			}
+			return result + "...";
+		}
+
+		public override void Draw()
+		{
+			if (!IsVisible) return;
+			Renderer.Rectangle.Draw(null, Location, Size, BackgroundColor);
+			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+
+			float x = (float)Location.X;
+			float headerY = (float)Location.Y;
+			for (int i = 0; i < columns.Count; i++)
+			{
+				Renderer.Rectangle.Draw(null, new Vector2(x + columns[i].Width - 1f, headerY), new Vector2(1f, Size.Y), GLTheme.ControlBorder);
+				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(columns[i].Title, columns[i].Width - 8f),
+					new Vector2(x + 4f, headerY + 4f), TextAlignment.TopLeft, GLTheme.Accent);
+				x += columns[i].Width;
+			}
+
+			for (int row = scroll; row < rows.Count && row < scroll + VisibleRows; row++)
+			{
+				float y = (float)(Location.Y + RowHeight + (row - scroll) * RowHeight);
+				if (row == selected)
+				{
+					Renderer.Rectangle.Draw(null, new Vector2(Location.X, y), new Vector2(Size.X - ScrollbarWidth, RowHeight), GLTheme.ControlHover);
+				}
+				float cellX = (float)Location.X;
+				string[] values = rows[row];
+				for (int col = 0; col < columns.Count; col++)
+				{
+					string value = col < values.Length ? values[col] : string.Empty;
+					Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(value, columns[col].Width - 8f),
+						new Vector2(cellX + 4f, y + 4f), TextAlignment.TopLeft, Color128.White);
+					cellX += columns[col].Width;
+				}
+			}
+			DrawScrollbar();
+			DrawFocusRing();
+		}
+
+		private void DrawScrollbar()
+		{
+			if (rows.Count <= VisibleRows) return;
+			float sx = (float)(Location.X + Size.X - ScrollbarWidth);
+			float height = (float)Size.Y - RowHeight;
+			Renderer.Rectangle.Draw(null, new Vector2(sx, (float)Location.Y + RowHeight), new Vector2(ScrollbarWidth, height), GLTheme.PanelBackground);
+			float handleHeight = System.Math.Max(16f, height * VisibleRows / rows.Count);
+			float handleY = (float)(Location.Y + RowHeight + scroll / (double)System.Math.Max(1, rows.Count - VisibleRows) * (height - handleHeight));
+			Renderer.Rectangle.Draw(null, new Vector2(sx, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.Accent);
+		}
+
+		public override void MouseDown(int x, int y)
+		{
+			if (!IsVisible || !Enabled) return;
+			FocusedControl = this;
+			int index = IndexAt(y);
+			if (index >= 0) selected = index;
+		}
+
+		public override void MouseWheel(int delta)
+		{
+			scroll += delta > 0 ? -1 : 1;
+			ClampScroll();
+		}
+
+		public override void KeyDown(Key key)
+		{
+			switch (key)
+			{
+				case Key.Up: scroll--; break;
+				case Key.Down: scroll++; break;
+				case Key.PageUp: scroll -= VisibleRows; break;
+				case Key.PageDown: scroll += VisibleRows; break;
+				case Key.Home: scroll = 0; break;
+				case Key.End: scroll = rows.Count; break;
+				default: return;
+			}
+			ClampScroll();
+		}
+	}
+}

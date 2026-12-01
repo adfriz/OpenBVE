@@ -951,6 +951,15 @@ namespace LibRender2.Menu
 		/// <param name="Scroll">The delta</param>
 		public virtual void ProcessMouseScroll(int Scroll)
 		{
+			// Controls which opt in to wheel handling take precedence over the menu list
+			for (int i = menuControls.Count - 1; i >= 0; i--)
+			{
+				GLControl control = menuControls[i];
+				if (control == null || !control.IsVisible || !control.Enabled || !control.HandlesMouseWheel) continue;
+				if (!control.HitTest(lastMouseX, lastMouseY)) continue;
+				control.MouseWheel(Scroll);
+				return;
+			}
 			if (Menus.Length == 0)
 			{
 				return;
@@ -988,6 +997,7 @@ namespace LibRender2.Menu
 		public bool isScrubbing = false;
 		public MenuOption scrubbingOption = null;
 		public int lastMouseX = 0;
+		public int lastMouseY = 0;
 
 		public Vector4 GetToggleButtonRect()
 		{
