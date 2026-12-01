@@ -28,6 +28,7 @@ namespace RouteViewer
 		private static BackgroundWorker routeWorkerThread;
 		private static Textbox routeDescriptionBox;
 		private static Picturebox routePictureBox = new Picturebox(Program.Renderer);
+		private static GLSidebarPanel sidebarPanel;
 		private static Encoding RouteEncoding;
 
 		/// <summary>Returns the current menu instance (If applicable)</summary>
@@ -125,6 +126,9 @@ namespace RouteViewer
 			
 			menuControls.Add(routePictureBox);
 			menuControls.Add(routeDescriptionBox);
+			sidebarPanel = GLUi.SidebarPanel(Program.Renderer, GLSidebarPanelOptions.RouteViewer);
+			sidebarPanel.HideClicked += (sender, e) => ToggleSidebar();
+			menuControls.Add(sidebarPanel);
 			InitializeOptionsTabContainer(HostApplication.RouteViewer);
 			IsInitialized = true;
 		}
@@ -139,6 +143,23 @@ namespace RouteViewer
 			routePictureBox.Size = new Vector2(size, size);
 			routeDescriptionBox.Location = new Vector2(startX + 16, Renderer.Screen.Height - 140);
 			routeDescriptionBox.Size = new Vector2(size, 120);
+			if (sidebarPanel != null)
+			{
+				bool options = CurrMenu >= 0 && CurrMenu < Menus.Length && Menus[CurrMenu] != null && Menus[CurrMenu].Type == MenuType.Options;
+				if (options && OptionsTabContainer != null)
+				{
+					// Options draws its own tab strip and controls; match its bounds exactly so
+					// the themed panel sits behind them instead of leaving edges uncovered.
+					sidebarPanel.Location = OptionsTabContainer.Location;
+					sidebarPanel.Size = OptionsTabContainer.Size;
+				}
+				else
+				{
+					sidebarPanel.Location = new Vector2((float)(menuMin.X + 28), 28f);
+					sidebarPanel.Size = new Vector2((float)(SidebarWidth - 56), (float)(Renderer.Screen.Height - 56));
+				}
+				sidebarPanel.IsVisible = SidebarVisible;
+			}
 		}
 
 		public override void PushMenu(MenuType type, int data = 0, bool replace = false)
@@ -405,7 +426,8 @@ namespace RouteViewer
 
 			if (menu.Type == MenuType.Options)
 			{
-				Renderer.Rectangle.Draw(null, new Vector2(menuMin.X, menuMin.Y - Border.Y), new Vector2(MenuBackgroundWidth, menuMax.Y - menuMin.Y + 2.0f * Border.Y), backgroundColor);
+				// The options container draws its own tab strip, so only the panel background is drawn here.
+				sidebarPanel?.DrawBackground();
 				if (OptionsTabContainer != null)
 				{
 					OptionsTabContainer.Draw();
@@ -422,9 +444,9 @@ namespace RouteViewer
 			double itemLeft, itemX;
 			if (menu.Align == TextAlignment.TopLeft)
 			{
-				itemLeft = menuMin.X;
-				itemX = menuMin.X + 16;
-				Renderer.Rectangle.Draw(null, new Vector2(menuMin.X, menuMin.Y - Border.Y), new Vector2(MenuBackgroundWidth, menuMax.Y - menuMin.Y + 2.0f * Border.Y), backgroundColor);
+				itemLeft = menuMin.X + 28;
+				itemX = menuMin.X + 44;
+				sidebarPanel?.Draw();
 			}
 			else
 			{

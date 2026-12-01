@@ -139,6 +139,7 @@
     <Compile Include="Primitives\GLGridContainer.cs" />
     <Compile Include="Primitives\GLSpacer.cs" />
     <Compile Include="Primitives\GLAnchorRoot.cs" />
+    <Compile Include="Primitives\GLSidebarPanel.cs" />
     <Compile Include="Primitives\GLIconButton.cs" />
     <Compile Include="Primitives\GLCollapsibleGroup.cs" />
     <Compile Include="Primitives\GLReorderableList.cs" />

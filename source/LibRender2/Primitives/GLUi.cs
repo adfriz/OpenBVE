@@ -120,6 +120,20 @@ namespace LibRender2.Primitives
 
 		public static GLContextMenu ContextMenu(BaseRenderer renderer) => new GLContextMenu(renderer);
 
+		public static GLSidebarPanel SidebarPanel(BaseRenderer renderer, string[] tabs = null)
+		{
+			var panel = new GLSidebarPanel(renderer);
+			panel.SetTabs(tabs ?? new[] { "", "", "" });
+			return panel;
+		}
+
+		public static GLSidebarPanel SidebarPanel(BaseRenderer renderer, GLSidebarPanelOptions options)
+		{
+			var panel = new GLSidebarPanel(renderer);
+			panel.Apply(options);
+			return panel;
+		}
+
 		/// <summary>Full-screen root whose children can be anchored with GLUi.Anchor.</summary>
 		public static GLAnchorRoot Root(BaseRenderer renderer) => new GLAnchorRoot(renderer);
 
