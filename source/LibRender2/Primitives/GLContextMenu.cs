@@ -65,7 +65,7 @@ namespace LibRender2.Primitives
 					Renderer.Rectangle.Draw(null, new Vector2(Location.X, y), new Vector2(Size.X, ItemHeight), GLTheme.ControlHover);
 				}
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, entries[i].Text,
-					new Vector2(Location.X + 8f, y + 4f), TextAlignment.TopLeft, Color128.White);
+					new Vector2(Location.X + 8f, y + 4f), TextAlignment.TopLeft, GLTheme.Text);
 			}
 		}
 

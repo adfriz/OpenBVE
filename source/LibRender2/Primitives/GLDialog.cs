@@ -112,7 +112,7 @@ namespace LibRender2.Primitives
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Title,
 				new Vector2(panelLocation.X + 16f, panelLocation.Y + 14f), TextAlignment.TopLeft, GLTheme.Accent);
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Message,
-				new Vector2(panelLocation.X + 16f, panelLocation.Y + 52f), TextAlignment.TopLeft, Color128.White);
+				new Vector2(panelLocation.X + 16f, panelLocation.Y + 52f), TextAlignment.TopLeft, GLTheme.Text);
 			base.Draw();
 			DrawFocusRing();
 		}

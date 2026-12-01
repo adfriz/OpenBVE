@@ -49,7 +49,7 @@ namespace LibRender2.Menu
 		public readonly Color128 backgroundColor = new Color128(0.08f, 0.09f, 0.11f, 0.94f);
 
 		/// <summary>The color used to draw the highlight over a selected item</summary>
-		public readonly Color128 highlightColor = GLTheme.Accent;
+		public Color128 highlightColor => GLTheme.Accent;
 
 		/// <summary> The color used to draw the highlight over a selected folder</summary>
 		public readonly Color128 folderHighlightColor = new Color128(0.0f, 0.69f, 1.0f, 1.0f);

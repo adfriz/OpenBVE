@@ -53,7 +53,7 @@ namespace LibRender2.Primitives
 		{
 			IsVisible = true;
 			Size = new Vector2(200, 28);
-			BackgroundColor = GLTheme.ControlBackground;
+			SetThemeBackground(() => GLTheme.ControlBackground);
 		}
 
 		private float MeasurePrefix(int length)
@@ -120,7 +120,7 @@ namespace LibRender2.Primitives
 				Renderer.Rectangle.Draw(null, new Vector2(x + start, y), new Vector2(width, Size.Y - 8f), GLTheme.AccentPress);
 			}
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, empty ? Placeholder : text,
-				new Vector2(x, y), TextAlignment.TopLeft, empty ? GLTheme.DimmedText : Color128.White);
+				new Vector2(x, y), TextAlignment.TopLeft, empty ? GLTheme.DimmedText : GLTheme.Text);
 
 			if (FocusedControl == this)
 			{

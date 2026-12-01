@@ -1,38 +1,123 @@
+using System;
+using System.Collections.Generic;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
 
 namespace LibRender2.Primitives
 {
 	/// <summary>
-	/// Shared palette and metrics for the OpenGL UI. Keeping these in one place lets every
-	/// control (and every host application) use the same accent and sizing without duplicating
-	/// magic numbers. The accent is deliberately desaturated: it clears the 3:1 non-text
-	/// contrast minimum on the dark panel without the harsh neon-blue cast of #0078D4.
+	/// Shared palette and metrics for the OpenGL UI. Colour members are backed by
+	/// <see cref="Current"/>, so switching the palette restyles every control which
+	/// resolves a theme colour at draw time. The registry and change event exist so a
+	/// theme page can list and apply palettes without the controls knowing about it.
 	/// </summary>
 	public static class GLTheme
 	{
-		/// <summary>Normal accent (#7399B3), 5.7:1 on the panel background</summary>
-		public static readonly Color128 Accent = new Color128(0.451f, 0.600f, 0.702f, 1f);
-		/// <summary>Lighter accent (#8FB3C9) for hover and selected states</summary>
-		public static readonly Color128 AccentHover = new Color128(0.561f, 0.702f, 0.788f, 1f);
-		/// <summary>Deeper accent (#57788F) for pressed states</summary>
-		public static readonly Color128 AccentPress = new Color128(0.341f, 0.471f, 0.561f, 1f);
-		/// <summary>Neutral icon colour (#D6DEE4), matched to surrounding text</summary>
-		public static readonly Color128 Icon = new Color128(0.839f, 0.871f, 0.894f, 1f);
-		/// <summary>Subtle background drawn behind hovered icon buttons</summary>
-		public static readonly Color128 IconHoverBackground = new Color128(0.24f, 0.27f, 0.31f, 0.85f);
-		/// <summary>Body of the dragged ghost card</summary>
-		public static readonly Color128 GhostBackground = new Color128(0.16f, 0.19f, 0.23f, 0.97f);
-		/// <summary>Background of disabled or recessed areas</summary>
-		public static readonly Color128 PanelBackground = new Color128(0.08f, 0.08f, 0.08f, 1f);
-		/// <summary>Default background of editable controls</summary>
-		public static readonly Color128 ControlBackground = new Color128(0.15f, 0.15f, 0.15f, 1f);
-		/// <summary>Background of a hovered or pressed control</summary>
-		public static readonly Color128 ControlHover = new Color128(0.22f, 0.22f, 0.26f, 1f);
-		/// <summary>Border of a disabled control</summary>
-		public static readonly Color128 ControlBorder = new Color128(0.25f, 0.25f, 0.25f, 1f);
-		/// <summary>Text colour for disabled controls</summary>
-		public static readonly Color128 DimmedText = new Color128(0.45f, 0.45f, 0.45f, 1f);
+		private static readonly GLThemePalette defaultPalette = GLThemePalette.Default;
+		private static readonly GLThemePalette darkPalette = GLThemePalette.Dark;
+		private static readonly GLThemePalette lightPalette = GLThemePalette.Light;
+		private static readonly Dictionary<string, GLThemePalette> registered =
+			new Dictionary<string, GLThemePalette>(StringComparer.OrdinalIgnoreCase);
+
+		private static GLThemePalette current = defaultPalette;
+
+		static GLTheme()
+		{
+			Register("Default", defaultPalette);
+			Register("Dark", darkPalette);
+			Register("Light", lightPalette);
+		}
+
+		/// <summary>Raised whenever <see cref="Current"/> changes.</summary>
+		public static event EventHandler ThemeChanged;
+
+		/// <summary>The palette currently in use. Assigning null restores the default.</summary>
+		public static GLThemePalette Current
+		{
+			get => current;
+			set
+			{
+				GLThemePalette next = value ?? defaultPalette;
+				if (ReferenceEquals(current, next)) return;
+				current = next;
+				ThemeChanged?.Invoke(null, EventArgs.Empty);
+			}
+		}
+
+		/// <summary>Name of the active palette, or "Custom" for an unregistered palette.</summary>
+		public static string CurrentName => current == null ? "Custom" : current.Name;
+
+		/// <summary>Names of all registered palettes, suitable for a theme selector.</summary>
+		public static string[] AvailableNames
+		{
+			get
+			{
+				string[] names = new string[registered.Count];
+				registered.Keys.CopyTo(names, 0);
+				return names;
+			}
+		}
+
+		/// <summary>Registers (or replaces) a palette under the given name.</summary>
+		public static void Register(string name, GLThemePalette palette)
+		{
+			if (string.IsNullOrEmpty(name) || palette == null) return;
+			palette.Name = name;
+			registered[name] = palette;
+		}
+
+		/// <summary>Returns a copy of a registered palette, or null when the name is unknown.</summary>
+		public static GLThemePalette Get(string name)
+		{
+			GLThemePalette palette;
+			return name != null && registered.TryGetValue(name, out palette) ? palette.Clone() : null;
+		}
+
+		/// <summary>Applies a registered palette by name. Returns false when unknown.</summary>
+		public static bool TryUse(string name)
+		{
+			GLThemePalette palette = Get(name);
+			if (palette == null) return false;
+			Use(palette);
+			return true;
+		}
+
+		/// <summary>The historical desaturated-blue palette.</summary>
+		public static GLThemePalette Default => defaultPalette.Clone();
+
+		/// <summary>A neutral dark palette with a warmer accent.</summary>
+		public static GLThemePalette Dark => darkPalette.Clone();
+
+		/// <summary>A light palette for bright environments.</summary>
+		public static GLThemePalette Light => lightPalette.Clone();
+
+		/// <summary>Switches to the given palette.</summary>
+		public static void Use(GLThemePalette palette)
+		{
+			Current = palette;
+		}
+
+		/// <summary>Restores the default palette.</summary>
+		public static void Reset()
+		{
+			Current = defaultPalette;
+		}
+
+		public static Color128 Accent => current.Accent;
+		public static Color128 AccentHover => current.AccentHover;
+		public static Color128 AccentPress => current.AccentPress;
+		public static Color128 Icon => current.Icon;
+		public static Color128 IconHoverBackground => current.IconHoverBackground;
+		public static Color128 GhostBackground => current.GhostBackground;
+		public static Color128 PanelBackground => current.PanelBackground;
+		public static Color128 ControlBackground => current.ControlBackground;
+		public static Color128 ControlHover => current.ControlHover;
+		public static Color128 ControlBorder => current.ControlBorder;
+		public static Color128 Text => current.Text;
+		public static Color128 DimmedText => current.DimmedText;
+		public static Color128 DisabledColor => current.DisabledColor;
+		public static Color128 ScrollbarTrack => current.ScrollbarTrack;
+		public static Color128 ScrollbarHandle => current.ScrollbarHandle;
 
 		/// <summary>Height of one list or options row</summary>
 		public const float RowHeight = 24f;

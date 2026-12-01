@@ -102,7 +102,7 @@ namespace LibRender2.Primitives
 						i == selectedIndex ? GLTheme.ControlHover : GLTheme.ControlBackground);
 				}
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, items[i],
-					new Vector2(x + 6f, rowY + 4f), TextAlignment.TopLeft, Color128.White);
+					new Vector2(x + 6f, rowY + 4f), TextAlignment.TopLeft, GLTheme.Text);
 			}
 		}
 

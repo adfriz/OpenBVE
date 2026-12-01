@@ -30,8 +30,10 @@ namespace LibRender2.Primitives
 		{
 			IsVisible = true;
 			Size = new Vector2(400, 300);
-			Panel1 = new GLPanel(renderer) { IsVisible = true, BackgroundColor = GLTheme.ControlBackground };
-			Panel2 = new GLPanel(renderer) { IsVisible = true, BackgroundColor = GLTheme.ControlBackground };
+			Panel1 = new GLPanel(renderer) { IsVisible = true };
+			Panel2 = new GLPanel(renderer) { IsVisible = true };
+			Panel1.SetThemeBackground(() => GLTheme.ControlBackground);
+			Panel2.SetThemeBackground(() => GLTheme.ControlBackground);
 			Children.Add(Panel1);
 			Children.Add(Panel2);
 		}

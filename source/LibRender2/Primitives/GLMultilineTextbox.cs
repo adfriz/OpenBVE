@@ -27,7 +27,7 @@ namespace LibRender2.Primitives
 		{
 			IsVisible = true;
 			Size = new Vector2(320, 180);
-			BackgroundColor = GLTheme.ControlBackground;
+			SetThemeBackground(() => GLTheme.ControlBackground);
 			lines.Add(string.Empty);
 		}
 
@@ -103,7 +103,7 @@ namespace LibRender2.Primitives
 			{
 				float y = (float)(Location.Y + Padding + (i - scroll) * LineHeight);
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(lines[i]),
-					new Vector2(Location.X + Padding, y), TextAlignment.TopLeft, Color128.White);
+					new Vector2(Location.X + Padding, y), TextAlignment.TopLeft, GLTheme.Text);
 			}
 			if (FocusedControl == this && !ReadOnly)
 			{
@@ -121,10 +121,10 @@ namespace LibRender2.Primitives
 			if (lines.Count <= VisibleLines) return;
 			float x = (float)(Location.X + Size.X - ScrollbarWidth);
 			float height = (float)Size.Y;
-			Renderer.Rectangle.Draw(null, new Vector2(x, Location.Y), new Vector2(ScrollbarWidth, height), GLTheme.PanelBackground);
+			Renderer.Rectangle.Draw(null, new Vector2(x, Location.Y), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
 			float handleHeight = System.Math.Max(16f, height * VisibleLines / lines.Count);
 			float handleY = (float)(Location.Y + scroll / (double)System.Math.Max(1, lines.Count - VisibleLines) * (height - handleHeight));
-			Renderer.Rectangle.Draw(null, new Vector2(x, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.Accent);
+			Renderer.Rectangle.Draw(null, new Vector2(x, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
 		}
 
 		public override void MouseDown(int x, int y)

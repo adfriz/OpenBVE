@@ -80,7 +80,6 @@ namespace LibRender2.Primitives
 				Size = new Vector2(GLTheme.TargetSize, GLTheme.TargetSize),
 				IconSize = GLTheme.ChevronSize,
 				DrawHoverBackground = true,
-				Tint = GLTheme.Icon,
 				OpticalOffset = new Vector2(1f, 0f)
 			};
 			chevron.OnClick += (s, e) => SetCollapsed(!Collapsed);

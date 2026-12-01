@@ -126,6 +126,7 @@
     <Compile Include="Primitives\GLButton.cs" />
     <Compile Include="Primitives\GLLabel.cs" />
     <Compile Include="Primitives\GLTheme.cs" />
+    <Compile Include="Primitives\GLThemePalette.cs" />
     <Compile Include="Primitives\GLIconButton.cs" />
     <Compile Include="Primitives\GLCollapsibleGroup.cs" />
     <Compile Include="Primitives\GLReorderableList.cs" />

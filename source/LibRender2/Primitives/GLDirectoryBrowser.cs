@@ -84,7 +84,7 @@ namespace LibRender2.Primitives
 		public GLDirectoryBrowser(BaseRenderer renderer) : base(renderer)
 		{
 			IsVisible = true;
-			BackgroundColor = GLTheme.ControlBackground;
+			SetThemeBackground(() => GLTheme.ControlBackground);
 			FolderIcon = LoadIcon("icon_folder.png");
 			FileIcon = LoadIcon("icon_route.png");
 		}
@@ -302,11 +302,11 @@ namespace LibRender2.Primitives
 				if (entry.Icon != null)
 				{
 					Renderer.Rectangle.Draw(entry.Icon, new Vector2(Location.X + 4f, y + (RowHeight - IconSize) / 2f),
-						new Vector2(IconSize, IconSize), Color128.White);
+						new Vector2(IconSize, IconSize), GLTheme.Icon);
 				}
 				float textX = (float)(Location.X + (entry.Icon == null ? 6f : IconSize + 10f));
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(entry.Name, RowWidth - (float)(textX - Location.X) - 6f),
-					new Vector2(textX, y + 4f), TextAlignment.TopLeft, Color128.White);
+					new Vector2(textX, y + 4f), TextAlignment.TopLeft, GLTheme.Text);
 			}
 
 			DrawScrollbar();
@@ -322,7 +322,7 @@ namespace LibRender2.Primitives
 			Renderer.Rectangle.Draw(null, new Vector2(x, trackY), new Vector2(ScrollbarWidth, trackHeight), GLTheme.PanelBackground);
 			float handleHeight = System.Math.Max(16f, trackHeight * RowsVisible / entries.Count);
 			float handleY = trackY + firstVisible / (float)(entries.Count - RowsVisible) * (trackHeight - handleHeight);
-			Renderer.Rectangle.Draw(null, new Vector2(x, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.Accent);
+			Renderer.Rectangle.Draw(null, new Vector2(x, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
 		}
 
 		public override void MouseMove(int x, int y)

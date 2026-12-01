@@ -15,7 +15,7 @@ namespace LibRender2.Primitives
 		public GLTooltip(BaseRenderer renderer) : base(renderer)
 		{
 			IsVisible = false;
-			BackgroundColor = GLTheme.PanelBackground;
+			SetThemeBackground(() => GLTheme.PanelBackground);
 		}
 
 		/// <summary>Shows the tooltip just below and to the right of the given screen point.</summary>
@@ -39,7 +39,7 @@ namespace LibRender2.Primitives
 			Renderer.Rectangle.DrawRounded(null, Location, new Vector2(width, height), 4f, BackgroundColor);
 			Renderer.Rectangle.Draw(null, Location, new Vector2(width, 1f), GLTheme.ControlBorder);
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text,
-				new Vector2(Location.X + Padding, Location.Y + Padding), TextAlignment.TopLeft, Color128.White);
+				new Vector2(Location.X + Padding, Location.Y + Padding), TextAlignment.TopLeft, GLTheme.Text);
 		}
 	}
 }

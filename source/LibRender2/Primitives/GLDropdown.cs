@@ -18,7 +18,7 @@ namespace LibRender2.Primitives
                 {
                         IsVisible = true;
                         Size = new Vector2(160, 24);
-                        BackgroundColor = GLTheme.ControlBackground;
+                        SetThemeBackground(() => GLTheme.ControlBackground);
                 }
 
                 /// <summary>Wide enough for the longest item plus the arrow indicator</summary>

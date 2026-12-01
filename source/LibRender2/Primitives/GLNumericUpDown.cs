@@ -26,7 +26,7 @@ namespace LibRender2.Primitives
                 {
                         IsVisible = true;
                         Size = new Vector2(120, 24);
-                        BackgroundColor = GLTheme.ControlBackground;
+                        SetThemeBackground(() => GLTheme.ControlBackground);
                 }
 
                 /// <summary>Wide enough for the value text plus the +/- buttons</summary>

@@ -10,11 +10,18 @@ namespace LibRender2.Primitives
         {
                 public string Text = "";
 
-                public Color128 NormalColor = GLTheme.Accent;
-                public Color128 HoverColor = GLTheme.AccentHover;
-                public Color128 PressColor = GLTheme.AccentPress;
-                public Color128 CheckedColor = GLTheme.AccentPress;
-                public Color128 DisabledColor = new Color128(0.2f, 0.2f, 0.2f, 1.0f);
+                private Color128? normalColor;
+                private Color128? hoverColor;
+                private Color128? pressColor;
+                private Color128? checkedColor;
+                private Color128? disabledColor;
+
+                /// <summary>Defaults to the active theme and follows palette changes until explicitly set.</summary>
+                public Color128 NormalColor { get => normalColor ?? GLTheme.Accent; set => normalColor = value; }
+                public Color128 HoverColor { get => hoverColor ?? GLTheme.AccentHover; set => hoverColor = value; }
+                public Color128 PressColor { get => pressColor ?? GLTheme.AccentPress; set => pressColor = value; }
+                public Color128 CheckedColor { get => checkedColor ?? GLTheme.AccentPress; set => checkedColor = value; }
+                public Color128 DisabledColor { get => disabledColor ?? GLTheme.DisabledColor; set => disabledColor = value; }
                 public bool Flat = false;
                 public float CornerRadius = 3f;
 
@@ -31,7 +38,6 @@ namespace LibRender2.Primitives
                 {
                         IsVisible = true;
                         Size = new Vector2(100, 28);
-                        BackgroundColor = NormalColor;
                 }
 
                 /// <summary>Recalculates the state and notifies subscribers when it changes.</summary>
@@ -58,7 +64,7 @@ namespace LibRender2.Primitives
                                 case GLButtonState.Pressed:
                                 case GLButtonState.HoverPressed: return PressColor;
                                 case GLButtonState.Checked: return CheckedColor;
-                                default: return Flat ? BackgroundColor : NormalColor;
+                                default: return NormalColor;
                         }
                 }
 

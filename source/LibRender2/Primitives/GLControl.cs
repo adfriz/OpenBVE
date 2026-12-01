@@ -34,8 +34,26 @@ namespace LibRender2.Primitives
         {
                 /// <summary>Holds a reference to the base renderer</summary>
                 internal readonly BaseRenderer Renderer;
-                /// <summary>The background color for the control</summary>
-                public Color128 BackgroundColor;
+                private Color128? backgroundOverride;
+                private Func<Color128> backgroundTheme;
+
+                /// <summary>
+                /// The background color for the control. If no explicit value was set, the
+                /// colour is resolved from <see cref="GLTheme"/> on every read, so switching
+                /// the active palette updates the control immediately.
+                /// </summary>
+                public Color128 BackgroundColor
+                {
+                        get => backgroundOverride ?? backgroundTheme?.Invoke() ?? new Color128(0f, 0f, 0f, 0f);
+                        set => backgroundOverride = value;
+                }
+
+                /// <summary>Makes this control follow the given theme colour until overridden.</summary>
+                public void SetThemeBackground(Func<Color128> selector)
+                {
+                        backgroundOverride = null;
+                        backgroundTheme = selector;
+                }
                 /// <summary>The texture for the control</summary>
                 public Texture Texture;
                 /// <summary>The stored location for the control</summary>

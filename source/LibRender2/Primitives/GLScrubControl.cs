@@ -62,7 +62,7 @@ namespace LibRender2.Primitives
 		{
 			IsVisible = true;
 			Size = new Vector2(160f, 24f);
-			BackgroundColor = GLTheme.ControlBackground;
+			SetThemeBackground(() => GLTheme.ControlBackground);
 		}
 
 		public override float DesiredWidth => 140f;

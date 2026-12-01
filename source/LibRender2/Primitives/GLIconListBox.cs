@@ -58,7 +58,7 @@ namespace LibRender2.Primitives
 		{
 			IsVisible = true;
 			Size = new Vector2(240, 200);
-			BackgroundColor = GLTheme.ControlBackground;
+			SetThemeBackground(() => GLTheme.ControlBackground);
 		}
 
 		public void Add(string text, Texture icon = null)
@@ -141,11 +141,11 @@ namespace LibRender2.Primitives
 				float textX = (float)(Location.X + Padding);
 				if (item.Icon != null)
 				{
-					Renderer.Rectangle.Draw(item.Icon, new Vector2(textX, y), new Vector2(IconSize, IconSize), Color128.White);
+					Renderer.Rectangle.Draw(item.Icon, new Vector2(textX, y), new Vector2(IconSize, IconSize), GLTheme.Icon);
 					textX += IconSize + 6f;
 				}
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(item.Text, RowWidth - (textX - (float)(Location.X + Padding))),
-					new Vector2(textX, y), TextAlignment.TopLeft, Color128.White);
+					new Vector2(textX, y), TextAlignment.TopLeft, GLTheme.Text);
 			}
 			DrawScrollbar();
 			DrawFocusRing();
@@ -156,10 +156,10 @@ namespace LibRender2.Primitives
 			if (items.Count <= VisibleRows) return;
 			float x = (float)(Location.X + Size.X - ScrollbarWidth);
 			float height = (float)Size.Y;
-			Renderer.Rectangle.Draw(null, new Vector2(x, Location.Y), new Vector2(ScrollbarWidth, height), GLTheme.PanelBackground);
+			Renderer.Rectangle.Draw(null, new Vector2(x, Location.Y), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
 			float handleHeight = System.Math.Max(16f, height * VisibleRows / items.Count);
 			float handleY = (float)(Location.Y + scroll / (double)System.Math.Max(1, items.Count - VisibleRows) * (height - handleHeight));
-			Renderer.Rectangle.Draw(null, new Vector2(x, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.Accent);
+			Renderer.Rectangle.Draw(null, new Vector2(x, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
 		}
 
 		public override void MouseMove(int x, int y)

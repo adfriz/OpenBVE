@@ -1,0 +1,97 @@
+using OpenBveApi.Colors;
+
+namespace LibRender2.Primitives
+{
+	/// <summary>
+	/// A named set of colours used by the GL UI. Assign one to <see cref="GLTheme.Current"/>
+	/// (or call <see cref="GLTheme.Use"/>) to restyle the controls which resolve colours at draw time.
+	/// </summary>
+	public sealed class GLThemePalette
+	{
+		public string Name = "Custom";
+
+		public Color128 Accent;
+		public Color128 AccentHover;
+		public Color128 AccentPress;
+		public Color128 Icon;
+		public Color128 IconHoverBackground;
+		public Color128 GhostBackground;
+		public Color128 PanelBackground;
+		public Color128 ControlBackground;
+		public Color128 ControlHover;
+		public Color128 ControlBorder;
+		public Color128 Text;
+		public Color128 DimmedText;
+		public Color128 DisabledColor;
+		public Color128 ScrollbarTrack;
+		public Color128 ScrollbarHandle;
+
+		/// <summary>The desaturated blue palette historically used by the GL UI.</summary>
+		public static GLThemePalette Default => new GLThemePalette
+		{
+			Name = "Default",
+			Accent = new Color128(0.451f, 0.600f, 0.702f, 1f),
+			AccentHover = new Color128(0.561f, 0.702f, 0.788f, 1f),
+			AccentPress = new Color128(0.341f, 0.471f, 0.561f, 1f),
+			Icon = new Color128(0.839f, 0.871f, 0.894f, 1f),
+			IconHoverBackground = new Color128(0.24f, 0.27f, 0.31f, 0.85f),
+			GhostBackground = new Color128(0.16f, 0.19f, 0.23f, 0.97f),
+			PanelBackground = new Color128(0.08f, 0.08f, 0.08f, 1f),
+			ControlBackground = new Color128(0.15f, 0.15f, 0.15f, 1f),
+			ControlHover = new Color128(0.22f, 0.22f, 0.26f, 1f),
+			ControlBorder = new Color128(0.25f, 0.25f, 0.25f, 1f),
+			Text = Color128.White,
+			DimmedText = new Color128(0.45f, 0.45f, 0.45f, 1f),
+			DisabledColor = new Color128(0.20f, 0.20f, 0.20f, 1f),
+			ScrollbarTrack = new Color128(0.08f, 0.08f, 0.08f, 1f),
+			ScrollbarHandle = new Color128(0.451f, 0.600f, 0.702f, 1f)
+		};
+
+		/// <summary>A neutral dark palette with a warmer accent.</summary>
+		public static GLThemePalette Dark => new GLThemePalette
+		{
+			Name = "Dark",
+			Accent = new Color128(0.72f, 0.55f, 0.36f, 1f),
+			AccentHover = new Color128(0.83f, 0.67f, 0.48f, 1f),
+			AccentPress = new Color128(0.57f, 0.43f, 0.27f, 1f),
+			Icon = new Color128(0.86f, 0.86f, 0.84f, 1f),
+			IconHoverBackground = new Color128(0.25f, 0.24f, 0.22f, 0.85f),
+			GhostBackground = new Color128(0.16f, 0.15f, 0.14f, 0.97f),
+			PanelBackground = new Color128(0.07f, 0.07f, 0.07f, 1f),
+			ControlBackground = new Color128(0.13f, 0.12f, 0.11f, 1f),
+			ControlHover = new Color128(0.21f, 0.19f, 0.17f, 1f),
+			ControlBorder = new Color128(0.27f, 0.25f, 0.22f, 1f),
+			Text = new Color128(0.94f, 0.93f, 0.91f, 1f),
+			DimmedText = new Color128(0.47f, 0.45f, 0.42f, 1f),
+			DisabledColor = new Color128(0.19f, 0.18f, 0.17f, 1f),
+			ScrollbarTrack = new Color128(0.07f, 0.07f, 0.07f, 1f),
+			ScrollbarHandle = new Color128(0.72f, 0.55f, 0.36f, 1f)
+		};
+
+		/// <summary>A light palette for bright environments.</summary>
+		public static GLThemePalette Light => new GLThemePalette
+		{
+			Name = "Light",
+			Accent = new Color128(0.18f, 0.42f, 0.62f, 1f),
+			AccentHover = new Color128(0.28f, 0.54f, 0.74f, 1f),
+			AccentPress = new Color128(0.12f, 0.32f, 0.50f, 1f),
+			Icon = new Color128(0.20f, 0.22f, 0.24f, 1f),
+			IconHoverBackground = new Color128(0.85f, 0.88f, 0.91f, 0.85f),
+			GhostBackground = new Color128(0.94f, 0.95f, 0.96f, 0.97f),
+			PanelBackground = new Color128(0.92f, 0.93f, 0.94f, 1f),
+			ControlBackground = new Color128(0.86f, 0.88f, 0.90f, 1f),
+			ControlHover = new Color128(0.78f, 0.82f, 0.86f, 1f),
+			ControlBorder = new Color128(0.68f, 0.71f, 0.74f, 1f),
+			Text = new Color128(0.10f, 0.12f, 0.14f, 1f),
+			DimmedText = new Color128(0.40f, 0.43f, 0.46f, 1f),
+			DisabledColor = new Color128(0.62f, 0.65f, 0.68f, 1f),
+			ScrollbarTrack = new Color128(0.82f, 0.84f, 0.86f, 1f),
+			ScrollbarHandle = new Color128(0.18f, 0.42f, 0.62f, 1f)
+		};
+
+		public GLThemePalette Clone()
+		{
+			return (GLThemePalette)MemberwiseClone();
+		}
+	}
+}

@@ -32,8 +32,11 @@ namespace LibRender2.Primitives
                 /// <summary>Whether children are stretched to the container's inner width</summary>
                 public bool StretchChildren = true;
 
-                public Color128 ScrollbarTrackColor = new Color128(0.25f, 0.25f, 0.28f, 1f);
-                public Color128 ScrollbarHandleColor = new Color128(0.55f, 0.55f, 0.6f, 1f);
+                private Color128? scrollbarTrackColor;
+                private Color128? scrollbarHandleColor;
+
+                public Color128 ScrollbarTrackColor { get => scrollbarTrackColor ?? GLTheme.ScrollbarTrack; set => scrollbarTrackColor = value; }
+                public Color128 ScrollbarHandleColor { get => scrollbarHandleColor ?? GLTheme.ScrollbarHandle; set => scrollbarHandleColor = value; }
 
                 private bool draggingScrollbar = false;
                 private double dragStartY = 0.0;

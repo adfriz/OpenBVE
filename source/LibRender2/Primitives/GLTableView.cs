@@ -32,7 +32,7 @@ namespace LibRender2.Primitives
 		{
 			IsVisible = true;
 			Size = new Vector2(420, 240);
-			BackgroundColor = GLTheme.ControlBackground;
+			SetThemeBackground(() => GLTheme.ControlBackground);
 		}
 
 		public void AddColumn(string title, float width)
@@ -110,7 +110,7 @@ namespace LibRender2.Primitives
 				{
 					string value = col < values.Length ? values[col] : string.Empty;
 					Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(value, columns[col].Width - 8f),
-						new Vector2(cellX + 4f, y + 4f), TextAlignment.TopLeft, Color128.White);
+						new Vector2(cellX + 4f, y + 4f), TextAlignment.TopLeft, GLTheme.Text);
 					cellX += columns[col].Width;
 				}
 			}
@@ -123,10 +123,10 @@ namespace LibRender2.Primitives
 			if (rows.Count <= VisibleRows) return;
 			float sx = (float)(Location.X + Size.X - ScrollbarWidth);
 			float height = (float)Size.Y - RowHeight;
-			Renderer.Rectangle.Draw(null, new Vector2(sx, (float)Location.Y + RowHeight), new Vector2(ScrollbarWidth, height), GLTheme.PanelBackground);
+			Renderer.Rectangle.Draw(null, new Vector2(sx, (float)Location.Y + RowHeight), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
 			float handleHeight = System.Math.Max(16f, height * VisibleRows / rows.Count);
 			float handleY = (float)(Location.Y + RowHeight + scroll / (double)System.Math.Max(1, rows.Count - VisibleRows) * (height - handleHeight));
-			Renderer.Rectangle.Draw(null, new Vector2(sx, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.Accent);
+			Renderer.Rectangle.Draw(null, new Vector2(sx, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
 		}
 
 		public override void MouseDown(int x, int y)
