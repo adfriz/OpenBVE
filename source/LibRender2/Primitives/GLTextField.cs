@@ -10,7 +10,7 @@ namespace LibRender2.Primitives
 	/// <summary>A reusable single-line text field with caret, selection and character input.</summary>
 	public class GLTextField : GLControl
 	{
-		private const float Border = 6f;
+		public float Border = 6f;
 
 		private string text = string.Empty;
 		private int caret;

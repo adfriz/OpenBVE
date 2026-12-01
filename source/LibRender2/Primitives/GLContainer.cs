@@ -21,6 +21,7 @@ namespace LibRender2.Primitives
                 public override void Draw()
                 {
                         if (!IsVisible) return;
+                        PerformLayout();
                         for (int i = 0; i < Children.Count; i++)
                         {
                                 if (!Children[i].IsVisible) continue;
@@ -44,6 +45,8 @@ namespace LibRender2.Primitives
                 {
                         for (int i = 0; i < Children.Count; i++)
                         {
+                                if (!Children[i].IsVisible) continue;
+                                if (Children[i].UseAnchors) Children[i].ApplyAnchors(Location, Size);
                                 Children[i].PerformLayout();
                         }
                 }

@@ -14,7 +14,7 @@ namespace LibRender2.Primitives
 	/// <summary>A reusable container with two panes separated by a draggable divider.</summary>
 	public class GLSplitContainer : GLContainer
 	{
-		private const float DividerThickness = 8f;
+		public float DividerThickness = 8f;
 
 		public readonly GLPanel Panel1;
 		public readonly GLPanel Panel2;

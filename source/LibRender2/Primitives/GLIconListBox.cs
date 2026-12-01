@@ -24,9 +24,9 @@ namespace LibRender2.Primitives
 			}
 		}
 
-		private const float Padding = 6f;
-		private const float IconSize = 16f;
-		private const float ScrollbarWidth = 8f;
+		public float Padding = 6f;
+		public float IconSize = 16f;
+		public float ScrollbarWidth = 8f;
 
 		private readonly List<Item> items = new List<Item>();
 		private int scroll;

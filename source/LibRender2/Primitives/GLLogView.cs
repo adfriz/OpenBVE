@@ -10,8 +10,8 @@ namespace LibRender2.Primitives
 	/// <summary>A reusable read-only, scrollable log/list view with a scrollbar.</summary>
 	public class GLLogView : GLControl
 	{
-		private const float Padding = 6f;
-		private const float ScrollbarWidth = 8f;
+		public float Padding = 6f;
+		public float ScrollbarWidth = 8f;
 
 		private readonly List<string> lines = new List<string>();
 		private int scroll;

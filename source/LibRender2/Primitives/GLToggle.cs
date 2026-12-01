@@ -11,12 +11,23 @@ namespace LibRender2.Primitives
                 public string Text = "";
                 public EventHandler ValueChanged;
 
+                /// <summary>Tweakable dimensions of the switch.</summary>
+                public float TrackWidth = 36f;
+                public float TrackHeight = 18f;
+                public float KnobSize = 14f;
+
+                private Color128? trackColor;
+                private Color128? knobCheckedColor;
+                private Color128? knobUncheckedColor;
+                private Color128? textColor;
+
                 /// <summary>Color for the toggle track background</summary>
-                public Color128 TrackColor = new Color128(0.3f, 0.3f, 0.3f, 1f);
+                public Color128 TrackColor { get => trackColor ?? GLTheme.ControlBorder; set => trackColor = value; }
                 /// <summary>Color for the toggle knob when checked</summary>
-                public Color128 KnobCheckedColor = Color128.Orange;
+                public Color128 KnobCheckedColor { get => knobCheckedColor ?? GLTheme.Accent; set => knobCheckedColor = value; }
                 /// <summary>Color for the toggle knob when unchecked</summary>
-                public Color128 KnobUncheckedColor = new Color128(0.5f, 0.5f, 0.5f, 1f);
+                public Color128 KnobUncheckedColor { get => knobUncheckedColor ?? GLTheme.DimmedText; set => knobUncheckedColor = value; }
+                public Color128 TextColor { get => textColor ?? GLTheme.Text; set => textColor = value; }
 
                 public GLToggle(BaseRenderer renderer) : base(renderer)
                 {
@@ -27,33 +38,32 @@ namespace LibRender2.Primitives
 
                 /// <summary>The toggle needs its 36px right-aligned track, plus any label text</summary>
                 public override float DesiredWidth => string.IsNullOrEmpty(Text)
-                        ? 40f
-                        : 44f + (float)Renderer.Fonts.NormalFont.MeasureString(Text).X;
+                        ? TrackWidth + 8f
+                        : TrackWidth + 8f + (float)Renderer.Fonts.NormalFont.MeasureString(Text).X;
 
                 public override void Draw()
                 {
                         if (!IsVisible) return;
                         bool dimmed = !Enabled;
                         // Draw toggle switch track, right-aligned within the control's bounds
-                        Color128 track = dimmed ? new Color128(0.12f, 0.12f, 0.12f, 1f)
-                                : CurrentlySelected ? new Color128(0.35f, 0.35f, 0.4f, 1f) : TrackColor;
-                        float trackWidth = 36f;
-                        float trackHeight = 18f;
-                        float trackX = (float)(Location.X + Size.X - trackWidth);
-                        float trackY = (float)(Location.Y + (Size.Y - trackHeight) / 2.0);
-                        Renderer.Rectangle.DrawRounded(null, new Vector2(trackX, trackY), new Vector2(trackWidth, trackHeight), trackHeight / 2f, track);
+                        Color128 track = dimmed ? GLTheme.DisabledColor
+                                : CurrentlySelected ? GLTheme.ControlHover : TrackColor;
+                        float trackX = (float)(Location.X + Size.X - TrackWidth);
+                        float trackY = (float)(Location.Y + (Size.Y - TrackHeight) / 2.0);
+                        Renderer.Rectangle.DrawRounded(null, new Vector2(trackX, trackY), new Vector2(TrackWidth, TrackHeight), TrackHeight / 2f, track);
 
                         // Draw knob
-                        float knobX = Checked ? trackX + 18f : trackX + 3f;
-                        Color128 knobColor = dimmed ? new Color128(0.35f, 0.35f, 0.35f, 1f)
+                        float knobX = Checked ? trackX + TrackWidth - KnobSize - 3f : trackX + 3f;
+                        Color128 knobColor = dimmed ? GLTheme.DisabledColor
                                 : Checked ? KnobCheckedColor : KnobUncheckedColor;
-                        Renderer.Rectangle.DrawRounded(null, new Vector2(knobX, trackY + 2f), new Vector2(14, 14), 5f, knobColor);
+                        float knobY = trackY + (TrackHeight - KnobSize) / 2f;
+                        Renderer.Rectangle.DrawRounded(null, new Vector2(knobX, knobY), new Vector2(KnobSize, KnobSize), KnobSize / 3f, knobColor);
 
                         // Draw label text
                         if (!string.IsNullOrEmpty(Text))
                         {
-                                Color128 labelColor = dimmed ? GLTheme.DimmedText : Color128.White;
-                                Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text, new Vector2(Location.X + 44, Location.Y + 1), TextAlignment.TopLeft, labelColor);
+                                Color128 labelColor = dimmed ? GLTheme.DimmedText : TextColor;
+                                Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text, new Vector2(Location.X + TrackWidth + 8f, Location.Y + 1), TextAlignment.TopLeft, labelColor);
                         }
 
                         if (!dimmed) DrawFocusRing();

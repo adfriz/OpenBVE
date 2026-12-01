@@ -18,8 +18,8 @@ namespace LibRender2.Primitives
 
 		private readonly List<Column> columns = new List<Column>();
 		private readonly List<string[]> rows = new List<string[]>();
-		private const float RowHeight = 24f;
-		private const float ScrollbarWidth = 8f;
+		public float RowHeight = 24f;
+		public float ScrollbarWidth = 8f;
 
 		private int scroll;
 		private int selected = -1;

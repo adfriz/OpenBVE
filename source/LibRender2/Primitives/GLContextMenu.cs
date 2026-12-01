@@ -16,7 +16,7 @@ namespace LibRender2.Primitives
 		}
 
 		private readonly List<Entry> entries = new List<Entry>();
-		private const float ItemHeight = 26f;
+		public float ItemHeight = 26f;
 		private float itemWidth = 140f;
 
 		public GLContextMenu(BaseRenderer renderer) : base(renderer)

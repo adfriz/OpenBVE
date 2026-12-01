@@ -15,6 +15,8 @@ namespace LibRender2.Primitives
                 private Color128? pressColor;
                 private Color128? checkedColor;
                 private Color128? disabledColor;
+                private Color128? borderColor;
+                private Color128? textColor;
 
                 /// <summary>Defaults to the active theme and follows palette changes until explicitly set.</summary>
                 public Color128 NormalColor { get => normalColor ?? GLTheme.Accent; set => normalColor = value; }
@@ -22,6 +24,9 @@ namespace LibRender2.Primitives
                 public Color128 PressColor { get => pressColor ?? GLTheme.AccentPress; set => pressColor = value; }
                 public Color128 CheckedColor { get => checkedColor ?? GLTheme.AccentPress; set => checkedColor = value; }
                 public Color128 DisabledColor { get => disabledColor ?? GLTheme.DisabledColor; set => disabledColor = value; }
+                public Color128 BorderColor { get => borderColor ?? GLTheme.ControlBorder; set => borderColor = value; }
+                public Color128 TextColor { get => textColor ?? GLTheme.Text; set => textColor = value; }
+                public float BorderThickness = 1f;
                 public bool Flat = false;
                 public float CornerRadius = 3f;
 
@@ -75,15 +80,15 @@ namespace LibRender2.Primitives
                         if (State != GLButtonState.Disabled) DrawFocusRing();
 
                         Renderer.Rectangle.Draw(null, Location, Size, StateColor());
-                        if (!Flat && State != GLButtonState.Disabled)
+                        if (!Flat && State != GLButtonState.Disabled && BorderThickness > 0f)
                         {
-                                Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1.0), new Color128(1f, 1f, 1f, 0.15f));
+                                Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, BorderThickness), BorderColor);
                         }
 
                         Vector2 textSize = Renderer.Fonts.NormalFont.MeasureString(Text);
                         Vector2 textPos = new Vector2(Location.X + (Size.X - textSize.X) / 2.0, Location.Y + (Size.Y - textSize.Y) / 2.0);
-                        Color128 textColor = State == GLButtonState.Disabled ? GLTheme.DimmedText : Color128.White;
-                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text, textPos, TextAlignment.TopLeft, textColor);
+                        Color128 labelColor = State == GLButtonState.Disabled ? GLTheme.DimmedText : TextColor;
+                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text, textPos, TextAlignment.TopLeft, labelColor);
                 }
 
                 public override void MouseMove(int x, int y)

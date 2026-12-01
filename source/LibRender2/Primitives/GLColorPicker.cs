@@ -21,11 +21,11 @@ namespace LibRender2.Primitives
                 /// <summary>The picker whose popup is currently open, if any</summary>
                 public static GLColorPicker ActivePicker;
 
-                private const float Pad = 6f;
-                private const float WheelD = 150f;
-                private const float SliderW = 18f;
-                private const float Gap = 8f;
-                private const float RowH = 26f;
+                public float Pad = 6f;
+                public float WheelD = 150f;
+                public float SliderW = 18f;
+                public float Gap = 8f;
+                public float RowH = 26f;
                 private float PopupW => Pad + WheelD + Gap + SliderW + Pad;
                 private float PopupH => Pad + WheelD + Gap + 3 * RowH + 4 + 20 + Pad;
 

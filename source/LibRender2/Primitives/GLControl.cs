@@ -81,6 +81,54 @@ namespace LibRender2.Primitives
                 /// <summary>Whether the control currently holds keyboard focus (drawn as a highlight ring)</summary>
                 public bool KeyboardFocused = false;
 
+                // --- Anchoring (Godot-style) ---
+                // Anchors are fractions of the parent bounds (0 = left/top, 1 = right/bottom);
+                // offsets are pixel margins measured from the corresponding anchor edge.
+
+                /// <summary>Whether this control's layout is driven by anchors.</summary>
+                public bool UseAnchors;
+                public float AnchorLeft;
+                public float AnchorTop;
+                public float AnchorRight;
+                public float AnchorBottom;
+                public float OffsetLeft;
+                public float OffsetTop;
+                public float OffsetRight;
+                public float OffsetBottom;
+
+                /// <summary>Enables anchors with zero margins.</summary>
+                public void SetAnchors(float left, float top, float right, float bottom)
+                {
+                        SetAnchors(left, top, right, bottom, 0f, 0f, 0f, 0f);
+                }
+
+                /// <summary>Enables anchors with explicit pixel margins from each anchor edge.</summary>
+                public void SetAnchors(float left, float top, float right, float bottom,
+                        float marginLeft, float marginTop, float marginRight, float marginBottom)
+                {
+                        UseAnchors = true;
+                        AnchorLeft = left;
+                        AnchorTop = top;
+                        AnchorRight = right;
+                        AnchorBottom = bottom;
+                        OffsetLeft = marginLeft;
+                        OffsetTop = marginTop;
+                        OffsetRight = marginRight;
+                        OffsetBottom = marginBottom;
+                }
+
+                /// <summary>Recomputes location and size from the given parent bounds.</summary>
+                public void ApplyAnchors(Vector2 parentLocation, Vector2 parentSize)
+                {
+                        if (!UseAnchors) return;
+                        double left = parentLocation.X + AnchorLeft * parentSize.X + OffsetLeft;
+                        double top = parentLocation.Y + AnchorTop * parentSize.Y + OffsetTop;
+                        double right = parentLocation.X + AnchorRight * parentSize.X + OffsetRight;
+                        double bottom = parentLocation.Y + AnchorBottom * parentSize.Y + OffsetBottom;
+                        Location = new Vector2((float)left, (float)top);
+                        Size = new Vector2((float)System.Math.Max(0.0, right - left), (float)System.Math.Max(0.0, bottom - top));
+                }
+
                 protected GLControl(BaseRenderer renderer)
                 {
                         Renderer = renderer;

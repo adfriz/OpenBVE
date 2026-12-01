@@ -29,8 +29,8 @@ namespace LibRender2.Primitives
 		public bool HasSelection => SelectionStart != SelectionEnd;
 		public EventHandler ValueChanged;
 
-		private const float ArrowWidth = 14f;
-		private const float DragThreshold = 3f;
+		public float ArrowWidth = 14f;
+		public float DragThreshold = 3f;
 		private string input = "";
 		private bool dragging;
 		private bool moved;

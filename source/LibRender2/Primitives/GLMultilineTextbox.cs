@@ -10,8 +10,8 @@ namespace LibRender2.Primitives
 	/// <summary>A reusable multiline text area with scrolling; can also be used read-only as a log.</summary>
 	public class GLMultilineTextbox : GLControl
 	{
-		private const float Padding = 6f;
-		private const float ScrollbarWidth = 8f;
+		public float Padding = 6f;
+		public float ScrollbarWidth = 8f;
 
 		private readonly List<string> lines = new List<string>();
 		private int caretLine;

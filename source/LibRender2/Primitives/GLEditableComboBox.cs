@@ -9,9 +9,9 @@ namespace LibRender2.Primitives
 	/// <summary>An editable text field paired with a drop-down list of suggested values.</summary>
 	public class GLEditableComboBox : GLContainer
 	{
-		private const float ArrowWidth = 24f;
-		private const float ItemHeight = 24f;
-		private const float MaxListHeight = 200f;
+		public float ArrowWidth = 24f;
+		public float ItemHeight = 24f;
+		public float MaxListHeight = 200f;
 
 		private readonly GLTextField field;
 		private readonly GLButton arrow;

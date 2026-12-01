@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenBveApi.Colors;
 using OpenBveApi.Math;
 
 namespace LibRender2.Primitives
@@ -118,6 +119,90 @@ namespace LibRender2.Primitives
 		}
 
 		public static GLContextMenu ContextMenu(BaseRenderer renderer) => new GLContextMenu(renderer);
+
+		/// <summary>Full-screen root whose children can be anchored with GLUi.Anchor.</summary>
+		public static GLAnchorRoot Root(BaseRenderer renderer) => new GLAnchorRoot(renderer);
+
+		/// <summary>Pins a control to fractional parent edges with pixel margins.</summary>
+		public static GLControl Anchor(GLControl control, float left, float top, float right, float bottom)
+		{
+			control.SetAnchors(left, top, right, bottom);
+			return control;
+		}
+
+		public static GLControl Anchor(GLControl control, float left, float top, float right, float bottom,
+			float marginLeft, float marginTop, float marginRight, float marginBottom)
+		{
+			control.SetAnchors(left, top, right, bottom, marginLeft, marginTop, marginRight, marginBottom);
+			return control;
+		}
+
+		public static GLMarginContainer Margin(BaseRenderer renderer, float left, float top, float right, float bottom)
+		{
+			return new GLMarginContainer(renderer)
+			{
+				MarginLeft = left,
+				MarginTop = top,
+				MarginRight = right,
+				MarginBottom = bottom
+			};
+		}
+
+		public static GLCenterContainer Center(BaseRenderer renderer, float width, float height)
+		{
+			return new GLCenterContainer(renderer) { Size = new Vector2(width, height) };
+		}
+
+		public static GLGridContainer Grid(BaseRenderer renderer, int columns, float width, float height)
+		{
+			return new GLGridContainer(renderer) { Columns = columns, Size = new Vector2(width, height) };
+		}
+
+		public static GLSpacer Spacer(BaseRenderer renderer, float width, float height)
+		{
+			return new GLSpacer(renderer) { Size = new Vector2(width, height) };
+		}
+
+		public static GLBreadcrumb Breadcrumb(BaseRenderer renderer, string path)
+		{
+			var crumb = new GLBreadcrumb(renderer);
+			crumb.SetPath(path);
+			return crumb;
+		}
+
+		public static GLStatusBar StatusBar(BaseRenderer renderer, float width)
+		{
+			return new GLStatusBar(renderer) { Size = new Vector2(width, 26f) };
+		}
+
+		public static GLBadge Badge(BaseRenderer renderer, string text)
+		{
+			var badge = new GLBadge(renderer) { Text = text ?? string.Empty };
+			badge.AutoSize();
+			return badge;
+		}
+
+		public static GLSplitButton SplitButton(BaseRenderer renderer, string text, EventHandler onClick, float width = 160f)
+		{
+			var button = new GLSplitButton(renderer) { Size = new Vector2(width, 30f), Text = text };
+			button.OnClick += onClick;
+			return button;
+		}
+
+		public static GLMenuBar MenuBar(BaseRenderer renderer, float width)
+		{
+			return new GLMenuBar(renderer) { Size = new Vector2(width, 28f) };
+		}
+
+		public static GLColorSwatch ColorSwatch(BaseRenderer renderer, Color128 color, string label = "")
+		{
+			return new GLColorSwatch(renderer) { Color = color, Label = label ?? string.Empty };
+		}
+
+		public static GLPalettePreview PalettePreview(BaseRenderer renderer, float width, float height)
+		{
+			return new GLPalettePreview(renderer) { Size = new Vector2(width, height) };
+		}
 
 		public static GLPanel Panel(BaseRenderer renderer, float width, float height)
 		{

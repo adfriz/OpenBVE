@@ -10,7 +10,7 @@ namespace LibRender2.Primitives
 	/// <summary>A reusable radio button. Buttons with the same GroupName are mutually exclusive.</summary>
 	public class GLRadioButton : GLControl
 	{
-		private const float CircleSize = 14f;
+		public float CircleSize = 14f;
 		private static readonly List<GLRadioButton> All = new List<GLRadioButton>();
 
 		public string Text = string.Empty;

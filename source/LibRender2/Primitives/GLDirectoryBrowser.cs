@@ -17,11 +17,11 @@ namespace LibRender2.Primitives
 	/// </summary>
 	public class GLDirectoryBrowser : GLControl
 	{
-		private const float HeaderHeight = 26f;
-		private const float RowHeight = 24f;
-		private const float ScrollbarWidth = 8f;
-		private const float IconSize = 16f;
-		private const int DoubleClickMs = 400;
+		public float HeaderHeight = 26f;
+		public float RowHeight = 24f;
+		public float ScrollbarWidth = 8f;
+		public float IconSize = 16f;
+		public int DoubleClickMs = 400;
 
 		private sealed class Entry
 		{

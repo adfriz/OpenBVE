@@ -1,0 +1,38 @@
+using OpenBveApi.Colors;
+using OpenBveApi.Graphics;
+using OpenBveApi.Math;
+
+namespace LibRender2.Primitives
+{
+	/// <summary>A small pill-shaped label for statuses and tags.</summary>
+	public class GLBadge : GLControl
+	{
+		public string Text = string.Empty;
+		public float Padding = 6f;
+
+		private Color128? badgeColor;
+		public Color128 BadgeColor { get => badgeColor ?? GLTheme.Accent; set => badgeColor = value; }
+
+		public GLBadge(BaseRenderer renderer) : base(renderer)
+		{
+			IsVisible = true;
+			Size = new Vector2(80, 20);
+		}
+
+		public void AutoSize()
+		{
+			float width = GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, Text ?? string.Empty) + Padding * 2f;
+			Size = new Vector2(width, Renderer.Fonts.NormalFont.FontSize + Padding);
+		}
+
+		public override void Draw()
+		{
+			if (!IsVisible) return;
+			Renderer.Rectangle.DrawRounded(null, Location, Size, (float)(Size.Y / 2.0), BadgeColor);
+			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text,
+				new Vector2(Location.X + Padding, Location.Y + (float)(Size.Y - Renderer.Fonts.NormalFont.FontSize) / 2f),
+				TextAlignment.TopLeft, GLTheme.Text);
+			DrawFocusRing();
+		}
+	}
+}
