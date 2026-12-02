@@ -2167,14 +2167,28 @@ namespace LibRender2
 					shader.SetMaterialFlags(MaterialFlags.Emissive);
 					/*
 					 * This draw runs inside the per-face loop, so it inherits whatever alpha test
-					 * the current pass set up. Drop the test for the overlay draw and restore it
-					 * immediately afterwards, otherwise the fully opaque overlay can be discarded.
+					 * the current pass set up. Drop the test for the overlay draw and restore the
+					 * exact previous state immediately afterwards, otherwise the fully opaque
+					 * overlay can be discarded. UnsetAlphaFunc/RestoreAlphaFunc cannot be used
+					 * here: RestoreAlphaFunc only re-applies the current (now disabled) state,
+					 * so alpha testing would stay off for the rest of the frame and colour-key
+					 * billboards would render their whole textured quad.
 					 */
+					bool previousAlphaTest = alphaTestEnabled;
+					AlphaFunction previousAlphaComparison = alphaFuncComparison;
+					float previousAlphaValue = alphaFuncValue;
 					UnsetAlphaFunc();
 					normalsVao.Bind();
 					lastVAO = normalsVao.handle;
 					normalsVao.DrawArrays(PrimitiveType.Lines, 0, normalsMesh.Vertices.Length > 0 ? normalsMesh.Faces.Sum(f => f.Vertices.Length) * 2 : 0);
-					RestoreAlphaFunc();
+					if (previousAlphaTest)
+					{
+						SetAlphaFunc(previousAlphaComparison, previousAlphaValue);
+					}
+					else
+					{
+						UnsetAlphaFunc();
+					}
 					shader.SetIsLight(OptionLighting);
 					shader.SetMaterialFlags(material.Flags);
 					shader.SetMaterialAmbient(material.Color);
