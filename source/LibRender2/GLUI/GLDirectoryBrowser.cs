@@ -39,6 +39,8 @@ namespace LibRender2.Primitives
 		private int lastClickIndex = -1;
 		private int lastClickTime;
 		private bool draggingScrollbar;
+
+		public override bool IsPointerCaptured => draggingScrollbar;
 		private int dragStartY;
 		private int dragStartFirst;
 

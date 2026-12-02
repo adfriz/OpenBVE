@@ -52,6 +52,8 @@ namespace LibRender2.Primitives
 		private GLControl dragged;
 		private int draggedIndex;
 		private bool dragging;
+
+		public override bool IsPointerCaptured => dragging;
 		private double pointerX, pointerY;
 		private double ghostX, ghostY;
 		private double grabOffsetX, grabOffsetY;

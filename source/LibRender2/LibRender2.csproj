@@ -164,6 +164,8 @@
     <Compile Include="GLUI\GLTableView.cs" />
     <Compile Include="GLUI\GLFileDialog.cs" />
     <Compile Include="GLUI\GLLogView.cs" />
+    <Compile Include="GLUI\GLWindow.cs" />
+    <Compile Include="GLUI\GLMessageLog.cs" />
     <Compile Include="GLUI\GLIconListBox.cs" />
     <Compile Include="GLUI\GLEditableComboBox.cs" />
     <Compile Include="GLUI\GLDirectoryBrowser.cs" />

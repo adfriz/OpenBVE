@@ -63,6 +63,20 @@ namespace LibRender2.Primitives
                         return false;
                 }
 
+                /// <summary>True when this container or any visible child is capturing a drag.</summary>
+                public override bool IsPointerCaptured
+                {
+                        get
+                        {
+                                if (base.IsPointerCaptured) return true;
+                                for (int i = 0; i < Children.Count; i++)
+                                {
+                                        if (Children[i].IsVisible && Children[i].IsPointerCaptured) return true;
+                                }
+                                return false;
+                        }
+                }
+
                 /// <summary>Clears transient hover state from this container and its children</summary>
                 public override void ClearHover()
                 {

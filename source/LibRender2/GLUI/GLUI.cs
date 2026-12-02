@@ -327,6 +327,18 @@ namespace LibRender2.Primitives
 			return new GLLogView(renderer) { Size = new Vector2(width, height) };
 		}
 
+		/// <summary>Generic movable/resizable window frame. Hidden until Show() or Toggle() is called.</summary>
+		public static GLWindow Window(BaseRenderer renderer, float width = 560f, float height = 360f)
+		{
+			return new GLWindow(renderer) { Size = new Vector2(width, height) };
+		}
+
+		/// <summary>Modeless, movable message-log window. Hidden until Show() or Toggle() is called.</summary>
+		public static GLMessageLog MessageLog(BaseRenderer renderer, float width = 560f, float height = 360f)
+		{
+			return new GLMessageLog(renderer) { Size = new Vector2(width, height) };
+		}
+
 		public static GLIconListBox IconList(BaseRenderer renderer, float width, float height)
 		{
 			return new GLIconListBox(renderer) { Size = new Vector2(width, height) };

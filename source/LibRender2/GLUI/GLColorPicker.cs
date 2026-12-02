@@ -42,6 +42,8 @@ namespace LibRender2.Primitives
                 private double val = 1.0;
                 private bool draggingWheel;
                 private bool draggingSlider;
+
+                public override bool IsPointerCaptured => draggingWheel || draggingSlider;
                 /// <summary>Cached static hue wheel texture (full value, built once)</summary>
                 private Texture wheelTexture;
 

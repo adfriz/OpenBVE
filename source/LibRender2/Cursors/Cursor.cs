@@ -104,6 +104,10 @@ namespace LibRender2
 		public static OpenTK.MouseCursor CurrentCursorMinus;
 		public static OpenTK.MouseCursor ScrollCursor;
 		public static OpenTK.MouseCursor ResizeCursor;
+		private static OpenTK.MouseCursor verticalResizeCursor;
+		private static OpenTK.MouseCursor diagonalResizeCursor;
+		private static OpenTK.MouseCursor diagonalMirrorResizeCursor;
+		private static OpenTK.MouseCursor moveCursor;
 		internal static BaseRenderer Renderer;
 		public static void LoadCursorImages(BaseRenderer renderer, string CursorFolder)
 		{
@@ -164,18 +168,56 @@ namespace LibRender2
 		{
 			if (ResizeCursor == null)
 			{
-				ResizeCursor = LoadResizeCursor() ?? CreateResizeCursor();
+				ResizeCursor = LoadSymbolCursor("resize_a_horizontal.png") ?? CreateResizeCursor();
 			}
 			return ResizeCursor;
 		}
 
-		/// <summary>Loads the resize cursor image from the data folder, or null if unavailable</summary>
-		private static OpenTK.MouseCursor LoadResizeCursor()
+		/// <summary>Gets a vertical (north-south) resize cursor.</summary>
+		public static OpenTK.MouseCursor GetVerticalResizeCursor()
+		{
+			if (verticalResizeCursor == null)
+			{
+				verticalResizeCursor = LoadSymbolCursor("resize_a_vertical.png") ?? GetResizeCursor();
+			}
+			return verticalResizeCursor;
+		}
+
+		/// <summary>Gets a diagonal resize cursor. Mirror is the north-east / south-west direction.</summary>
+		public static OpenTK.MouseCursor GetDiagonalResizeCursor(bool mirror = false)
+		{
+			if (mirror)
+			{
+				if (diagonalMirrorResizeCursor == null)
+				{
+					diagonalMirrorResizeCursor = LoadSymbolCursor("resize_a_diagonal_mirror.png") ?? GetResizeCursor();
+				}
+				return diagonalMirrorResizeCursor;
+			}
+			if (diagonalResizeCursor == null)
+			{
+				diagonalResizeCursor = LoadSymbolCursor("resize_a_diagonal.png") ?? GetResizeCursor();
+			}
+			return diagonalResizeCursor;
+		}
+
+		/// <summary>Gets a four-way move cursor for dragging window title bars.</summary>
+		public static OpenTK.MouseCursor GetMoveCursor()
+		{
+			if (moveCursor == null)
+			{
+				moveCursor = LoadSymbolCursor("resize_d_cross.png") ?? CreateMoveCursor();
+			}
+			return moveCursor;
+		}
+
+		/// <summary>Loads a cursor image from the Symbols folder of the data directory, or null if unavailable</summary>
+		private static OpenTK.MouseCursor LoadSymbolCursor(string fileName)
 		{
 			try
 			{
 				if (Renderer?.fileSystem == null) return null;
-				string file = OpenBveApi.Path.CombineFile(Renderer.fileSystem.GetDataFolder(), "Cursors\\Symbols\\resize_a_horizontal.png");
+				string file = OpenBveApi.Path.CombineFile(Renderer.fileSystem.GetDataFolder(), "Cursors\\Symbols\\" + fileName);
 				if (!File.Exists(file)) return null;
 				using (Bitmap bitmap = new Bitmap(file))
 				{
@@ -188,6 +230,41 @@ namespace LibRender2
 			catch
 			{
 				return null;
+			}
+		}
+
+		/// <summary>Procedurally draws a four-headed move cursor.</summary>
+		private static OpenTK.MouseCursor CreateMoveCursor()
+		{
+			const int size = 32;
+			const int center = size / 2;
+			using (Bitmap bitmap = new Bitmap(size, size, PixelFormat.Format32bppPArgb))
+			{
+				using (Graphics g = Graphics.FromImage(bitmap))
+				{
+					g.Clear(Color.Transparent);
+					g.SmoothingMode = SmoothingMode.AntiAlias;
+					Point[][] arrows =
+					{
+						new[] { new Point(center, center - 11), new Point(center - 5, center - 5), new Point(center, center), new Point(center + 5, center - 5), new Point(center, center - 11) },
+						new[] { new Point(center, center + 11), new Point(center - 5, center + 5), new Point(center, center), new Point(center + 5, center + 5), new Point(center, center + 11) },
+						new[] { new Point(center - 11, center), new Point(center - 5, center - 5), new Point(center, center), new Point(center - 5, center + 5), new Point(center - 11, center) },
+						new[] { new Point(center + 11, center), new Point(center + 5, center - 5), new Point(center, center), new Point(center + 5, center + 5), new Point(center + 11, center) }
+					};
+					using (Pen outline = new Pen(Color.Black, 4f) { LineJoin = LineJoin.Round })
+					using (Pen fill = new Pen(Color.White, 2f) { LineJoin = LineJoin.Round })
+					{
+						foreach (Point[] arrow in arrows)
+						{
+							g.DrawLines(outline, arrow);
+							g.DrawLines(fill, arrow);
+						}
+					}
+				}
+				BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+				OpenTK.MouseCursor cursor = new OpenTK.MouseCursor(size / 2, size / 2, data.Width, data.Height, data.Scan0);
+				bitmap.UnlockBits(data);
+				return cursor;
 			}
 		}
 

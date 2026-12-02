@@ -174,6 +174,13 @@ namespace LibRender2.Primitives
                         IsPressed = false;
                 }
 
+                /// <summary>
+                /// True while this control is dragging something and must keep receiving mouse
+                /// events even when the pointer leaves its bounds. Containers aggregate this
+                /// from their children so hosts can route input to the right control.
+                /// </summary>
+                public virtual bool IsPointerCaptured => false;
+
                 /// <summary>Whether this control consumes mouse wheel events when hovered.</summary>
                 public virtual bool HandlesMouseWheel => false;
 

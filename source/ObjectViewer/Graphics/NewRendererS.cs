@@ -387,6 +387,8 @@ namespace ObjectViewer.Graphics
 			{
 				Game.Menu.Draw(timeElapsed);
 			}
+			// The message log is a modeless overlay, so it draws on top of both the scene and the menu.
+			Program.MessageLog?.Draw();
 			// finalize
 			PopMatrix(MatrixMode.Projection);
 			PopMatrix(MatrixMode.Modelview);

@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using LibRender2.Menu;
+using LibRender2.Primitives;
 using LibRender2.Screens;
 using LibRender2.Trains;
 using ObjectViewer.Graphics;
@@ -69,12 +70,25 @@ namespace ObjectViewer {
 
 		internal static TrainManager TrainManager;
 
-		// Live options-preview state. The modeless options dialog only writes
-		// plain memory; GPU work (shadow realloc) is flagged here and executed
-		// at the top of the update frame, on the GL thread.
-		internal static volatile bool ShadowSettingsDirty = false;
-		internal static volatile bool PendingOptionsCommit = false;
-		internal static formOptions OptionsDialog = null;
+		/// <summary>Modeless GLUI window replacing the old WinForms message log dialog.</summary>
+		internal static GLMessageLog MessageLog;
+
+		/// <summary>Toggles the message log window, taking a fresh snapshot whenever it is opened.</summary>
+		internal static void ToggleMessageLog()
+		{
+			if (MessageLog == null) return;
+			if (!MessageLog.IsVisible)
+			{
+				var messages = new List<LogMessage>();
+				if (Interface.CurrentOptions.AutoReloadObjects)
+				{
+					messages.Add(new LogMessage(MessageType.Information, false, "Objects last reloaded at time: " + LastReloadTime));
+				}
+				messages.AddRange(Interface.GetLogSnapshot());
+				MessageLog.SetMessages(messages);
+			}
+			MessageLog.Toggle();
+		}
 
 		[System.Runtime.InteropServices.DllImport("user32.dll")]
 		private static extern bool SetProcessDPIAware();
@@ -121,6 +135,13 @@ namespace ObjectViewer {
 		        Renderer.Screen.Width = 960;
 		        Renderer.Screen.Height = 600;
 	        }
+	        MessageLog = GLUI.MessageLog(Renderer);
+	        // The GL window stays toolkit-independent; the host supplies its clipboard call.
+	        MessageLog.CopyHandler = text =>
+	        {
+	            try { Clipboard.SetText(text); }
+	            catch { /* Clipboard is not available on every host; the log shows a status message. */ }
+	        };
 	        if (!CurrentHost.LoadPlugins(FileSystem, Interface.CurrentOptions, out string error, TrainManager, Renderer))
 	        {
 		        MessageBox.Show(error, @"OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -224,6 +245,12 @@ namespace ObjectViewer {
 
 		internal static void MouseWheelEvent(object sender, MouseWheelEventArgs e)
 		{
+			// The message log takes the wheel when the pointer is over it, otherwise the camera zooms.
+			if (MessageLog != null && MessageLog.IsVisible && (MessageLog.IsPointerInside || MessageLog.HasModalOverlay))
+			{
+				MessageLog.MouseWheel(e.Delta);
+				return;
+			}
 			switch (Renderer.CurrentInterface)
 			{
 				case InterfaceType.Menu:
@@ -242,6 +269,11 @@ namespace ObjectViewer {
 
 		internal static void MouseMoveEvent(object sender, MouseMoveEventArgs e)
 		{
+			if (MessageLog != null && MessageLog.IsVisible)
+			{
+				MessageLog.MouseMove(e.X, e.Y);
+				if (MessageLog.HitTest(e.X, e.Y) || MessageLog.IsDragging || MessageLog.HasModalOverlay) return;
+			}
 			switch (Renderer.CurrentInterface)
 			{
 				case InterfaceType.Menu:
@@ -253,6 +285,13 @@ namespace ObjectViewer {
 
 		internal static void MouseEvent(object sender, MouseButtonEventArgs e)
 	    {
+			// The log is an overlay: clicks on it (or a drag already in progress) never reach the menu or camera.
+			if (MessageLog != null && MessageLog.IsVisible && (MessageLog.HitTest(e.X, e.Y) || MessageLog.IsDragging || MessageLog.HasModalOverlay))
+			{
+				if (e.IsPressed) MessageLog.MouseDown(e.X, e.Y);
+				else MessageLog.MouseUp(e.X, e.Y);
+				return;
+			}
 			if (e.IsPressed && Game.Menu != null && Game.Menu.IsSidebarMode)
 			{
 				OpenBveApi.Math.Vector4 rect = Game.Menu.GetToggleButtonRect();
@@ -415,18 +454,6 @@ namespace ObjectViewer {
 				Files.Clear();
 			}
 		}
-
-	    /// <summary>Runs the post-OK work. Called at the top of an update frame,
-	    /// never nested inside a WinForms dispatch.</summary>
-	    internal static void ApplyOptionsCommit()
-	    {
-		    if (ShadowSettingsDirty)
-		    {
-			    ShadowSettingsDirty = false;
-			    Renderer.ReloadShadowSettings();
-		    }
-		    RefreshObjectsAsync();
-	    }
 
     internal static void RefreshObjects(bool autoReload = false, bool quietTiming = false)
     {
@@ -1342,6 +1369,23 @@ namespace ObjectViewer {
 				}
 				return;
 			}
+			// F9 opens / closes the cross-platform message log in every interface.
+			if (e.Key == Key.F9)
+			{
+				ToggleMessageLog();
+				return;
+			}
+			// While the log is up, navigation keys scroll it and Escape closes it.
+			if (MessageLog != null && MessageLog.IsVisible)
+			{
+				MessageLog.KeyDown(e.Key);
+				if (MessageLog.HasModalOverlay) return;
+				if (e.Key == Key.Escape || e.Key == Key.Up || e.Key == Key.Down || e.Key == Key.Left || e.Key == Key.Right ||
+				    e.Key == Key.PageUp || e.Key == Key.PageDown || e.Key == Key.Home || e.Key == Key.End)
+				{
+					return;
+				}
+			}
 			if (Renderer.CurrentInterface != InterfaceType.Normal)
 			{
 				Game.Menu.ProcessKeyDown(e.Key);
@@ -1432,19 +1476,6 @@ namespace ObjectViewer {
 						RefreshObjectsAsync();
 					} 
 					break;
-	            case Key.F9:
-		            if (Program.CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4)
-		            {
-						Program.Renderer.CurrentInterface = InterfaceType.Menu;
-						Game.Menu.PushMenu(MenuType.ErrorList);
-						return;
-		            }
-					if (Interface.GetLogSnapshot().Count != 0)
-	                {
-	                    formMessages.ShowMessages();
-                        Application.DoEvents();
-	                }
-	                break;
 			case Key.BackSpace:
             case Key.Delete:
 	            if (IsLoading)

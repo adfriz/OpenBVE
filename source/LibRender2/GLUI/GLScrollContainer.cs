@@ -47,6 +47,8 @@ namespace LibRender2.Primitives
                 public Color128 ScrollbarHandleColor { get => scrollbarHandleColor ?? GLTheme.ScrollbarHandle; set => scrollbarHandleColor = value; }
 
                 private bool draggingScrollbar = false;
+
+                public override bool IsPointerCaptured => draggingScrollbar;
                 private double dragStartY = 0.0;
                 private double dragStartOffset = 0.0;
 

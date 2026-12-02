@@ -18,6 +18,8 @@ namespace LibRender2.Primitives
 
                 private bool dragging = false;
 
+                public override bool IsPointerCaptured => dragging;
+
                 public GLSlider(BaseRenderer renderer) : base(renderer)
                 {
                         IsVisible = true;

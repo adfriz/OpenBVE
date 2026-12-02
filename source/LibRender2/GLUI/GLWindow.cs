@@ -1,0 +1,349 @@
+using System;
+using OpenBveApi.Colors;
+using OpenBveApi.Graphics;
+using OpenBveApi.Math;
+using OpenTK.Input;
+
+namespace LibRender2.Primitives
+{
+	/// <summary>
+	/// A reusable GLUI window frame: themed panel, title bar, optional close button,
+	/// drag-to-move and drag-to-resize. Derive from it and add content children.
+	/// </summary>
+	public class GLWindow : GLContainer
+	{
+		[Flags]
+		private enum ResizeEdge
+		{
+			None = 0,
+			Left = 1,
+			Right = 2,
+			Top = 4,
+			Bottom = 8
+		}
+
+		public const float TitleHeight = 26f;
+		public const float Margin = 8f;
+		protected const float GripSize = 16f;
+		private const float ResizeZone = 6f;
+
+		private readonly GLButton closeButton;
+		private bool dragging;
+		private ResizeEdge activeEdges = ResizeEdge.None;
+		private ResizeEdge hoveredEdges = ResizeEdge.None;
+		private double dragOffsetX;
+		private double dragOffsetY;
+		private double startLeft;
+		private double startTop;
+		private double startRight;
+		private double startBottom;
+		private bool positioned;
+
+		public string Title = string.Empty;
+		/// <summary>Whether the window can be dragged by its title bar.</summary>
+		public bool Movable = true;
+		/// <summary>Whether the window can be resized by dragging its bottom-right corner.</summary>
+		public bool Resizable = true;
+		/// <summary>Whether the title bar shows a close button.</summary>
+		public bool ShowCloseButton = true;
+		/// <summary>Smallest allowed window size.</summary>
+		public Vector2 MinimumSize = new Vector2(320f, 200f);
+		/// <summary>Height reserved below the content area (e.g. a button row).</summary>
+		public float FooterHeight;
+		/// <summary>Raised when the window is closed via the close button or Escape.</summary>
+		public EventHandler Closed;
+
+		/// <summary>Area available to derived content, inside the title bar and above the footer.</summary>
+		protected Vector2 ContentLocation;
+		protected Vector2 ContentSize;
+
+		/// <summary>Whether the window or any child is currently dragging and needs pointer tracking.</summary>
+		public bool IsDragging => dragging || activeEdges != ResizeEdge.None || IsPointerCaptured;
+		/// <summary>Whether the pointer was last seen inside the window. Used to route wheel events.</summary>
+		public bool IsPointerInside => IsVisible && LastPointerX >= 0 && HitTest(LastPointerX, LastPointerY);
+
+		public GLWindow(BaseRenderer renderer) : base(renderer)
+		{
+			IsVisible = false;
+			Size = new Vector2(560f, 360f);
+			closeButton = new GLButton(renderer) { Text = "X", Size = new Vector2(TitleHeight - 4f, TitleHeight - 4f) };
+			closeButton.OnClick += (sender, e) => Close();
+			Children.Add(closeButton);
+		}
+
+		public virtual void Show()
+		{
+			if (!positioned)
+			{
+				Location = new Vector2(
+					(float)(Renderer.Screen.Width - Size.X) / 2f,
+					(float)(Renderer.Screen.Height - Size.Y) / 2f);
+				positioned = true;
+			}
+			ClampToScreen();
+			IsVisible = true;
+			PerformLayout();
+		}
+
+		public virtual void Hide()
+		{
+			IsVisible = false;
+			dragging = false;
+			activeEdges = ResizeEdge.None;
+			hoveredEdges = ResizeEdge.None;
+			Renderer.SetCursor(OpenTK.MouseCursor.Default);
+		}
+
+		public void Toggle()
+		{
+			if (IsVisible) Hide();
+			else Show();
+		}
+
+		protected void Close()
+		{
+			Hide();
+			Closed?.Invoke(this, EventArgs.Empty);
+		}
+
+		protected void ClampToScreen()
+		{
+			double maxX = System.Math.Max(0.0, Renderer.Screen.Width - Size.X);
+			double maxY = System.Math.Max(0.0, Renderer.Screen.Height - Size.Y);
+			Location = new Vector2(
+				(float)System.Math.Max(0.0, System.Math.Min(maxX, Location.X)),
+				(float)System.Math.Max(0.0, System.Math.Min(maxY, Location.Y)));
+		}
+
+		private bool IsOnTitleBar(int x, int y)
+		{
+			return x >= Location.X && x <= Location.X + Size.X &&
+			       y >= Location.Y && y <= Location.Y + TitleHeight;
+		}
+
+		private ResizeEdge HitTestEdges(int x, int y)
+		{
+			if (!Resizable || !IsVisible) return ResizeEdge.None;
+			double left = Location.X;
+			double top = Location.Y;
+			double right = Location.X + Size.X;
+			double bottom = Location.Y + Size.Y;
+			// Godot-style: only a narrow strip just inside each edge is a resize handle.
+			// Anything outside the window (plus that strip) is never a resize handle.
+			if (x < left - ResizeZone || x > right + ResizeZone ||
+			    y < top - ResizeZone || y > bottom + ResizeZone) return ResizeEdge.None;
+			bool withinX = x >= left && x <= right;
+			bool withinY = y >= top && y <= bottom;
+			ResizeEdge edges = ResizeEdge.None;
+			if (withinY && x <= left + ResizeZone) edges |= ResizeEdge.Left;
+			if (withinY && x >= right - ResizeZone) edges |= ResizeEdge.Right;
+			if (withinX && y <= top + ResizeZone) edges |= ResizeEdge.Top;
+			if (withinX && y >= bottom - ResizeZone) edges |= ResizeEdge.Bottom;
+			return edges;
+		}
+
+		private void ApplyResize(int x, int y)
+		{
+			double left = startLeft;
+			double top = startTop;
+			double right = startRight;
+			double bottom = startBottom;
+			if ((activeEdges & ResizeEdge.Left) != 0) left = x;
+			if ((activeEdges & ResizeEdge.Right) != 0) right = x;
+			if ((activeEdges & ResizeEdge.Top) != 0) top = y;
+			if ((activeEdges & ResizeEdge.Bottom) != 0) bottom = y;
+
+			double minWidth = System.Math.Min(MinimumSize.X, Renderer.Screen.Width);
+			double minHeight = System.Math.Min(MinimumSize.Y, Renderer.Screen.Height);
+			left = System.Math.Max(0.0, System.Math.Min(left, Renderer.Screen.Width - minWidth));
+			top = System.Math.Max(0.0, System.Math.Min(top, Renderer.Screen.Height - minHeight));
+			right = System.Math.Max(left + minWidth, System.Math.Min(Renderer.Screen.Width, right));
+			bottom = System.Math.Max(top + minHeight, System.Math.Min(Renderer.Screen.Height, bottom));
+
+			Location = new Vector2((float)left, (float)top);
+			Size = new Vector2((float)(right - left), (float)(bottom - top));
+			PerformLayout();
+		}
+
+		private void UpdateCursor(int x, int y)
+		{
+			OpenTK.MouseCursor cursor = OpenTK.MouseCursor.Default;
+			hoveredEdges = HitTestEdges(x, y);
+			if (ShowCloseButton && closeButton.HitTest(x, y))
+			{
+				// The close button sits inside the title bar; it must not inherit the move cursor.
+				cursor = OpenTK.MouseCursor.Default;
+				hoveredEdges = ResizeEdge.None;
+			}
+			else if (hoveredEdges != ResizeEdge.None)
+			{
+				bool horizontal = (hoveredEdges & (ResizeEdge.Left | ResizeEdge.Right)) != 0;
+				bool vertical = (hoveredEdges & (ResizeEdge.Top | ResizeEdge.Bottom)) != 0;
+				if (horizontal && vertical)
+				{
+					bool mirror = hoveredEdges == (ResizeEdge.Left | ResizeEdge.Top) ||
+					              hoveredEdges == (ResizeEdge.Right | ResizeEdge.Bottom);
+					cursor = AvailableCursors.GetDiagonalResizeCursor(mirror);
+				}
+				else if (horizontal)
+				{
+					cursor = AvailableCursors.GetResizeCursor();
+				}
+				else
+				{
+					cursor = AvailableCursors.GetVerticalResizeCursor();
+				}
+			}
+			else if (Movable && IsOnTitleBar(x, y))
+			{
+				cursor = AvailableCursors.GetMoveCursor();
+			}
+			Renderer.SetCursor(cursor);
+		}
+
+		public override void PerformLayout()
+		{
+			if (!IsVisible) return;
+			closeButton.IsVisible = ShowCloseButton;
+			closeButton.Location = new Vector2((float)(Location.X + Size.X - TitleHeight - 2f), (float)(Location.Y + 2f));
+			float contentTop = (float)(Location.Y + TitleHeight);
+			float contentBottom = (float)(Location.Y + Size.Y - FooterHeight - Margin);
+			ContentLocation = new Vector2((float)(Location.X + Margin), contentTop);
+			ContentSize = new Vector2(
+				(float)System.Math.Max(10.0, Size.X - Margin * 2),
+				(float)System.Math.Max(10.0, contentBottom - contentTop));
+			base.PerformLayout();
+		}
+
+		public override void Draw()
+		{
+			if (!IsVisible) return;
+			PerformLayout();
+			// Refresh from the last pointer position every frame so a resize cursor can never
+			// be left behind by another input handler after the pointer has moved away.
+			if (LastPointerX >= 0 && LastPointerY >= 0) UpdateCursor(LastPointerX, LastPointerY);
+			Renderer.Rectangle.DrawRounded(null, Location, Size, 6f, GLTheme.PanelBackground);
+			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + TitleHeight - 1f), new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Title,
+				new Vector2(Location.X + Margin, Location.Y + 2f), TextAlignment.TopLeft, GLTheme.Accent);
+			if (hoveredEdges != ResizeEdge.None)
+			{
+				Color128 highlight = new Color128(GLTheme.Accent.R, GLTheme.Accent.G, GLTheme.Accent.B, 0.55f);
+				if ((hoveredEdges & ResizeEdge.Left) != 0) Renderer.Rectangle.Draw(null, Location, new Vector2(3f, Size.Y), highlight);
+				if ((hoveredEdges & ResizeEdge.Right) != 0) Renderer.Rectangle.Draw(null, new Vector2(Location.X + Size.X - 3f, Location.Y), new Vector2(3f, Size.Y), highlight);
+				if ((hoveredEdges & ResizeEdge.Top) != 0) Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 3f), highlight);
+				if ((hoveredEdges & ResizeEdge.Bottom) != 0) Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + Size.Y - 3f), new Vector2(Size.X, 3f), highlight);
+			}
+			DrawContent();
+			base.Draw();
+			DrawFocusRing();
+			if (Resizable)
+			{
+				float gx = (float)(Location.X + Size.X - GripSize);
+				float gy = (float)(Location.Y + Size.Y - GripSize);
+				Renderer.Rectangle.Draw(null, new Vector2(gx + 3f, gy + GripSize - 4f), new Vector2(GripSize - 6f, 1f), GLTheme.Accent);
+				Renderer.Rectangle.Draw(null, new Vector2(gx + GripSize - 4f, gy + 3f), new Vector2(1f, GripSize - 6f), GLTheme.Accent);
+			}
+		}
+
+		/// <summary>Draws derived content between the window frame and its child controls.</summary>
+		protected virtual void DrawContent() { }
+
+		protected virtual void OnContentMouseDown(int x, int y) { }
+		protected virtual void OnContentMouseMove(int x, int y) { }
+		protected virtual void OnContentMouseUp(int x, int y) { }
+		protected virtual void OnContentMouseWheel(int delta) { }
+		protected virtual void OnContentKeyDown(Key key) { }
+
+		public override void MouseDown(int x, int y)
+		{
+			if (!IsVisible || !Enabled) return;
+			LastPointerX = x;
+			LastPointerY = y;
+			if (ShowCloseButton && closeButton.HitTest(x, y))
+			{
+				closeButton.MouseDown(x, y);
+				return;
+			}
+			ResizeEdge edges = HitTestEdges(x, y);
+			if (edges != ResizeEdge.None)
+			{
+				activeEdges = edges;
+				startLeft = Location.X;
+				startTop = Location.Y;
+				startRight = Location.X + Size.X;
+				startBottom = Location.Y + Size.Y;
+				UpdateCursor(x, y);
+				return;
+			}
+			if (Movable && IsOnTitleBar(x, y))
+			{
+				dragging = true;
+				dragOffsetX = x - Location.X;
+				dragOffsetY = y - Location.Y;
+				return;
+			}
+			OnContentMouseDown(x, y);
+		}
+
+		public override void MouseMove(int x, int y)
+		{
+			if (!IsVisible || !Enabled) return;
+			LastPointerX = x;
+			LastPointerY = y;
+			if (activeEdges != ResizeEdge.None)
+			{
+				ApplyResize(x, y);
+				UpdateCursor(x, y);
+				return;
+			}
+			if (dragging)
+			{
+				Location = new Vector2((float)(x - dragOffsetX), (float)(y - dragOffsetY));
+				ClampToScreen();
+				PerformLayout();
+				return;
+			}
+			if (ShowCloseButton)
+			{
+				if (closeButton.HitTest(x, y) || closeButton.IsPressed) closeButton.MouseMove(x, y);
+				else closeButton.ClearHover();
+			}
+			UpdateCursor(x, y);
+			OnContentMouseMove(x, y);
+		}
+
+		public override void MouseUp(int x, int y)
+		{
+			if (!IsVisible) return;
+			activeEdges = ResizeEdge.None;
+			dragging = false;
+			if (ShowCloseButton) closeButton.MouseUp(x, y);
+			OnContentMouseUp(x, y);
+		}
+
+		public override void MouseWheel(int delta)
+		{
+			if (!IsVisible) return;
+			OnContentMouseWheel(delta);
+		}
+
+		public override void KeyDown(Key key)
+		{
+			if (!IsVisible) return;
+			if (key == Key.Escape)
+			{
+				Close();
+				return;
+			}
+			OnContentKeyDown(key);
+		}
+
+		public override void ClearHover()
+		{
+			base.ClearHover();
+			closeButton.ClearHover();
+		}
+	}
+}

@@ -33,6 +33,8 @@ namespace LibRender2.Primitives
 		public float DragThreshold = 3f;
 		private string input = "";
 		private bool dragging;
+
+		public override bool IsPointerCaptured => dragging;
 		private bool moved;
 		private bool replaceOnNextKey;
 		private bool selecting;

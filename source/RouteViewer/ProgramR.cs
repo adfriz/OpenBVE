@@ -8,6 +8,7 @@
 using LibRender2.Cameras;
 using LibRender2.Menu;
 using LibRender2.Overlays;
+using LibRender2.Primitives;
 using LibRender2.Screens;
 using LibRender2.Textures;
 using LibRender2.Viewports;
@@ -64,6 +65,20 @@ namespace RouteViewer
 		internal static Sounds Sounds;
 
 		internal static TrainManager TrainManager;
+
+		/// <summary>Modeless GLUI window replacing the old WinForms message log dialog.</summary>
+		internal static GLMessageLog MessageLog;
+
+		/// <summary>Toggles the message log window, taking a fresh snapshot whenever it is opened.</summary>
+		internal static void ToggleMessageLog()
+		{
+			if (MessageLog == null) return;
+			if (!MessageLog.IsVisible)
+			{
+				MessageLog.SetMessages(Interface.GetLogSnapshot());
+			}
+			MessageLog.Toggle();
+		}
 
 		// Live options-preview state. The modeless options dialog only writes
 		// plain memory; GPU work (shadow realloc) is flagged here and executed
@@ -124,6 +139,13 @@ namespace RouteViewer
 			Toolkit.Init(options);
 
 			Renderer = new NewRenderer(CurrentHost, Interface.CurrentOptions, FileSystem);
+			MessageLog = GLUI.MessageLog(Renderer);
+			// The GL window stays toolkit-independent; the host supplies its clipboard call.
+			MessageLog.CopyHandler = text =>
+			{
+				try { Clipboard.SetText(text); }
+				catch { /* Clipboard is not available on every host; the log shows a status message. */ }
+			};
 			CurrentRoute = new CurrentRoute(CurrentHost, Renderer);
 			// Apply persistent sun direction (same formula as options dialog)
 			try
@@ -599,6 +621,12 @@ namespace RouteViewer
 
 		internal static void MouseWheelEvent(object sender, MouseWheelEventArgs e)
 		{
+			// The message log takes the wheel when the pointer is over it, otherwise the camera zooms.
+			if (MessageLog != null && MessageLog.IsVisible && (MessageLog.IsPointerInside || MessageLog.HasModalOverlay))
+			{
+				MessageLog.MouseWheel(e.Delta);
+				return;
+			}
 			switch (Renderer.CurrentInterface)
 			{
 				case InterfaceType.Menu:
@@ -610,6 +638,11 @@ namespace RouteViewer
 
 		internal static void MouseMoveEvent(object sender, MouseMoveEventArgs e)
 		{
+			if (MessageLog != null && MessageLog.IsVisible)
+			{
+				MessageLog.MouseMove(e.X, e.Y);
+				if (MessageLog.HitTest(e.X, e.Y) || MessageLog.IsDragging || MessageLog.HasModalOverlay) return;
+			}
 			switch (Renderer.CurrentInterface)
 			{
 				case InterfaceType.Menu:
@@ -621,6 +654,13 @@ namespace RouteViewer
 
 		internal static void MouseEvent(object sender, MouseButtonEventArgs e)
 		{
+			// The log is an overlay: clicks on it (or a drag already in progress) never reach the menu or camera.
+			if (MessageLog != null && MessageLog.IsVisible && (MessageLog.HitTest(e.X, e.Y) || MessageLog.IsDragging || MessageLog.HasModalOverlay))
+			{
+				if (e.IsPressed) MessageLog.MouseDown(e.X, e.Y);
+				else MessageLog.MouseUp(e.X, e.Y);
+				return;
+			}
 			if (e.IsPressed && Game.Menu != null && Game.Menu.IsSidebarMode)
 			{
 				OpenBveApi.Math.Vector4 rect = Game.Menu.GetToggleButtonRect();
@@ -742,6 +782,23 @@ namespace RouteViewer
 			{
 				if (!CurrentlyLoading) Game.Menu.ToggleRailPaths();
 				return;
+			}
+			// F9 opens / closes the cross-platform message log in every interface.
+			if (e.Key == Key.F9)
+			{
+				ToggleMessageLog();
+				return;
+			}
+			// While the log is up, navigation keys scroll it and Escape closes it.
+			if (MessageLog != null && MessageLog.IsVisible)
+			{
+				MessageLog.KeyDown(e.Key);
+				if (MessageLog.HasModalOverlay) return;
+				if (e.Key == Key.Escape || e.Key == Key.Up || e.Key == Key.Down || e.Key == Key.Left || e.Key == Key.Right ||
+				    e.Key == Key.PageUp || e.Key == Key.PageDown || e.Key == Key.Home || e.Key == Key.End)
+				{
+					return;
+				}
 			}
 			if (Renderer.CurrentInterface != InterfaceType.Normal)
 			{
@@ -926,23 +983,6 @@ namespace RouteViewer
 						}
 					}
 					Dialog.Dispose();
-					break;
-				case Key.F9:
-					if (CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4)
-					{
-						Renderer.CurrentInterface = InterfaceType.Menu;
-						Game.Menu.PushMenu(MenuType.ErrorList);
-						return;
-					}
-
-					if (Interface.GetLogSnapshot().Count != 0)
-					{
-						formMessages.ShowMessages();
-						Application.DoEvents();
-						Renderer.Camera.AlignmentDirection.TrackPosition = 0;
-						Renderer.Camera.AlignmentDirection.Position.X = 0;
-						Renderer.Camera.AlignmentDirection.Position.Y = 0;
-					}
 					break;
 				case Key.F10:
 					Renderer.RenderStatsOverlay = !Renderer.RenderStatsOverlay;

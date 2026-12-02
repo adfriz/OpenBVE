@@ -26,6 +26,8 @@ namespace LibRender2.Primitives
 
 		private bool dragging;
 
+		public override bool IsPointerCaptured => dragging;
+
 		public GLSplitContainer(BaseRenderer renderer) : base(renderer)
 		{
 			IsVisible = true;

@@ -56,6 +56,9 @@ namespace LibRender2.Primitives
 
 		public GLFileDialogMode Mode { get; private set; }
 
+		/// <summary>The filename field, exposed so a host can give it keyboard focus on open.</summary>
+		public GLTextField NameField => nameField;
+
 		/// <summary>Shows the dialog. Filter is a semicolon separated list of wildcards.</summary>
 		public void Show(string initialPath, string title, GLFileDialogMode mode, string filter = null)
 		{
@@ -74,6 +77,12 @@ namespace LibRender2.Primitives
 		public void Hide()
 		{
 			IsVisible = false;
+		}
+
+		/// <summary>Closes the dialog with a Cancel result.</summary>
+		public void Cancel()
+		{
+			if (IsVisible) Finish(GLDialogResult.Cancel);
 		}
 
 		private void Finish(GLDialogResult result)
