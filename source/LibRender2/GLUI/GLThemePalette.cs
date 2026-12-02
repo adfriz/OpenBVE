@@ -20,6 +20,8 @@ namespace LibRender2.Primitives
 		public Color128 ControlBackground;
 		public Color128 ControlHover;
 		public Color128 ControlBorder;
+		/// <summary>Alternating background tint for spreadsheet-style rows. Rendered with its own alpha.</summary>
+		public Color128 RowStripe;
 		public Color128 Text;
 		public Color128 DimmedText;
 		public Color128 DisabledColor;
@@ -41,6 +43,7 @@ namespace LibRender2.Primitives
 			ControlBackground = new Color128(0.15f, 0.15f, 0.15f, 1f),
 			ControlHover = new Color128(0.22f, 0.22f, 0.26f, 1f),
 			ControlBorder = new Color128(0.25f, 0.25f, 0.25f, 1f),
+			RowStripe = new Color128(1f, 1f, 1f, 0.05f),
 			Text = Color128.White,
 			DimmedText = new Color128(0.45f, 0.45f, 0.45f, 1f),
 			DisabledColor = new Color128(0.20f, 0.20f, 0.20f, 1f),
@@ -63,6 +66,7 @@ namespace LibRender2.Primitives
 			ControlBackground = new Color128(0.13f, 0.12f, 0.11f, 1f),
 			ControlHover = new Color128(0.21f, 0.19f, 0.17f, 1f),
 			ControlBorder = new Color128(0.27f, 0.25f, 0.22f, 1f),
+			RowStripe = new Color128(1f, 0.94f, 0.86f, 0.055f),
 			Text = new Color128(0.94f, 0.93f, 0.91f, 1f),
 			DimmedText = new Color128(0.47f, 0.45f, 0.42f, 1f),
 			DisabledColor = new Color128(0.19f, 0.18f, 0.17f, 1f),
@@ -85,6 +89,8 @@ namespace LibRender2.Primitives
 			ControlBackground = new Color128(0.86f, 0.88f, 0.90f, 1f),
 			ControlHover = new Color128(0.78f, 0.82f, 0.86f, 1f),
 			ControlBorder = new Color128(0.68f, 0.71f, 0.74f, 1f),
+			// Dark stripes stay visible over the light panel background
+			RowStripe = new Color128(0.08f, 0.11f, 0.15f, 0.055f),
 			Text = new Color128(0.10f, 0.12f, 0.14f, 1f),
 			DimmedText = new Color128(0.40f, 0.43f, 0.46f, 1f),
 			DisabledColor = new Color128(0.62f, 0.65f, 0.68f, 1f),

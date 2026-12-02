@@ -94,12 +94,6 @@
     <Compile Include="formOptions.Designer.cs">
       <DependentUpon>formOptions.cs</DependentUpon>
     </Compile>
-    <Compile Include="formRailPaths.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="formRailPaths.Designer.cs">
-      <DependentUpon>formRailPaths.cs</DependentUpon>
-    </Compile>
     <Compile Include="FunctionScripts.cs" />
     <Compile Include="Game\Menu.cs" />
     <Compile Include="Game\Menu.SingleMenu.cs" />
@@ -122,9 +116,6 @@
     </EmbeddedResource>
     <EmbeddedResource Include="formOptions.resx">
       <DependentUpon>formOptions.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="formRailPaths.resx">
-      <DependentUpon>formRailPaths.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Properties\Resources.resx">
       <Generator>ResXFileCodeGenerator</Generator>

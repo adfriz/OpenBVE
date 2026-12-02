@@ -32,6 +32,14 @@ namespace LibRender2.Primitives
                 /// <summary>Whether children are stretched to the container's inner width</summary>
                 public bool StretchChildren = true;
 
+                /// <summary>Draws alternating row backgrounds, like a spreadsheet's zebra stripes.</summary>
+                public bool ZebraStriping = false;
+                /// <summary>Index of the first striped child (subsequent stripes skip one row each).</summary>
+                public int StripeStartIndex = 0;
+                private Color128? stripeColor;
+                /// <summary>Tint for alternating rows; follows the active theme until overridden.</summary>
+                public Color128 StripeColor { get => stripeColor ?? GLTheme.RowStripe; set => stripeColor = value; }
+
                 private Color128? scrollbarTrackColor;
                 private Color128? scrollbarHandleColor;
 
@@ -92,8 +100,23 @@ namespace LibRender2.Primitives
                 {
                         if (!IsVisible) return;
                         PerformLayout();
+                        DrawZebraStripes();
                         base.Draw();
                         DrawScrollbar();
+                }
+
+                /// <summary>Draws subtle alternating backgrounds behind every other row.</summary>
+                private void DrawZebraStripes()
+                {
+                        if (!ZebraStriping || StripeColor.A <= 0.001f) return;
+                        for (int i = System.Math.Max(0, StripeStartIndex); i < Children.Count; i += 2)
+                        {
+                                GLControl child = Children[i];
+                                if (child == null || !child.IsVisible) continue;
+                                Renderer.Rectangle.Draw(null,
+                                        new Vector2((float)(Location.X + Padding), (float)child.Location.Y),
+                                        new Vector2(child.Size.X, child.Size.Y), StripeColor);
+                        }
                 }
 
                 private void DrawScrollbar()

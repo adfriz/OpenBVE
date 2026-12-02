@@ -59,6 +59,8 @@ namespace LibRender2.Primitives
 		public float TabPreferredWidth = 84f;
 		/// <summary>Extra top margin for the content rows, e.g. to clear a host back row.</summary>
 		public float ContentTopOffset = 0f;
+		/// <summary>Whether the tab bar is shown. A host can use just the hide row and its own content.</summary>
+		public bool ShowTabBar = true;
 		public string HideButtonText = "< hide";
 		public float ButtonBackgroundAlpha = 0.6f;
 		public float TabBackgroundAlpha = 0.55f;
@@ -145,6 +147,7 @@ namespace LibRender2.Primitives
 			hideButton.Size = new Vector2(52f, 22f);
 			hideButton.BackgroundAlpha = ButtonBackgroundAlpha;
 
+			tabBar.IsVisible = ShowTabBar;
 			tabBar.ArrowWidth = ArrowWidth;
 			tabBar.Spacing = TabStripSpacing;
 			tabBar.TabMinWidth = TabMinWidth;

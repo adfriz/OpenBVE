@@ -113,6 +113,7 @@ namespace LibRender2.Primitives
 		public static Color128 ControlBackground => current.ControlBackground;
 		public static Color128 ControlHover => current.ControlHover;
 		public static Color128 ControlBorder => current.ControlBorder;
+		public static Color128 RowStripe => current.RowStripe;
 		public static Color128 Text => current.Text;
 		public static Color128 DimmedText => current.DimmedText;
 		public static Color128 DisabledColor => current.DisabledColor;

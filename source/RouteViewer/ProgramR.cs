@@ -65,8 +65,6 @@ namespace RouteViewer
 
 		internal static TrainManager TrainManager;
 
-		internal static formRailPaths pathForm;
-
 		// Live options-preview state. The modeless options dialog only writes
 		// plain memory; GPU work (shadow realloc) is flagged here and executed
 		// at the top of the render-loop frame, on the GL thread.
@@ -732,8 +730,17 @@ namespace RouteViewer
 				}
 				if (Game.Menu != null && Game.Menu.IsSidebarMode)
 				{
+					Game.Menu.ExitRailPathsMode();
 					Game.Menu.ToggleSidebar();
 				}
+				return;
+			}
+			// P toggles the rail-path sidebar. While it is open the interface is Menu, so the
+			// guard below would otherwise swallow the key before the switch is reached.
+			if (e.Key == Key.P && Game.Menu != null &&
+			    !(LibRender2.Primitives.GLControl.FocusedControl is LibRender2.Primitives.GLTextField))
+			{
+				if (!CurrentlyLoading) Game.Menu.ToggleRailPaths();
 				return;
 			}
 			if (Renderer.CurrentInterface != InterfaceType.Normal)
@@ -1144,35 +1151,6 @@ namespace RouteViewer
 							Renderer.CurrentInterface = InterfaceType.Menu;
 							Game.Menu.PushMenu(MenuType.GameStart);
 						}
-					}
-					break;
-				case Key.P:
-					if (CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4)
-					{
-						// no WinForms support
-						return;
-					}
-					if (CurrentRouteFile != null && CurrentlyLoading == false)
-					{
-						if (pathForm == null || pathForm.IsDisposed)
-						{
-							pathForm = new formRailPaths();
-						}
-						// Must be shown as a dialog box on Linux for paint events to work....
-						if (CurrentHost.Platform == HostPlatform.MicrosoftWindows)
-						{
-							if (!pathForm.Visible)
-							{
-								pathForm.Show();
-							}
-							
-						}
-						else
-						{
-							pathForm.ShowDialog();
-							Application.DoEvents();
-						}
-
 					}
 					break;
 			}

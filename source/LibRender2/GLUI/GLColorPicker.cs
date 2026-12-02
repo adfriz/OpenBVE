@@ -21,6 +21,14 @@ namespace LibRender2.Primitives
                 /// <summary>The picker whose popup is currently open, if any</summary>
                 public static GLColorPicker ActivePicker;
 
+                /// <summary>Optional restricted palette. When set, the popup gains a mode switch between free RGB and these swatches.</summary>
+                public Color24[] Palette;
+                /// <summary>Whether the picker currently restricts selection to <see cref="Palette"/>. Ignored when no palette is set.</summary>
+                public bool PaletteMode;
+                private bool HasPalette => Palette != null && Palette.Length > 0;
+                private const int PaletteColumns = 16;
+                private float PaletteCell => WheelD / PaletteColumns;
+
                 public float Pad = 6f;
                 public float WheelD = 150f;
                 public float SliderW = 18f;
@@ -179,7 +187,7 @@ namespace LibRender2.Primitives
                                 case 1: g = Math.Max(0, Math.Min(255, g + delta)); break;
                                 default: b = Math.Max(0, Math.Min(255, b + delta)); break;
                         }
-                        ApplyColor(new Color24((byte)r, (byte)g, (byte)b), true);
+                        ApplyColor(RestrictToPalette(new Color24((byte)r, (byte)g, (byte)b)), true);
                         OnClick?.Invoke(this, EventArgs.Empty);
                 }
 
@@ -217,6 +225,74 @@ namespace LibRender2.Primitives
                         rowY = (float)(overlayLoc.Y + Pad + WheelD + Gap + channel * RowH);
                         minusLoc = new Vector2(overlayLoc.X + PopupW - 58, rowY + 2);
                         plusLoc = new Vector2(overlayLoc.X + PopupW - 30, rowY + 2);
+                }
+
+                /// <summary>Returns the closest entry in the restricted palette, or the original colour when unrestricted.</summary>
+                private Color24 RestrictToPalette(Color24 color)
+                {
+                        if (!HasPalette) return color;
+                        int best = 0;
+                        long bestDistance = long.MaxValue;
+                        for (int i = 0; i < Palette.Length; i++)
+                        {
+                                int dr = Palette[i].R - color.R, dg = Palette[i].G - color.G, db = Palette[i].B - color.B;
+                                long distance = (long)dr * dr + (long)dg * dg + (long)db * db;
+                                if (distance < bestDistance)
+                                {
+                                        bestDistance = distance;
+                                        best = i;
+                                }
+                        }
+                        return Palette[best];
+                }
+
+                /// <summary>Top-left of the swatch grid (shares the wheel's area in the popup).</summary>
+                private Vector2 PaletteGridLocation()
+                {
+                        OverlayGeometry(out Vector2 overlayLoc, out Vector2 overlaySize);
+                        return new Vector2(overlayLoc.X + Pad, overlayLoc.Y + Pad);
+                }
+
+                private bool IsInPaletteGrid(int x, int y)
+                {
+                        Vector2 loc = PaletteGridLocation();
+                        return x >= loc.X && x <= loc.X + WheelD && y >= loc.Y && y <= loc.Y + WheelD;
+                }
+
+                private void SetFromPaletteGrid(int x, int y)
+                {
+                        Vector2 loc = PaletteGridLocation();
+                        int column = (int)((x - loc.X) / PaletteCell);
+                        int row = (int)((y - loc.Y) / PaletteCell);
+                        int index = row * PaletteColumns + column;
+                        if (index >= 0 && index < Palette.Length)
+                        {
+                                ApplyColor(Palette[index], true);
+                        }
+                }
+
+                private void ModeButtonGeometry(out Vector2 loc, out Vector2 size)
+                {
+                        OverlayGeometry(out Vector2 overlayLoc, out Vector2 overlaySize);
+                        float y = (float)(overlayLoc.Y + Pad + WheelD + Gap + 3 * RowH + 4);
+                        loc = new Vector2(overlayLoc.X + PopupW - 76, y);
+                        size = new Vector2(68, 20);
+                }
+
+                private bool IsOnModeButton(int x, int y)
+                {
+                        if (!HasPalette) return false;
+                        ModeButtonGeometry(out Vector2 loc, out Vector2 size);
+                        return x >= loc.X && x <= loc.X + size.X && y >= loc.Y && y <= loc.Y + size.Y;
+                }
+
+                private void TogglePaletteMode()
+                {
+                        PaletteMode = !PaletteMode;
+                        if (PaletteMode && HasPalette)
+                        {
+                                ApplyColor(RestrictToPalette(SelectedColor), true);
+                        }
                 }
 
                 private bool IsInOverlay(int x, int y)
@@ -300,31 +376,53 @@ namespace LibRender2.Primitives
                         OverlayGeometry(out Vector2 overlayLoc, out Vector2 overlaySize);
                         Renderer.Rectangle.DrawRounded(null, overlayLoc, overlaySize, 6f, new Color128(0.1f, 0.1f, 0.1f, 0.97f));
 
-                        // Hue wheel (hue = angle, saturation = radius), one cached textured quad
-                        WheelGeometry(out float cx, out float cy, out float radius);
-                        EnsureWheelTexture();
-                        if (wheelTexture != null)
+                        if (PaletteMode && HasPalette)
                         {
-                                Renderer.Rectangle.Draw(wheelTexture, new Vector2(overlayLoc.X + Pad, overlayLoc.Y + Pad), new Vector2(WheelD, WheelD), Color128.White);
+                                // Restricted mode: a grid of the supplied palette instead of the continuous wheel
+                                Vector2 gridLoc = PaletteGridLocation();
+                                Color128 marker = GLTheme.Accent;
+                                for (int i = 0; i < Palette.Length; i++)
+                                {
+                                        float x = (float)(gridLoc.X + (i % PaletteColumns) * PaletteCell);
+                                        float y = (float)(gridLoc.Y + (i / PaletteColumns) * PaletteCell);
+                                        Renderer.Rectangle.Draw(null, new Vector2(x, y), new Vector2(PaletteCell, PaletteCell), ToColor128(Palette[i]));
+                                        if (Palette[i] == SelectedColor)
+                                        {
+                                                Renderer.Rectangle.Draw(null, new Vector2(x, y), new Vector2(PaletteCell, 1f), marker);
+                                                Renderer.Rectangle.Draw(null, new Vector2(x, y + PaletteCell - 1f), new Vector2(PaletteCell, 1f), marker);
+                                                Renderer.Rectangle.Draw(null, new Vector2(x, y), new Vector2(1f, PaletteCell), marker);
+                                                Renderer.Rectangle.Draw(null, new Vector2(x + PaletteCell - 1f, y), new Vector2(1f, PaletteCell), marker);
+                                        }
+                                }
                         }
-                        // Wheel position indicator
-                        double angle = hue * 2.0 * Math.PI;
-                        float dotX = (float)(cx + Math.Cos(angle) * sat * radius);
-                        float dotY = (float)(cy - Math.Sin(angle) * sat * radius);
-                        Renderer.Rectangle.DrawRounded(null, new Vector2(dotX - 4, dotY - 4), new Vector2(8, 8), 4f, Color128.White);
-                        Renderer.Rectangle.DrawRounded(null, new Vector2(dotX - 3, dotY - 3), new Vector2(6, 6), 3f, ToColor128(SelectedColor));
+                        else
+                        {
+                                // Hue wheel (hue = angle, saturation = radius), one cached textured quad
+                                WheelGeometry(out float cx, out float cy, out float radius);
+                                EnsureWheelTexture();
+                                if (wheelTexture != null)
+                                {
+                                        Renderer.Rectangle.Draw(wheelTexture, new Vector2(overlayLoc.X + Pad, overlayLoc.Y + Pad), new Vector2(WheelD, WheelD), Color128.White);
+                                }
+                                // Wheel position indicator
+                                double angle = hue * 2.0 * Math.PI;
+                                float dotX = (float)(cx + Math.Cos(angle) * sat * radius);
+                                float dotY = (float)(cy - Math.Sin(angle) * sat * radius);
+                                Renderer.Rectangle.DrawRounded(null, new Vector2(dotX - 4, dotY - 4), new Vector2(8, 8), 4f, Color128.White);
+                                Renderer.Rectangle.DrawRounded(null, new Vector2(dotX - 3, dotY - 3), new Vector2(6, 6), 3f, ToColor128(SelectedColor));
 
-                        // Value slider
-                        SliderGeometry(out Vector2 sliderLoc, out Vector2 sliderSize);
-                        int bands = 30;
-                        float bandH = (float)(sliderSize.Y / bands);
-                        for (int i = 0; i < bands; i++)
-                        {
-                                double v = 1.0 - (i + 0.5) / bands;
-                                Renderer.Rectangle.Draw(null, new Vector2(sliderLoc.X, sliderLoc.Y + i * bandH), new Vector2(sliderSize.X, bandH + 0.5), ToColor128(HsvToRgb(hue, sat, v)));
+                                // Value slider
+                                SliderGeometry(out Vector2 sliderLoc, out Vector2 sliderSize);
+                                int bands = 30;
+                                float bandH = (float)(sliderSize.Y / bands);
+                                for (int i = 0; i < bands; i++)
+                                {
+                                        double v = 1.0 - (i + 0.5) / bands;
+                                        Renderer.Rectangle.Draw(null, new Vector2(sliderLoc.X, sliderLoc.Y + i * bandH), new Vector2(sliderSize.X, bandH + 0.5), ToColor128(HsvToRgb(hue, sat, v)));
+                                }
+                                float markY = (float)(sliderLoc.Y + (1.0 - val) * sliderSize.Y);
+                                Renderer.Rectangle.Draw(null, new Vector2(sliderLoc.X - 1, markY - 1), new Vector2(sliderSize.X + 2, 2), Color128.White);
                         }
-                        float markY = (float)(sliderLoc.Y + (1.0 - val) * sliderSize.Y);
-                        Renderer.Rectangle.Draw(null, new Vector2(sliderLoc.X - 1, markY - 1), new Vector2(sliderSize.X + 2, 2), Color128.White);
 
                         // RGB steppers (0-255)
                         string[] names = { "Red", "Green", "Blue" };
@@ -343,6 +441,15 @@ namespace LibRender2.Primitives
                         // Hex readout
                         float hexY = (float)(overlayLoc.Y + Pad + WheelD + Gap + 3 * RowH + 4);
                         Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, "Hex  " + ToHex(SelectedColor), new Vector2(overlayLoc.X + 8, hexY + 2), TextAlignment.TopLeft, Color128.White);
+
+                        if (HasPalette)
+                        {
+                                // Click to switch between free RGB and the restricted palette
+                                string modeText = PaletteMode ? "RGB" : Palette.Length + "col";
+                                ModeButtonGeometry(out Vector2 modeLoc, out Vector2 modeSize);
+                                Renderer.Rectangle.DrawRounded(null, modeLoc, modeSize, 3f, GLTheme.ControlBorder);
+                                DrawCentered(modeText, modeLoc, (float)modeSize.X, (float)modeSize.Y);
+                        }
                 }
 
                 private void DrawCentered(string text, Vector2 boxLoc, float boxW, float boxH)
@@ -385,7 +492,7 @@ namespace LibRender2.Primitives
                 {
                         if (!Enabled) return false;
                         val = Math.Max(0.0, Math.Min(1.0, val + direction * 0.05));
-                        ApplyColor(HsvToRgb(hue, sat, val), true);
+                        ApplyColor(RestrictToPalette(HsvToRgb(hue, sat, val)), true);
                         return true;
                 }
 
@@ -408,20 +515,36 @@ namespace LibRender2.Primitives
                         if (!IsVisible || !Enabled) return;
                         if (Expanded)
                         {
-                                WheelGeometry(out float cx, out float cy, out float radius);
-                                double dx = x - cx, dy = y - cy;
-                                if (Math.Sqrt(dx * dx + dy * dy) <= radius)
+                                if (IsOnModeButton(x, y))
                                 {
-                                        draggingWheel = true;
-                                        SetFromWheel(x, y);
+                                        TogglePaletteMode();
                                         return;
                                 }
-                                SliderGeometry(out Vector2 sliderLoc, out Vector2 sliderSize);
-                                if (x >= sliderLoc.X - 2 && x <= sliderLoc.X + sliderSize.X + 2 && y >= sliderLoc.Y && y <= sliderLoc.Y + sliderSize.Y)
+                                if (PaletteMode && HasPalette)
                                 {
-                                        draggingSlider = true;
-                                        SetFromSlider(y);
-                                        return;
+                                        if (IsInPaletteGrid(x, y))
+                                        {
+                                                SetFromPaletteGrid(x, y);
+                                                return;
+                                        }
+                                }
+                                else
+                                {
+                                        WheelGeometry(out float cx, out float cy, out float radius);
+                                        double dx = x - cx, dy = y - cy;
+                                        if (Math.Sqrt(dx * dx + dy * dy) <= radius)
+                                        {
+                                                draggingWheel = true;
+                                                SetFromWheel(x, y);
+                                                return;
+                                        }
+                                        SliderGeometry(out Vector2 sliderLoc, out Vector2 sliderSize);
+                                        if (x >= sliderLoc.X - 2 && x <= sliderLoc.X + sliderSize.X + 2 && y >= sliderLoc.Y && y <= sliderLoc.Y + sliderSize.Y)
+                                        {
+                                                draggingSlider = true;
+                                                SetFromSlider(y);
+                                                return;
+                                        }
                                 }
                                 for (int k = 0; k < 3; k++)
                                 {

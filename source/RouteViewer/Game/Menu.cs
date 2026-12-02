@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Windows.Forms;
 using LibRender2.Menu;
+using LibRender2.Overlays;
 using LibRender2.Primitives;
 using LibRender2.Screens;
 using OpenBveApi;
@@ -30,6 +33,12 @@ namespace RouteViewer
 		private static Picturebox routePictureBox = new Picturebox(Program.Renderer);
 		private static GLSidebarPanel sidebarPanel;
 		private static Encoding RouteEncoding;
+		private static GLScrollContainer railPathsContent;
+		private static readonly List<GLHBoxContainer> railPathRows = new List<GLHBoxContainer>();
+		private static bool railPathsMode;
+
+		/// <summary>Whether the rail-path sidebar is currently supplying the sidebar content.</summary>
+		public bool IsRailPathsMode => railPathsMode;
 
 		/// <summary>Returns the current menu instance (If applicable)</summary>
 		public static GameMenu Instance;
@@ -133,8 +142,15 @@ namespace RouteViewer
 			menuControls.Add(routePictureBox);
 			menuControls.Add(routeDescriptionBox);
 			sidebarPanel = GLUI.SidebarPanel(Program.Renderer, GLSidebarPanelOptions.RouteViewer);
-			sidebarPanel.HideClicked += (sender, e) => ToggleSidebar();
-			menuControls.Add(sidebarPanel);
+			sidebarPanel.HideClicked += (sender, e) =>
+			{
+				// The hide button closes whichever sidebar is showing; don't leave rail-path
+				// mode flagged on behind a hidden panel.
+				ExitRailPathsMode();
+				ToggleSidebar();
+			};
+			// Input for this panel is routed through ProcessSidebarInput. Adding it to
+			// menuControls as well would dispatch each click twice and toggle pickers shut.
 			InitializeOptionsTabContainer(HostApplication.RouteViewer);
 			if (OptionsTabContainer != null)
 			{
@@ -147,6 +163,180 @@ namespace RouteViewer
 				sidebarPanel.TabChanged += (sender, index) => OptionsTabContainer.SelectTab(index);
 			}
 			IsInitialized = true;
+		}
+
+		/// <summary>Builds the rail-path settings from reusable GLUI rows and controls.</summary>
+		private void BuildRailPathsContent()
+		{
+			if (railPathsContent == null)
+			{
+				railPathsContent = new GLScrollContainer(Renderer)
+				{
+					Spacing = 6f,
+					Padding = 8f,
+					ZebraStriping = true,
+					StripeStartIndex = 3 // first data row (after the two buttons and the header)
+				};
+			}
+			railPathsContent.Children.Clear();
+			railPathRows.Clear();
+
+			GLHBoxContainer renderRow = GLUI.Row(Renderer, "Render Paths");
+			GLToggle renderToggle = GLUI.Toggle(Renderer, Program.Renderer.OptionPaths);
+			renderToggle.ValueChanged += (sender, e) => Program.Renderer.OptionPaths = renderToggle.Checked;
+			renderRow.Children.Add(renderToggle);
+			railPathsContent.Children.Add(renderRow);
+
+			GLHBoxContainer buttonsRow = GLUI.Row(Renderer, "All Paths");
+			buttonsRow.Children.Add(GLUI.Button(Renderer, "Select All", (sender, e) => SetAllRailPaths(true)));
+			buttonsRow.Children.Add(GLUI.Button(Renderer, "Select None", (sender, e) => SetAllRailPaths(false)));
+			railPathsContent.Children.Add(buttonsRow);
+
+			GLHBoxContainer header = GLUI.Row(Renderer, 6f);
+			header.Children.Add(GLUI.Label(Renderer, "Rail Index"));
+			header.Children.Add(GLUI.Label(Renderer, "Description"));
+			header.Children.Add(GLUI.Label(Renderer, "Color"));
+			header.Children.Add(GLUI.Label(Renderer, "Display"));
+			foreach (GLControl control in header.Children)
+			{
+				if (control is GLLabel label) label.Font = Renderer.Fonts.SmallFont;
+			}
+			railPathRows.Add(header);
+			railPathsContent.Children.Add(header);
+
+			if (Program.CurrentRoute == null || Program.Renderer.trackColors == null) return;
+			foreach (KeyValuePair<int, RailPath> pair in Program.Renderer.trackColors.OrderBy(p => p.Key))
+			{
+				RailPath path = pair.Value;
+				if (path == null) continue;
+				int key = pair.Key;
+
+				GLHBoxContainer row = GLUI.Row(Renderer, 6f);
+				GLLabel name = GLUI.Label(Renderer, "Rail " + key);
+				GLTextField description = GLUI.TextField(Renderer, path.Description ?? string.Empty, 130f);
+				description.OnTextChanged += (sender, e) => path.Description = description.Text;
+				GLColorPicker picker = new GLColorPicker(Renderer)
+				{
+					Size = new Vector2(90f, 24f),
+					Palette = ColorPalettes.Windows256ColorPalette
+				};
+				picker.SetColor(path.Color);
+				picker.SelectionChanged += (sender, e) => path.Color = picker.SelectedColor;
+				// Bare switch: the column header already labels this column
+				GLToggle show = new GLToggle(Renderer) { Checked = path.Display, Text = string.Empty, Size = new Vector2(44f, 24f) };
+				show.ValueChanged += (sender, e) => path.Display = show.Checked;
+
+				row.Children.Add(name);
+				row.Children.Add(description);
+				row.Children.Add(picker);
+				row.Children.Add(show);
+				railPathRows.Add(row);
+				railPathsContent.Children.Add(row);
+			}
+		}
+
+		private static void SetAllRailPaths(bool display)
+		{
+			if (Program.Renderer.trackColors != null)
+			{
+				foreach (RailPath path in Program.Renderer.trackColors.Values)
+				{
+					if (path != null) path.Display = display;
+				}
+			}
+			foreach (GLHBoxContainer row in railPathRows)
+			{
+				if (row.Children.Count > 3 && row.Children[3] is GLToggle toggle)
+				{
+					toggle.Checked = display;
+				}
+			}
+		}
+
+		private static void LayoutRailPathRows(float innerWidth, float rowHeight)
+		{
+			foreach (GLControl child in railPathsContent.Children)
+			{
+				if (!(child is GLHBoxContainer row)) continue;
+				row.Size = new Vector2(innerWidth, rowHeight);
+				if (railPathRows.Contains(row))
+				{
+					float usable = (float)System.Math.Max(0.0, innerWidth - row.Spacing * 3f);
+					float[] weights = { 0.15f, 0.42f, 0.26f, 0.17f };
+					for (int i = 0; i < row.Children.Count && i < weights.Length; i++)
+					{
+						row.Children[i].Size = new Vector2((float)System.Math.Max(10.0, usable * weights[i]), rowHeight);
+					}
+				}
+				else if (row.Children.Count == 2)
+				{
+					float usable = (float)System.Math.Max(0.0, innerWidth - row.Spacing);
+					row.Children[0].Size = new Vector2(usable * 0.35f, rowHeight);
+					row.Children[1].Size = new Vector2(usable * 0.65f, rowHeight);
+				}
+				else
+				{
+					float usable = (float)System.Math.Max(0.0, innerWidth - row.Spacing * (row.Children.Count - 1));
+					float width = (float)(usable / System.Math.Max(1, row.Children.Count));
+					foreach (GLControl control in row.Children) control.Size = new Vector2(width, rowHeight);
+				}
+			}
+		}
+
+		/// <summary>Opens the rail-path sidebar, replacing an open options sidebar.</summary>
+		public void ShowRailPaths()
+		{
+			if (!IsInitialized) Initialize();
+			if (!IsSidebarMode) return;
+			if (railPathsMode && SidebarVisible)
+			{
+				ExitRailPathsMode();
+				ToggleSidebar();
+				return;
+			}
+			if (Program.CurrentRoute == null || Program.Renderer.trackColors == null) return;
+			BuildRailPathsContent();
+			railPathsMode = true;
+			if (sidebarPanel != null) sidebarPanel.ShowTabBar = false;
+			if (CurrMenu < 0)
+			{
+				PushMenu(MenuType.Options);
+			}
+			else if (Menus[CurrMenu] == null || Menus[CurrMenu].Type != MenuType.Options)
+			{
+				PushMenu(MenuType.Options, replace: true);
+			}
+			if (!SidebarVisible) ToggleSidebar();
+			ComputePosition();
+			if (OptionsTabContainer != null) OptionsTabContainer.IsVisible = false;
+			RepositionSidebarControls();
+		}
+
+		/// <summary>Toggles the rail-path sidebar with a single, state-independent entry point.</summary>
+		public void ToggleRailPaths()
+		{
+			if (!IsInitialized) Initialize();
+			if (!IsSidebarMode) return;
+			if (railPathsMode)
+			{
+				ExitRailPathsMode();
+				if (SidebarVisible) ToggleSidebar();
+				return;
+			}
+			ShowRailPaths();
+		}
+
+		/// <summary>Restores the options sidebar contents without changing its visibility.</summary>
+		public void ExitRailPathsMode()
+		{
+			if (!railPathsMode) return;
+			railPathsMode = false;
+			if (OptionsTabContainer != null)
+			{
+				OptionsTabContainer.IsVisible = CurrMenu >= 0 && Menus[CurrMenu] != null && Menus[CurrMenu].Type == MenuType.Options;
+			}
+			if (sidebarPanel != null) sidebarPanel.ShowTabBar = true;
+			RepositionSidebarControls();
 		}
 
 		public override void RepositionSidebarControls()
@@ -164,10 +354,11 @@ namespace RouteViewer
 				bool options = CurrMenu >= 0 && CurrMenu < Menus.Length && Menus[CurrMenu] != null && Menus[CurrMenu].Type == MenuType.Options;
 				if (OptionsTabContainer != null)
 				{
+					if (railPathsMode) OptionsTabContainer.IsVisible = false;
 					// The sidebar draws the tab bar, so the host only needs to reserve room for
 					// its hide row, gap and tab row above the content area.
 					float backRow = OptionsTabContainer.ShowBackButton ? OptionsTabContainer.BackRowHeight + OptionsTabContainer.BackGap : 0f;
-					sidebarPanel.ContentTopOffset = options ? backRow : 0f;
+					sidebarPanel.ContentTopOffset = options && !railPathsMode ? backRow : 0f;
 					OptionsTabContainer.TabHeaderHeight = options ? sidebarPanel.Padding + sidebarPanel.TabRowTop + sidebarPanel.TabHeight : 30f;
 				}
 				if (options && OptionsTabContainer != null)
@@ -183,6 +374,17 @@ namespace RouteViewer
 					sidebarPanel.Size = new Vector2((float)(SidebarWidth - 56), (float)(Renderer.Screen.Height - 56));
 				}
 				sidebarPanel.IsVisible = SidebarVisible;
+				if (railPathsMode && railPathsContent != null)
+				{
+					float rows = sidebarPanel.ShowTabBar ? sidebarPanel.TabRowTop + sidebarPanel.TabHeight : 22f;
+					float top = (float)(sidebarPanel.Location.Y + sidebarPanel.Padding + sidebarPanel.ContentTopOffset + rows + 6f);
+					float left = (float)(sidebarPanel.Location.X + sidebarPanel.Padding);
+					float width = (float)System.Math.Max(0.0, sidebarPanel.Size.X - sidebarPanel.Padding * 2f);
+					float height = (float)System.Math.Max(0.0, sidebarPanel.Location.Y + sidebarPanel.Size.Y - sidebarPanel.Padding - top);
+					railPathsContent.Location = new Vector2(left, top);
+					railPathsContent.Size = new Vector2(width, height);
+					LayoutRailPathRows((float)System.Math.Max(0.0, width - 16f), 26f);
+				}
 			}
 		}
 
@@ -363,9 +565,32 @@ namespace RouteViewer
 
 		protected override void ProcessSidebarInput(int x, int y, bool press)
 		{
-			if (sidebarPanel == null || !sidebarPanel.IsVisible) return;
-			if (press) sidebarPanel.MouseDown(x, y);
-			else sidebarPanel.MouseUp(x, y);
+			// The panel and the rail-path content are separate containers, but an open
+			// picker/dropdown gets global capture from GLContainer. Sending one click to
+			// both would handle the overlay twice, so route it to exactly one container.
+			if (railPathsMode && railPathsContent != null && railPathsContent.IsVisible &&
+			    x >= railPathsContent.Location.X && x <= railPathsContent.Location.X + railPathsContent.Size.X &&
+			    y >= railPathsContent.Location.Y && y <= railPathsContent.Location.Y + railPathsContent.Size.Y)
+			{
+				if (press) railPathsContent.MouseDown(x, y);
+				else railPathsContent.MouseUp(x, y);
+				return;
+			}
+			if (sidebarPanel != null && sidebarPanel.IsVisible)
+			{
+				if (press) sidebarPanel.MouseDown(x, y);
+				else sidebarPanel.MouseUp(x, y);
+			}
+		}
+
+		public override void ProcessMouseScroll(int Scroll)
+		{
+			if (railPathsMode && railPathsContent != null)
+			{
+				railPathsContent.MouseWheel(Scroll);
+				return;
+			}
+			base.ProcessMouseScroll(Scroll);
 		}
 
 		public override bool ProcessMouseMove(int x, int y)
@@ -382,6 +607,11 @@ namespace RouteViewer
 			if (Menus[CurrMenu].Type == MenuType.Options)
 			{
 				sidebarPanel?.MouseMove(x, y);
+				if (railPathsMode)
+				{
+					railPathsContent?.MouseMove(x, y);
+					return true;
+				}
 				if (OptionsTabContainer != null && OptionsTabContainer.IsVisible)
 				{
 					OptionsTabContainer.MouseMove(x, y);
@@ -458,7 +688,12 @@ namespace RouteViewer
 			if (menu.Type == MenuType.Options)
 			{
 				sidebarPanel?.DrawBackground();
-				if (OptionsTabContainer != null)
+				if (railPathsMode)
+				{
+					railPathsContent?.Draw();
+					LibRender2.Primitives.GLColorPicker.ActivePicker?.DrawOverlay();
+				}
+				else if (OptionsTabContainer != null)
 				{
 					// Keyboard navigation and tab clicks both end up here; keep the shared
 					// tab strip's checked state in sync with the host container's selection.
