@@ -38,6 +38,12 @@ namespace RouteViewer
 		{
 		}
 
+		/// <summary>RouteViewer toggles the sidebar with the hide button or F8/O; no edge tab.</summary>
+		public override bool ShowSidebarToggle => false;
+
+		/// <summary>The edge stays draggable, but is not highlighted with a visible grip line.</summary>
+		public override bool ShowSidebarResizeGrip => false;
+
 		public override void OnOptionChanged(OptionType type)
 		{
 			if (type == OptionType.ViewingDistance)
@@ -132,8 +138,9 @@ namespace RouteViewer
 			InitializeOptionsTabContainer(HostApplication.RouteViewer);
 			if (OptionsTabContainer != null)
 			{
-				// Reuse the sidebar's composed tab strip for the options tabs instead of
-				// letting the host container draw a second, parallel tab bar.
+				// RouteViewer always uses the sidebar's tab bar. The host container only
+				// holds the tab contents, so its own header must never be drawn.
+				OptionsTabContainer.ShowTabHeader = false;
 				string[] titles = new string[OptionsTabContainer.TabTitles.Count];
 				OptionsTabContainer.TabTitles.CopyTo(titles);
 				sidebarPanel.SetTabs(titles);
@@ -159,7 +166,6 @@ namespace RouteViewer
 				{
 					// The sidebar draws the tab bar, so the host only needs to reserve room for
 					// its hide row, gap and tab row above the content area.
-					OptionsTabContainer.ShowTabHeader = !options;
 					float backRow = OptionsTabContainer.ShowBackButton ? OptionsTabContainer.BackRowHeight + OptionsTabContainer.BackGap : 0f;
 					sidebarPanel.ContentTopOffset = options ? backRow : 0f;
 					OptionsTabContainer.TabHeaderHeight = options ? sidebarPanel.Padding + sidebarPanel.TabRowTop + sidebarPanel.TabHeight : 30f;
@@ -443,7 +449,6 @@ namespace RouteViewer
 
 			if (CurrMenu < 0 || CurrMenu >= Menus.Length)
 			{
-				DrawSidebarToggleButton(RealTimeElapsed);
 				return;
 			}
 
@@ -464,9 +469,7 @@ namespace RouteViewer
 				}
 				// The sidebar owns the tab bar: draw its hide and tab rows over the panel background.
 				sidebarPanel?.DrawButtons();
-				// Draw the grip first so the toggle tab cuts a clean gap in the line
 				DrawSidebarResizeGrip();
-				DrawSidebarToggleButton(RealTimeElapsed);
 				return;
 			}
 
@@ -603,9 +606,7 @@ namespace RouteViewer
 				}
 			}
 
-			// Draw the grip first so the toggle tab cuts a clean gap in the line
 			DrawSidebarResizeGrip();
-			DrawSidebarToggleButton(RealTimeElapsed);
 		}
 
 		private static void routeWorkerThread_doWork(object sender, DoWorkEventArgs e)

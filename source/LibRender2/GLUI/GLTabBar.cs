@@ -52,7 +52,7 @@ namespace LibRender2.Primitives
 			IsVisible = true;
 			Size = new Vector2(330, 24);
 
-			strip = GLUI.Row(renderer, Spacing);
+			strip = GLUI.Anchor(GLUI.Row(renderer, Spacing), 0f, 0f, 1f, 1f);
 			Children.Add(strip);
 
 			previousButton = GLUI.Button(renderer, "<", (sender, e) => StepTab(-1));
@@ -101,8 +101,8 @@ namespace LibRender2.Primitives
 		private int VisibleCapacity()
 		{
 			if (tabButtons.Length == 0) return 0;
-			double usable = strip.Size.X - ArrowWidth * 2f - strip.Spacing;
-			double perTab = System.Math.Max(1.0, TabPreferredWidth + strip.Spacing);
+			double usable = Size.X - ArrowWidth * 2f - Spacing;
+			double perTab = System.Math.Max(1.0, TabPreferredWidth + Spacing);
 			int capacity = (int)System.Math.Floor(usable / perTab);
 			return (int)System.Math.Max(1, System.Math.Min(capacity, tabButtons.Length));
 		}
@@ -153,7 +153,6 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
-			strip.Size = Size;
 			strip.Spacing = Spacing;
 			previousButton.Size = new Vector2(ArrowWidth, (float)System.Math.Max(1.0, Size.Y));
 			nextButton.Size = new Vector2(ArrowWidth, (float)System.Math.Max(1.0, Size.Y));

@@ -43,6 +43,7 @@ namespace LibRender2.Primitives
 	public class GLSidebarPanel : GLContainer
 	{
 		private readonly GLPanel backgroundPanel;
+		private readonly GLMarginContainer margin;
 		private readonly GLVBoxContainer content;
 		private readonly GLHBoxContainer topRow;
 		private readonly GLTabBar tabBar;
@@ -85,10 +86,14 @@ namespace LibRender2.Primitives
 			backgroundPanel = GLUI.Anchor(GLUI.Panel(renderer, 330f, 720f), 0f, 0f, 1f, 1f);
 			Children.Add(backgroundPanel);
 
-			content = GLUI.Anchor(GLUI.Column(renderer), 0f, 0f, 1f, 1f, Padding, Padding, -Padding, -Padding);
-			backgroundPanel.Children.Add(content);
+			margin = GLUI.Anchor(new GLMarginContainer(renderer), 0f, 0f, 1f, 1f, Padding, Padding, -Padding, -Padding);
+			backgroundPanel.Children.Add(margin);
+
+			content = GLUI.Column(renderer, (float)System.Math.Max(0.0, TabRowTop - 22.0));
+			margin.Children.Add(content);
 
 			topRow = GLUI.Row(renderer, 3f);
+			GLUI.FillVertical(topRow);
 			content.Children.Add(topRow);
 
 			hideButton = GLUI.Button(renderer, HideButtonText, (sender, e) => HideClicked?.Invoke(this, EventArgs.Empty));
@@ -97,6 +102,8 @@ namespace LibRender2.Primitives
 			topRow.Children.Add(hideButton);
 
 			tabBar = new GLTabBar(renderer);
+			GLUI.FillVertical(tabBar);
+			tabBar.Size = new Vector2(0f, TabHeight);
 			tabBar.TabChanged += (sender, index) => TabChanged?.Invoke(this, index);
 			content.Children.Add(tabBar);
 		}
@@ -130,16 +137,14 @@ namespace LibRender2.Primitives
 			if (panelColor.HasValue) backgroundPanel.BackgroundColor = panelColor.Value;
 
 			backgroundPanel.ApplyAnchors(Location, Size);
-			content.SetAnchors(0f, 0f, 1f, 1f, Padding, Padding + ContentTopOffset, -Padding, -Padding);
+			margin.SetAnchors(0f, 0f, 1f, 1f, Padding, Padding + ContentTopOffset, -Padding, -Padding);
 			content.Spacing = (float)System.Math.Max(0.0, TabRowTop - 22.0);
-			content.ApplyAnchors(backgroundPanel.Location, backgroundPanel.Size);
+			topRow.Size = new Vector2(topRow.Size.X, 22f);
+			tabBar.Size = new Vector2(tabBar.Size.X, TabHeight);
 
-			float rowWidth = (float)System.Math.Max(0.0, content.Size.X);
-			topRow.Size = new Vector2(rowWidth, 22f);
 			hideButton.Size = new Vector2(52f, 22f);
 			hideButton.BackgroundAlpha = ButtonBackgroundAlpha;
 
-			tabBar.Size = new Vector2(rowWidth, TabHeight);
 			tabBar.ArrowWidth = ArrowWidth;
 			tabBar.Spacing = TabStripSpacing;
 			tabBar.TabMinWidth = TabMinWidth;

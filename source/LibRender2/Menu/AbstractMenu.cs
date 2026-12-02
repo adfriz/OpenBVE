@@ -979,6 +979,9 @@ namespace LibRender2.Menu
 		/// <summary>Whether the sidebar collapse tab is shown (OpenBVE in-game opens via ESC instead)</summary>
 		public virtual bool ShowSidebarToggle => true;
 
+		/// <summary>Whether the resize edge is drawn. Hit-testing and dragging are unaffected.</summary>
+		public virtual bool ShowSidebarResizeGrip => true;
+
 		/// <summary>Whether the sidebar is currently open/visible</summary>
 		public bool SidebarVisible = false;
 
@@ -1275,7 +1278,7 @@ namespace LibRender2.Menu
 		/// <summary>Draws the sidebar resize grip / highlight on the right edge</summary>
 		public void DrawSidebarResizeGrip()
 		{
-			if (!IsSidebarMode || !SidebarVisible) return;
+			if (!IsSidebarMode || !SidebarVisible || !ShowSidebarResizeGrip) return;
 			// Use the same edge as the hit-test and toggle button, so the grip
 			// stays under the mouse while dragging / animating
 			double edge = SidebarEdgeX;
