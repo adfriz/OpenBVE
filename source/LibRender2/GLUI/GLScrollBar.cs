@@ -18,9 +18,6 @@ namespace LibRender2.Primitives
 	/// </summary>
 	public class GLScrollBar : GLControl
 	{
-		private Color128? trackColor;
-		private Color128? handleColor;
-		private Color128? hoverColor;
 		private bool dragging;
 		private double dragStartValue;
 		private double dragStartCoord;
@@ -36,20 +33,20 @@ namespace LibRender2.Primitives
 
 		public Color128 TrackColor
 		{
-			get => trackColor ?? GLTheme.ScrollbarTrack;
-			set => trackColor = value;
+			get => StyleColor(GLStyleKey.ScrollBarTrack, () => GLTheme.ScrollbarTrack);
+			set => SetStyleColor(GLStyleKey.ScrollBarTrack, value);
 		}
 
 		public Color128 HandleColor
 		{
-			get => handleColor ?? GLTheme.ScrollbarHandle;
-			set => handleColor = value;
+			get => StyleColor(GLStyleKey.ScrollBarHandle, () => GLTheme.ScrollbarHandle);
+			set => SetStyleColor(GLStyleKey.ScrollBarHandle, value);
 		}
 
 		public Color128 HoverColor
 		{
-			get => hoverColor ?? GLTheme.ControlHover;
-			set => hoverColor = value;
+			get => StyleColor(GLStyleKey.ScrollBarHover, () => GLTheme.ControlHover);
+			set => SetStyleColor(GLStyleKey.ScrollBarHover, value);
 		}
 
 		public override bool IsPointerCaptured => dragging;
@@ -68,13 +65,7 @@ namespace LibRender2.Primitives
 				: new Vector2(Thickness, 160f);
 		}
 
-		public void SetValue(double value)
-		{
-			double clamped = Math.Max(MinValue, Math.Min(MaxValue, value));
-			if (Math.Abs(clamped - Value) < 0.000001) return;
-			Value = clamped;
-			ValueChanged?.Invoke(this, EventArgs.Empty);
-		}
+		public void SetValue(double value) => GLRange.TrySet(ref Value, value, MinValue, MaxValue, ValueChanged, this);
 
 		private double Range => Math.Max(0.0, MaxValue - MinValue);
 

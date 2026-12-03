@@ -20,6 +20,7 @@ namespace LibRender2.Primitives
 			new Dictionary<string, GLThemePalette>(StringComparer.OrdinalIgnoreCase);
 
 		private static GLThemePalette current = defaultPalette;
+		private static GLStyle style = new GLStyle();
 
 		static GLTheme()
 		{
@@ -42,6 +43,13 @@ namespace LibRender2.Primitives
 				current = next;
 				ThemeChanged?.Invoke(null, EventArgs.Empty);
 			}
+		}
+
+		/// <summary>Global style overrides applied after the palette but before per-control overrides.</summary>
+		public static GLStyle Style
+		{
+			get => style;
+			set => style = value ?? new GLStyle();
 		}
 
 		/// <summary>Name of the active palette, or "Custom" for an unregistered palette.</summary>

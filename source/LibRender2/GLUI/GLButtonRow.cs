@@ -19,8 +19,8 @@ namespace LibRender2.Primitives
 	public class GLButtonRow : GLHBoxContainer
 	{
 		private readonly List<GLButton> buttons = new List<GLButton>();
-		private GLSpacer leadingSpacer;
-		private GLSpacer trailingSpacer;
+		private readonly GLSpacer leadingSpacer;
+		private readonly GLSpacer trailingSpacer;
 		private GLButtonRowAlignment alignment = GLButtonRowAlignment.Right;
 
 		public GLButtonRowAlignment Alignment
@@ -46,7 +46,19 @@ namespace LibRender2.Primitives
 		{
 			Spacing = spacing;
 			Size = new Vector2(320f, ButtonHeight);
+
+			leadingSpacer = NewSpacer();
+			trailingSpacer = NewSpacer();
+			AddChild(leadingSpacer);
+			AddChild(trailingSpacer);
 			ApplyAlignment();
+		}
+
+		private GLSpacer NewSpacer()
+		{
+			var spacer = new GLSpacer(Renderer) { Size = new Vector2(0f, ButtonHeight) };
+			spacer.ExpandHorizontal();
+			return spacer;
 		}
 
 		/// <summary>Adds a themed button. A width of zero uses <see cref="ButtonWidth"/>.</summary>
@@ -57,6 +69,7 @@ namespace LibRender2.Primitives
 			button.SizeFlagVertical = GLSizeFlag.ShrinkCenter;
 			button.Name = text ?? string.Empty;
 			buttons.Add(button);
+			AddChild(button);
 			ApplyAlignment();
 			return button;
 		}
@@ -70,34 +83,22 @@ namespace LibRender2.Primitives
 		public GLButton AddClose(EventHandler onClick) => Add("Close", onClick);
 
 		/// <summary>
-		/// Rebuilds the child list so expanding spacers sit on the correct side of the buttons.
-		/// Buttons keep their order; only the spacers move.
+		/// Moves the two reusable spacers around the buttons. Invisible spacers are skipped by
+		/// GLBoxContainer, so alignment changes never rebuild the child list.
 		/// </summary>
 		private void ApplyAlignment()
 		{
-			Children.Clear();
+			Children.Remove(leadingSpacer);
+			Children.Remove(trailingSpacer);
 
-			if (alignment != GLButtonRowAlignment.Left)
-			{
-				if (leadingSpacer == null) leadingSpacer = new GLSpacer(Renderer);
-				leadingSpacer.Size = new Vector2(0f, ButtonHeight);
-				leadingSpacer.ExpandHorizontal();
-				AddChild(leadingSpacer);
-			}
+			leadingSpacer.Size = new Vector2(0f, ButtonHeight);
+			trailingSpacer.Size = new Vector2(0f, ButtonHeight);
+			leadingSpacer.IsVisible = alignment != GLButtonRowAlignment.Left;
+			trailingSpacer.IsVisible = alignment == GLButtonRowAlignment.Center;
 
-			for (int i = 0; i < buttons.Count; i++)
-			{
-				buttons[i].Size = new Vector2(buttons[i].Size.X, ButtonHeight);
-				AddChild(buttons[i]);
-			}
-
-			if (alignment == GLButtonRowAlignment.Center)
-			{
-				if (trailingSpacer == null) trailingSpacer = new GLSpacer(Renderer);
-				trailingSpacer.Size = new Vector2(0f, ButtonHeight);
-				trailingSpacer.ExpandHorizontal();
-				AddChild(trailingSpacer);
-			}
+			if (alignment != GLButtonRowAlignment.Left) Children.Insert(0, leadingSpacer);
+			for (int i = 0; i < buttons.Count; i++) buttons[i].Size = new Vector2(buttons[i].Size.X, ButtonHeight);
+			if (alignment == GLButtonRowAlignment.Center) Children.Add(trailingSpacer);
 		}
 	}
 }

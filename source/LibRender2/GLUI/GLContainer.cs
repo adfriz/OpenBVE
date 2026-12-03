@@ -173,6 +173,7 @@ namespace LibRender2.Primitives
                 public override void Draw()
                 {
                         if (!IsVisible) return;
+                        BindChildren();
                         PerformLayout();
                         for (int i = 0; i < Children.Count; i++)
                         {
@@ -195,6 +196,7 @@ namespace LibRender2.Primitives
                 /// <summary>Runs a layout pass for this container and recursively for its children</summary>
                 public override void PerformLayout()
                 {
+                        BindChildren();
                         for (int i = 0; i < Children.Count; i++)
                         {
                                 if (!Children[i].IsVisible) continue;

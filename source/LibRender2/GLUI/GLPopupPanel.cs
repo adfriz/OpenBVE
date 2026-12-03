@@ -14,11 +14,10 @@ namespace LibRender2.Primitives
 		public float BorderThickness = 1f;
 		public EventHandler Closed;
 
-		private Color128? borderColor;
 		public Color128 BorderColor
 		{
-			get => borderColor ?? GLTheme.ControlBorder;
-			set => borderColor = value;
+			get => StyleColor(GLStyleKey.PopupBorder, () => GLTheme.ControlBorder);
+			set => SetStyleColor(GLStyleKey.PopupBorder, value);
 		}
 
 		public GLPopupPanel(BaseRenderer renderer) : base(renderer)

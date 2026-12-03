@@ -11,10 +11,6 @@ namespace LibRender2.Primitives
 	/// </summary>
 	public class GLRadialProgressBar : GLControl
 	{
-		private Color128? trackColor;
-		private Color128? fillColor;
-		private Color128? textColor;
-
 		public double MinValue = 0.0;
 		public double MaxValue = 1.0;
 		public double Value = 0.0;
@@ -33,20 +29,20 @@ namespace LibRender2.Primitives
 
 		public Color128 TrackColor
 		{
-			get => trackColor ?? GLTheme.ScrollbarTrack;
-			set => trackColor = value;
+			get => StyleColor(GLStyleKey.RadialTrack, () => GLTheme.ScrollbarTrack);
+			set => SetStyleColor(GLStyleKey.RadialTrack, value);
 		}
 
 		public Color128 FillColor
 		{
-			get => fillColor ?? GLTheme.Accent;
-			set => fillColor = value;
+			get => StyleColor(GLStyleKey.RadialFill, () => GLTheme.Accent);
+			set => SetStyleColor(GLStyleKey.RadialFill, value);
 		}
 
 		public Color128 TextColor
 		{
-			get => textColor ?? GLTheme.Text;
-			set => textColor = value;
+			get => StyleColor(GLStyleKey.RadialText, () => GLTheme.Text);
+			set => SetStyleColor(GLStyleKey.RadialText, value);
 		}
 
 		private double Ratio
@@ -68,13 +64,7 @@ namespace LibRender2.Primitives
 			Size = new Vector2(64f, 64f);
 		}
 
-		public void SetValue(double value)
-		{
-			double clamped = System.Math.Max(MinValue, System.Math.Min(MaxValue, value));
-			if (System.Math.Abs(clamped - Value) < 0.000001) return;
-			Value = clamped;
-			ValueChanged?.Invoke(this, EventArgs.Empty);
-		}
+		public void SetValue(double value) => GLRange.TrySet(ref Value, value, MinValue, MaxValue, ValueChanged, this);
 
 		public override void Draw()
 		{

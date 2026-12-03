@@ -15,8 +15,11 @@ namespace LibRender2.Primitives
 		/// <summary>Draws the themed soft shadow behind the panel.</summary>
 		public bool DropShadow = false;
 
-		private Color128? borderColor;
-		public Color128 BorderColor { get => borderColor ?? GLTheme.ControlBorder; set => borderColor = value; }
+		public Color128 BorderColor
+		{
+			get => StyleColor(GLStyleKey.PanelBorder, () => GLTheme.ControlBorder);
+			set => SetStyleColor(GLStyleKey.PanelBorder, value);
+		}
 
 		public GLPanel(BaseRenderer renderer) : base(renderer)
 		{

@@ -148,11 +148,6 @@ namespace LibRender2.Primitives
 			PathChanged?.Invoke(this, EventArgs.Empty);
 		}
 
-		private GLContainer FindRootContainer()
-		{
-			GLControl current = this;
-			while (current.Parent != null) current = current.Parent;
-			return current as GLContainer;
-		}
+		private GLContainer FindRootContainer() => Root as GLContainer;
 	}
 }

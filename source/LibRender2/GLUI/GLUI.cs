@@ -311,6 +311,20 @@ namespace LibRender2.Primitives
 			return control;
 		}
 
+		/// <summary>Assigns a style resource and returns the control.</summary>
+		public static T Styled<T>(this T control, GLStyle style) where T : GLControl
+		{
+			control.Style = style;
+			return control;
+		}
+
+		/// <summary>Sets one style colour and returns the control.</summary>
+		public static T Styled<T>(this T control, string key, Color128 color) where T : GLControl
+		{
+			control.SetStyleColor(key, color);
+			return control;
+		}
+
 		/// <summary>Sets a Godot-style node name and returns the control.</summary>
 		public static T Named<T>(this T control, string name) where T : GLControl
 		{

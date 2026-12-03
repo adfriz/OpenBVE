@@ -19,16 +19,35 @@ namespace LibRender2.Primitives
 		public float TextPadding = 4f;
 		public bool TruncateText = true;
 
-		private Color128? unselectedColor;
-		public Color128 UnselectedColor { get => unselectedColor ?? GLTheme.ControlBackground; set => unselectedColor = value; }
-		private Color128? selectedColor;
-		public Color128 SelectedColor { get => selectedColor ?? GLTheme.ControlHover; set => selectedColor = value; }
-		private Color128? hoverColor;
-		public Color128 HoverColor { get => hoverColor ?? GLTheme.AccentHover; set => hoverColor = value; }
-		private Color128? underlineColor;
-		public Color128 UnderlineColor { get => underlineColor ?? GLTheme.Accent; set => underlineColor = value; }
-		private Color128? textColor;
-		public Color128 TextColor { get => textColor ?? GLTheme.Text; set => textColor = value; }
+		public Color128 UnselectedColor
+		{
+			get => StyleColor(GLStyleKey.TabUnselected, () => GLTheme.ControlBackground);
+			set => SetStyleColor(GLStyleKey.TabUnselected, value);
+		}
+
+		public Color128 SelectedColor
+		{
+			get => StyleColor(GLStyleKey.TabSelected, () => GLTheme.ControlHover);
+			set => SetStyleColor(GLStyleKey.TabSelected, value);
+		}
+
+		public Color128 HoverColor
+		{
+			get => StyleColor(GLStyleKey.TabHover, () => GLTheme.AccentHover);
+			set => SetStyleColor(GLStyleKey.TabHover, value);
+		}
+
+		public Color128 UnderlineColor
+		{
+			get => StyleColor(GLStyleKey.TabUnderline, () => GLTheme.Accent);
+			set => SetStyleColor(GLStyleKey.TabUnderline, value);
+		}
+
+		public Color128 TextColor
+		{
+			get => StyleColor(GLStyleKey.TabText, () => GLTheme.Text);
+			set => SetStyleColor(GLStyleKey.TabText, value);
+		}
 
 		public GLTabButton(BaseRenderer renderer) : base(renderer)
 		{

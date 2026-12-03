@@ -82,17 +82,7 @@ namespace LibRender2.Primitives
 			ClampScroll();
 		}
 
-		private string Truncate(string text)
-		{
-			if (string.IsNullOrEmpty(text)) return string.Empty;
-			if (GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, text) <= TextWidth) return text;
-			string result = text;
-			while (result.Length > 1 && GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, result + "...") > TextWidth)
-			{
-				result = result.Substring(0, result.Length - 1);
-			}
-			return result + "...";
-		}
+		private string Truncate(string text) => GLTextUtils.Truncate(Renderer.Fonts.NormalFont, text, TextWidth);
 
 		public override void Draw()
 		{

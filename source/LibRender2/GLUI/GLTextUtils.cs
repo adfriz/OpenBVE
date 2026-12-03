@@ -1,4 +1,6 @@
+using System.Globalization;
 using LibRender2.Text;
+using OpenBveApi.Colors;
 
 namespace LibRender2.Primitives
 {
@@ -62,6 +64,24 @@ namespace LibRender2.Primitives
 				if (MeasureWidth(font, candidate) <= maxWidth) return candidate;
 			}
 			return ellipsis;
+		}
+
+		/// <summary>Parses #RGB, #RRGGBB and #AARRGGBB colours.</summary>
+		public static bool TryParseColorHex(string value, out Color128 color)
+		{
+			color = Color128.White;
+			string hex = (value ?? string.Empty).Trim();
+			if (hex.StartsWith("#", System.StringComparison.Ordinal)) hex = hex.Substring(1);
+			if (hex.Length == 6) hex = "FF" + hex;
+			if (hex.Length != 8) return false;
+
+			byte a, r, g, b;
+			if (!byte.TryParse(hex.Substring(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out a)) return false;
+			if (!byte.TryParse(hex.Substring(2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out r)) return false;
+			if (!byte.TryParse(hex.Substring(4, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out g)) return false;
+			if (!byte.TryParse(hex.Substring(6, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out b)) return false;
+			color = new Color128(r / 255f, g / 255f, b / 255f, a / 255f);
+			return true;
 		}
 	}
 }

@@ -16,10 +16,29 @@ namespace LibRender2.Primitives
                 public float TabHeaderHeight = 30f;
                 /// <summary>Whether this container draws its own tab bar. Set false when a host supplies the tab strip.</summary>
                 public bool ShowTabHeader = true;
-                public Color128 SelectedTabColor = GLTheme.Accent;
-                public Color128 InactiveTabColor = GLTheme.ControlBackground;
-                public Color128 HoverTabColor = new Color128(0.2f, 0.2f, 0.24f, 1.0f);
-                public Color128 ContentBackgroundColor = new Color128(0.1f, 0.1f, 0.12f, 1.0f);
+                public Color128 SelectedTabColor
+                {
+                        get => StyleColor(GLStyleKey.TabSelected, () => GLTheme.Accent);
+                        set => SetStyleColor(GLStyleKey.TabSelected, value);
+                }
+
+                public Color128 InactiveTabColor
+                {
+                        get => StyleColor(GLStyleKey.TabUnselected, () => GLTheme.ControlBackground);
+                        set => SetStyleColor(GLStyleKey.TabUnselected, value);
+                }
+
+                public Color128 HoverTabColor
+                {
+                        get => StyleColor(GLStyleKey.TabHover, () => new Color128(0.2f, 0.2f, 0.24f, 1.0f));
+                        set => SetStyleColor(GLStyleKey.TabHover, value);
+                }
+
+                public Color128 ContentBackgroundColor
+                {
+                        get => StyleColor(GLStyleKey.TabContent, () => new Color128(0.1f, 0.1f, 0.12f, 1.0f));
+                        set => SetStyleColor(GLStyleKey.TabContent, value);
+                }
                 /// <summary>Horizontal padding on each side of a tab title (tabs are content-sized, Blender-style)</summary>
                 public float TabPadding = 12f;
                 /// <summary>Height of the back row above the tab bar</summary>

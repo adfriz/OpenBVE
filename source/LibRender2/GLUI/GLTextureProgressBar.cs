@@ -17,8 +17,6 @@ namespace LibRender2.Primitives
 	/// </summary>
 	public class GLTextureProgressBar : GLControl
 	{
-		private Color128? trackColor;
-
 		public double MinValue = 0.0;
 		public double MaxValue = 1.0;
 		public double Value = 0.0;
@@ -27,8 +25,8 @@ namespace LibRender2.Primitives
 
 		public Color128 TrackColor
 		{
-			get => trackColor ?? GLTheme.ControlBackground;
-			set => trackColor = value;
+			get => StyleColor(GLStyleKey.ProgressTrack, () => GLTheme.ControlBackground);
+			set => SetStyleColor(GLStyleKey.ProgressTrack, value);
 		}
 
 		public GLTextureProgressBar(BaseRenderer renderer) : base(renderer)
@@ -40,13 +38,7 @@ namespace LibRender2.Primitives
 		}
 
 		/// <summary>Sets the value, clamps it to range and notifies subscribers when it changes.</summary>
-		public void SetValue(double value)
-		{
-			double clamped = Math.Max(MinValue, Math.Min(MaxValue, value));
-			if (Math.Abs(clamped - Value) < 0.000001) return;
-			Value = clamped;
-			ValueChanged?.Invoke(this, EventArgs.Empty);
-		}
+		public void SetValue(double value) => GLRange.TrySet(ref Value, value, MinValue, MaxValue, ValueChanged, this);
 
 		public override void Draw()
 		{

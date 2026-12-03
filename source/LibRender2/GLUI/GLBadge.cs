@@ -10,8 +10,11 @@ namespace LibRender2.Primitives
 		public string Text = string.Empty;
 		public float Padding = 6f;
 
-		private Color128? badgeColor;
-		public Color128 BadgeColor { get => badgeColor ?? GLTheme.Accent; set => badgeColor = value; }
+		public Color128 BadgeColor
+		{
+			get => StyleColor(GLStyleKey.Badge, () => GLTheme.Accent);
+			set => SetStyleColor(GLStyleKey.Badge, value);
+		}
 
 		public GLBadge(BaseRenderer renderer) : base(renderer)
 		{

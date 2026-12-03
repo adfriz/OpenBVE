@@ -36,15 +36,24 @@ namespace LibRender2.Primitives
                 public bool ZebraStriping = false;
                 /// <summary>Index of the first striped child (subsequent stripes skip one row each).</summary>
                 public int StripeStartIndex = 0;
-                private Color128? stripeColor;
                 /// <summary>Tint for alternating rows; follows the active theme until overridden.</summary>
-                public Color128 StripeColor { get => stripeColor ?? GLTheme.RowStripe; set => stripeColor = value; }
+                public Color128 StripeColor
+                {
+                        get => StyleColor(GLStyleKey.RowStripe, () => GLTheme.RowStripe);
+                        set => SetStyleColor(GLStyleKey.RowStripe, value);
+                }
 
-                private Color128? scrollbarTrackColor;
-                private Color128? scrollbarHandleColor;
+                public Color128 ScrollbarTrackColor
+                {
+                        get => StyleColor(GLStyleKey.ScrollbarTrack, () => GLTheme.ScrollbarTrack);
+                        set => SetStyleColor(GLStyleKey.ScrollbarTrack, value);
+                }
 
-                public Color128 ScrollbarTrackColor { get => scrollbarTrackColor ?? GLTheme.ScrollbarTrack; set => scrollbarTrackColor = value; }
-                public Color128 ScrollbarHandleColor { get => scrollbarHandleColor ?? GLTheme.ScrollbarHandle; set => scrollbarHandleColor = value; }
+                public Color128 ScrollbarHandleColor
+                {
+                        get => StyleColor(GLStyleKey.ScrollbarHandle, () => GLTheme.ScrollbarHandle);
+                        set => SetStyleColor(GLStyleKey.ScrollbarHandle, value);
+                }
 
                 private bool draggingScrollbar = false;
 

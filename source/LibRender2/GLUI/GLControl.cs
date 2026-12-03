@@ -52,6 +52,20 @@ namespace LibRender2.Primitives
                 Ignore
         }
 
+        /// <summary>Shared clamp and notify logic for Range-style GLUI widgets.</summary>
+        internal static class GLRange
+        {
+                internal static bool TrySet(ref double current, double next, double minimum, double maximum,
+                        EventHandler changed, object sender)
+                {
+                        double clamped = System.Math.Max(minimum, System.Math.Min(maximum, next));
+                        if (System.Math.Abs(clamped - current) < 0.000001) return false;
+                        current = clamped;
+                        changed?.Invoke(sender, EventArgs.Empty);
+                        return true;
+                }
+        }
+
         /// <summary>An abstract OpenGL based control</summary>
         public abstract class GLControl
         {
@@ -128,6 +142,54 @@ namespace LibRender2.Primitives
                 public string Name;
                 /// <summary>The container which owns this control in the UI tree.</summary>
                 public GLContainer Parent;
+                /// <summary>The topmost control in this UI tree.</summary>
+                public GLControl Root
+                {
+                        get
+                        {
+                                GLControl current = this;
+                                while (current.Parent != null) current = current.Parent;
+                                return current;
+                        }
+                }
+                /// <summary>Optional style overrides for this control and its descendants.</summary>
+                public GLStyle Style;
+
+                /// <summary>Assigns a style and returns this control for chaining.</summary>
+                public GLControl SetStyle(GLStyle value)
+                {
+                        Style = value;
+                        return this;
+                }
+
+                /// <summary>Sets one style override on this control and returns it for chaining.</summary>
+                public GLControl SetStyleColor(string key, Color128 color)
+                {
+                        if (Style == null) Style = new GLStyle();
+                        Style.Set(key, color);
+                        return this;
+                }
+
+                /// <summary>
+                /// Resolves a colour from this control's style, ancestor styles, the global
+                /// theme style, then the supplied theme fallback.
+                /// </summary>
+                protected Color128 StyleColor(string key, Func<Color128> fallback)
+                {
+                        Color128 color;
+                        GLControl current = this;
+                        while (current != null)
+                        {
+                                if (current.Style != null && current.Style.TryGet(key, out color)) return color;
+                                current = current.Parent;
+                        }
+                        if (GLTheme.Style != null && GLTheme.Style.TryGet(key, out color)) return color;
+                        return fallback == null ? new Color128(0f, 0f, 0f, 0f) : fallback();
+                }
+
+                /// <summary>Public form of <see cref="StyleColor"/> for host code.</summary>
+                public Color128 GetStyleColor(string key, Func<Color128> fallback) => StyleColor(key, fallback);
+
                 /// <summary>Whether this control currently holds keyboard focus.</summary>
                 public bool HasFocus => ReferenceEquals(FocusedControl, this);
                 /// <summary>Makes this control the keyboard focus target.</summary>
@@ -295,15 +357,20 @@ namespace LibRender2.Primitives
                 {
                 }
 
+                /// <summary>Draws a rectangular outline with the given thickness.</summary>
+                protected void DrawOutline(Vector2 location, Vector2 size, float thickness, Color128 color)
+                {
+                        if (thickness <= 0f) return;
+                        Renderer.Rectangle.Draw(null, location, new Vector2(size.X, thickness), color);
+                        Renderer.Rectangle.Draw(null, new Vector2(location.X, location.Y + size.Y - thickness), new Vector2(size.X, thickness), color);
+                        Renderer.Rectangle.Draw(null, location, new Vector2(thickness, size.Y), color);
+                        Renderer.Rectangle.Draw(null, new Vector2(location.X + size.X - thickness, location.Y), new Vector2(thickness, size.Y), color);
+                }
+
                 /// <summary>Draws a highlight ring around the control when it holds keyboard focus</summary>
                 protected void DrawFocusRing()
                 {
-                        if (!KeyboardFocused) return;
-                        Color128 c = GLTheme.Accent;
-                        Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), c);
-                        Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + Size.Y - 1f), new Vector2(Size.X, 1f), c);
-                        Renderer.Rectangle.Draw(null, Location, new Vector2(1f, Size.Y), c);
-                        Renderer.Rectangle.Draw(null, new Vector2(Location.X + Size.X - 1f, Location.Y), new Vector2(1f, Size.Y), c);
+                        if (KeyboardFocused) DrawOutline(Location, Size, 1f, GLTheme.Accent);
                 }
 
                 /// <summary>Invoked when this control is adjusted via the keyboard; direction is -1 (decrease) or +1 (increase)</summary>

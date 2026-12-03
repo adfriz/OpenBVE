@@ -8,8 +8,18 @@ namespace LibRender2.Primitives
 	public class GLSectionHeader : GLControl
 	{
 		public string Text = "";
-		public Color128 TextColor = GLTheme.Accent;
-		public Color128 RuleColor = GLTheme.WithAlpha(GLTheme.Icon, 0.25f);
+
+		public Color128 TextColor
+		{
+			get => StyleColor(GLStyleKey.SectionText, () => GLTheme.Accent);
+			set => SetStyleColor(GLStyleKey.SectionText, value);
+		}
+
+		public Color128 RuleColor
+		{
+			get => StyleColor(GLStyleKey.SectionRule, () => GLTheme.WithAlpha(GLTheme.Icon, 0.25f));
+			set => SetStyleColor(GLStyleKey.SectionRule, value);
+		}
 
 		public GLSectionHeader(BaseRenderer renderer, string text) : base(renderer)
 		{

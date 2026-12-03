@@ -16,18 +16,32 @@ namespace LibRender2.Primitives
                 public float TrackHeight = 18f;
                 public float KnobSize = 14f;
 
-                private Color128? trackColor;
-                private Color128? knobCheckedColor;
-                private Color128? knobUncheckedColor;
-                private Color128? textColor;
-
                 /// <summary>Color for the toggle track background</summary>
-                public Color128 TrackColor { get => trackColor ?? GLTheme.ControlBorder; set => trackColor = value; }
+                public Color128 TrackColor
+                {
+                        get => StyleColor(GLStyleKey.ToggleTrack, () => GLTheme.ControlBorder);
+                        set => SetStyleColor(GLStyleKey.ToggleTrack, value);
+                }
+
                 /// <summary>Color for the toggle knob when checked</summary>
-                public Color128 KnobCheckedColor { get => knobCheckedColor ?? GLTheme.Accent; set => knobCheckedColor = value; }
+                public Color128 KnobCheckedColor
+                {
+                        get => StyleColor(GLStyleKey.ToggleKnobChecked, () => GLTheme.Accent);
+                        set => SetStyleColor(GLStyleKey.ToggleKnobChecked, value);
+                }
+
                 /// <summary>Color for the toggle knob when unchecked</summary>
-                public Color128 KnobUncheckedColor { get => knobUncheckedColor ?? GLTheme.DimmedText; set => knobUncheckedColor = value; }
-                public Color128 TextColor { get => textColor ?? GLTheme.Text; set => textColor = value; }
+                public Color128 KnobUncheckedColor
+                {
+                        get => StyleColor(GLStyleKey.ToggleKnobUnchecked, () => GLTheme.DimmedText);
+                        set => SetStyleColor(GLStyleKey.ToggleKnobUnchecked, value);
+                }
+
+                public Color128 TextColor
+                {
+                        get => StyleColor(GLStyleKey.ToggleText, () => GLTheme.Text);
+                        set => SetStyleColor(GLStyleKey.ToggleText, value);
+                }
 
                 public GLToggle(BaseRenderer renderer) : base(renderer)
                 {

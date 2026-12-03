@@ -19,8 +19,11 @@ namespace LibRender2.Primitives
 		/// <summary>Which artwork to show</summary>
 		public bool UseAlternate;
 		/// <summary>Colour multiplier applied to the artwork</summary>
-		private Color128? tint;
-		public Color128 Tint { get => tint ?? GLTheme.Icon; set => tint = value; }
+		public Color128 Tint
+		{
+			get => StyleColor(GLStyleKey.IconTint, () => GLTheme.Icon);
+			set => SetStyleColor(GLStyleKey.IconTint, value);
+		}
 		/// <summary>Whether a subtle background is drawn behind the icon on hover/press</summary>
 		public bool DrawHoverBackground;
 		/// <summary>Corner radius of that hover background</summary>

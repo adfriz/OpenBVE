@@ -37,9 +37,12 @@ namespace LibRender2.Primitives
 		public bool ZebraStriping = false;
 		/// <summary>Index parity of the first striped row.</summary>
 		public int StripeStartIndex = 0;
-		private Color128? stripeColor;
 		/// <summary>Tint for alternating rows; follows the active theme until overridden.</summary>
-		public Color128 StripeColor { get => stripeColor ?? GLTheme.RowStripe; set => stripeColor = value; }
+		public Color128 StripeColor
+		{
+			get => StyleColor(GLStyleKey.RowStripe, () => GLTheme.RowStripe);
+			set => SetStyleColor(GLStyleKey.RowStripe, value);
+		}
 
 		public override bool HandlesMouseWheel => true;
 

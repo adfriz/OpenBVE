@@ -16,15 +16,29 @@ namespace LibRender2.Primitives
 		public bool Checked;
 		public EventHandler OnCheckedChanged;
 
-		private Color128? boxColor;
-		private Color128? checkColor;
-		private Color128? borderColor;
-		private Color128? textColor;
+		public Color128 BoxColor
+		{
+			get => StyleColor(GLStyleKey.CheckBoxBox, () => GLTheme.ControlBackground);
+			set => SetStyleColor(GLStyleKey.CheckBoxBox, value);
+		}
 
-		public Color128 BoxColor { get => boxColor ?? GLTheme.ControlBackground; set => boxColor = value; }
-		public Color128 CheckColor { get => checkColor ?? GLTheme.Accent; set => checkColor = value; }
-		public Color128 BorderColor { get => borderColor ?? GLTheme.ControlBorder; set => borderColor = value; }
-		public Color128 TextColor { get => textColor ?? GLTheme.Text; set => textColor = value; }
+		public Color128 CheckColor
+		{
+			get => StyleColor(GLStyleKey.CheckBoxCheck, () => GLTheme.Accent);
+			set => SetStyleColor(GLStyleKey.CheckBoxCheck, value);
+		}
+
+		public Color128 BorderColor
+		{
+			get => StyleColor(GLStyleKey.CheckBoxBorder, () => GLTheme.ControlBorder);
+			set => SetStyleColor(GLStyleKey.CheckBoxBorder, value);
+		}
+
+		public Color128 TextColor
+		{
+			get => StyleColor(GLStyleKey.CheckBoxText, () => GLTheme.Text);
+			set => SetStyleColor(GLStyleKey.CheckBoxText, value);
+		}
 
 		/// <summary>Sets a width that fits the label without clipping.</summary>
 		public void AutoSize()

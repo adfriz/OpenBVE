@@ -14,22 +14,48 @@ namespace LibRender2.Primitives
                 /// <summary>Minimum space kept on each side of a truncated label.</summary>
                 public float TextPadding = 4f;
 
-                private Color128? normalColor;
-                private Color128? hoverColor;
-                private Color128? pressColor;
-                private Color128? checkedColor;
-                private Color128? disabledColor;
-                private Color128? borderColor;
-                private Color128? textColor;
+                /// <summary>Defaults to the active theme and follows palette changes until overridden.</summary>
+                public Color128 NormalColor
+                {
+                        get => StyleColor(GLStyleKey.ButtonNormal, () => GLTheme.Accent);
+                        set => SetStyleColor(GLStyleKey.ButtonNormal, value);
+                }
 
-                /// <summary>Defaults to the active theme and follows palette changes until explicitly set.</summary>
-                public Color128 NormalColor { get => normalColor ?? GLTheme.Accent; set => normalColor = value; }
-                public Color128 HoverColor { get => hoverColor ?? GLTheme.AccentHover; set => hoverColor = value; }
-                public Color128 PressColor { get => pressColor ?? GLTheme.AccentPress; set => pressColor = value; }
-                public Color128 CheckedColor { get => checkedColor ?? GLTheme.AccentPress; set => checkedColor = value; }
-                public Color128 DisabledColor { get => disabledColor ?? GLTheme.DisabledColor; set => disabledColor = value; }
-                public Color128 BorderColor { get => borderColor ?? GLTheme.ControlBorder; set => borderColor = value; }
-                public Color128 TextColor { get => textColor ?? GLTheme.Text; set => textColor = value; }
+                public Color128 HoverColor
+                {
+                        get => StyleColor(GLStyleKey.ButtonHover, () => GLTheme.AccentHover);
+                        set => SetStyleColor(GLStyleKey.ButtonHover, value);
+                }
+
+                public Color128 PressColor
+                {
+                        get => StyleColor(GLStyleKey.ButtonPress, () => GLTheme.AccentPress);
+                        set => SetStyleColor(GLStyleKey.ButtonPress, value);
+                }
+
+                public Color128 CheckedColor
+                {
+                        get => StyleColor(GLStyleKey.ButtonChecked, () => GLTheme.AccentPress);
+                        set => SetStyleColor(GLStyleKey.ButtonChecked, value);
+                }
+
+                public Color128 DisabledColor
+                {
+                        get => StyleColor(GLStyleKey.ButtonDisabled, () => GLTheme.DisabledColor);
+                        set => SetStyleColor(GLStyleKey.ButtonDisabled, value);
+                }
+
+                public Color128 BorderColor
+                {
+                        get => StyleColor(GLStyleKey.ButtonBorder, () => GLTheme.ControlBorder);
+                        set => SetStyleColor(GLStyleKey.ButtonBorder, value);
+                }
+
+                public Color128 TextColor
+                {
+                        get => StyleColor(GLStyleKey.ButtonText, () => GLTheme.Text);
+                        set => SetStyleColor(GLStyleKey.ButtonText, value);
+                }
                 public float BorderThickness = 1f;
                 public bool Flat = false;
 
@@ -54,8 +80,11 @@ namespace LibRender2.Primitives
                 /// <summary>Softness of the drop shadow, in pixels.</summary>
                 public float ShadowBlur = 4f;
 
-                private Color128? shadowColor;
-                public Color128 ShadowColor { get => shadowColor ?? GLTheme.ShadowColor; set => shadowColor = value; }
+                public Color128 ShadowColor
+                {
+                        get => StyleColor(GLStyleKey.ButtonShadow, () => GLTheme.ShadowColor);
+                        set => SetStyleColor(GLStyleKey.ButtonShadow, value);
+                }
 
                 /// <summary>When true, activation toggles Checked instead of firing once.</summary>
                 public bool ToggleMode = false;

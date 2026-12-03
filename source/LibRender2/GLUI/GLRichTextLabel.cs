@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using LibRender2.Text;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
@@ -33,7 +32,13 @@ namespace LibRender2.Primitives
 		private float lastWidth = -1f;
 
 		public OpenGlFont Font;
-		public Color128 DefaultColor = GLTheme.Text;
+
+		public Color128 DefaultColor
+		{
+			get => StyleColor(GLStyleKey.RichTextDefault, () => GLTheme.Text);
+			set => SetStyleColor(GLStyleKey.RichTextDefault, value);
+		}
+
 		public bool BbCodeEnabled = true;
 		public float Padding = 4f;
 		public float LineGap = 2f;
@@ -171,7 +176,7 @@ namespace LibRender2.Primitives
 					if (lower.StartsWith("color=", StringComparison.Ordinal))
 					{
 						Color128 parsedColor;
-						if (TryParseColor(tag.Substring(6), out parsedColor))
+						if (GLTextUtils.TryParseColorHex(tag.Substring(6), out parsedColor))
 						{
 							colors.Push(currentColor);
 							currentColor = parsedColor;
@@ -191,23 +196,6 @@ namespace LibRender2.Primitives
 		{
 			if (string.IsNullOrEmpty(value)) return;
 			target.Add(new Span { Text = value, Color = color });
-		}
-
-		private static bool TryParseColor(string value, out Color128 color)
-		{
-			color = Color128.White;
-			string hex = (value ?? string.Empty).Trim();
-			if (hex.StartsWith("#", StringComparison.Ordinal)) hex = hex.Substring(1);
-			if (hex.Length == 6) hex = "FF" + hex;
-			if (hex.Length != 8) return false;
-
-			byte a, r, g, b;
-			if (!byte.TryParse(hex.Substring(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out a)) return false;
-			if (!byte.TryParse(hex.Substring(2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out r)) return false;
-			if (!byte.TryParse(hex.Substring(4, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out g)) return false;
-			if (!byte.TryParse(hex.Substring(6, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out b)) return false;
-			color = new Color128(r / 255f, g / 255f, b / 255f, a / 255f);
-			return true;
 		}
 
 		public override void Draw()

@@ -10,17 +10,20 @@ namespace LibRender2.Primitives
 	/// </summary>
 	public class GLReferenceRect : GLControl
 	{
-		private Color128? borderColor;
-
 		public Color128 BorderColor
 		{
-			get => borderColor ?? GLTheme.Accent;
-			set => borderColor = value;
+			get => StyleColor(GLStyleKey.ReferenceBorder, () => GLTheme.Accent);
+			set => SetStyleColor(GLStyleKey.ReferenceBorder, value);
 		}
 
 		public float BorderThickness = 1f;
 		public bool DrawName = false;
-		public Color128 TextColor = GLTheme.Text;
+
+		public Color128 TextColor
+		{
+			get => StyleColor(GLStyleKey.ReferenceText, () => GLTheme.Text);
+			set => SetStyleColor(GLStyleKey.ReferenceText, value);
+		}
 
 		public GLReferenceRect(BaseRenderer renderer) : base(renderer)
 		{
@@ -35,13 +38,8 @@ namespace LibRender2.Primitives
 			float t = BorderThickness;
 			float x = (float)Location.X;
 			float y = (float)Location.Y;
-			float right = (float)(Location.X + Size.X);
-			float bottom = (float)(Location.Y + Size.Y);
 
-			Renderer.Rectangle.Draw(null, new Vector2(x, y), new Vector2(Size.X, t), BorderColor);
-			Renderer.Rectangle.Draw(null, new Vector2(x, bottom - t), new Vector2(Size.X, t), BorderColor);
-			Renderer.Rectangle.Draw(null, new Vector2(x, y), new Vector2(t, Size.Y), BorderColor);
-			Renderer.Rectangle.Draw(null, new Vector2(right - t, y), new Vector2(t, Size.Y), BorderColor);
+			DrawOutline(new Vector2(x, y), Size, t, BorderColor);
 
 			if (!DrawName || string.IsNullOrEmpty(Name)) return;
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Name,

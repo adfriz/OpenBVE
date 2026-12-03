@@ -7,8 +7,11 @@ namespace LibRender2.Primitives
 	public class GLDivider : GLControl
 	{
 		/// <summary>Line colour. Defaults to a faint tint of the shared icon colour.</summary>
-		private Color128? color;
-		public Color128 Color { get => color ?? GLTheme.WithAlpha(GLTheme.Icon, 0.18f); set => color = value; }
+		public Color128 Color
+		{
+			get => StyleColor(GLStyleKey.Divider, () => GLTheme.WithAlpha(GLTheme.Icon, 0.18f));
+			set => SetStyleColor(GLStyleKey.Divider, value);
+		}
 		/// <summary>Thickness of the line in pixels.</summary>
 		public float Thickness = 1f;
 
