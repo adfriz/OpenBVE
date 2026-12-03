@@ -85,12 +85,13 @@ namespace LibRender2.Primitives
 			chevron.OnClick += (s, e) => SetCollapsed(!Collapsed);
 			header.Children.Add(chevron);
 
-			var name = new Label(renderer, title)
+			var name = new GLLabel(renderer)
 			{
+				Text = title,
 				BackgroundColor = new Color128(0f, 0f, 0f, 0f),
 				Size = new Vector2(220f, GLTheme.RowHeight)
 			};
-			header.Children.Add(name);
+			header.AddChild(name);
 
 			Children.Add(header);
 		}

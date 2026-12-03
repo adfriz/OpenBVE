@@ -11,6 +11,46 @@ namespace LibRender2.Primitives
                 {
                 }
 
+                /// <summary>Adds a child and returns it, so a UI tree can be built in one expression.</summary>
+                public T Add<T>(T child) where T : GLControl
+                {
+                        if (child == null) throw new System.ArgumentNullException(nameof(child));
+                        Children.Add(child);
+                        return child;
+                }
+
+                /// <summary>Godot-style alias for <see cref="Add{T}"/>.</summary>
+                public T AddChild<T>(T child) where T : GLControl
+                {
+                        return Add(child);
+                }
+
+                /// <summary>Adds several children and returns this container for chaining.</summary>
+                public GLContainer AddRange(params GLControl[] children)
+                {
+                        if (children == null) return this;
+                        for (int i = 0; i < children.Length; i++) Add(children[i]);
+                        return this;
+                }
+
+                /// <summary>Removes a child from this container.</summary>
+                public bool Remove(GLControl child)
+                {
+                        return child != null && Children.Remove(child);
+                }
+
+                /// <summary>
+                /// Applies a computed rect to a child, mirroring Godot's Container.fit_child_in_rect.
+                /// Intended for custom container implementations.
+                /// </summary>
+                protected void FitChild(GLControl child, Vector2 location, Vector2 size)
+                {
+                        if (child == null) return;
+                        child.Location = location;
+                        child.Size = size;
+                        child.PerformLayout();
+                }
+
                 /// <summary>Whether this container should clip child rendering to its own bounds</summary>
                 public bool ClipChildren = false;
 

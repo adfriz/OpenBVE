@@ -68,6 +68,13 @@ namespace LibRender2.Primitives
                 public GLSizeFlag SizeFlagVertical = GLSizeFlag.None;
                 /// <summary>Share of extra space this control takes when several siblings expand.</summary>
                 public float StretchRatio = 1f;
+                /// <summary>Sets the box-container size flags in one call.</summary>
+                public GLControl SetSizeFlags(GLSizeFlag horizontal, GLSizeFlag vertical)
+                {
+                        SizeFlagHorizontal = horizontal;
+                        SizeFlagVertical = vertical;
+                        return this;
+                }
                 /// <summary>The width this control needs to display its content without clipping</summary>
                 public virtual float DesiredWidth => (float)Size.X;
                 /// <summary>Whether the control is currently selected by the mouse</summary>
@@ -76,12 +83,33 @@ namespace LibRender2.Primitives
                 public EventHandler OnClick;
                 /// <summary>Whether the control is currently visible</summary>
                 public bool IsVisible;
+                /// <summary>Alias for <see cref="IsVisible"/>, matching Godot's Control.visible.</summary>
+                public bool Visible
+                {
+                        get => IsVisible;
+                        set => IsVisible = value;
+                }
                 /// <summary>Whether the control is currently being pressed</summary>
                 public bool IsPressed;
                 /// <summary>Whether the control supports clipping to its parent bounds</summary>
                 public bool ClipToParent = true;
                 /// <summary>The currently globally focused control for keyboard input</summary>
                 public static GLControl FocusedControl;
+                /// <summary>Godot-style node name, useful for lookup and diagnostics.</summary>
+                public string Name;
+                /// <summary>Whether this control currently holds keyboard focus.</summary>
+                public bool HasFocus => ReferenceEquals(FocusedControl, this);
+                /// <summary>Makes this control the keyboard focus target.</summary>
+                public GLControl GrabFocus()
+                {
+                        FocusedControl = this;
+                        return this;
+                }
+                /// <summary>Releases focus when this control owns it.</summary>
+                public void ReleaseFocus()
+                {
+                        if (ReferenceEquals(FocusedControl, this)) FocusedControl = null;
+                }
 
                 /// <summary>Whether the control is currently enabled for mouse and keyboard interaction</summary>
                 public bool Enabled = true;
@@ -140,6 +168,7 @@ namespace LibRender2.Primitives
                 protected GLControl(BaseRenderer renderer)
                 {
                         Renderer = renderer;
+                        Name = GetType().Name;
                 }
 
                 /// <summary>Draws the control</summary>

@@ -20,7 +20,7 @@ namespace LibRender2.Primitives
 			=> new GLVBoxContainer(renderer) { Spacing = spacing };
 
 		/// <summary>Lets a child of a horizontal box take a share of the spare width.</summary>
-		public static T ExpandHorizontal<T>(T control, float ratio = 1f) where T : GLControl
+		public static T ExpandHorizontal<T>(this T control, float ratio = 1f) where T : GLControl
 		{
 			if (control.MinSize.X <= 0.0) control.MinSize = new Vector2(control.Size.X, control.MinSize.Y);
 			control.SizeFlagHorizontal = GLSizeFlag.Expand;
@@ -29,7 +29,7 @@ namespace LibRender2.Primitives
 		}
 
 		/// <summary>Lets a child of a vertical box take a share of the spare height.</summary>
-		public static T ExpandVertical<T>(T control, float ratio = 1f) where T : GLControl
+		public static T ExpandVertical<T>(this T control, float ratio = 1f) where T : GLControl
 		{
 			if (control.MinSize.Y <= 0.0) control.MinSize = new Vector2(control.MinSize.X, control.Size.Y);
 			control.SizeFlagVertical = GLSizeFlag.Expand;
@@ -38,14 +38,14 @@ namespace LibRender2.Primitives
 		}
 
 		/// <summary>Makes a child of a horizontal box fill the available height.</summary>
-		public static T FillHorizontal<T>(T control) where T : GLControl
+		public static T FillHorizontal<T>(this T control) where T : GLControl
 		{
 			control.SizeFlagVertical = GLSizeFlag.Fill;
 			return control;
 		}
 
 		/// <summary>Makes a child of a vertical box fill the available width.</summary>
-		public static T FillVertical<T>(T control) where T : GLControl
+		public static T FillVertical<T>(this T control) where T : GLControl
 		{
 			control.SizeFlagHorizontal = GLSizeFlag.Fill;
 			return control;
@@ -190,16 +190,46 @@ namespace LibRender2.Primitives
 		public static GLAnchorRoot Root(BaseRenderer renderer) => new GLAnchorRoot(renderer);
 
 		/// <summary>Pins a control to fractional parent edges with pixel margins.</summary>
-		public static T Anchor<T>(T control, float left, float top, float right, float bottom) where T : GLControl
+		public static T Anchor<T>(this T control, float left, float top, float right, float bottom) where T : GLControl
 		{
 			control.SetAnchors(left, top, right, bottom);
 			return control;
 		}
 
-		public static T Anchor<T>(T control, float left, float top, float right, float bottom,
+		public static T Anchor<T>(this T control, float left, float top, float right, float bottom,
 			float marginLeft, float marginTop, float marginRight, float marginBottom) where T : GLControl
 		{
 			control.SetAnchors(left, top, right, bottom, marginLeft, marginTop, marginRight, marginBottom);
+			return control;
+		}
+
+		/// <summary>Fills the parent with an optional inset, like Godot's full-rect preset.</summary>
+		public static T FullRect<T>(this T control, float margin = 0f) where T : GLControl
+		{
+			control.SetAnchors(0f, 0f, 1f, 1f, margin, margin, -margin, -margin);
+			return control;
+		}
+
+		/// <summary>Centres the control in its parent while keeping its current size.</summary>
+		public static T Center<T>(this T control) where T : GLControl
+		{
+			float halfWidth = (float)(control.Size.X * 0.5);
+			float halfHeight = (float)(control.Size.Y * 0.5);
+			control.SetAnchors(0.5f, 0.5f, 0.5f, 0.5f, -halfWidth, -halfHeight, halfWidth, halfHeight);
+			return control;
+		}
+
+		/// <summary>Sets both box-container size flags in one call.</summary>
+		public static T SizeFlags<T>(this T control, GLSizeFlag horizontal, GLSizeFlag vertical) where T : GLControl
+		{
+			control.SetSizeFlags(horizontal, vertical);
+			return control;
+		}
+
+		/// <summary>Sets a Godot-style node name and returns the control.</summary>
+		public static T Named<T>(this T control, string name) where T : GLControl
+		{
+			control.Name = name ?? string.Empty;
 			return control;
 		}
 

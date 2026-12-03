@@ -20,7 +20,7 @@ namespace LibRender2.Primitives
 			var text = new GLLabel(renderer) { Text = label };
 			// Keep the measured width so long labels never overflow
 			text.Size = new Vector2(Math.Max(GLTextUtils.MeasureWidth(text.Font, label), 24f), GLTheme.RowHeight);
-			row.Children.Add(text);
+			row.AddChild(text);
 			return row;
 		}
 
@@ -29,7 +29,7 @@ namespace LibRender2.Primitives
 		{
 			var toggle = GLUI.Toggle(renderer, value);
 			toggle.ValueChanged += changed;
-			row.Children.Add(toggle);
+			row.AddChild(toggle);
 			return toggle;
 		}
 
@@ -38,7 +38,7 @@ namespace LibRender2.Primitives
 		{
 			var dropdown = GLUI.Dropdown(renderer, items, selected);
 			dropdown.SelectionChanged += changed;
-			row.Children.Add(dropdown);
+			row.AddChild(dropdown);
 			return dropdown;
 		}
 
@@ -47,7 +47,7 @@ namespace LibRender2.Primitives
 		{
 			var slider = GLUI.Slider(renderer, value, minimum, maximum, format);
 			slider.ValueChanged += changed;
-			row.Children.Add(slider);
+			row.AddChild(slider);
 			return slider;
 		}
 

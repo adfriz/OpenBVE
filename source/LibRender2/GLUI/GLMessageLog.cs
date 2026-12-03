@@ -55,9 +55,9 @@ namespace LibRender2.Primitives
 			saveButton.OnClick += (sender, e) => ShowSaveDialog();
 			copyButton = new GLButton(renderer) { Text = "Copy", Size = new Vector2(80f, 26f) };
 			copyButton.OnClick += (sender, e) => CopyToClipboard();
-			Children.Add(logView);
-			Children.Add(saveButton);
-			Children.Add(copyButton);
+			AddChild(logView);
+			AddChild(saveButton);
+			AddChild(copyButton);
 		}
 
 		private GLFileDialog SaveDialog
@@ -68,7 +68,7 @@ namespace LibRender2.Primitives
 				{
 					saveDialog = new GLFileDialog(Renderer);
 					saveDialog.Result += OnSaveResult;
-					Children.Add(saveDialog);
+					AddChild(saveDialog);
 				}
 				return saveDialog;
 			}
@@ -216,17 +216,7 @@ namespace LibRender2.Primitives
 				saveDialog.MouseDown(x, y);
 				return;
 			}
-			if (saveButton.HitTest(x, y))
-			{
-				saveButton.MouseDown(x, y);
-				return;
-			}
-			if (copyButton.HitTest(x, y))
-			{
-				copyButton.MouseDown(x, y);
-				return;
-			}
-			if (logView.HitTest(x, y)) logView.MouseDown(x, y);
+			base.OnContentMouseDown(x, y);
 		}
 
 		protected override void OnContentMouseMove(int x, int y)
@@ -236,16 +226,7 @@ namespace LibRender2.Primitives
 				saveDialog.MouseMove(x, y);
 				return;
 			}
-			UpdateButtonHover(saveButton, x, y);
-			UpdateButtonHover(copyButton, x, y);
-			if (logView.HitTest(x, y) || logView.IsPointerCaptured) logView.MouseMove(x, y);
-			else logView.ClearHover();
-		}
-
-		private static void UpdateButtonHover(GLButton button, int x, int y)
-		{
-			if (button.HitTest(x, y) || button.IsPressed) button.MouseMove(x, y);
-			else button.ClearHover();
+			base.OnContentMouseMove(x, y);
 		}
 
 		protected override void OnContentMouseUp(int x, int y)
@@ -255,15 +236,17 @@ namespace LibRender2.Primitives
 				saveDialog.MouseUp(x, y);
 				return;
 			}
-			saveButton.MouseUp(x, y);
-			copyButton.MouseUp(x, y);
-			logView.MouseUp(x, y);
+			base.OnContentMouseUp(x, y);
 		}
 
 		protected override void OnContentMouseWheel(int delta)
 		{
-			if (HasModalOverlay) saveDialog.MouseWheel(delta);
-			else logView.MouseWheel(delta);
+			if (HasModalOverlay)
+			{
+				saveDialog.MouseWheel(delta);
+				return;
+			}
+			base.OnContentMouseWheel(delta);
 		}
 
 		public override void KeyDown(Key key)

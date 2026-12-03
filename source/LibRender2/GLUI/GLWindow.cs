@@ -71,7 +71,7 @@ namespace LibRender2.Primitives
 			Size = new Vector2(560f, 360f);
 			closeButton = new GLButton(renderer) { Text = "X", Size = new Vector2(TitleHeight - 4f, TitleHeight - 4f) };
 			closeButton.OnClick += (sender, e) => Close();
-			Children.Add(closeButton);
+			AddChild(closeButton);
 		}
 
 		public virtual void Show()
@@ -273,11 +273,31 @@ namespace LibRender2.Primitives
 		/// <summary>Draws derived content between the window frame and its child controls.</summary>
 		protected virtual void DrawContent() { }
 
-		protected virtual void OnContentMouseDown(int x, int y) { }
-		protected virtual void OnContentMouseMove(int x, int y) { }
-		protected virtual void OnContentMouseUp(int x, int y) { }
-		protected virtual void OnContentMouseWheel(int delta) { }
-		protected virtual void OnContentKeyDown(Key key) { }
+		/// <summary>
+		/// Routes content-area input to child controls by default. Override for custom hit testing,
+		/// then call the base implementation to keep normal child handling.
+		/// </summary>
+		protected virtual void OnContentMouseDown(int x, int y)
+		{
+			base.MouseDown(x, y);
+		}
+		protected virtual void OnContentMouseMove(int x, int y)
+		{
+			base.MouseMove(x, y);
+		}
+		protected virtual void OnContentMouseUp(int x, int y)
+		{
+			base.MouseUp(x, y);
+		}
+		protected virtual void OnContentMouseWheel(int delta)
+		{
+			base.MouseWheel(delta);
+		}
+		protected virtual void OnContentKeyDown(Key key)
+		{
+			GLControl focused = FocusedControl;
+			if (focused != null && focused != this && focused.IsVisible) focused.KeyDown(key);
+		}
 
 		public override void MouseDown(int x, int y)
 		{

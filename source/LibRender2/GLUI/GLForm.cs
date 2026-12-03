@@ -21,7 +21,7 @@ namespace LibRender2.Primitives
 		private GLHBoxContainer NewRow(string label)
 		{
 			var row = GLUI.Row(renderer, label);
-			parent.Children.Add(row);
+			parent.AddChild(row);
 			return row;
 		}
 
@@ -29,7 +29,7 @@ namespace LibRender2.Primitives
 		{
 			var row = NewRow(label);
 			var toggle = GLUI.Toggle(renderer, value);
-			row.Children.Add(toggle);
+			row.AddChild(toggle);
 			return new GLBoolField(row, toggle);
 		}
 
@@ -37,7 +37,7 @@ namespace LibRender2.Primitives
 		{
 			var row = NewRow(label);
 			var number = GLUI.Number(renderer, value, minimum, maximum, 1f, format, true);
-			row.Children.Add(number);
+			row.AddChild(number);
 			return new GLIntField(row, number);
 		}
 
@@ -45,7 +45,7 @@ namespace LibRender2.Primitives
 		{
 			var row = NewRow(label);
 			var number = GLUI.Number(renderer, value, minimum, maximum, increment, format);
-			row.Children.Add(number);
+			row.AddChild(number);
 			return new GLFloatField(row, number);
 		}
 
@@ -53,7 +53,7 @@ namespace LibRender2.Primitives
 		{
 			var row = NewRow(label);
 			var dropdown = GLUI.Dropdown(renderer, values, selected, format, fallback);
-			row.Children.Add(dropdown);
+			row.AddChild(dropdown);
 			return new GLEnumField<T>(row, dropdown);
 		}
 
@@ -61,7 +61,7 @@ namespace LibRender2.Primitives
 		{
 			var row = NewRow(label);
 			var dropdown = GLUI.Dropdown(renderer, values, labels, selected, fallback);
-			row.Children.Add(dropdown);
+			row.AddChild(dropdown);
 			return new GLEnumField<T>(row, dropdown);
 		}
 
@@ -74,7 +74,7 @@ namespace LibRender2.Primitives
 		{
 			var row = NewRow(label);
 			var slider = GLUI.Slider(renderer, value, minimum, maximum, format);
-			row.Children.Add(slider);
+			row.AddChild(slider);
 			return new GLSliderField(row, slider);
 		}
 
@@ -82,21 +82,21 @@ namespace LibRender2.Primitives
 		{
 			var row = NewRow(label);
 			var scrub = GLUI.Scrub(renderer, value, minimum, maximum, increment, format, integerOnly);
-			row.Children.Add(scrub);
+			row.AddChild(scrub);
 			return new GLScrubField(row, scrub);
 		}
 
 		public GLDivider AddDivider()
 		{
 			var divider = GLUI.Divider(renderer);
-			parent.Children.Add(divider);
+			parent.AddChild(divider);
 			return divider;
 		}
 
 		public GLSectionHeader AddSection(string title)
 		{
 			var header = GLUI.Section(renderer, title);
-			parent.Children.Add(header);
+			parent.AddChild(header);
 			return header;
 		}
 
@@ -104,7 +104,7 @@ namespace LibRender2.Primitives
 		{
 			var button = GLUI.Button(renderer, text, onClick, toggleMode, checkedValue);
 			button.Size = new Vector2(190f, GLTheme.RowHeight + 6f);
-			parent.Children.Add(button);
+			parent.AddChild(button);
 			return button;
 		}
 	}
