@@ -17,6 +17,12 @@ namespace LibRender2.Primitives
 	/// </summary>
 	public class GLMessageLog : GLWindow
 	{
+		private enum StatusSeverity
+		{
+			Success,
+			Error
+		}
+
 		private const float ButtonRowHeight = 30f;
 
 		private readonly GLButton saveButton;
@@ -25,6 +31,8 @@ namespace LibRender2.Primitives
 		private readonly List<LogMessage> messages = new List<LogMessage>();
 		private GLFileDialog saveDialog;
 		private string status = string.Empty;
+		private StatusSeverity statusSeverity = StatusSeverity.Success;
+		private GLContainer previousFocusRoot;
 
 		/// <summary>
 		/// Host-provided clipboard action. The GLUI window itself is toolkit-independent;
@@ -48,9 +56,13 @@ namespace LibRender2.Primitives
 			logView = new GLLogView(renderer)
 			{
 				IsVisible = true,
-				ZebraStriping = true,
-				BackgroundColor = new Color128(0.05f, 0.06f, 0.07f, 0.12f)
+				ZebraStriping = true
 			};
+			logView.SetThemeBackground(() => StyleColor(GLStyleKey.LogSurface, () => GLTheme.LogSurface));
+			// Resolve row colours on every draw so switching palettes restyles existing messages
+			logView.LineColorResolver = i => i >= 0 && i < messages.Count
+				? ColorFor(messages[i].Type)
+				: StyleColor(GLStyleKey.Text, () => GLTheme.Text);
 			saveButton = new GLButton(renderer) { Text = "Save to file", Size = new Vector2(112f, 26f) };
 			saveButton.OnClick += (sender, e) => ShowSaveDialog();
 			copyButton = new GLButton(renderer) { Text = "Copy", Size = new Vector2(80f, 26f) };
@@ -58,6 +70,52 @@ namespace LibRender2.Primitives
 			AddChild(logView);
 			AddChild(saveButton);
 			AddChild(copyButton);
+			CloseButton.FocusMode = GLFocusMode.All;
+			logView.FocusMode = GLFocusMode.All;
+			saveButton.FocusMode = GLFocusMode.All;
+			copyButton.FocusMode = GLFocusMode.All;
+			UpdateActions();
+		}
+
+		/// <summary>Disables actions which have nothing to act on.</summary>
+		private void UpdateActions()
+		{
+			bool hasMessages = messages.Count > 0;
+			saveButton.Enabled = hasMessages;
+			copyButton.Enabled = hasMessages;
+			if (FocusedControl != null && !FocusedControl.CanFocus) FocusedControl = null;
+			UpdateFocusVisuals();
+		}
+
+		/// <summary>
+		/// Drops the log's keyboard focus when a mouse-down lands outside the focused control.
+		/// Hosts must call this before routing a click, since clicks outside the window never
+		/// reach the log itself.
+		/// </summary>
+		public void ClearFocusOutside(int x, int y)
+		{
+			if (!IsVisible) return;
+			GLControl focused = FocusedControl;
+			if (focused == null || !ReferenceEquals(focused.Root, this) || focused.HitTest(x, y)) return;
+			FocusedControl = null;
+			UpdateFocusVisuals();
+		}
+
+		/// <summary>Sets the persistent footer feedback and its severity token.</summary>
+		private void SetStatus(string message, StatusSeverity severity)
+		{
+			status = message ?? string.Empty;
+			statusSeverity = severity;
+		}
+
+		/// <summary>Keeps the keyboard focus ring in sync with the shared focus target.</summary>
+		private void UpdateFocusVisuals()
+		{
+			List<GLControl> focusable = FocusableControls();
+			for (int i = 0; i < focusable.Count; i++)
+			{
+				focusable[i].KeyboardFocused = ReferenceEquals(focusable[i], FocusedControl);
+			}
 		}
 
 		private GLFileDialog SaveDialog
@@ -93,7 +151,8 @@ namespace LibRender2.Primitives
 					logView.Add(text, ColorFor(message.Type));
 				}
 			}
-			status = string.Empty;
+			SetStatus(string.Empty, StatusSeverity.Success);
+			UpdateActions();
 		}
 
 		private static string TagFor(MessageType type)
@@ -107,14 +166,15 @@ namespace LibRender2.Primitives
 			}
 		}
 
-		private static Color128 ColorFor(MessageType type)
+		/// <summary>Resolves a severity colour through this window's style, then the active palette.</summary>
+		private Color128 ColorFor(MessageType type)
 		{
 			switch (type)
 			{
-				case MessageType.Critical: return new Color128(1f, 0.30f, 0.30f, 1f);
-				case MessageType.Error: return new Color128(1f, 0.48f, 0.48f, 1f);
-				case MessageType.Warning: return new Color128(1f, 0.82f, 0.35f, 1f);
-				default: return new Color128(0.62f, 0.86f, 1f, 1f);
+				case MessageType.Critical: return StyleColor(GLStyleKey.LogCritical, () => GLTheme.LogCritical);
+				case MessageType.Error: return StyleColor(GLStyleKey.LogError, () => GLTheme.LogError);
+				case MessageType.Warning: return StyleColor(GLStyleKey.LogWarning, () => GLTheme.LogWarning);
+				default: return StyleColor(GLStyleKey.LogInfo, () => GLTheme.LogInfo);
 			}
 		}
 
@@ -141,17 +201,17 @@ namespace LibRender2.Primitives
 		{
 			if (CopyHandler == null)
 			{
-				status = "Clipboard unavailable on this host";
+				SetStatus("Clipboard unavailable on this host", StatusSeverity.Error);
 				return;
 			}
 			try
 			{
 				CopyHandler(BuildCopyText());
-				status = "Copied to clipboard";
+				SetStatus("Copied to clipboard", StatusSeverity.Success);
 			}
 			catch (Exception)
 			{
-				status = "Clipboard unavailable on this host";
+				SetStatus("Clipboard unavailable on this host", StatusSeverity.Error);
 			}
 		}
 
@@ -162,7 +222,7 @@ namespace LibRender2.Primitives
 			dialog.Location = new Vector2(-Location.X, -Location.Y);
 			dialog.Show(Directory.GetCurrentDirectory(), "Save message log", GLFileDialogMode.SaveFile, "*.txt");
 			dialog.NameField.GrabFocus();
-			status = string.Empty;
+			SetStatus(string.Empty, StatusSeverity.Success);
 		}
 
 		private void OnSaveResult(object sender, GLDialogResultEventArgs e)
@@ -171,17 +231,30 @@ namespace LibRender2.Primitives
 			try
 			{
 				File.WriteAllText(saveDialog.FileName, BuildSaveText(), Encoding.UTF8);
-				status = "Saved: " + Path.GetFileName(saveDialog.FileName);
+				SetStatus("Saved: " + Path.GetFileName(saveDialog.FileName), StatusSeverity.Success);
 			}
 			catch (Exception ex)
 			{
-				status = "Save failed: " + ex.Message;
+				SetStatus("Save failed: " + ex.Message, StatusSeverity.Error);
 			}
+		}
+
+		public override void Show()
+		{
+			if (!IsVisible) previousFocusRoot = FocusRoot;
+			base.Show();
+			UseAsFocusRoot();
+			UpdateFocusVisuals();
 		}
 
 		public override void Hide()
 		{
+			List<GLControl> focusable = FocusableControls();
 			base.Hide();
+			for (int i = 0; i < focusable.Count; i++) focusable[i].KeyboardFocused = false;
+			if (FocusedControl != null && ReferenceEquals(FocusedControl.Root, this)) FocusedControl = null;
+			if (ReferenceEquals(FocusRoot, this)) FocusRoot = previousFocusRoot;
+			previousFocusRoot = null;
 			if (saveDialog != null) saveDialog.Hide();
 		}
 
@@ -194,6 +267,7 @@ namespace LibRender2.Primitives
 				saveDialog.Size = new Vector2(Renderer.Screen.Width, Renderer.Screen.Height);
 			}
 			base.PerformLayout();
+			UpdateFocusVisuals();
 			float buttonY = (float)(Location.Y + Size.Y - ButtonRowHeight - Margin);
 			saveButton.Location = new Vector2((float)(Location.X + Margin), buttonY);
 			copyButton.Location = new Vector2((float)(Location.X + Margin + saveButton.Size.X + 6f), buttonY);
@@ -204,9 +278,18 @@ namespace LibRender2.Primitives
 		protected override void DrawContent()
 		{
 			if (string.IsNullOrEmpty(status)) return;
-			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, status,
-				new Vector2(copyButton.Location.X + copyButton.Size.X + 16f, Location.Y + Size.Y - ButtonRowHeight - Margin + 6f),
-				TextAlignment.TopLeft, GLTheme.DimmedText);
+			float x = (float)(copyButton.Location.X + copyButton.Size.X + 16f);
+			float maxWidth = (float)(Location.X + Size.X - Margin - x);
+			if (maxWidth <= 0f) return;
+			var font = Renderer.Fonts.NormalFont;
+			string glyph = statusSeverity == StatusSeverity.Success ? "[OK] " : "[!] ";
+			Color128 color = statusSeverity == StatusSeverity.Success
+				? StyleColor(GLStyleKey.LogSuccess, () => GLTheme.LogSuccess)
+				: StyleColor(GLStyleKey.LogError, () => GLTheme.LogError);
+			string text = GLTextUtils.Truncate(font, glyph + status, maxWidth);
+			Renderer.OpenGlString.Draw(font, text,
+				new Vector2(x, Location.Y + Size.Y - ButtonRowHeight - Margin + 6f),
+				TextAlignment.TopLeft, color);
 		}
 
 		protected override void OnContentMouseDown(int x, int y)
@@ -268,6 +351,20 @@ namespace LibRender2.Primitives
 			if (key == Key.Escape)
 			{
 				Hide();
+				return;
+			}
+			if (key == Key.Tab)
+			{
+				KeyboardState keyboard = Keyboard.GetState();
+				bool backwards = keyboard.IsKeyDown(Key.LShift) || keyboard.IsKeyDown(Key.RShift);
+				if (backwards) GLControl.FocusPrevious();
+				else GLControl.FocusNext();
+				UpdateFocusVisuals();
+				return;
+			}
+			if (key == Key.Enter || key == Key.KeypadEnter || key == Key.Space)
+			{
+				if (FocusedControl != null && FocusedControl.IsVisible) FocusedControl.OnActivate();
 				return;
 			}
 			logView.KeyDown(key);

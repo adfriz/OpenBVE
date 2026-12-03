@@ -242,8 +242,19 @@ namespace LibRender2.Primitives
                         }
                 }
 
+                /// <summary>Synchronises press and drag state for this container and its children.</summary>
+                public override void SyncPointer()
+                {
+                        base.SyncPointer();
+                        for (int i = 0; i < Children.Count; i++)
+                        {
+                                if (Children[i].IsVisible) Children[i].SyncPointer();
+                        }
+                }
+
                 public override void MouseMove(int x, int y)
                 {
+                        SyncPointer();
                         if (!IsVisible || !Enabled) return;
                         LastPointerX = x;
                         LastPointerY = y;

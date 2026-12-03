@@ -318,6 +318,18 @@ namespace LibRender2.Primitives
                 }
 
                 /// <summary>
+                /// Clears press and drag state when the mouse-up was missed, e.g. because the
+                /// button was released outside the window. Containers call this on every move.
+                /// </summary>
+                public virtual void SyncPointer()
+                {
+                        if (IsPressed && !OpenTK.Input.Mouse.GetState().IsButtonDown(OpenTK.Input.MouseButton.Left))
+                        {
+                                IsPressed = false;
+                        }
+                }
+
+                /// <summary>
                 /// True while this control is dragging something and must keep receiving mouse
                 /// events even when the pointer leaves its bounds. Containers aggregate this
                 /// from their children so hosts can route input to the right control.
@@ -370,7 +382,8 @@ namespace LibRender2.Primitives
                 /// <summary>Draws a highlight ring around the control when it holds keyboard focus</summary>
                 protected void DrawFocusRing()
                 {
-                        if (KeyboardFocused) DrawOutline(Location, Size, 1f, GLTheme.Accent);
+                        if (KeyboardFocused)
+                                DrawOutline(Location, Size, 2f, StyleColor(GLStyleKey.Focus, () => GLTheme.FocusRing));
                 }
 
                 /// <summary>Invoked when this control is adjusted via the keyboard; direction is -1 (decrease) or +1 (increase)</summary>

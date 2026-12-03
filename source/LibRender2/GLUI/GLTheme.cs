@@ -134,6 +134,18 @@ namespace LibRender2.Primitives
 		public static Color128 ScrollbarTrack => current.ScrollbarTrack;
 		public static Color128 ScrollbarHandle => current.ScrollbarHandle;
 		public static Color128 ShadowColor => current.ShadowColor;
+		public static Color128 FocusRing => current.FocusRing;
+
+		public static Color128 LogSurface => current.LogSurface;
+		public static Color128 LogCritical => current.LogCritical;
+		public static Color128 LogError => current.LogError;
+		public static Color128 LogWarning => current.LogWarning;
+		public static Color128 LogInfo => current.LogInfo;
+		public static Color128 LogSuccess => current.LogSuccess;
+		public static Color128 LogSelection => current.LogSelection;
+		public static Color128 LogSelectionMarker => current.LogSelectionMarker;
+		public static Color128 ScrollbarHandleHover => current.ScrollbarHandleHover;
+		public static Color128 ScrollbarHandlePress => current.ScrollbarHandlePress;
 		public static float BackdropBlur => current.BackdropBlur;
 		public static Color128 FrostTint => current.FrostTint;
 		public static float FrostNoise => current.FrostNoise;

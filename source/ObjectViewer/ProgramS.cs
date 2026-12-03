@@ -285,6 +285,9 @@ namespace ObjectViewer {
 
 		internal static void MouseEvent(object sender, MouseButtonEventArgs e)
 	    {
+			if (MessageLog != null && MessageLog.IsVisible && e.IsPressed) MessageLog.SyncPointer();
+			// Clicks outside the log cannot reach it, so let it drop any stale keyboard focus
+			if (MessageLog != null && MessageLog.IsVisible && e.IsPressed) MessageLog.ClearFocusOutside(e.X, e.Y);
 			// The log is an overlay: clicks on it (or a drag already in progress) never reach the menu or camera.
 			if (MessageLog != null && MessageLog.IsVisible && (MessageLog.HitTest(e.X, e.Y) || MessageLog.IsDragging || MessageLog.HasModalOverlay))
 			{
@@ -361,6 +364,14 @@ namespace ObjectViewer {
 	    {
 	        if (MouseButton == 0 || Renderer.CurrentInterface != InterfaceType.Normal) return;
 	        CurrentMouseState = Mouse.GetState();
+	        // A mouse-up can be consumed by the log overlay, leaving the cached camera button set.
+	        if (!CurrentMouseState.IsButtonDown(OpenTK.Input.MouseButton.Left) &&
+	            !CurrentMouseState.IsButtonDown(OpenTK.Input.MouseButton.Right) &&
+	            !CurrentMouseState.IsButtonDown(OpenTK.Input.MouseButton.Middle))
+	        {
+	            MouseButton = 0;
+	            return;
+	        }
 	        if (CurrentMouseState != PreviousMouseState)
 	        {
 	            if (MouseButton == 1)
@@ -1381,7 +1392,8 @@ namespace ObjectViewer {
 				MessageLog.KeyDown(e.Key);
 				if (MessageLog.HasModalOverlay) return;
 				if (e.Key == Key.Escape || e.Key == Key.Up || e.Key == Key.Down || e.Key == Key.Left || e.Key == Key.Right ||
-				    e.Key == Key.PageUp || e.Key == Key.PageDown || e.Key == Key.Home || e.Key == Key.End)
+				    e.Key == Key.PageUp || e.Key == Key.PageDown || e.Key == Key.Home || e.Key == Key.End ||
+				    e.Key == Key.Tab || e.Key == Key.Enter || e.Key == Key.KeypadEnter || e.Key == Key.Space)
 				{
 					return;
 				}

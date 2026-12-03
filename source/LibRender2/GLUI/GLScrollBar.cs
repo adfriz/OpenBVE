@@ -150,6 +150,12 @@ namespace LibRender2.Primitives
 			drag.Begin(x, y, Value);
 		}
 
+		public override void SyncPointer()
+		{
+			drag.SyncButton();
+			base.SyncPointer();
+		}
+
 		public override void MouseMove(int x, int y)
 		{
 			CurrentlySelected = IsOnTrack(x, y);

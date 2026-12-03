@@ -498,6 +498,17 @@ namespace LibRender2.Primitives
                         return true;
                 }
 
+                public override void SyncPointer()
+                {
+                        if ((draggingWheel || draggingSlider) &&
+                            !OpenTK.Input.Mouse.GetState().IsButtonDown(OpenTK.Input.MouseButton.Left))
+                        {
+                                draggingWheel = false;
+                                draggingSlider = false;
+                        }
+                        base.SyncPointer();
+                }
+
                 public override void MouseMove(int x, int y)
                 {
                         if (!IsVisible) return;

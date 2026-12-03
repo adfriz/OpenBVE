@@ -14,16 +14,22 @@ namespace LibRender2.Primitives
 		public float Padding = 6f;
 		public float ScrollbarWidth = 8f;
 		public float HorizontalScrollbarHeight = 8f;
+		/// <summary>Pointer target width for the vertical scrollbar; the drawn track stays ScrollbarWidth.</summary>
+		public float ScrollbarHitWidth = 24f;
+		/// <summary>Pointer target height for the horizontal scrollbar; the drawn track stays HorizontalScrollbarHeight.</summary>
+		public float HorizontalScrollbarHitHeight = 24f;
 
 		private readonly List<string> lines = new List<string>();
 		private readonly List<Color128> lineColors = new List<Color128>();
 		private int scroll;
 		private int selected = -1;
 		private float horizontalScroll;
-		private bool draggingScrollbar;
-		private bool draggingHorizontalScrollbar;
+		private readonly GLDragState verticalDrag = new GLDragState();
+		private readonly GLDragState horizontalDrag = new GLDragState();
+		private bool hoveringScrollbar;
+		private bool hoveringHorizontalScrollbar;
 
-		public override bool IsPointerCaptured => draggingScrollbar || draggingHorizontalScrollbar;
+		public override bool IsPointerCaptured => verticalDrag.Active || horizontalDrag.Active;
 		private float maxLineWidth = -1f;
 
 		public IList<string> Lines => lines;
@@ -32,6 +38,12 @@ namespace LibRender2.Primitives
 
 		/// <summary>Whether the selected line is highlighted.</summary>
 		public bool HighlightSelection = true;
+
+		/// <summary>
+		/// Optional per-line colour provider, evaluated at draw time. Lets a host resolve
+		/// row colours from the active theme instead of freezing them when lines are added.
+		/// </summary>
+		public Func<int, Color128> LineColorResolver;
 
 		/// <summary>Draws alternating row backgrounds, like a spreadsheet's zebra stripes.</summary>
 		public bool ZebraStriping = false;
@@ -201,14 +213,14 @@ namespace LibRender2.Primitives
 		private bool IsOnScrollbar(int x, int y)
 		{
 			return HasVerticalScrollbar &&
-			       x >= Location.X + Size.X - ScrollbarWidth && x <= Location.X + Size.X &&
+			       x >= Location.X + Size.X - ScrollbarHitWidth && x <= Location.X + Size.X &&
 			       y >= Location.Y && y <= Location.Y + ContentHeight;
 		}
 
 		private bool IsOnHorizontalScrollbar(int x, int y)
 		{
 			return NeedsHorizontalScroll &&
-			       y >= Location.Y + Size.Y - HorizontalScrollbarHeight && y <= Location.Y + Size.Y &&
+			       y >= Location.Y + Size.Y - HorizontalScrollbarHitHeight && y <= Location.Y + Size.Y &&
 			       x >= Location.X && x <= Location.X + Size.X - (HasVerticalScrollbar ? ScrollbarWidth : 0f);
 		}
 
@@ -239,7 +251,7 @@ namespace LibRender2.Primitives
 			if (!IsVisible) return;
 			ClampScroll();
 			Renderer.Rectangle.Draw(null, Location, Size, BackgroundColor);
-			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
 			for (int i = scroll; i < lines.Count && i < scroll + VisibleLines; i++)
 			{
 				float y = (float)(Location.Y + Padding + (i - scroll) * LineHeight);
@@ -250,9 +262,16 @@ namespace LibRender2.Primitives
 				}
 				if (HighlightSelection && i == selected)
 				{
-					Renderer.Rectangle.Draw(null, new Vector2(Location.X, y - 1f), new Vector2(Size.X - ScrollbarWidth, LineHeight), GLTheme.ControlHover);
+					// Selection keeps its own token and a shape marker, so it never reads as hover
+					float rowWidth = (float)(Size.X - (HasVerticalScrollbar ? ScrollbarWidth : 0));
+					Renderer.Rectangle.Draw(null, new Vector2(Location.X, y - 1f), new Vector2(rowWidth, LineHeight),
+						StyleColor(GLStyleKey.LogSelection, () => GLTheme.LogSelection));
+					Renderer.Rectangle.Draw(null, new Vector2(Location.X, y - 1f), new Vector2(3f, LineHeight),
+						StyleColor(GLStyleKey.LogSelectionMarker, () => GLTheme.LogSelectionMarker));
 				}
-				Color128 textColor = i < lineColors.Count ? lineColors[i] : GLTheme.Text;
+				Color128 textColor = LineColorResolver != null
+					? LineColorResolver(i)
+					: (i < lineColors.Count ? lineColors[i] : GLTheme.Text);
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, VisibleText(lines[i]),
 					new Vector2(Location.X + Padding, y), TextAlignment.TopLeft, textColor);
 			}
@@ -261,15 +280,24 @@ namespace LibRender2.Primitives
 			DrawFocusRing();
 		}
 
+		private Color128 ScrollbarHandleColor(bool vertical)
+		{
+			bool pressed = vertical ? verticalDrag.Active : horizontalDrag.Active;
+			bool hovered = vertical ? hoveringScrollbar : hoveringHorizontalScrollbar;
+			if (pressed) return StyleColor(GLStyleKey.ScrollBarPress, () => GLTheme.ScrollbarHandlePress);
+			if (hovered) return StyleColor(GLStyleKey.ScrollBarHover, () => GLTheme.ScrollbarHandleHover);
+			return StyleColor(GLStyleKey.ScrollbarHandle, () => GLTheme.ScrollbarHandle);
+		}
+
 		private void DrawScrollbar()
 		{
 			if (lines.Count <= VisibleLines) return;
 			float x = (float)(Location.X + Size.X - ScrollbarWidth);
 			float height = ContentHeight;
-			Renderer.Rectangle.Draw(null, new Vector2(x, Location.Y), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
+			Renderer.Rectangle.Draw(null, new Vector2(x, Location.Y), new Vector2(ScrollbarWidth, height), StyleColor(GLStyleKey.ScrollbarTrack, () => GLTheme.ScrollbarTrack));
 			float handleHeight = System.Math.Max(16f, height * VisibleLines / lines.Count);
 			float handleY = (float)(Location.Y + scroll / (double)System.Math.Max(1, lines.Count - VisibleLines) * (height - handleHeight));
-			Renderer.Rectangle.Draw(null, new Vector2(x, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
+			Renderer.Rectangle.Draw(null, new Vector2(x, handleY), new Vector2(ScrollbarWidth, handleHeight), ScrollbarHandleColor(true));
 		}
 
 		private void DrawHorizontalScrollbar()
@@ -277,10 +305,10 @@ namespace LibRender2.Primitives
 			if (!NeedsHorizontalScroll) return;
 			float y = (float)(Location.Y + Size.Y - HorizontalScrollbarHeight);
 			float trackWidth = (float)(Size.X - (HasVerticalScrollbar ? ScrollbarWidth : 0f));
-			Renderer.Rectangle.Draw(null, new Vector2(Location.X, y), new Vector2(trackWidth, HorizontalScrollbarHeight), GLTheme.ScrollbarTrack);
+			Renderer.Rectangle.Draw(null, new Vector2(Location.X, y), new Vector2(trackWidth, HorizontalScrollbarHeight), StyleColor(GLStyleKey.ScrollbarTrack, () => GLTheme.ScrollbarTrack));
 			float handleWidth = System.Math.Max(24f, trackWidth * TextWidth / System.Math.Max(1f, MaxLineWidth));
 			float handleX = (float)(Location.X + horizontalScroll / System.Math.Max(1f, MaxLineWidth - TextWidth) * (trackWidth - handleWidth));
-			Renderer.Rectangle.Draw(null, new Vector2(handleX, y), new Vector2(handleWidth, HorizontalScrollbarHeight), GLTheme.ScrollbarHandle);
+			Renderer.Rectangle.Draw(null, new Vector2(handleX, y), new Vector2(handleWidth, HorizontalScrollbarHeight), ScrollbarHandleColor(false));
 		}
 
 		public override void MouseDown(int x, int y)
@@ -289,13 +317,13 @@ namespace LibRender2.Primitives
 			FocusedControl = this;
 			if (IsOnHorizontalScrollbar(x, y))
 			{
-				draggingHorizontalScrollbar = true;
+				horizontalDrag.Begin(x, y, 0.0);
 				SetHorizontalFromPointer(x);
 				return;
 			}
 			if (IsOnScrollbar(x, y))
 			{
-				draggingScrollbar = true;
+				verticalDrag.Begin(x, y, 0.0);
 				SetVerticalFromPointer(y);
 				return;
 			}
@@ -307,15 +335,27 @@ namespace LibRender2.Primitives
 			}
 		}
 
+		public override void SyncPointer()
+		{
+			horizontalDrag.SyncButton();
+			verticalDrag.SyncButton();
+			base.SyncPointer();
+		}
+
 		public override void MouseMove(int x, int y)
 		{
+			// A release outside the window never reaches MouseUp, so check the real button state.
+			horizontalDrag.SyncButton();
+			verticalDrag.SyncButton();
 			if (!IsVisible || !Enabled) return;
-			if (draggingHorizontalScrollbar)
+			hoveringHorizontalScrollbar = IsOnHorizontalScrollbar(x, y);
+			hoveringScrollbar = IsOnScrollbar(x, y);
+			if (horizontalDrag.Active)
 			{
 				SetHorizontalFromPointer(x);
 				return;
 			}
-			if (draggingScrollbar)
+			if (verticalDrag.Active)
 			{
 				SetVerticalFromPointer(y);
 			}
@@ -323,8 +363,15 @@ namespace LibRender2.Primitives
 
 		public override void MouseUp(int x, int y)
 		{
-			draggingHorizontalScrollbar = false;
-			draggingScrollbar = false;
+			horizontalDrag.End();
+			verticalDrag.End();
+		}
+
+		public override void ClearHover()
+		{
+			base.ClearHover();
+			hoveringScrollbar = false;
+			hoveringHorizontalScrollbar = false;
 		}
 
 		public override void MouseWheel(int delta)

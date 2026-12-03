@@ -213,6 +213,12 @@ namespace LibRender2.Primitives
                         base.MouseDown(x, y);
                 }
 
+                public override void SyncPointer()
+                {
+                        drag.SyncButton();
+                        base.SyncPointer();
+                }
+
                 public override void MouseMove(int x, int y)
                 {
                         if (!IsVisible || !Enabled) return;

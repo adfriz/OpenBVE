@@ -654,6 +654,9 @@ namespace RouteViewer
 
 		internal static void MouseEvent(object sender, MouseButtonEventArgs e)
 		{
+			if (MessageLog != null && MessageLog.IsVisible && e.IsPressed) MessageLog.SyncPointer();
+			// Clicks outside the log cannot reach it, so let it drop any stale keyboard focus
+			if (MessageLog != null && MessageLog.IsVisible && e.IsPressed) MessageLog.ClearFocusOutside(e.X, e.Y);
 			// The log is an overlay: clicks on it (or a drag already in progress) never reach the menu or camera.
 			if (MessageLog != null && MessageLog.IsVisible && (MessageLog.HitTest(e.X, e.Y) || MessageLog.IsDragging || MessageLog.HasModalOverlay))
 			{
@@ -719,6 +722,18 @@ namespace RouteViewer
 			if (MouseButton == 0 || Renderer.CurrentInterface != InterfaceType.Normal) return;
 
 			currentMouseState = Mouse.GetState();
+			// A mouse-up can be consumed by the log overlay, leaving the cached camera button set.
+			if (!currentMouseState.IsButtonDown(OpenTK.Input.MouseButton.Left) &&
+			    !currentMouseState.IsButtonDown(OpenTK.Input.MouseButton.Right) &&
+			    !currentMouseState.IsButtonDown(OpenTK.Input.MouseButton.Middle))
+			{
+				MouseButton = 0;
+				Renderer.Camera.AlignmentDirection.Yaw = 0.0;
+				Renderer.Camera.AlignmentDirection.Pitch = 0.0;
+				Renderer.Camera.AlignmentDirection.Position.X = 0.0;
+				Renderer.Camera.AlignmentDirection.Position.Y = 0.0;
+				return;
+			}
 			if (currentMouseState != previousMouseState)
 			{
 				Renderer.Camera.AlignmentDirection.Yaw = 0.0;
@@ -795,7 +810,8 @@ namespace RouteViewer
 				MessageLog.KeyDown(e.Key);
 				if (MessageLog.HasModalOverlay) return;
 				if (e.Key == Key.Escape || e.Key == Key.Up || e.Key == Key.Down || e.Key == Key.Left || e.Key == Key.Right ||
-				    e.Key == Key.PageUp || e.Key == Key.PageDown || e.Key == Key.Home || e.Key == Key.End)
+				    e.Key == Key.PageUp || e.Key == Key.PageDown || e.Key == Key.Home || e.Key == Key.End ||
+				    e.Key == Key.Tab || e.Key == Key.Enter || e.Key == Key.KeypadEnter || e.Key == Key.Space)
 				{
 					return;
 				}

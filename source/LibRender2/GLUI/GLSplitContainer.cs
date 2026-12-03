@@ -110,6 +110,15 @@ namespace LibRender2.Primitives
 			base.MouseDown(x, y);
 		}
 
+		public override void SyncPointer()
+		{
+			if (dragging && !OpenTK.Input.Mouse.GetState().IsButtonDown(OpenTK.Input.MouseButton.Left))
+			{
+				dragging = false;
+			}
+			base.SyncPointer();
+		}
+
 		public override void MouseMove(int x, int y)
 		{
 			if (dragging)

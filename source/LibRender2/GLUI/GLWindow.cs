@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
@@ -13,6 +14,17 @@ namespace LibRender2.Primitives
 	/// </summary>
 	public class GLWindow : GLContainer
 	{
+		/// <summary>Header buttons available on a GL window.</summary>
+		[Flags]
+		public enum GLWindowHeaderButtons
+		{
+			None = 0,
+			Minimize = 1,
+			Maximize = 2,
+			Close = 4,
+			All = Minimize | Maximize | Close
+		}
+
 		[Flags]
 		private enum ResizeEdge
 		{
@@ -29,7 +41,15 @@ namespace LibRender2.Primitives
 		private const float ResizeZone = 6f;
 
 		private readonly GLButton closeButton;
-		private bool dragging;
+		private readonly GLButton maximizeButton;
+		private readonly GLButton minimizeButton;
+		private readonly GLDragState drag = new GLDragState();
+		private GLWindowHeaderButtons headerButtons = GLWindowHeaderButtons.Close;
+		private Vector2 normalLocation;
+		private Vector2 normalSize;
+		private bool maximized;
+		private bool minimized;
+		private readonly Dictionary<GLControl, bool> hiddenWhileMinimized = new Dictionary<GLControl, bool>();
 		private ResizeEdge activeEdges = ResizeEdge.None;
 		private ResizeEdge hoveredEdges = ResizeEdge.None;
 		private double dragOffsetX;
@@ -40,13 +60,32 @@ namespace LibRender2.Primitives
 		private double startBottom;
 		private bool positioned;
 
+		/// <summary>Title bar buttons, exposed for subclasses that need them in focus navigation.</summary>
+		protected GLButton CloseButton => closeButton;
+		protected GLButton MaximizeButton => maximizeButton;
+		protected GLButton MinimizeButton => minimizeButton;
+
 		public string Title = string.Empty;
 		/// <summary>Whether the window can be dragged by its title bar.</summary>
 		public bool Movable = true;
 		/// <summary>Whether the window can be resized by dragging its bottom-right corner.</summary>
 		public bool Resizable = true;
-		/// <summary>Whether the title bar shows a close button.</summary>
-		public bool ShowCloseButton = true;
+		/// <summary>Which standard buttons the title bar shows.</summary>
+		public GLWindowHeaderButtons HeaderButtons
+		{
+			get => headerButtons;
+			set
+			{
+				headerButtons = value;
+				RefreshHeaderButtons();
+			}
+		}
+		/// <summary>Compatibility wrapper for the close-button flag.</summary>
+		public bool ShowCloseButton
+		{
+			get => HasHeaderButton(GLWindowHeaderButtons.Close);
+			set => SetHeaderButton(GLWindowHeaderButtons.Close, value);
+		}
 		/// <summary>Smallest allowed window size.</summary>
 		public Vector2 MinimumSize = new Vector2(320f, 200f);
 		/// <summary>Height reserved below the content area (e.g. a button row).</summary>
@@ -61,7 +100,15 @@ namespace LibRender2.Primitives
 		protected Vector2 ContentSize;
 
 		/// <summary>Whether the window or any child is currently dragging and needs pointer tracking.</summary>
-		public bool IsDragging => dragging || activeEdges != ResizeEdge.None || IsPointerCaptured;
+		public bool IsDragging => drag.Active || IsPointerCaptured;
+
+		public override void SyncPointer()
+		{
+			drag.SyncButton();
+			if (!drag.Active) activeEdges = ResizeEdge.None;
+			base.SyncPointer();
+		}
+
 		/// <summary>Whether the pointer was last seen inside the window. Used to route wheel events.</summary>
 		public bool IsPointerInside => IsVisible && LastPointerX >= 0 && HitTest(LastPointerX, LastPointerY);
 
@@ -69,9 +116,18 @@ namespace LibRender2.Primitives
 		{
 			IsVisible = false;
 			Size = new Vector2(560f, 360f);
-			closeButton = new GLButton(renderer) { Text = "X", Size = new Vector2(TitleHeight - 4f, TitleHeight - 4f) };
+			float buttonSize = System.Math.Max(24f, TitleHeight - 2f);
+			Vector2 buttonExtent = new Vector2(buttonSize, buttonSize);
+			minimizeButton = new GLButton(renderer) { Text = "-", Size = buttonExtent };
+			maximizeButton = new GLButton(renderer) { Text = "[]", Size = buttonExtent };
+			closeButton = new GLButton(renderer) { Text = "X", Size = buttonExtent };
+			minimizeButton.OnClick += (sender, e) => ToggleMinimize();
+			maximizeButton.OnClick += (sender, e) => ToggleMaximize();
 			closeButton.OnClick += (sender, e) => Close();
+			AddChild(minimizeButton);
+			AddChild(maximizeButton);
 			AddChild(closeButton);
+			RefreshHeaderButtons();
 		}
 
 		public virtual void Show()
@@ -91,7 +147,7 @@ namespace LibRender2.Primitives
 		public virtual void Hide()
 		{
 			IsVisible = false;
-			dragging = false;
+			drag.End();
 			activeEdges = ResizeEdge.None;
 			hoveredEdges = ResizeEdge.None;
 			Renderer.SetCursor(OpenTK.MouseCursor.Default);
@@ -107,6 +163,95 @@ namespace LibRender2.Primitives
 		{
 			Hide();
 			Closed?.Invoke(this, EventArgs.Empty);
+		}
+
+		private bool HasHeaderButton(GLWindowHeaderButtons button)
+		{
+			return (headerButtons & button) != 0;
+		}
+
+		private void SetHeaderButton(GLWindowHeaderButtons button, bool visible)
+		{
+			if (visible) headerButtons |= button;
+			else headerButtons &= ~button;
+			RefreshHeaderButtons();
+		}
+
+		private void RefreshHeaderButtons()
+		{
+			minimizeButton.IsVisible = HasHeaderButton(GLWindowHeaderButtons.Minimize);
+			maximizeButton.IsVisible = HasHeaderButton(GLWindowHeaderButtons.Maximize);
+			closeButton.IsVisible = HasHeaderButton(GLWindowHeaderButtons.Close);
+			minimizeButton.Text = minimized ? "+" : "-";
+		}
+
+		private GLButton HeaderButtonAt(int x, int y)
+		{
+			if (HasHeaderButton(GLWindowHeaderButtons.Close) && closeButton.HitTest(x, y)) return closeButton;
+			if (HasHeaderButton(GLWindowHeaderButtons.Maximize) && maximizeButton.HitTest(x, y)) return maximizeButton;
+			if (HasHeaderButton(GLWindowHeaderButtons.Minimize) && minimizeButton.HitTest(x, y)) return minimizeButton;
+			return null;
+		}
+
+		private void SaveNormalBounds()
+		{
+			if (maximized || minimized) return;
+			normalLocation = Location;
+			normalSize = Size;
+		}
+
+		private void RestoreNormalBounds()
+		{
+			if (!maximized && !minimized) return;
+			Location = normalLocation;
+			Size = normalSize;
+			maximized = false;
+			minimized = false;
+			RefreshHeaderButtons();
+			UpdateChildVisibility();
+			ClampToScreen();
+			PerformLayout();
+		}
+
+		private void ToggleMaximize()
+		{
+			RestoreNormalBounds();
+			SaveNormalBounds();
+			Location = new Vector2(0f, 0f);
+			Size = new Vector2(Renderer.Screen.Width, Renderer.Screen.Height);
+			maximized = true;
+			RefreshHeaderButtons();
+			UpdateChildVisibility();
+			PerformLayout();
+		}
+
+		private void ToggleMinimize()
+		{
+			RestoreNormalBounds();
+			SaveNormalBounds();
+			Size = new Vector2(Size.X, TitleHeight);
+			minimized = true;
+			RefreshHeaderButtons();
+			UpdateChildVisibility();
+			PerformLayout();
+		}
+
+		private void UpdateChildVisibility()
+		{
+			if (minimized)
+			{
+				for (int i = 0; i < Children.Count; i++)
+				{
+					GLControl child = Children[i];
+					if (child == minimizeButton || child == maximizeButton || child == closeButton) continue;
+					if (!hiddenWhileMinimized.ContainsKey(child)) hiddenWhileMinimized[child] = child.IsVisible;
+					child.IsVisible = false;
+				}
+				return;
+			}
+			if (hiddenWhileMinimized.Count == 0) return;
+			foreach (KeyValuePair<GLControl, bool> entry in hiddenWhileMinimized) entry.Key.IsVisible = entry.Value;
+			hiddenWhileMinimized.Clear();
 		}
 
 		protected void ClampToScreen()
@@ -126,7 +271,7 @@ namespace LibRender2.Primitives
 
 		private ResizeEdge HitTestEdges(int x, int y)
 		{
-			if (!Resizable || !IsVisible) return ResizeEdge.None;
+			if (!Resizable || !IsVisible || maximized || minimized) return ResizeEdge.None;
 			double left = Location.X;
 			double top = Location.Y;
 			double right = Location.X + Size.X;
@@ -172,9 +317,9 @@ namespace LibRender2.Primitives
 		{
 			OpenTK.MouseCursor cursor = OpenTK.MouseCursor.Default;
 			hoveredEdges = HitTestEdges(x, y);
-			if (ShowCloseButton && closeButton.HitTest(x, y))
+			if (HeaderButtonAt(x, y) != null)
 			{
-				// The close button sits inside the title bar; it must not inherit the move cursor.
+				// Header buttons sit inside the title bar; they must not inherit the move cursor.
 				cursor = OpenTK.MouseCursor.Default;
 				hoveredEdges = ResizeEdge.None;
 			}
@@ -207,8 +352,25 @@ namespace LibRender2.Primitives
 		public override void PerformLayout()
 		{
 			if (!IsVisible) return;
-			closeButton.IsVisible = ShowCloseButton;
-			closeButton.Location = new Vector2((float)(Location.X + Size.X - TitleHeight - 2f), (float)(Location.Y + 2f));
+			RefreshHeaderButtons();
+			UpdateChildVisibility();
+			float buttonSize = (float)closeButton.Size.X;
+			float right = (float)(Location.X + Size.X - 4f);
+			float y = (float)(Location.Y + 2f);
+			if (HasHeaderButton(GLWindowHeaderButtons.Close))
+			{
+				closeButton.Location = new Vector2(right - buttonSize, y);
+				right -= buttonSize + 2f;
+			}
+			if (HasHeaderButton(GLWindowHeaderButtons.Maximize))
+			{
+				maximizeButton.Location = new Vector2(right - buttonSize, y);
+				right -= buttonSize + 2f;
+			}
+			if (HasHeaderButton(GLWindowHeaderButtons.Minimize))
+			{
+				minimizeButton.Location = new Vector2(right - buttonSize, y);
+			}
 			float contentTop = (float)(Location.Y + TitleHeight);
 			float contentBottom = (float)(Location.Y + Size.Y - FooterHeight - Margin);
 			ContentLocation = new Vector2((float)(Location.X + Margin), contentTop);
@@ -258,7 +420,7 @@ namespace LibRender2.Primitives
 				if ((hoveredEdges & ResizeEdge.Top) != 0) Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 3f), highlight);
 				if ((hoveredEdges & ResizeEdge.Bottom) != 0) Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + Size.Y - 3f), new Vector2(Size.X, 3f), highlight);
 			}
-			DrawContent();
+			if (!minimized) DrawContent();
 			base.Draw();
 			DrawFocusRing();
 			if (Resizable)
@@ -304,14 +466,16 @@ namespace LibRender2.Primitives
 			if (!IsVisible || !Enabled) return;
 			LastPointerX = x;
 			LastPointerY = y;
-			if (ShowCloseButton && closeButton.HitTest(x, y))
+			GLButton headerButton = HeaderButtonAt(x, y);
+			if (headerButton != null)
 			{
-				closeButton.MouseDown(x, y);
+				headerButton.MouseDown(x, y);
 				return;
 			}
 			ResizeEdge edges = HitTestEdges(x, y);
 			if (edges != ResizeEdge.None)
 			{
+				drag.Begin(x, y, 0.0);
 				activeEdges = edges;
 				startLeft = Location.X;
 				startTop = Location.Y;
@@ -322,16 +486,18 @@ namespace LibRender2.Primitives
 			}
 			if (Movable && IsOnTitleBar(x, y))
 			{
-				dragging = true;
+				drag.Begin(x, y, 0.0);
 				dragOffsetX = x - Location.X;
 				dragOffsetY = y - Location.Y;
 				return;
 			}
+			if (minimized) return;
 			OnContentMouseDown(x, y);
 		}
 
 		public override void MouseMove(int x, int y)
 		{
+			SyncPointer();
 			if (!IsVisible || !Enabled) return;
 			LastPointerX = x;
 			LastPointerY = y;
@@ -341,19 +507,30 @@ namespace LibRender2.Primitives
 				UpdateCursor(x, y);
 				return;
 			}
-			if (dragging)
+			if (drag.Active)
 			{
 				Location = new Vector2((float)(x - dragOffsetX), (float)(y - dragOffsetY));
 				ClampToScreen();
 				PerformLayout();
 				return;
 			}
-			if (ShowCloseButton)
+			if (HasHeaderButton(GLWindowHeaderButtons.Close))
 			{
 				if (closeButton.HitTest(x, y) || closeButton.IsPressed) closeButton.MouseMove(x, y);
 				else closeButton.ClearHover();
 			}
+			if (HasHeaderButton(GLWindowHeaderButtons.Maximize))
+			{
+				if (maximizeButton.HitTest(x, y) || maximizeButton.IsPressed) maximizeButton.MouseMove(x, y);
+				else maximizeButton.ClearHover();
+			}
+			if (HasHeaderButton(GLWindowHeaderButtons.Minimize))
+			{
+				if (minimizeButton.HitTest(x, y) || minimizeButton.IsPressed) minimizeButton.MouseMove(x, y);
+				else minimizeButton.ClearHover();
+			}
 			UpdateCursor(x, y);
+			if (minimized) return;
 			OnContentMouseMove(x, y);
 		}
 
@@ -361,8 +538,14 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			activeEdges = ResizeEdge.None;
-			dragging = false;
-			if (ShowCloseButton) closeButton.MouseUp(x, y);
+			drag.End();
+			if (HasHeaderButton(GLWindowHeaderButtons.Close) &&
+			    (closeButton.HitTest(x, y) || closeButton.IsPressed)) closeButton.MouseUp(x, y);
+			if (HasHeaderButton(GLWindowHeaderButtons.Maximize) &&
+			    (maximizeButton.HitTest(x, y) || maximizeButton.IsPressed)) maximizeButton.MouseUp(x, y);
+			if (HasHeaderButton(GLWindowHeaderButtons.Minimize) &&
+			    (minimizeButton.HitTest(x, y) || minimizeButton.IsPressed)) minimizeButton.MouseUp(x, y);
+			if (minimized) return;
 			OnContentMouseUp(x, y);
 		}
 
@@ -387,6 +570,8 @@ namespace LibRender2.Primitives
 		{
 			base.ClearHover();
 			closeButton.ClearHover();
+			maximizeButton.ClearHover();
+			minimizeButton.ClearHover();
 		}
 	}
 }

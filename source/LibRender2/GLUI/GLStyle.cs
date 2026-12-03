@@ -59,6 +59,7 @@ namespace LibRender2.Primitives
 		public const string ScrollBarTrack = "ScrollBar.Track";
 		public const string ScrollBarHandle = "ScrollBar.Handle";
 		public const string ScrollBarHover = "ScrollBar.Hover";
+		public const string ScrollBarPress = "ScrollBar.Press";
 
 		public const string PanelBorder = "Panel.Border";
 		public const string PopupBorder = "Popup.Border";
@@ -68,6 +69,15 @@ namespace LibRender2.Primitives
 		public const string ReferenceBorder = "Reference.Border";
 		public const string ReferenceText = "Reference.Text";
 		public const string IconTint = "Icon.Tint";
+
+		public const string LogSurface = "Log.Surface";
+		public const string LogCritical = "Log.Critical";
+		public const string LogError = "Log.Error";
+		public const string LogWarning = "Log.Warning";
+		public const string LogInfo = "Log.Info";
+		public const string LogSuccess = "Log.Success";
+		public const string LogSelection = "Log.Selection";
+		public const string LogSelectionMarker = "Log.Selection.Marker";
 
 		public const string ProgressTrack = "Progress.Track";
 		public const string ProgressFill = "Progress.Fill";

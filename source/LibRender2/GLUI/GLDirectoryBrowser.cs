@@ -327,6 +327,15 @@ namespace LibRender2.Primitives
 			Renderer.Rectangle.Draw(null, new Vector2(x, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
 		}
 
+		public override void SyncPointer()
+		{
+			if (draggingScrollbar && !OpenTK.Input.Mouse.GetState().IsButtonDown(OpenTK.Input.MouseButton.Left))
+			{
+				draggingScrollbar = false;
+			}
+			base.SyncPointer();
+		}
+
 		public override void MouseMove(int x, int y)
 		{
 			if (!IsVisible || !Enabled) return;

@@ -135,7 +135,6 @@ namespace LibRender2.Primitives
                 {
                         if (!IsVisible) return;
                         UpdateState();
-                        if (State != GLButtonState.Disabled) DrawFocusRing();
 
                         Color128 background = StateColor();
                         if (BackgroundAlpha < 1f)
@@ -167,6 +166,8 @@ namespace LibRender2.Primitives
                         Vector2 textPos = new Vector2(Location.X + (Size.X - textSize.X) / 2.0, Location.Y + (Size.Y - textSize.Y) / 2.0);
                         Color128 labelColor = State == GLButtonState.Disabled ? GLTheme.DimmedText : TextColor;
                         Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, label, textPos, TextAlignment.TopLeft, labelColor);
+                        // Draw last so the ring is not covered by the button background
+                        if (State != GLButtonState.Disabled) DrawFocusRing();
                 }
 
                 public override void MouseMove(int x, int y)

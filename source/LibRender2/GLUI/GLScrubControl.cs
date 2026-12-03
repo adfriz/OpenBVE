@@ -186,6 +186,19 @@ namespace LibRender2.Primitives
 				: x > Location.X + Size.X - ArrowWidth && x <= Location.X + Size.X;
 		}
 
+		public override void SyncPointer()
+		{
+			if (dragging && !OpenTK.Input.Mouse.GetState().IsButtonDown(OpenTK.Input.MouseButton.Left))
+			{
+				dragging = false;
+				moved = false;
+				selecting = false;
+				pressedArrow = -1;
+				IsPressed = false;
+			}
+			base.SyncPointer();
+		}
+
 		public override void MouseMove(int x, int y)
 		{
 			if (!IsVisible || !Enabled) return;
