@@ -487,6 +487,38 @@ namespace LibRender2.Menu
 			}
 
 			// Populate Other Tab
+			var themeRow = CreateRow("UI Theme");
+			var themeDropdown = new GLDropdown(Renderer);
+			string[] themeNames = GLTheme.AvailableNames;
+			themeDropdown.Items.AddRange(themeNames);
+			int themeSelection = 0;
+			for (int i = 0; i < themeNames.Length; i++)
+			{
+				if (!string.Equals(themeNames[i], GLTheme.CurrentName, System.StringComparison.OrdinalIgnoreCase)) continue;
+				themeSelection = i;
+				break;
+			}
+			themeDropdown.SelectedIndex = themeSelection;
+			themeDropdown.SelectionChanged += (s, e) =>
+			{
+				if (themeDropdown.SelectedIndex >= 0 && themeDropdown.SelectedIndex < themeNames.Length)
+				{
+					GLTheme.TryUse(themeNames[themeDropdown.SelectedIndex]);
+				}
+			};
+			themeRow.Children.Add(themeDropdown);
+			otherTab.Children.Add(themeRow);
+
+			var blurRow = CreateRow("Backdrop Blur");
+			var blurScrub = GLUI.Scrub(Renderer, GLTheme.BackdropBlur, 0f, 1f, 0.05f, "0.00");
+			blurScrub.ValueChanged += (s, e) =>
+			{
+				GLTheme.Current.BackdropBlur = blurScrub.Value;
+				GLTheme.NotifyChanged();
+			};
+			blurRow.Children.Add(blurScrub);
+			otherTab.Children.Add(blurRow);
+
 			var xParserRow = CreateRow("Use New X Parser");
 			var xParserDropdown = new GLDropdown(Renderer);
 			xParserDropdown.Items.AddRange(new[] { "Original", "NewXParser", "Assimp" });

@@ -195,6 +195,8 @@ namespace ObjectViewer.Graphics
 			// full-screen effects such as the kaleidoscope warp the interface as well,
 			// leaving the user unable to see or click the switch that disables them.
 			EndFrame();
+			// Capture the presented scene before UI draws so frosted panels have a backdrop.
+			GLBackdropBlur.Capture(this);
 
             ResetOpenGlState();
 			OptionLighting = false;

@@ -157,6 +157,8 @@ namespace RouteViewer
                 Program.Renderer.BeginFrame();
                 Program.Renderer.RenderScene(elapsed);
                 Program.Renderer.EndFrame();
+                // Capture the presented scene before UI draws so frosted panels have a backdrop.
+                LibRender2.Primitives.GLBackdropBlur.Capture(Program.Renderer);
                 // RenderOverlayUI also runs the upscaler's EndScene(); it must be
                 // inside the guard or the empty scene still presents as white.
                 Program.Renderer.RenderOverlayUI(elapsed);

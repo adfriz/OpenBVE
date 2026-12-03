@@ -410,6 +410,8 @@ namespace OpenBve.Graphics
 			// Present the composed scene before the HUD/menu. Post-processing must never
 			// distort the interface, including effects that cover the whole screen.
 			EndFrame();
+			// Capture the presented scene before the HUD/menu so frosted panels have a backdrop.
+			LibRender2.Primitives.GLBackdropBlur.Capture(this);
 
 			// render overlays
 			ResetOpenGlState();

@@ -121,8 +121,13 @@ namespace LibRender2.Primitives
 			if (!IsVisible) return;
 			PerformLayout();
 			Renderer.Rectangle.Draw(null, Location, Size, new Color128(0f, 0f, 0f, 0.65f));
-			Renderer.Rectangle.DrawRounded(null, panelLocation, panelSize, 6f, GLTheme.PanelBackground);
-			Renderer.Rectangle.Draw(null, panelLocation, new Vector2(panelSize.X, 1f), GLTheme.ControlBorder);
+			float radius = GLTheme.PanelRadius;
+			Color128 panel = GLTheme.PanelBackground;
+			panel.A *= GLTheme.PanelOpacity;
+			Renderer.Rectangle.DrawShadow(panelLocation, panelSize, radius, GLTheme.ShadowColor,
+				GLTheme.ShadowOffsetX, GLTheme.ShadowOffsetY, GLTheme.ShadowBlur, GLTheme.ShadowAlpha);
+			Renderer.Rectangle.DrawStyled(null, panelLocation, panelSize, radius, panel, GLTheme.PanelGradient,
+				new Vector2(0f, GLTheme.GradientStrength), GLTheme.ControlBorder, GLTheme.PanelBorderWidth);
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Title,
 				new Vector2(panelLocation.X + 12f, panelLocation.Y + 14f), TextAlignment.TopLeft, GLTheme.Accent);
 			base.Draw();

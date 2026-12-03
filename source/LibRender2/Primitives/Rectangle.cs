@@ -184,7 +184,94 @@ namespace LibRender2.Primitives
 			Shader.SetCorners(Vector4.Zero);
 		}
 
-		private void DrawWithShader(Texture texture, Vector2 point, Vector2 size, Color128? color, Vector2 coordinates, OpenGlTextureWrapMode? wrapMode = null)
+		/// <summary>Draws a rectangle from a raw OpenGL texture name, bypassing the texture manager.</summary>
+		public void DrawRaw(int textureName, Vector2 point, Vector2 size, float radius, Color128 color,
+			Vector2? textureOffset = null, Vector2? textureScale = null)
+		{
+			if (Shader == null || textureName == 0) return;
+			Shader.Activate();
+			// Bind explicitly to unit 0 and point the sampler at it. Other subsystems use
+			// direct state access and can leave the legacy active unit somewhere else.
+			GL.ActiveTexture(TextureUnit.Texture0);
+			Shader.SetTexture(0);
+			GL.BindTexture(TextureTarget.Texture2D, textureName);
+			renderer.LastBoundTexture = null;
+			Shader.SetColor(color);
+			Shader.SetPoint(point);
+			Shader.SetSize(size);
+			Shader.SetCoordinates(Vector2.One);
+			Shader.SetTextureWindow(textureOffset ?? new Vector2(0f, 0f), textureScale ?? Vector2.One);
+			Shader.SetGradient(color, new Vector2(0f, 0f));
+			Shader.SetBorder(new Color128(0f, 0f, 0f, 0f), 0f);
+			Shader.SetShadow(new Color128(0f, 0f, 0f, 0f), 0f, 0f, 0f, 0f, 0f, false);
+			if (radius > 0.5f)
+			{
+				Shader.SetRadius(radius);
+				Shader.SetCorners(new Vector4(1f, 1f, 1f, 1f));
+			}
+			else
+			{
+				Shader.SetRadius(0f);
+			}
+			renderer.dummyVao.Bind();
+			GL.DrawArrays(PrimitiveType.TriangleStrip, 0, 6);
+			if (radius > 0.5f)
+			{
+				Shader.SetRadius(0f);
+				Shader.SetCorners(new Vector4(0f, 0f, 0f, 0f));
+			}
+		}
+
+		/// <summary>Draws a themed panel with a gradient fill and an inner SDF border.</summary>
+		public void DrawStyled(Texture texture, Vector2 point, Vector2 size, float radius, Color128 color,
+			Color128 gradientColor, Vector2 gradientDir, Color128 borderColor, float borderWidth)
+		{
+			if (Shader == null) return;
+			if (radius > 0.5f)
+			{
+				Shader.Activate();
+				Shader.SetRadius(radius);
+				Shader.SetCorners(new Vector4(1f, 1f, 1f, 1f));
+				DrawWithShader(texture, point, size, color, Vector2.One, null,
+					gradientColor, gradientDir, borderColor, borderWidth);
+				Shader.SetRadius(0f);
+				Shader.SetCorners(Vector4.Zero);
+			}
+			else
+			{
+				DrawWithShader(texture, point, size, color, Vector2.One, null,
+					gradientColor, gradientDir, borderColor, borderWidth);
+			}
+		}
+
+		/// <summary>Draws a soft, rounded shadow behind the given rect.</summary>
+		public void DrawShadow(Vector2 point, Vector2 size, float radius, Color128 color,
+			float offsetX, float offsetY, float softness, float intensity)
+		{
+			if (Shader == null || intensity <= 0f || softness <= 0f) return;
+			float pad = softness + 2f;
+			Vector2 shadowPoint = new Vector2(point.X + offsetX - pad, point.Y + offsetY - pad);
+			Vector2 shadowSize = new Vector2(size.X + pad * 2f, size.Y + pad * 2f);
+			Shader.Activate();
+			if (radius > 0.5f)
+			{
+				Shader.SetRadius(radius);
+				Shader.SetCorners(new Vector4(1f, 1f, 1f, 1f));
+			}
+			DrawWithShader(null, shadowPoint, shadowSize, color, Vector2.One, null,
+				null, new Vector2(0f, 0f), null, 0f, color, offsetX, offsetY, softness, intensity, pad, true);
+			if (radius > 0.5f)
+			{
+				Shader.SetRadius(0f);
+				Shader.SetCorners(Vector4.Zero);
+			}
+		}
+
+		private void DrawWithShader(Texture texture, Vector2 point, Vector2 size, Color128? color, Vector2 coordinates,
+			OpenGlTextureWrapMode? wrapMode = null, Color128? gradientColor = null, Vector2? gradientDir = null,
+			Color128? borderColor = null, float borderWidth = 0f, Color128? shadowColor = null,
+			float shadowOffsetX = 0f, float shadowOffsetY = 0f, float shadowSoftness = 0f,
+			float shadowIntensity = 0f, float shadowInset = 0f, bool shadowMode = false)
 		{
 			Shader.Activate();
 			if (wrapMode == null)
@@ -209,6 +296,14 @@ namespace LibRender2.Primitives
 			Shader.SetPoint(point);
 			Shader.SetSize(size);
 			Shader.SetCoordinates(coordinates);
+			// Reset any sub-rect window left by a raw backdrop draw.
+			Shader.SetTextureWindow(new Vector2(0f, 0f), Vector2.One);
+			// Style uniforms are program state, so always set every one of them: a styled
+			// draw must never leak its gradient/border/shadow into the next plain rectangle.
+			Shader.SetGradient(gradientColor ?? color ?? Color128.White, gradientDir ?? new Vector2(0f, 0f));
+			Shader.SetBorder(borderColor ?? new Color128(0f, 0f, 0f, 0f), borderWidth);
+			Shader.SetShadow(shadowColor ?? new Color128(0f, 0f, 0f, 0f), shadowOffsetX, shadowOffsetY,
+				shadowSoftness, shadowIntensity, shadowInset, shadowMode);
 			/*
 			 * In order to call GL.DrawArrays with procedural data within the shader,
 			 * we first need to bind a dummy VAO

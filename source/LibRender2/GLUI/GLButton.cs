@@ -51,6 +51,8 @@ namespace LibRender2.Primitives
                 public float ShadowOffsetX = 2f;
                 public float ShadowOffsetY = 2f;
                 public float ShadowAlpha = 0.35f;
+                /// <summary>Softness of the drop shadow, in pixels.</summary>
+                public float ShadowBlur = 4f;
 
                 private Color128? shadowColor;
                 public Color128 ShadowColor { get => shadowColor ?? GLTheme.ShadowColor; set => shadowColor = value; }
@@ -114,10 +116,8 @@ namespace LibRender2.Primitives
 
                         if (DropShadow && ShadowAlpha > 0f)
                         {
-                                Vector2 shadowLocation = new Vector2(Location.X + ShadowOffsetX, Location.Y + ShadowOffsetY);
-                                Color128 shadow = GLTheme.WithAlpha(ShadowColor, ShadowAlpha);
-                                if (CornerRadius > 0f) Renderer.Rectangle.DrawRounded(null, shadowLocation, Size, CornerRadius, shadow);
-                                else Renderer.Rectangle.Draw(null, shadowLocation, Size, shadow);
+                                Renderer.Rectangle.DrawShadow(Location, Size, CornerRadius, ShadowColor,
+                                        ShadowOffsetX, ShadowOffsetY, ShadowBlur, ShadowAlpha);
                         }
 
                         if (CornerRadius > 0f) Renderer.Rectangle.DrawRounded(null, Location, Size, CornerRadius, background);

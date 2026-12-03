@@ -239,6 +239,9 @@ namespace LibRender2.Text
 		{
 			Shader.Activate();
 			renderer.CurrentShader = Shader;
+			// The text program shares rectangle.frag, so the texture window must be reset
+			// to the full glyph atlas; its uniform default is (0,0), which hides all text.
+			Shader.SetTextureWindow(new Vector2(0f, 0f), new Vector2(1f, 1f));
 
 			/*
 			 * In order to call GL.DrawArrays with procedural data within the shader,

@@ -53,6 +53,8 @@ namespace LibRender2.PostProcessing
 		private bool bypassFrame;
 		/// <summary>True while the offscreen scene target is the active draw buffer this frame</summary>
 		private bool sceneTargetBound;
+		/// <summary>True when the scene was actually rendered into buffers[0] this frame.</summary>
+		private bool sceneColorValid;
 		/// <summary>Prevents a transient per-frame failure from flooding the log</summary>
 		private bool loggedFrameFailure;
 		private int preUpscaleDepth;
@@ -512,6 +514,7 @@ namespace LibRender2.PostProcessing
 		{
 			bypassFrame = false;
 			sceneTargetBound = false;
+			sceneColorValid = false;
 			// The upscaler owns the scene target while active: it renders low-res, applies
 			// AO before EASU/RCAS and presents to the window itself. Running the chain here
 			// would read an empty scene target (and break the upscaler's target restore).
@@ -568,6 +571,7 @@ namespace LibRender2.PostProcessing
 			AcquireChainTargets();
 			buffers[0].Bind();
 			sceneTargetBound = true;
+			sceneColorValid = true;
 			if (!loggedFrame)
 			{
 				loggedFrame = true;
@@ -616,6 +620,7 @@ namespace LibRender2.PostProcessing
 			if (bypassFrame)
 			{
 				bypassFrame = false;
+				sceneColorValid = false;
 				return;
 			}
 			if (!Enabled || (renderer.Upscaler != null && renderer.Upscaler.Active))
@@ -722,6 +727,14 @@ namespace LibRender2.PostProcessing
 				renderer.LastBoundTexture = null;
 			}
 		}
+
+		/// <summary>The scene colour texture, available to UI effects after the scene pass.</summary>
+		/// <summary>
+		/// Scene colour texture for this frame, or zero when the scene was drawn straight to
+		/// the window (compositor disabled / bypassed). Callers must treat zero as "blit the
+		/// default framebuffer instead"; the target still exists but contains no scene.
+		/// </summary>
+		public int SceneColorTexture => sceneColorValid && buffers.Count > 0 ? buffers[0].ColorTexture : 0;
 
 		/// <summary>True when an active effect must run after the upscale.</summary>
 		public bool HasFullResolutionPasses

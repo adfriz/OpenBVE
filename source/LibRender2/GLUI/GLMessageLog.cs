@@ -40,9 +40,17 @@ namespace LibRender2.Primitives
 		public GLMessageLog(BaseRenderer renderer) : base(renderer)
 		{
 			Title = "Message Log";
+			ShadowStrength = 0f;
 			Size = new Vector2(560f, 360f);
 			FooterHeight = ButtonRowHeight + Margin;
-			logView = new GLLogView(renderer) { IsVisible = true, ZebraStriping = true };
+			// The log area must stay translucent or it paints an opaque rectangle over
+			// the window's frosted backdrop.
+			logView = new GLLogView(renderer)
+			{
+				IsVisible = true,
+				ZebraStriping = true,
+				BackgroundColor = new Color128(0.05f, 0.06f, 0.07f, 0.12f)
+			};
 			saveButton = new GLButton(renderer) { Text = "Save to file", Size = new Vector2(112f, 26f) };
 			saveButton.OnClick += (sender, e) => ShowSaveDialog();
 			copyButton = new GLButton(renderer) { Text = "Copy", Size = new Vector2(80f, 26f) };

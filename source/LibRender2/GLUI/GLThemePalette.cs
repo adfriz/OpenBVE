@@ -29,6 +29,28 @@ namespace LibRender2.Primitives
 		public Color128 ScrollbarHandle;
 		public Color128 ShadowColor;
 
+		/// <summary>Corner radius of panels and windows, in pixels.</summary>
+		public float PanelRadius;
+		/// <summary>Width of the inner SDF panel border, in pixels (0 disables).</summary>
+		public float PanelBorderWidth;
+		/// <summary>Multiplier applied to panel background alpha.</summary>
+		public float PanelOpacity;
+		/// <summary>Second stop of the vertical panel gradient.</summary>
+		public Color128 PanelGradient;
+		/// <summary>Gradient amount: 0 disables, 1 is a full top-to-bottom blend.</summary>
+		public float GradientStrength;
+		/// <summary>Opacity of the blurred scene shown behind panels; 0 disables backdrop blur.</summary>
+		public float BackdropBlur;
+		/// <summary>Light glass tint drawn over the blurred backdrop.</summary>
+		public Color128 FrostTint;
+		/// <summary>Strength of the fine noise layer which gives frosted glass its texture.</summary>
+		public float FrostNoise;
+		/// <summary>Soft shadow offset, blur radius and intensity for panels and windows.</summary>
+		public float ShadowOffsetX;
+		public float ShadowOffsetY;
+		public float ShadowBlur;
+		public float ShadowAlpha;
+
 		/// <summary>The desaturated blue palette historically used by the GL UI.</summary>
 		public static GLThemePalette Default => new GLThemePalette
 		{
@@ -49,7 +71,19 @@ namespace LibRender2.Primitives
 			DisabledColor = new Color128(0.20f, 0.20f, 0.20f, 1f),
 			ScrollbarTrack = new Color128(0.08f, 0.08f, 0.08f, 1f),
 			ScrollbarHandle = new Color128(0.451f, 0.600f, 0.702f, 1f),
-			ShadowColor = new Color128(0f, 0f, 0f, 1f)
+			ShadowColor = new Color128(0f, 0f, 0f, 1f),
+			PanelRadius = 6f,
+			PanelBorderWidth = 1f,
+			PanelOpacity = 1f,
+			PanelGradient = new Color128(0.11f, 0.12f, 0.14f, 1f),
+			GradientStrength = 0.35f,
+			BackdropBlur = 0.75f,
+			FrostTint = new Color128(0.85f, 0.90f, 0.95f, 0.20f),
+			FrostNoise = 0.05f,
+			ShadowOffsetX = 2f,
+			ShadowOffsetY = 3f,
+			ShadowBlur = 8f,
+			ShadowAlpha = 0.35f
 		};
 
 		/// <summary>A neutral dark palette with a warmer accent.</summary>
@@ -72,7 +106,19 @@ namespace LibRender2.Primitives
 			DisabledColor = new Color128(0.19f, 0.18f, 0.17f, 1f),
 			ScrollbarTrack = new Color128(0.07f, 0.07f, 0.07f, 1f),
 			ScrollbarHandle = new Color128(0.72f, 0.55f, 0.36f, 1f),
-			ShadowColor = new Color128(0f, 0f, 0f, 1f)
+			ShadowColor = new Color128(0f, 0f, 0f, 1f),
+			PanelRadius = 6f,
+			PanelBorderWidth = 1f,
+			PanelOpacity = 1f,
+			PanelGradient = new Color128(0.11f, 0.10f, 0.09f, 1f),
+			GradientStrength = 0.35f,
+			BackdropBlur = 0.75f,
+			FrostTint = new Color128(0.85f, 0.90f, 0.95f, 0.20f),
+			FrostNoise = 0.05f,
+			ShadowOffsetX = 2f,
+			ShadowOffsetY = 3f,
+			ShadowBlur = 8f,
+			ShadowAlpha = 0.35f
 		};
 
 		/// <summary>A light palette for bright environments.</summary>
@@ -96,7 +142,19 @@ namespace LibRender2.Primitives
 			DisabledColor = new Color128(0.62f, 0.65f, 0.68f, 1f),
 			ScrollbarTrack = new Color128(0.82f, 0.84f, 0.86f, 1f),
 			ScrollbarHandle = new Color128(0.18f, 0.42f, 0.62f, 1f),
-			ShadowColor = new Color128(0.25f, 0.28f, 0.30f, 1f)
+			ShadowColor = new Color128(0.25f, 0.28f, 0.30f, 1f),
+			PanelRadius = 6f,
+			PanelBorderWidth = 1f,
+			PanelOpacity = 1f,
+			PanelGradient = new Color128(0.86f, 0.88f, 0.90f, 1f),
+			GradientStrength = 0.25f,
+			BackdropBlur = 0.65f,
+			FrostTint = new Color128(1f, 1f, 1f, 0.24f),
+			FrostNoise = 0.05f,
+			ShadowOffsetX = 2f,
+			ShadowOffsetY = 3f,
+			ShadowBlur = 8f,
+			ShadowAlpha = 0.30f
 		};
 
 		public GLThemePalette Clone()

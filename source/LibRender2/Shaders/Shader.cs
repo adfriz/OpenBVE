@@ -257,6 +257,16 @@ namespace LibRender2.Shaders
 				Coordinates = (short)GL.GetUniformLocation(Handle, "uCoordinates"),
 				Radius = (short)GL.GetUniformLocation(Handle, "uRadius"),
 				Corners = (short)GL.GetUniformLocation(Handle, "uCorners"),
+				TextureOffset = (short)GL.GetUniformLocation(Handle, "uTextureOffset"),
+				TextureScale = (short)GL.GetUniformLocation(Handle, "uTextureScale"),
+				GradientColor = (short)GL.GetUniformLocation(Handle, "uGradientColor"),
+				GradientDir = (short)GL.GetUniformLocation(Handle, "uGradientDir"),
+				BorderColor = (short)GL.GetUniformLocation(Handle, "uBorderColor"),
+				Border = (short)GL.GetUniformLocation(Handle, "uBorder"),
+				Shadow = (short)GL.GetUniformLocation(Handle, "uShadow"),
+				ShadowColor = (short)GL.GetUniformLocation(Handle, "uShadowColor"),
+				ShadowInset = (short)GL.GetUniformLocation(Handle, "uShadowInset"),
+				ShadowMode = (short)GL.GetUniformLocation(Handle, "uShadowMode"),
 				AtlasLocation = (short)GL.GetUniformLocation(Handle, "uAtlasLocation"),
 				AlphaFunction = (short)GL.GetUniformLocation(Handle, "uAlphaTest"),
 				AlphaToCoverage = (short)GL.GetUniformLocation(Handle, "uAlphaToCoverage"),
@@ -737,6 +747,36 @@ namespace LibRender2.Shaders
 			{
 				GL.ProgramUniform4(Handle, UniformLayout.Corners, (float)corners.X, (float)corners.Y, (float)corners.Z, (float)corners.W);
 			}
+		}
+
+		/// <summary>Maps the sampled texture sub-rect; pass (0,0)/(1,1) for a full texture.</summary>
+		public void SetTextureWindow(Vector2 offset, Vector2 scale)
+		{
+			if (UniformLayout.TextureOffset != -1) GL.ProgramUniform2(Handle, UniformLayout.TextureOffset, (float)offset.X, (float)offset.Y);
+			if (UniformLayout.TextureScale != -1) GL.ProgramUniform2(Handle, UniformLayout.TextureScale, (float)scale.X, (float)scale.Y);
+		}
+
+		/// <summary>Sets the second gradient colour and direction; a zero direction disables the gradient.</summary>
+		public void SetGradient(Color128 color, Vector2 direction)
+		{
+			if (UniformLayout.GradientColor != -1) GL.ProgramUniform4(Handle, UniformLayout.GradientColor, color.R, color.G, color.B, color.A);
+			if (UniformLayout.GradientDir != -1) GL.ProgramUniform2(Handle, UniformLayout.GradientDir, (float)direction.X, (float)direction.Y);
+		}
+
+		/// <summary>Sets an inner SDF border; a zero width disables it.</summary>
+		public void SetBorder(Color128 color, float width)
+		{
+			if (UniformLayout.BorderColor != -1) GL.ProgramUniform4(Handle, UniformLayout.BorderColor, color.R, color.G, color.B, color.A);
+			if (UniformLayout.Border != -1) GL.ProgramUniform2(Handle, UniformLayout.Border, width, width > 0f ? 1f : 0f);
+		}
+
+		/// <summary>Configures a soft shadow silhouette pass.</summary>
+		public void SetShadow(Color128 color, float offsetX, float offsetY, float softness, float intensity, float inset, bool shadowMode)
+		{
+			if (UniformLayout.Shadow != -1) GL.ProgramUniform4(Handle, UniformLayout.Shadow, offsetX, offsetY, softness, intensity);
+			if (UniformLayout.ShadowColor != -1) GL.ProgramUniform4(Handle, UniformLayout.ShadowColor, color.R, color.G, color.B, color.A);
+			if (UniformLayout.ShadowInset != -1) GL.ProgramUniform1(Handle, UniformLayout.ShadowInset, inset);
+			if (UniformLayout.ShadowMode != -1) GL.ProgramUniform1(Handle, UniformLayout.ShadowMode, shadowMode ? 1 : 0);
 		}
 
 		public void SetAtlasLocation(Vector4 atlasLocation)

@@ -97,6 +97,12 @@ namespace LibRender2.Primitives
 			Current = palette;
 		}
 
+		/// <summary>Notifies listeners after a palette's fields were edited in place.</summary>
+		public static void NotifyChanged()
+		{
+			ThemeChanged?.Invoke(null, EventArgs.Empty);
+		}
+
 		/// <summary>Restores the default palette.</summary>
 		public static void Reset()
 		{
@@ -120,6 +126,18 @@ namespace LibRender2.Primitives
 		public static Color128 ScrollbarTrack => current.ScrollbarTrack;
 		public static Color128 ScrollbarHandle => current.ScrollbarHandle;
 		public static Color128 ShadowColor => current.ShadowColor;
+		public static float BackdropBlur => current.BackdropBlur;
+		public static Color128 FrostTint => current.FrostTint;
+		public static float FrostNoise => current.FrostNoise;
+		public static float PanelRadius => current.PanelRadius;
+		public static float PanelBorderWidth => current.PanelBorderWidth;
+		public static float PanelOpacity => current.PanelOpacity;
+		public static Color128 PanelGradient => current.PanelGradient;
+		public static float GradientStrength => current.GradientStrength;
+		public static float ShadowOffsetX => current.ShadowOffsetX;
+		public static float ShadowOffsetY => current.ShadowOffsetY;
+		public static float ShadowBlur => current.ShadowBlur;
+		public static float ShadowAlpha => current.ShadowAlpha;
 
 		/// <summary>Height of one list or options row</summary>
 		public const float RowHeight = 24f;

@@ -236,6 +236,20 @@ namespace LibRender2
 		/// </summary>
 		public short Corners = -1;
 
+		/// <summary>Sub-rect mapping for backdrop textures; defaults to (0,0)/(1,1).</summary>
+		public short TextureOffset = -1;
+		public short TextureScale = -1;
+
+		/// <summary>Style handles for rectangle gradients, borders and soft shadows.</summary>
+		public short GradientColor = -1;
+		public short GradientDir = -1;
+		public short BorderColor = -1;
+		public short Border = -1;
+		public short Shadow = -1;
+		public short ShadowColor = -1;
+		public short ShadowInset = -1;
+		public short ShadowMode = -1;
+
 		/// <summary>
 		/// The handle of "uAtlasLocation" within the shader
 		/// </summary>

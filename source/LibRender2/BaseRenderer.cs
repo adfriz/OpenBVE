@@ -181,6 +181,9 @@ namespace LibRender2
 		/// <summary>Post-processing compositor for the scene frame (off by default).</summary>
 		public Compositor Compositor { get; private set; }
 
+		/// <summary>Scene colour texture for UI backdrop effects, or zero when unavailable.</summary>
+		public int SceneColorTexture => Compositor != null && Compositor.Available ? Compositor.SceneColorTexture : 0;
+
 		/// <summary>
 		/// Convenience switch for the internal colour format. HdrInternal is the default when
 		/// RGBA16F targets are available; it renders the scene in 16-bit float and tone-maps it

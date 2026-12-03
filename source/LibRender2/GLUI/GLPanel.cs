@@ -12,6 +12,9 @@ namespace LibRender2.Primitives
 		/// <summary>Border thickness. Zero disables the border.</summary>
 		public float BorderThickness = 0f;
 
+		/// <summary>Draws the themed soft shadow behind the panel.</summary>
+		public bool DropShadow = false;
+
 		private Color128? borderColor;
 		public Color128 BorderColor { get => borderColor ?? GLTheme.ControlBorder; set => borderColor = value; }
 
@@ -25,15 +28,19 @@ namespace LibRender2.Primitives
 		public void DrawBackground()
 		{
 			if (!IsVisible) return;
-			if (CornerRadius > 0f) Renderer.Rectangle.DrawRounded(null, Location, Size, CornerRadius, BackgroundColor);
-			else Renderer.Rectangle.Draw(Texture, Location, Size, BackgroundColor);
-
-			if (BorderThickness > 0f)
+			if (DropShadow)
 			{
-				Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, BorderThickness), BorderColor);
-				Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + Size.Y - BorderThickness), new Vector2(Size.X, BorderThickness), BorderColor);
-				Renderer.Rectangle.Draw(null, Location, new Vector2(BorderThickness, Size.Y), BorderColor);
-				Renderer.Rectangle.Draw(null, new Vector2(Location.X + Size.X - BorderThickness, Location.Y), new Vector2(BorderThickness, Size.Y), BorderColor);
+				Renderer.Rectangle.DrawShadow(Location, Size, CornerRadius, GLTheme.ShadowColor,
+					GLTheme.ShadowOffsetX, GLTheme.ShadowOffsetY, GLTheme.ShadowBlur, GLTheme.ShadowAlpha);
+			}
+			if (CornerRadius > 0f || BorderThickness > 0f)
+			{
+				Renderer.Rectangle.DrawStyled(Texture, Location, Size, CornerRadius, BackgroundColor,
+					GLTheme.PanelGradient, new Vector2(0f, GLTheme.GradientStrength), BorderColor, BorderThickness);
+			}
+			else
+			{
+				Renderer.Rectangle.Draw(Texture, Location, Size, BackgroundColor);
 			}
 		}
 

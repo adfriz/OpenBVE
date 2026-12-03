@@ -2,6 +2,7 @@ using System;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
+using OpenBveApi.Textures;
 using OpenTK.Input;
 
 namespace LibRender2.Primitives
@@ -50,6 +51,8 @@ namespace LibRender2.Primitives
 		public Vector2 MinimumSize = new Vector2(320f, 200f);
 		/// <summary>Height reserved below the content area (e.g. a button row).</summary>
 		public float FooterHeight;
+		/// <summary>Multiplier on the theme's shadow alpha; zero disables the window shadow.</summary>
+		public float ShadowStrength = 1f;
 		/// <summary>Raised when the window is closed via the close button or Escape.</summary>
 		public EventHandler Closed;
 
@@ -222,8 +225,28 @@ namespace LibRender2.Primitives
 			// Refresh from the last pointer position every frame so a resize cursor can never
 			// be left behind by another input handler after the pointer has moved away.
 			if (LastPointerX >= 0 && LastPointerY >= 0) UpdateCursor(LastPointerX, LastPointerY);
-			Renderer.Rectangle.DrawRounded(null, Location, Size, 6f, GLTheme.PanelBackground);
-			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			float radius = GLTheme.PanelRadius;
+			Color128 panel = GLTheme.PanelBackground;
+			panel.A *= GLTheme.PanelOpacity;
+			if (GLTheme.BackdropBlur > 0f && GLBackdropBlur.Available && GLBackdropBlur.TextureName != 0)
+			{
+				// Sample only the part of the full-screen blur texture that lies behind this
+				// window. UVs are top-left origin to match the rectangle shader, and the
+				// capture is flipped vertically in GLBackdropBlur.Capture.
+				Vector2 screen = new Vector2(Renderer.Screen.Width, Renderer.Screen.Height);
+				Vector2 offset = new Vector2(Location.X / screen.X, Location.Y / screen.Y);
+				Vector2 scale = new Vector2(Size.X / screen.X, Size.Y / screen.Y);
+				Renderer.Rectangle.DrawRaw(GLBackdropBlur.TextureName, Location, Size, radius, Color128.White, offset, scale);
+				Renderer.Rectangle.Draw(null, Location, Size, GLTheme.FrostTint);
+				panel.A *= 1f - GLTheme.BackdropBlur;
+			}
+			if (ShadowStrength > 0f)
+			{
+				Renderer.Rectangle.DrawShadow(Location, Size, radius, GLTheme.ShadowColor,
+					GLTheme.ShadowOffsetX, GLTheme.ShadowOffsetY, GLTheme.ShadowBlur, GLTheme.ShadowAlpha * ShadowStrength);
+			}
+			Renderer.Rectangle.DrawStyled(null, Location, Size, radius, panel, GLTheme.PanelGradient,
+				new Vector2(0f, GLTheme.GradientStrength), GLTheme.ControlBorder, GLTheme.PanelBorderWidth);
 			Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + TitleHeight - 1f), new Vector2(Size.X, 1f), GLTheme.ControlBorder);
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Title,
 				new Vector2(Location.X + Margin, Location.Y + 2f), TextAlignment.TopLeft, GLTheme.Accent);
