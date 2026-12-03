@@ -186,6 +186,7 @@
     <Compile Include="GLUI\GLRichTextLabel.cs" />
     <Compile Include="GLUI\GLScrollBar.cs" />
     <Compile Include="GLUI\GLTextureProgressBar.cs" />
+    <Compile Include="GLUI\GLRadialProgressBar.cs" />
     <Compile Include="GLUI\GLField.cs" />
     <Compile Include="GLUI\GLFileField.cs" />
     <Compile Include="GLUI\GLForm.cs" />

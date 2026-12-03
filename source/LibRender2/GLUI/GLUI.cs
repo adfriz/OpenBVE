@@ -482,6 +482,23 @@ namespace LibRender2.Primitives
 			return bar;
 		}
 
+		/// <summary>Circular progress indicator using a Range-style value.</summary>
+		public static GLRadialProgressBar RadialProgressBar(BaseRenderer renderer, float size,
+			double value = 0.0, double minimum = 0.0, double maximum = 1.0,
+			float startAngle = -90f, float sweepAngle = 360f)
+		{
+			var bar = new GLRadialProgressBar(renderer)
+			{
+				Size = new Vector2(size, size),
+				MinValue = minimum,
+				MaxValue = maximum,
+				StartAngle = startAngle,
+				SweepAngle = sweepAngle
+			};
+			bar.SetValue(value);
+			return bar;
+		}
+
 		/// <summary>Godot-style PopupPanel. Hidden until Show() is called.</summary>
 		public static GLPopupPanel PopupPanel(BaseRenderer renderer, float width = 240f, float height = 160f)
 		{
