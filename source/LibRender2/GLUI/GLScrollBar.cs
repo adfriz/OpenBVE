@@ -16,20 +16,14 @@ namespace LibRender2.Primitives
 	/// Godot-style ScrollBar range widget. The scroll container still draws its own compact
 	/// bar, but this control can be placed and bound independently like HScrollBar/VScrollBar.
 	/// </summary>
-	public class GLScrollBar : GLControl
+	public class GLScrollBar : GLRangeControl
 	{
-		private bool dragging;
-		private double dragStartValue;
-		private double dragStartCoord;
+		private readonly GLDragState drag = new GLDragState();
 
 		public GLScrollBarOrientation Orientation = GLScrollBarOrientation.Vertical;
-		public double MinValue = 0.0;
-		public double MaxValue = 1.0;
-		public double Value = 0.0;
 		public double PageSize = 0.25;
 		public double Step = 0.05;
 		public float Thickness = 12f;
-		public EventHandler ValueChanged;
 
 		public Color128 TrackColor
 		{
@@ -49,7 +43,7 @@ namespace LibRender2.Primitives
 			set => SetStyleColor(GLStyleKey.ScrollBarHover, value);
 		}
 
-		public override bool IsPointerCaptured => dragging;
+		public override bool IsPointerCaptured => drag.Active;
 
 		public GLScrollBar(BaseRenderer renderer) : this(renderer, GLScrollBarOrientation.Vertical)
 		{
@@ -64,10 +58,6 @@ namespace LibRender2.Primitives
 				? new Vector2(160f, Thickness)
 				: new Vector2(Thickness, 160f);
 		}
-
-		public void SetValue(double value) => GLRange.TrySet(ref Value, value, MinValue, MaxValue, ValueChanged, this);
-
-		private double Range => Math.Max(0.0, MaxValue - MinValue);
 
 		private double TrackStart => Orientation == GLScrollBarOrientation.Horizontal
 			? Location.X
@@ -157,23 +147,22 @@ namespace LibRender2.Primitives
 				SetValue(Value + (coord < position ? -PageSize : PageSize));
 				return;
 			}
-			dragging = true;
-			dragStartValue = Value;
-			dragStartCoord = coord;
+			drag.Begin(x, y, Value);
 		}
 
 		public override void MouseMove(int x, int y)
 		{
 			CurrentlySelected = IsOnTrack(x, y);
-			if (!dragging) return;
+			if (!drag.Active) return;
 			double travel = TrackLength - HandleLength;
 			if (travel <= 0.0) return;
-			SetValue(dragStartValue + (CoordAt(x, y) - dragStartCoord) / travel * Range);
+			bool horizontal = Orientation == GLScrollBarOrientation.Horizontal;
+			SetValue(drag.ValueAt(x, y, Range / travel, horizontal));
 		}
 
 		public override void MouseUp(int x, int y)
 		{
-			dragging = false;
+			drag.End();
 			base.MouseUp(x, y);
 		}
 

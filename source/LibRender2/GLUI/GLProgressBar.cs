@@ -3,9 +3,8 @@ using OpenBveApi.Colors;
 
 namespace LibRender2.Primitives
 {
-        public class GLProgressBar : GLControl
+        public class GLProgressBar : GLRangeControl
         {
-                public float Value = 0f; // 0 to 1
                 public Color128 FillColor = Color128.Orange;
                 public Color128 TrackColor;
 
@@ -22,7 +21,7 @@ namespace LibRender2.Primitives
                         // Draw track background
                         Renderer.Rectangle.Draw(null, Location, Size, TrackColor);
                         // Draw fill
-                        double fillWidth = Size.X * System.Math.Max(0.0, System.Math.Min(1.0, Value));
+                        double fillWidth = Size.X * Ratio;
                         if (fillWidth > 0)
                         {
                                 Renderer.Rectangle.Draw(null, Location, new Vector2(fillWidth, Size.Y), FillColor);

@@ -186,6 +186,10 @@
     <Compile Include="GLUI\GLRichTextLabel.cs" />
     <Compile Include="GLUI\GLScrollBar.cs" />
     <Compile Include="GLUI\GLStyle.cs" />
+    <Compile Include="GLUI\GLRangeControl.cs" />
+    <Compile Include="GLUI\GLScrollState.cs" />
+    <Compile Include="GLUI\GLPanelPainter.cs" />
+    <Compile Include="GLUI\GLDragState.cs" />
     <Compile Include="GLUI\GLTextureProgressBar.cs" />
     <Compile Include="GLUI\GLRadialProgressBar.cs" />
     <Compile Include="GLUI\GLField.cs" />

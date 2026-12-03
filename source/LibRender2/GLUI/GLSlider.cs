@@ -5,24 +5,27 @@ using System;
 
 namespace LibRender2.Primitives
 {
-        public class GLSlider : GLControl
+        public class GLSlider : GLRangeControl
         {
-                public double Value = 0.0;
-                public double Minimum = 0.0;
-                public double Maximum = 100.0;
-                public EventHandler ValueChanged;
+                /// <summary>Legacy alias for <see cref="MinValue"/>.</summary>
+                public double Minimum { get => MinValue; set => MinValue = value; }
+
+                /// <summary>Legacy alias for <see cref="MaxValue"/>.</summary>
+                public double Maximum { get => MaxValue; set => MaxValue = value; }
+
                 /// <summary>When true, the current value is drawn right-aligned inside the control</summary>
                 public bool ShowValue = false;
                 /// <summary>Numeric format string for the value readout</summary>
                 public string ValueFormat = "0";
 
-                private bool dragging = false;
+                private readonly GLDragState drag = new GLDragState();
 
-                public override bool IsPointerCaptured => dragging;
+                public override bool IsPointerCaptured => drag.Active;
 
                 public GLSlider(BaseRenderer renderer) : base(renderer)
                 {
                         IsVisible = true;
+                        MaxValue = 100.0;
                         Size = new Vector2(160, 20);
                         BackgroundColor = new Color128(0.2f, 0.2f, 0.2f, 1f);
                 }
@@ -59,14 +62,14 @@ namespace LibRender2.Primitives
                         Color128 trackBg = dimmed ? GLTheme.PanelBackground : BackgroundColor;
                         Renderer.Rectangle.Draw(null, new Vector2(Location.X, centerY), new Vector2(trackWidth, 4.0), trackBg);
                         // Draw filled portion
-                        double ratio = (Value - Minimum) / (Maximum - Minimum);
+                        double ratio = Ratio;
                         double fillWidth = ratio * trackWidth;
                         Color128 fillColor = dimmed ? new Color128(0.4f, 0.4f, 0.4f, 1f) : Color128.Orange;
                         Renderer.Rectangle.Draw(null, new Vector2(Location.X, centerY), new Vector2(fillWidth, 4.0), fillColor);
                         // Draw knob
                         double knobX = Location.X + ratio * (trackWidth - 12.0);
                         Color128 knobColor = dimmed ? new Color128(0.35f, 0.35f, 0.35f, 1f)
-                                : dragging ? new Color128(1.0f, 0.7f, 0.2f, 1f) : Color128.Orange;
+                                : drag.Active ? new Color128(1.0f, 0.7f, 0.2f, 1f) : Color128.Orange;
                         Renderer.Rectangle.Draw(null, new Vector2(knobX, Location.Y + 2.0), new Vector2(12.0, Size.Y - 4.0), knobColor);
                         if (ShowValue)
                         {
@@ -80,10 +83,9 @@ namespace LibRender2.Primitives
                 public override bool OnAdjust(int direction)
                 {
                         if (!Enabled) return false;
-                        double step = (Maximum - Minimum) / 100.0;
+                        double step = Range / 100.0;
                         if (step <= 0.0) step = 1.0;
-                        Value = System.Math.Max(Minimum, System.Math.Min(Maximum, Value + direction * step));
-                        ValueChanged?.Invoke(this, EventArgs.Empty);
+                        SetValue(Value + direction * step);
                         return true;
                 }
 
@@ -91,13 +93,12 @@ namespace LibRender2.Primitives
                 {
                         if (!IsVisible) return;
                         CurrentlySelected = (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y);
-                        if (dragging)
+                        if (drag.Active)
                         {
                                 double trackWidth = TrackWidth();
                                 double localX = System.Math.Max(0.0, System.Math.Min(trackWidth - 12.0, x - Location.X - 6.0));
                                 double r = localX / (trackWidth - 12.0);
-                                Value = Minimum + r * (Maximum - Minimum);
-                                ValueChanged?.Invoke(this, EventArgs.Empty);
+                                SetValue(MinValue + r * Range);
                         }
                 }
 
@@ -106,7 +107,7 @@ namespace LibRender2.Primitives
                         if (!IsVisible || !Enabled) return;
                         if (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y)
                         {
-                                dragging = true;
+                                drag.Begin(x, y, Value);
                                 IsPressed = true;
                                 MouseMove(x, y);
                         }
@@ -114,7 +115,7 @@ namespace LibRender2.Primitives
 
                 public override void MouseUp(int x, int y)
                 {
-                        dragging = false;
+                        drag.End();
                         IsPressed = false;
                 }
         }

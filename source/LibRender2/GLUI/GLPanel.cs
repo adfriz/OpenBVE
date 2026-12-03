@@ -1,4 +1,3 @@
-using OpenBveApi.Math;
 using OpenBveApi.Colors;
 
 namespace LibRender2.Primitives
@@ -31,20 +30,8 @@ namespace LibRender2.Primitives
 		public void DrawBackground()
 		{
 			if (!IsVisible) return;
-			if (DropShadow)
-			{
-				Renderer.Rectangle.DrawShadow(Location, Size, CornerRadius, GLTheme.ShadowColor,
-					GLTheme.ShadowOffsetX, GLTheme.ShadowOffsetY, GLTheme.ShadowBlur, GLTheme.ShadowAlpha);
-			}
-			if (CornerRadius > 0f || BorderThickness > 0f)
-			{
-				Renderer.Rectangle.DrawStyled(Texture, Location, Size, CornerRadius, BackgroundColor,
-					GLTheme.PanelGradient, new Vector2(0f, GLTheme.GradientStrength), BorderColor, BorderThickness);
-			}
-			else
-			{
-				Renderer.Rectangle.Draw(Texture, Location, Size, BackgroundColor);
-			}
+			GLPanelPainter.Draw(Renderer, Texture, Location, Size, BackgroundColor, BorderColor,
+				CornerRadius, BorderThickness, DropShadow ? 1f : 0f);
 		}
 
 		public override void Draw()

@@ -13,10 +13,20 @@ namespace LibRender2.Primitives
         /// </remarks>
         public class GLScrollContainer : GLContainer
         {
+                private readonly GLScrollState scroll = new GLScrollState();
+
                 /// <summary>The current vertical scroll offset in pixels (0 = top)</summary>
-                public double ScrollOffset = 0.0;
+                public double ScrollOffset
+                {
+                        get => scroll.Offset;
+                        set { scroll.Offset = value; scroll.Clamp(); }
+                }
                 /// <summary>The maximum valid scroll offset</summary>
-                public double MaxScroll = 0.0;
+                public double MaxScroll
+                {
+                        get => scroll.Max;
+                        set { scroll.Max = value; scroll.Clamp(); }
+                }
                 /// <summary>The measured total height of the content</summary>
                 public double ContentHeight = 0.0;
 
@@ -27,7 +37,11 @@ namespace LibRender2.Primitives
                 /// <summary>The width of the scrollbar</summary>
                 public float ScrollbarWidth = 8f;
                 /// <summary>How far one wheel notch / arrow key scrolls, in pixels</summary>
-                public double Step = 48.0;
+                public double Step
+                {
+                        get => scroll.Step;
+                        set => scroll.Step = value;
+                }
 
                 /// <summary>Whether children are stretched to the container's inner width</summary>
                 public bool StretchChildren = true;
@@ -55,11 +69,9 @@ namespace LibRender2.Primitives
                         set => SetStyleColor(GLStyleKey.ScrollbarHandle, value);
                 }
 
-                private bool draggingScrollbar = false;
+                private readonly GLDragState drag = new GLDragState();
 
-                public override bool IsPointerCaptured => draggingScrollbar;
-                private double dragStartY = 0.0;
-                private double dragStartOffset = 0.0;
+                public override bool IsPointerCaptured => drag.Active;
 
                 public GLScrollContainer(BaseRenderer renderer) : base(renderer)
                 {
@@ -140,17 +152,12 @@ namespace LibRender2.Primitives
                         Renderer.Rectangle.Draw(null, new Vector2(sx, handleY), new Vector2(ScrollbarWidth, handleHeight), ScrollbarHandleColor);
                 }
 
-                private void ClampScroll()
-                {
-                        if (ScrollOffset < 0.0) ScrollOffset = 0.0;
-                        if (ScrollOffset > MaxScroll) ScrollOffset = MaxScroll;
-                }
+                private void ClampScroll() => scroll.Clamp();
 
                 /// <summary>Scrolls by the given number of pixels (positive scrolls down)</summary>
                 public void ScrollBy(double delta)
                 {
-                        ScrollOffset += delta;
-                        ClampScroll();
+                        scroll.ScrollBy(delta);
                         PerformLayout();
                 }
 
@@ -187,31 +194,7 @@ namespace LibRender2.Primitives
 
                 public override void KeyDown(Key key)
                 {
-                        switch (key)
-                        {
-                                case Key.Up:
-                                        ScrollBy(-Step);
-                                        break;
-                                case Key.Down:
-                                        ScrollBy(Step);
-                                        break;
-                                case Key.PageUp:
-                                        ScrollBy(-ViewportHeight);
-                                        break;
-                                case Key.PageDown:
-                                        ScrollBy(ViewportHeight);
-                                        break;
-                                case Key.Home:
-                                        ScrollOffset = 0.0;
-                                        ClampScroll();
-                                        PerformLayout();
-                                        break;
-                                case Key.End:
-                                        ScrollOffset = MaxScroll;
-                                        ClampScroll();
-                                        PerformLayout();
-                                        break;
-                        }
+                        if (scroll.HandleKey(key, ViewportHeight)) PerformLayout();
                 }
 
                 private bool IsOnScrollbar(int x, int y)
@@ -224,9 +207,7 @@ namespace LibRender2.Primitives
                         if (!IsVisible || !Enabled) return;
                         if (IsOnScrollbar(x, y))
                         {
-                                draggingScrollbar = true;
-                                dragStartY = y;
-                                dragStartOffset = ScrollOffset;
+                                drag.Begin(x, y, ScrollOffset);
                                 return;
                         }
                         base.MouseDown(x, y);
@@ -235,13 +216,13 @@ namespace LibRender2.Primitives
                 public override void MouseMove(int x, int y)
                 {
                         if (!IsVisible || !Enabled) return;
-                        if (draggingScrollbar)
+                        if (drag.Active)
                         {
                                 double range = ViewportHeight - HandleHeight;
                                 if (range > 0.0)
                                 {
-                                        ScrollOffset = dragStartOffset + (y - dragStartY) * (MaxScroll / range);
-                                        ClampScroll();
+                                        scroll.Offset = drag.ValueAt(x, y, MaxScroll / range, false);
+                                        scroll.Clamp();
                                         PerformLayout();
                                 }
                                 return;
@@ -251,9 +232,9 @@ namespace LibRender2.Primitives
 
                 public override void MouseUp(int x, int y)
                 {
-                        if (draggingScrollbar)
+                        if (drag.Active)
                         {
-                                draggingScrollbar = false;
+                                drag.End();
                                 return;
                         }
                         base.MouseUp(x, y);

@@ -9,12 +9,8 @@ namespace LibRender2.Primitives
 	/// Circular progress indicator. Godot has no direct node for this, so it follows the
 	/// Range pattern used by ProgressBar and Slider while drawing an arc instead of a bar.
 	/// </summary>
-	public class GLRadialProgressBar : GLControl
+	public class GLRadialProgressBar : GLRangeControl
 	{
-		public double MinValue = 0.0;
-		public double MaxValue = 1.0;
-		public double Value = 0.0;
-
 		/// <summary>Start of the arc in degrees. Zero is right, -90 is top.</summary>
 		public float StartAngle = -90f;
 
@@ -25,7 +21,6 @@ namespace LibRender2.Primitives
 		public bool ShowValue = false;
 		public bool ShowPercent = false;
 		public string ValueFormat = "0";
-		public EventHandler ValueChanged;
 
 		public Color128 TrackColor
 		{
@@ -45,16 +40,6 @@ namespace LibRender2.Primitives
 			set => SetStyleColor(GLStyleKey.RadialText, value);
 		}
 
-		private double Ratio
-		{
-			get
-			{
-				double range = MaxValue - MinValue;
-				if (range <= 0.0) return 0.0;
-				return System.Math.Max(0.0, System.Math.Min(1.0, (Value - MinValue) / range));
-			}
-		}
-
 		private float Radius => System.Math.Max(0f, (float)System.Math.Min(Size.X, Size.Y) * 0.5f - Thickness * 0.5f);
 
 		public GLRadialProgressBar(BaseRenderer renderer) : base(renderer)
@@ -63,8 +48,6 @@ namespace LibRender2.Primitives
 			MouseFilter = GLMouseFilter.Ignore;
 			Size = new Vector2(64f, 64f);
 		}
-
-		public void SetValue(double value) => GLRange.TrySet(ref Value, value, MinValue, MaxValue, ValueChanged, this);
 
 		public override void Draw()
 		{

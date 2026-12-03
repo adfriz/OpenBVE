@@ -68,15 +68,8 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			PerformLayout();
-			if (CornerRadius > 0f || BorderThickness > 0f)
-			{
-				Renderer.Rectangle.DrawStyled(Texture, Location, Size, CornerRadius, BackgroundColor,
-					GLTheme.PanelGradient, new Vector2(0f, GLTheme.GradientStrength), BorderColor, BorderThickness);
-			}
-			else
-			{
-				Renderer.Rectangle.Draw(null, Location, Size, BackgroundColor);
-			}
+			GLPanelPainter.Draw(Renderer, null, Location, Size, BackgroundColor, BorderColor,
+				CornerRadius, BorderThickness, 0f);
 			base.Draw();
 		}
 	}

@@ -42,8 +42,18 @@ namespace LibRender2.Primitives
 		public bool BbCodeEnabled = true;
 		public float Padding = 4f;
 		public float LineGap = 2f;
-		public double Step = 24.0;
-		public double ScrollOffset;
+		private readonly GLScrollState scroll = new GLScrollState();
+
+		public double Step
+		{
+			get => scroll.Step;
+			set => scroll.Step = value;
+		}
+		public double ScrollOffset
+		{
+			get => scroll.Offset;
+			set { scroll.Offset = value; scroll.Clamp(); }
+		}
 
 		public string Text
 		{
@@ -76,15 +86,15 @@ namespace LibRender2.Primitives
 
 		public void ScrollBy(double delta)
 		{
-			ScrollOffset += delta;
 			ClampScroll();
+			scroll.ScrollBy(delta);
 		}
 
+		/// <summary>Syncs the computed maximum with the shared scroll state before clamping.</summary>
 		private void ClampScroll()
 		{
-			if (ScrollOffset < 0.0) ScrollOffset = 0.0;
-			double max = MaxScroll;
-			if (ScrollOffset > max) ScrollOffset = max;
+			scroll.Max = MaxScroll;
+			scroll.Clamp();
 		}
 
 		/// <summary>Rebuilds wrapped lines from the current text and control width.</summary>
@@ -230,29 +240,8 @@ namespace LibRender2.Primitives
 
 		public override void KeyDown(Key key)
 		{
-			switch (key)
-			{
-				case Key.Up:
-					ScrollBy(-Step);
-					break;
-				case Key.Down:
-					ScrollBy(Step);
-					break;
-				case Key.PageUp:
-					ScrollBy(-Size.Y);
-					break;
-				case Key.PageDown:
-					ScrollBy(Size.Y);
-					break;
-				case Key.Home:
-					ScrollOffset = 0.0;
-					ClampScroll();
-					break;
-				case Key.End:
-					ScrollOffset = MaxScroll;
-					ClampScroll();
-					break;
-			}
+			ClampScroll();
+			scroll.HandleKey(key, Size.Y);
 		}
 	}
 }

@@ -15,13 +15,9 @@ namespace LibRender2.Primitives
 	/// Godot-style TextureProgressBar. Draws a solid track, then reveals the assigned texture
 	/// from its top-left corner according to the current value.
 	/// </summary>
-	public class GLTextureProgressBar : GLControl
+	public class GLTextureProgressBar : GLRangeControl
 	{
-		public double MinValue = 0.0;
-		public double MaxValue = 1.0;
-		public double Value = 0.0;
 		public GLTextureProgressFillMode FillMode = GLTextureProgressFillMode.LeftToRight;
-		public EventHandler ValueChanged;
 
 		public Color128 TrackColor
 		{
@@ -37,17 +33,13 @@ namespace LibRender2.Primitives
 			Size = new Vector2(120f, 16f);
 		}
 
-		/// <summary>Sets the value, clamps it to range and notifies subscribers when it changes.</summary>
-		public void SetValue(double value) => GLRange.TrySet(ref Value, value, MinValue, MaxValue, ValueChanged, this);
-
 		public override void Draw()
 		{
 			if (!IsVisible) return;
 			Renderer.Rectangle.Draw(null, Location, Size, TrackColor);
 
-			double range = MaxValue - MinValue;
-			if (range <= 0.0 || Texture == null) return;
-			double ratio = Math.Max(0.0, Math.Min(1.0, (Value - MinValue) / range));
+			if (Range <= 0.0 || Texture == null) return;
+			double ratio = Ratio;
 			if (ratio <= 0.0) return;
 
 			Vector2 uvScale = FillMode == GLTextureProgressFillMode.TopToBottom
