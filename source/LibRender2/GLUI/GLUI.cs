@@ -59,7 +59,7 @@ namespace LibRender2.Primitives
 		}
 
 		public static GLToggle Toggle(BaseRenderer renderer, bool value)
-			=> new GLToggle(renderer) { Checked = value, Text = "" };
+			=> new GLToggle(renderer) { Checked = value, Text = "", FocusMode = GLFocusMode.All };
 
 		public static GLNumericUpDown Number(BaseRenderer renderer, float value, float minimum, float maximum, float increment, string format = "0.##", bool integerOnly = false)
 			=> new GLNumericUpDown(renderer)
@@ -69,7 +69,8 @@ namespace LibRender2.Primitives
 				Maximum = maximum,
 				Increment = increment,
 				ValueFormat = format,
-				IntegerOnly = integerOnly
+				IntegerOnly = integerOnly,
+				FocusMode = GLFocusMode.All
 			};
 
 		public static GLSlider Slider(BaseRenderer renderer, double value, double minimum, double maximum, string format = "0.00")
@@ -79,7 +80,8 @@ namespace LibRender2.Primitives
 				Minimum = minimum,
 				Maximum = maximum,
 				ShowValue = true,
-				ValueFormat = format
+				ValueFormat = format,
+				FocusMode = GLFocusMode.All
 			};
 
 		public static GLScrubControl Scrub(BaseRenderer renderer, float value, float minimum, float maximum, float increment, string format = "0.00", bool integerOnly = false)
@@ -90,7 +92,8 @@ namespace LibRender2.Primitives
 				Maximum = maximum,
 				Increment = increment,
 				ValueFormat = format,
-				IntegerOnly = integerOnly
+				IntegerOnly = integerOnly,
+				FocusMode = GLFocusMode.All
 			};
 
 		/// <summary>Unknown selections fall back to the given value.</summary>
@@ -98,6 +101,7 @@ namespace LibRender2.Primitives
 			Func<T, string> format = null, T fallback = default(T))
 		{
 			var dropdown = new GLBoundDropdown<T>(renderer, values, format);
+			dropdown.FocusMode = GLFocusMode.All;
 			int fallbackIndex = dropdown.IndexOf(fallback);
 			if (fallbackIndex >= 0) dropdown.SelectedIndex = fallbackIndex;
 			dropdown.Value = selected;
@@ -119,7 +123,7 @@ namespace LibRender2.Primitives
 
 		public static GLDropdown Dropdown(BaseRenderer renderer, IEnumerable<string> items, int selected)
 		{
-			var dropdown = new GLDropdown(renderer);
+			var dropdown = new GLDropdown(renderer) { FocusMode = GLFocusMode.All };
 			if (items != null) dropdown.Items.AddRange(items);
 			dropdown.SelectedIndex = selected;
 			return dropdown;
@@ -127,7 +131,7 @@ namespace LibRender2.Primitives
 
 		public static GLButton Button(BaseRenderer renderer, string text, EventHandler onClick, bool toggleMode = false, bool checkedValue = false)
 		{
-			var button = new GLButton(renderer) { Text = text, ToggleMode = toggleMode, Checked = checkedValue };
+			var button = new GLButton(renderer) { Text = text, ToggleMode = toggleMode, Checked = checkedValue, FocusMode = GLFocusMode.All };
 			button.OnClick += onClick;
 			return button;
 		}
@@ -139,33 +143,33 @@ namespace LibRender2.Primitives
 		/// <summary>A tab which stays selected when clicked again, rather than toggling off.</summary>
 		public static GLTabButton TabButton(BaseRenderer renderer, string text, EventHandler onClick)
 		{
-			var tab = new GLTabButton(renderer) { Text = text ?? string.Empty };
+			var tab = new GLTabButton(renderer) { Text = text ?? string.Empty, FocusMode = GLFocusMode.All };
 			tab.OnClick += onClick;
 			return tab;
 		}
 
 		public static GLTextField TextField(BaseRenderer renderer, string text = "", float width = 200f)
 		{
-			var field = new GLTextField(renderer) { Size = new Vector2(width, 28f) };
+			var field = new GLTextField(renderer) { Size = new Vector2(width, 28f), FocusMode = GLFocusMode.All };
 			field.Text = text;
 			return field;
 		}
 
 		public static GLSearchBox SearchBox(BaseRenderer renderer, float width = 200f)
 		{
-			return new GLSearchBox(renderer) { Size = new Vector2(width, 28f) };
+			return new GLSearchBox(renderer) { Size = new Vector2(width, 28f), FocusMode = GLFocusMode.All };
 		}
 
 		public static GLTooltip Tooltip(BaseRenderer renderer) => new GLTooltip(renderer);
 
 		public static GLCheckBox CheckBox(BaseRenderer renderer, string text, bool value = false)
 		{
-			return new GLCheckBox(renderer) { Text = text ?? string.Empty, Checked = value };
+			return new GLCheckBox(renderer) { Text = text ?? string.Empty, Checked = value, FocusMode = GLFocusMode.All };
 		}
 
 		public static GLRadioButton RadioButton(BaseRenderer renderer, string text, string group, bool value = false)
 		{
-			var button = new GLRadioButton(renderer) { Text = text ?? string.Empty, GroupName = group ?? string.Empty };
+			var button = new GLRadioButton(renderer) { Text = text ?? string.Empty, GroupName = group ?? string.Empty, FocusMode = GLFocusMode.All };
 			if (value) button.Select();
 			return button;
 		}
@@ -187,7 +191,12 @@ namespace LibRender2.Primitives
 		}
 
 		/// <summary>Full-screen root whose children can be anchored with GLUI.Anchor.</summary>
-		public static GLAnchorRoot Root(BaseRenderer renderer) => new GLAnchorRoot(renderer);
+		public static GLAnchorRoot Root(BaseRenderer renderer)
+		{
+			var root = new GLAnchorRoot(renderer);
+			root.UseAsFocusRoot();
+			return root;
+		}
 
 		/// <summary>Pins a control to fractional parent edges with pixel margins.</summary>
 		public static T Anchor<T>(this T control, float left, float top, float right, float bottom) where T : GLControl
@@ -230,6 +239,20 @@ namespace LibRender2.Primitives
 		public static T Named<T>(this T control, string name) where T : GLControl
 		{
 			control.Name = name ?? string.Empty;
+			return control;
+		}
+
+		/// <summary>Makes a control reachable by keyboard focus navigation.</summary>
+		public static T Focusable<T>(this T control) where T : GLControl
+		{
+			control.FocusMode = GLFocusMode.All;
+			return control;
+		}
+
+		/// <summary>Sets the mouse filter mode and returns the control.</summary>
+		public static T SetMouseFilter<T>(this T control, GLMouseFilter filter) where T : GLControl
+		{
+			control.MouseFilter = filter;
 			return control;
 		}
 
@@ -316,7 +339,7 @@ namespace LibRender2.Primitives
 
 		public static GLColorSwatch ColorSwatch(BaseRenderer renderer, Color128 color, string label = "")
 		{
-			return new GLColorSwatch(renderer) { Color = color, Label = label ?? string.Empty };
+			return new GLColorSwatch(renderer) { Color = color, Label = label ?? string.Empty, FocusMode = GLFocusMode.All };
 		}
 
 		public static GLPalettePreview PalettePreview(BaseRenderer renderer, float width, float height)
@@ -337,14 +360,14 @@ namespace LibRender2.Primitives
 
 		public static GLMultilineTextbox TextArea(BaseRenderer renderer, float width, float height, string text = null)
 		{
-			var area = new GLMultilineTextbox(renderer) { Size = new Vector2(width, height) };
+			var area = new GLMultilineTextbox(renderer) { Size = new Vector2(width, height), FocusMode = GLFocusMode.All };
 			if (text != null) area.Text = text;
 			return area;
 		}
 
 		public static GLTableView Table(BaseRenderer renderer, float width, float height)
 		{
-			return new GLTableView(renderer) { Size = new Vector2(width, height) };
+			return new GLTableView(renderer) { Size = new Vector2(width, height), FocusMode = GLFocusMode.All };
 		}
 
 		public static GLFileDialog FileDialog(BaseRenderer renderer, float width, float height)
@@ -354,7 +377,7 @@ namespace LibRender2.Primitives
 
 		public static GLLogView LogView(BaseRenderer renderer, float width, float height)
 		{
-			return new GLLogView(renderer) { Size = new Vector2(width, height) };
+			return new GLLogView(renderer) { Size = new Vector2(width, height), FocusMode = GLFocusMode.All };
 		}
 
 		/// <summary>Generic movable/resizable window frame. Hidden until Show() or Toggle() is called.</summary>
@@ -371,7 +394,7 @@ namespace LibRender2.Primitives
 
 		public static GLIconListBox IconList(BaseRenderer renderer, float width, float height)
 		{
-			return new GLIconListBox(renderer) { Size = new Vector2(width, height) };
+			return new GLIconListBox(renderer) { Size = new Vector2(width, height), FocusMode = GLFocusMode.All };
 		}
 
 		public static GLDialog Dialog(BaseRenderer renderer, float width, float height)

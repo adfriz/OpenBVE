@@ -161,7 +161,7 @@ namespace LibRender2.Primitives
 			dialog.Size = new Vector2(Renderer.Screen.Width, Renderer.Screen.Height);
 			dialog.Location = new Vector2(-Location.X, -Location.Y);
 			dialog.Show(Directory.GetCurrentDirectory(), "Save message log", GLFileDialogMode.SaveFile, "*.txt");
-			GLControl.FocusedControl = dialog.NameField;
+			dialog.NameField.GrabFocus();
 			status = string.Empty;
 		}
 

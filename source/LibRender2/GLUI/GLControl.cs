@@ -29,6 +29,28 @@ using OpenBveApi.Textures;
 
 namespace LibRender2.Primitives
 {
+        /// <summary>How a control participates in keyboard focus navigation.</summary>
+        public enum GLFocusMode
+        {
+                /// <summary>Not reachable by focus navigation.</summary>
+                None,
+                /// <summary>Can be focused by clicking, but not by tab/arrow navigation.</summary>
+                Click,
+                /// <summary>Can be focused by mouse and keyboard navigation.</summary>
+                All
+        }
+
+        /// <summary>How a control handles mouse input, matching Godot's mouse_filter modes.</summary>
+        public enum GLMouseFilter
+        {
+                /// <summary>Receives mouse input and stops propagation.</summary>
+                Stop,
+                /// <summary>Receives mouse input, but lets it propagate to controls behind it.</summary>
+                Pass,
+                /// <summary>Ignores mouse input entirely and never blocks other controls.</summary>
+                Ignore
+        }
+
         /// <summary>An abstract OpenGL based control</summary>
         public abstract class GLControl
         {
@@ -95,6 +117,12 @@ namespace LibRender2.Primitives
                 public bool ClipToParent = true;
                 /// <summary>The currently globally focused control for keyboard input</summary>
                 public static GLControl FocusedControl;
+                /// <summary>The root container used by static focus navigation helpers.</summary>
+                public static GLContainer FocusRoot;
+                /// <summary>Moves focus to the next control in <see cref="FocusRoot"/>.</summary>
+                public static GLControl FocusNext() => FocusRoot == null ? null : FocusRoot.MoveFocusNext();
+                /// <summary>Moves focus to the previous control in <see cref="FocusRoot"/>.</summary>
+                public static GLControl FocusPrevious() => FocusRoot == null ? null : FocusRoot.MoveFocusPrevious();
                 /// <summary>Godot-style node name, useful for lookup and diagnostics.</summary>
                 public string Name;
                 /// <summary>Whether this control currently holds keyboard focus.</summary>
@@ -102,6 +130,7 @@ namespace LibRender2.Primitives
                 /// <summary>Makes this control the keyboard focus target.</summary>
                 public GLControl GrabFocus()
                 {
+                        if (!CanFocus) return this;
                         FocusedControl = this;
                         return this;
                 }
@@ -116,6 +145,12 @@ namespace LibRender2.Primitives
 
                 /// <summary>Whether the control currently holds keyboard focus (drawn as a highlight ring)</summary>
                 public bool KeyboardFocused = false;
+                /// <summary>Whether this control participates in focus navigation.</summary>
+                public GLFocusMode FocusMode = GLFocusMode.None;
+                /// <summary>How this control handles mouse input.</summary>
+                public GLMouseFilter MouseFilter = GLMouseFilter.Stop;
+                /// <summary>Whether this control can be reached by keyboard focus navigation.</summary>
+                public virtual bool CanFocus => Enabled && IsVisible && FocusMode == GLFocusMode.All;
 
                 // --- Anchoring (Godot-style) ---
                 // Anchors are fractions of the parent bounds (0 = left/top, 1 = right/bottom);
@@ -223,7 +258,8 @@ namespace LibRender2.Primitives
                 /// <summary>Tests whether a given screen point lies within this control's interactive bounds</summary>
                 public virtual bool HitTest(int x, int y)
                 {
-                        return IsVisible && Enabled && x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
+                        return IsVisible && Enabled && MouseFilter != GLMouseFilter.Ignore &&
+                               x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
                 }
 
                 /// <summary>Clears transient hover (CurrentlySelected) state from this control</summary>
