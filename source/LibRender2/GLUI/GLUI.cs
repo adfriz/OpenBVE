@@ -58,6 +58,26 @@ namespace LibRender2.Primitives
 			return label;
 		}
 
+		/// <summary>Godot-style solid colour rectangle.</summary>
+		public static GLColorRect ColorRect(BaseRenderer renderer, Color128 color, float width, float height)
+		{
+			return new GLColorRect(renderer, color) { Size = new Vector2(width, height) };
+		}
+
+		/// <summary>Non-interactive layout guide outline.</summary>
+		public static GLReferenceRect ReferenceRect(BaseRenderer renderer, float width, float height)
+		{
+			return new GLReferenceRect(renderer) { Size = new Vector2(width, height) };
+		}
+
+		/// <summary>Read-only rich text label with a small BBCode subset and scrolling.</summary>
+		public static GLRichTextLabel RichTextLabel(BaseRenderer renderer, float width, float height, string text = null, bool bbCode = true)
+		{
+			var label = new GLRichTextLabel(renderer) { Size = new Vector2(width, height), BbCodeEnabled = bbCode };
+			if (text != null) label.Text = text;
+			return label;
+		}
+
 		public static GLToggle Toggle(BaseRenderer renderer, bool value)
 			=> new GLToggle(renderer) { Checked = value, Text = "", FocusMode = GLFocusMode.All };
 
@@ -83,6 +103,50 @@ namespace LibRender2.Primitives
 				ValueFormat = format,
 				FocusMode = GLFocusMode.All
 			};
+
+		/// <summary>First-class range scroll bar with an explicit axis.</summary>
+		public static GLScrollBar ScrollBar(BaseRenderer renderer, GLScrollBarOrientation orientation,
+			float width, float height, double minimum = 0.0, double maximum = 1.0,
+			double value = 0.0, double pageSize = 0.25)
+		{
+			var bar = new GLScrollBar(renderer, orientation)
+			{
+				Size = new Vector2(width, height),
+				MinValue = minimum,
+				MaxValue = maximum,
+				PageSize = pageSize
+			};
+			bar.SetValue(value);
+			return bar;
+		}
+
+		public static GLHScrollBar HScrollBar(BaseRenderer renderer, float width,
+			double minimum = 0.0, double maximum = 1.0, double value = 0.0, double pageSize = 0.25)
+		{
+			var bar = new GLHScrollBar(renderer)
+			{
+				Size = new Vector2(width, 12f),
+				MinValue = minimum,
+				MaxValue = maximum,
+				PageSize = pageSize
+			};
+			bar.SetValue(value);
+			return bar;
+		}
+
+		public static GLVScrollBar VScrollBar(BaseRenderer renderer, float height,
+			double minimum = 0.0, double maximum = 1.0, double value = 0.0, double pageSize = 0.25)
+		{
+			var bar = new GLVScrollBar(renderer)
+			{
+				Size = new Vector2(12f, height),
+				MinValue = minimum,
+				MaxValue = maximum,
+				PageSize = pageSize
+			};
+			bar.SetValue(value);
+			return bar;
+		}
 
 		public static GLScrubControl Scrub(BaseRenderer renderer, float value, float minimum, float maximum, float increment, string format = "0.00", bool integerOnly = false)
 			=> new GLScrubControl(renderer)
@@ -136,6 +200,12 @@ namespace LibRender2.Primitives
 			return button;
 		}
 
+		/// <summary>Reusable action row with standard button sizing and alignment.</summary>
+		public static GLButtonRow ButtonRow(BaseRenderer renderer, GLButtonRowAlignment alignment = GLButtonRowAlignment.Right, float spacing = 8f)
+		{
+			return new GLButtonRow(renderer, spacing) { Alignment = alignment };
+		}
+
 		/// <summary>A Godot-style tab bar with offset arrows and paged tabs.</summary>
 		public static GLTabBar TabBar(BaseRenderer renderer, float width, float height)
 			=> new GLTabBar(renderer) { Size = new Vector2(width, height) };
@@ -153,6 +223,12 @@ namespace LibRender2.Primitives
 			var field = new GLTextField(renderer) { Size = new Vector2(width, 28f), FocusMode = GLFocusMode.All };
 			field.Text = text;
 			return field;
+		}
+
+		/// <summary>Reusable label, text field and Browse button row.</summary>
+		public static GLFileField FileField(BaseRenderer renderer, string label, string path = "", float labelWidth = 110f, float width = 320f)
+		{
+			return new GLFileField(renderer, label, path, labelWidth, width);
 		}
 
 		public static GLSearchBox SearchBox(BaseRenderer renderer, float width = 200f)
@@ -373,6 +449,43 @@ namespace LibRender2.Primitives
 		public static GLPanel Panel(BaseRenderer renderer, float width, float height)
 		{
 			return new GLPanel(renderer) { Size = new Vector2(width, height) };
+		}
+
+		/// <summary>Godot-style nine-slice texture rectangle.</summary>
+		public static GLNinePatchRect NinePatchRect(BaseRenderer renderer, OpenBveApi.Textures.Texture texture,
+			float width, float height, float patchLeft = 8f, float patchTop = 8f,
+			float patchRight = 8f, float patchBottom = 8f)
+		{
+			return new GLNinePatchRect(renderer)
+			{
+				Texture = texture,
+				Size = new Vector2(width, height),
+				PatchLeft = patchLeft,
+				PatchTop = patchTop,
+				PatchRight = patchRight,
+				PatchBottom = patchBottom
+			};
+		}
+
+		/// <summary>Texture-backed range bar.</summary>
+		public static GLTextureProgressBar TextureProgressBar(BaseRenderer renderer, OpenBveApi.Textures.Texture texture,
+			float width, float height, double value = 0.0, double minimum = 0.0, double maximum = 1.0)
+		{
+			var bar = new GLTextureProgressBar(renderer)
+			{
+				Texture = texture,
+				Size = new Vector2(width, height),
+				MinValue = minimum,
+				MaxValue = maximum
+			};
+			bar.SetValue(value);
+			return bar;
+		}
+
+		/// <summary>Godot-style PopupPanel. Hidden until Show() is called.</summary>
+		public static GLPopupPanel PopupPanel(BaseRenderer renderer, float width = 240f, float height = 160f)
+		{
+			return new GLPopupPanel(renderer) { Size = new Vector2(width, height) };
 		}
 
 		public static GLSplitContainer Splitter(BaseRenderer renderer, float width, float height,
