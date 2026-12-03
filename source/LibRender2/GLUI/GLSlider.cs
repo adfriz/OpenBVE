@@ -93,6 +93,8 @@ namespace LibRender2.Primitives
                 {
                         if (!IsVisible) return;
                         CurrentlySelected = (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y);
+                        drag.SyncButton();
+                        if (!drag.Active) IsPressed = false;
                         if (drag.Active)
                         {
                                 double trackWidth = TrackWidth();

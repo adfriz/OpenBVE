@@ -216,6 +216,7 @@ namespace LibRender2.Primitives
                 public override void MouseMove(int x, int y)
                 {
                         if (!IsVisible || !Enabled) return;
+                        drag.SyncButton();
                         if (drag.Active)
                         {
                                 double range = ViewportHeight - HandleHeight;

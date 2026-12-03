@@ -253,7 +253,7 @@ namespace LibRender2.Primitives
                                 GLControl child = Children[i];
                                 if (!child.IsVisible) continue;
                                 // A control being dragged (e.g. a slider) keeps receiving moves even if the pointer leaves it
-                                if (child.HitTest(x, y) || child.IsPressed)
+                                if (child.HitTest(x, y) || child.IsPressed || child.IsPointerCaptured)
                                 {
                                         child.MouseMove(x, y);
                                 }
@@ -316,7 +316,7 @@ namespace LibRender2.Primitives
                         for (int i = 0; i < Children.Count; i++)
                         {
                                 GLControl child = Children[i];
-                                if (child.IsVisible && (child.HitTest(x, y) || child.IsPressed))
+                                if (child.IsVisible && (child.HitTest(x, y) || child.IsPressed || child.IsPointerCaptured))
                                 {
                                         child.MouseUp(x, y);
                                 }

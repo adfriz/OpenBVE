@@ -153,6 +153,7 @@ namespace LibRender2.Primitives
 		public override void MouseMove(int x, int y)
 		{
 			CurrentlySelected = IsOnTrack(x, y);
+			drag.SyncButton();
 			if (!drag.Active) return;
 			double travel = TrackLength - HandleLength;
 			if (travel <= 0.0) return;
