@@ -256,6 +256,29 @@ namespace LibRender2.Primitives
 			return control;
 		}
 
+		/// <summary>Finds a control by slash-separated node path, like Godot's get_node.</summary>
+		public static GLControl GetNode(this GLContainer root, string path)
+		{
+			if (root == null || string.IsNullOrEmpty(path)) return null;
+			string[] segments = path.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+			GLContainer current = root;
+			GLControl found = null;
+			for (int i = 0; i < segments.Length; i++)
+			{
+				found = current.FindChild(segments[i], false);
+				if (found == null) return null;
+				current = found as GLContainer;
+				if (current == null && i < segments.Length - 1) return null;
+			}
+			return found;
+		}
+
+		/// <summary>Finds a control by node path and casts it to the requested type.</summary>
+		public static T GetNode<T>(this GLContainer root, string path) where T : GLControl
+		{
+			return GetNode(root, path) as T;
+		}
+
 		public static GLMarginContainer Margin(BaseRenderer renderer, float left, float top, float right, float bottom)
 		{
 			return new GLMarginContainer(renderer)

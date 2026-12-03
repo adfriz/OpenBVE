@@ -23,6 +23,7 @@
 //SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 using System;
+using System.Collections.Generic;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
@@ -125,6 +126,8 @@ namespace LibRender2.Primitives
                 public static GLControl FocusPrevious() => FocusRoot == null ? null : FocusRoot.MoveFocusPrevious();
                 /// <summary>Godot-style node name, useful for lookup and diagnostics.</summary>
                 public string Name;
+                /// <summary>The container which owns this control in the UI tree.</summary>
+                public GLContainer Parent;
                 /// <summary>Whether this control currently holds keyboard focus.</summary>
                 public bool HasFocus => ReferenceEquals(FocusedControl, this);
                 /// <summary>Makes this control the keyboard focus target.</summary>
@@ -138,6 +141,20 @@ namespace LibRender2.Primitives
                 public void ReleaseFocus()
                 {
                         if (ReferenceEquals(FocusedControl, this)) FocusedControl = null;
+                }
+
+                /// <summary>Returns a Godot-style path from the root to this control.</summary>
+                public string GetPath()
+                {
+                        var parts = new List<string>();
+                        GLControl current = this;
+                        while (current != null)
+                        {
+                                parts.Add(string.IsNullOrEmpty(current.Name) ? current.GetType().Name : current.Name);
+                                current = current.Parent;
+                        }
+                        parts.Reverse();
+                        return "/" + string.Join("/", parts);
                 }
 
                 /// <summary>Whether the control is currently enabled for mouse and keyboard interaction</summary>

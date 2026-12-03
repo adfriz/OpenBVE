@@ -15,6 +15,7 @@ namespace LibRender2.Primitives
                 public T Add<T>(T child) where T : GLControl
                 {
                         if (child == null) throw new System.ArgumentNullException(nameof(child));
+                        child.Parent = this;
                         Children.Add(child);
                         return child;
                 }
@@ -36,7 +37,55 @@ namespace LibRender2.Primitives
                 /// <summary>Removes a child from this container.</summary>
                 public bool Remove(GLControl child)
                 {
-                        return child != null && Children.Remove(child);
+                        if (child == null || !Children.Remove(child)) return false;
+                        if (ReferenceEquals(child.Parent, this)) child.Parent = null;
+                        return true;
+                }
+
+                private void BindChildren()
+                {
+                        for (int i = 0; i < Children.Count; i++)
+                        {
+                                GLControl child = Children[i];
+                                if (child == null) continue;
+                                if (!ReferenceEquals(child.Parent, this)) child.Parent = this;
+                                GLContainer childContainer = child as GLContainer;
+                                if (childContainer != null) childContainer.BindChildren();
+                        }
+                }
+
+                /// <summary>Finds a named child, optionally searching the whole subtree.</summary>
+                public GLControl FindChild(string name, bool recursive = true)
+                {
+                        if (string.IsNullOrEmpty(name)) return null;
+                        BindChildren();
+                        for (int i = 0; i < Children.Count; i++)
+                        {
+                                GLControl child = Children[i];
+                                if (child != null && child.Name == name) return child;
+                        }
+                        if (!recursive) return null;
+                        for (int i = 0; i < Children.Count; i++)
+                        {
+                                GLContainer childContainer = Children[i] as GLContainer;
+                                if (childContainer == null) continue;
+                                GLControl found = childContainer.FindChild(name, true);
+                                if (found != null) return found;
+                        }
+                        return null;
+                }
+
+                /// <summary>Finds a named child of the given type.</summary>
+                public T FindChild<T>(string name, bool recursive = true) where T : GLControl
+                {
+                        return FindChild(name, recursive) as T;
+                }
+
+                /// <summary>Try to find a named child of the given type.</summary>
+                public bool TryFindChild<T>(string name, out T child, bool recursive = true) where T : GLControl
+                {
+                        child = FindChild<T>(name, recursive);
+                        return child != null;
                 }
 
                 /// <summary>
