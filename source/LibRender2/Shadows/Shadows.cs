@@ -32,6 +32,29 @@ namespace LibRender2.ShadowMapping
 		private const int FilterImageUnit = 0;
 		private const int FilterRadius = 1;
 
+		/// <summary>Per-frame caster lists. Built once and reused for all cascades.</summary>
+		private readonly List<FaceState>[] cascadeFaces = { new List<FaceState>(), new List<FaceState>(), new List<FaceState>(), new List<FaceState>() };
+		/// <summary>Committed cache state. Shaders always sample the matrix that produced the stored depth.</summary>
+		private readonly Matrix4D[] committedMatrices = new Matrix4D[4];
+		private readonly Matrix4D[] committedLightViews = new Matrix4D[4];
+		private readonly LightSpaceBounds[] committedBounds = new LightSpaceBounds[4];
+		private readonly Vector3[] committedCenters = new Vector3[4];
+		private readonly float[] committedRadii = new float[4];
+		private readonly float[] committedSplits = new float[4];
+		private readonly float[] committedBiases = new float[4];
+		private readonly float[] committedTexelWorldSizes = new float[4];
+		private readonly bool[] committedValid = new bool[4];
+		private readonly bool[] cascadeEnabled = new bool[4];
+		private readonly bool[] cascadeNeedsRender = new bool[4];
+		private int frameIndex;
+		private double lastCacheTime;
+		private Vector3 lastCameraPosition;
+		private Vector3 lastForward;
+		private Vector3 lastLightDirection;
+		private bool hasCameraHistory;
+		private float cameraSpeed;
+		private float cameraTurnRate;
+
 		/// <summary>
 		/// Manual PCF on a plain depth texture can only average binary comparisons, which gives
 		/// visibly quantized (coverage-like) edges. Hardware sampler2DShadow filters the comparison
@@ -56,6 +79,11 @@ namespace LibRender2.ShadowMapping
 		private const double MaxFilterRadius = 3.0;
 		private const float MinNormalBiasTexels = 0.0f;
 		private const float MaxNormalBiasTexels = 4.0f;
+		/// <summary>
+		/// Strength of the receiver-plane depth bias. 1.0 means "use the exact depth of the
+		/// receiving surface at every PCF tap", which is the geometrically correct value.
+		/// </summary>
+		private const float ReceiverPlaneBias = 1.0f;
 
 		public Shadows(BaseRenderer renderer)
 		{
@@ -68,6 +96,10 @@ namespace LibRender2.ShadowMapping
 		public void Initialize()
 		{
 			var opts = renderer.currentOptions;
+
+			// The caster sphere cache holds strong references to meshes, so drop it whenever
+			// shadows are (re)initialised. Initialize runs on renderer setup, i.e. per route load.
+			ShadowCulling.ClearCache();
 
 			if (opts.ShadowResolution == ShadowMapResolution.Off)
 			{
@@ -108,6 +140,12 @@ namespace LibRender2.ShadowMapping
 				Caster.Resolutions = Map.Resolutions;
 				Caster.SplitLambda = 0.75;
 				Caster.DepthMargin = 40.0;
+				// Tallest occluder expected to cast into the visible receiver volume. Divided by
+				// tan(sun elevation) it becomes the along-light pullback, which is what keeps the
+				// shadows of buildings that are behind the camera from vanishing.
+				Caster.ReferenceCasterHeight = 120.0;
+				Caster.FilterRadius = ComputeEffectiveFilterRadius();
+				Caster.UseFilterPadding = true;
 
 				if (DepthShader == null)
 				{
@@ -144,6 +182,7 @@ namespace LibRender2.ShadowMapping
 				Enabled = true;
 				string cascadeResolutions = string.Join(", ", Map.Resolutions);
 				renderer.fileSystem.AppendToLogFile($"[CSM] Initialized: {cascadeCount} cascades [{cascadeResolutions}] in one {Map.AtlasWidth}x{Map.AtlasHeight} atlas, depth={(opts.ShadowHighPrecision ? 24 : 16)}bit, auto={autoResolution}, distance={shadowDistance}m, strength={Strength:P0}");
+				renderer.fileSystem.AppendToLogFile("[CSM] Staggered cascade cache active (cascade 0 every frame, later cascades on a 2/4 frame cycle, invalidated early by camera speed and turn rate).");
 			}
 			catch (Exception ex)
 			{
@@ -248,7 +287,7 @@ namespace LibRender2.ShadowMapping
 		}
 
 		/// <summary>
-		/// Performs the shadow depth pass for all cascades.
+		/// Performs the shadow depth pass for all cascades that need updating.
 		/// </summary>
 		public void RenderPass()
 		{
@@ -261,31 +300,58 @@ namespace LibRender2.ShadowMapping
 				return;
 			}
 
-			// 1. Get light direction pointing FROM the sun TOWARD the scene
-			// Sun position is in OpenBVE coordinates (X: right, Y: up, Z: backward)
-			// Light direction needs to be negated for some components to match the shadow math.
 			Vector3 lightDir = new Vector3(
 				-renderer.Lighting.OptionLightPosition.X,
 				-renderer.Lighting.OptionLightPosition.Y,
 				renderer.Lighting.OptionLightPosition.Z
 			);
-
 			if (lightDir.IsNullVector())
 			{
 				return;
 			}
 
-			// 2. Update cascade matrices
-			// NOTE: We pass renderer.CurrentViewMatrix here which reflects the camera's rotation.
-			// The Caster will use this to align the shadow frustums with the view direction.
 			Caster.Resolutions = Map.Resolutions;
+			Caster.FilterRadius = ComputeEffectiveFilterRadius();
 			if (renderer.currentOptions.ShadowDrawDistance == ShadowDistance.ViewingDistance)
 			{
 				Caster.ShadowDistance = renderer.currentOptions.ViewingDistance;
 			}
-			Caster.Update(lightDir, renderer.CurrentViewMatrix, renderer.CurrentProjectionMatrix, 0.1, renderer.Camera.VerticalViewingAngle, renderer.Screen.AspectRatio);
+			Caster.Update(lightDir, renderer.CurrentViewMatrix, renderer.CurrentProjectionMatrix, 0.1,
+				renderer.Camera.VerticalViewingAngle, renderer.Screen.AspectRatio);
+			UpdateCache(lightDir);
 
-			// 3. Setup state for depth pass
+			for (int i = 0; i < Caster.CascadeCount; i++)
+			{
+				// A cascade that is currently disabled has no trustworthy tile (it either had
+				// no casters or was never built), so the cache interval must not keep it off:
+				// force a rebuild so casters appearing in it are picked up immediately.
+				if (!cascadeEnabled[i])
+				{
+					cascadeNeedsRender[i] = true;
+				}
+			}
+
+			for (int i = 0; i < cascadeFaces.Length; i++)
+			{
+				// A cached cascade keeps last frame's list and its previous enable flag.
+				if (i < Caster.CascadeCount && cascadeNeedsRender[i])
+				{
+					cascadeFaces[i].Clear();
+				}
+			}
+			CollectCasterFaces();
+
+			bool anyRendered = false;
+			for (int i = 0; i < Caster.CascadeCount; i++)
+			{
+				if (!cascadeNeedsRender[i])
+				{
+					continue;
+				}
+				cascadeEnabled[i] = committedValid[i] && cascadeFaces[i].Count > 0 &&
+					(committedSplits[i] > 0.0f || i == 0);
+			}
+
 			renderer.CurrentShader?.Deactivate();
 			DepthShader.Activate();
 			GL.Enable(EnableCap.DepthTest);
@@ -293,7 +359,7 @@ namespace LibRender2.ShadowMapping
 			if (renderer.OptionBackFaceCulling)
 			{
 				GL.Enable(EnableCap.CullFace);
-				GL.CullFace(CullFaceMode.Front); // OpenBVE culls Front faces by default
+				GL.CullFace(CullFaceMode.Front);
 			}
 			else
 			{
@@ -302,46 +368,213 @@ namespace LibRender2.ShadowMapping
 			GL.DepthMask(true);
 			DepthShader.SetTexture(0);
 
-			// One FBO and one atlas: clear once, then redirect each cascade to its tile.
-			Map.BindAtlasForWriting();
-			GL.Clear(ClearBufferMask.DepthBufferBit);
+			// Pancake off-screen casters instead of clipping them away. This is essential
+			// for long shadows from buildings that are outside the camera view.
+			bool depthClampWasEnabled = GL.IsEnabled(EnableCap.DepthClamp);
+			GL.Enable(EnableCap.DepthClamp);
 
+			Map.BindAtlasForWriting();
+			// glClearBuffer ignores the scissor test, so the per-tile clear below must go
+			// through GL.Clear. That means setting the clear value explicitly first.
+			GL.ClearDepth(1.0);
+			GL.Enable(EnableCap.ScissorTest);
 			for (int i = 0; i < Caster.CascadeCount; i++)
 			{
-				Map.SetCascadeViewport(i);
-				DepthShader.SetLightSpaceMatrix(Caster.LightSpaceMatrices[i]);
-
-				lock (renderer.VisibleObjects.LockObject)
+				if (!cascadeEnabled[i] || !cascadeNeedsRender[i])
 				{
-					int lastVAO = -1;
-					/*
-					 * Culling Per-Cascade:
-					 * Distant objects don't need to be rendered into near-field high-res shadow maps.
-					 * We use a safety margin (150m) to catch long shadows from tall objects.
-					 */
-					double maxDistance = renderer.currentOptions.ShadowFilterCascades ? Caster.SplitDistances[i] + 150.0 : double.MaxValue;
-					double maxDistanceSquared = maxDistance * maxDistance;
-
-					renderer.RenderShadowFaces(DepthShader, renderer.VisibleObjects.OpaqueFaces, maxDistanceSquared, ref lastVAO);
-					renderer.RenderShadowFaces(DepthShader, renderer.VisibleObjects.AlphaFaces, maxDistanceSquared, ref lastVAO);
+					continue;
 				}
+				ShadowTile tile = Map.Tiles[i];
+				GL.Scissor(tile.X, tile.Y, tile.Size, tile.Size);
+				// Only this cascade's tile is cleared; cached tiles must survive.
+				GL.Clear(ClearBufferMask.DepthBufferBit);
+				Map.SetCascadeViewport(i);
+				DepthShader.SetLightSpaceMatrix(committedMatrices[i]);
+				int lastVAO = -1;
+				// Culling already happened against the swept light-space receiver volume.
+				renderer.RenderShadowFaces(DepthShader, cascadeFaces[i], double.MaxValue, ref lastVAO);
+				anyRendered = true;
 			}
+			GL.Disable(EnableCap.ScissorTest);
 			Map.Unbind();
 
-			// The GL 4.3 path blurs raw caster depth once per cascade, so the main shader can
-			// compare with a single fetch instead of a multi-tap PCF loop for every fragment.
-			if (computeAvailable && Map.FilteringEnabled && filterShader != null)
+			if (depthClampWasEnabled == false)
+			{
+				GL.Disable(EnableCap.DepthClamp);
+			}
+
+			if (anyRendered && computeAvailable && Map.FilteringEnabled && filterShader != null)
 			{
 				RunComputeFilter();
 			}
 
-			// 4. Restore state
 			GL.DepthFunc(DepthFunction.Lequal);
 			GL.CullFace(CullFaceMode.Front);
 			renderer.UpdateGlViewport();
-			// Shadow pass corrupts the GL texture state, so ensure we null it out
-			// so the next render pass re-binds what it needs.
 			renderer.LastBoundTexture = null;
+		}
+
+		/// <summary>Builds one caster list per cascade using conservative light-space bounds.</summary>
+		private void CollectCasterFaces()
+		{
+			lock (renderer.VisibleObjects.LockObject)
+			{
+				AddCasterFaces(renderer.VisibleObjects.OpaqueFaces);
+				AddCasterFaces(renderer.VisibleObjects.AlphaFaces);
+			}
+		}
+
+		private void AddCasterFaces(IList<FaceState> faces)
+		{
+			if (faces == null)
+			{
+				return;
+			}
+			for (int f = 0; f < faces.Count; f++)
+			{
+				FaceState face = faces[f];
+				ObjectState state = face?.Object;
+				Mesh mesh = state?.Prototype?.Mesh;
+				if (mesh == null || mesh.VAO == null || state.DisableShadowCasting ||
+					face.Face.Material < 0 || face.Face.Material >= mesh.Materials.Length ||
+					face.Face.Vertices.Length == 0)
+				{
+					continue;
+				}
+				MeshMaterial material = mesh.Materials[face.Face.Material];
+				if ((material.Flags & MaterialFlags.NoShadow) != 0 ||
+					material.BlendMode == MeshMaterialBlendMode.Additive)
+				{
+					continue;
+				}
+
+				Vector3 center;
+				double radius;
+				if (!ShadowCulling.TryGetWorldSphere(state, renderer.Camera.TranslationMatrix, out center, out radius))
+				{
+					continue;
+				}
+				for (int i = 0; i < Caster.CascadeCount; i++)
+				{
+					// Cascades served from the cache this frame are not redrawn, so they need
+					// no caster list at all. Skipping them here is the single biggest saving
+					// on dense city routes: the sphere transform and box test below run once
+					// per visible face per cascade.
+					if (!cascadeNeedsRender[i])
+					{
+						continue;
+					}
+					if (!committedValid[i] || !committedBounds[i].IsValid)
+					{
+						continue;
+					}
+					Vector3 lightCenter = TransformPoint(center, committedLightViews[i]);
+					if (committedBounds[i].IntersectsSphere(lightCenter, radius))
+					{
+						cascadeFaces[i].Add(face);
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// Updates staggered cascade caching. Fast camera motion and light changes invalidate
+		/// cached cascades immediately rather than letting shadows lag behind the train.
+		/// </summary>
+		private void UpdateCache(Vector3 lightDirection)
+		{
+			frameIndex++;
+			double now = DateTime.UtcNow.Ticks / (double)TimeSpan.TicksPerSecond;
+			double dt = hasCameraHistory && now > lastCacheTime ? Math.Min(0.25, now - lastCacheTime) : 1.0 / 60.0;
+			Vector3 cameraPosition = renderer.Camera.AbsolutePosition;
+			Vector3 forward = GetCameraForward();
+			if (hasCameraHistory && dt > 0.0)
+			{
+				double dx = cameraPosition.X - lastCameraPosition.X;
+				double dy = cameraPosition.Y - lastCameraPosition.Y;
+				double dz = cameraPosition.Z - lastCameraPosition.Z;
+				cameraSpeed = (float)(Math.Sqrt(dx * dx + dy * dy + dz * dz) / dt);
+				double dot = Math.Max(-1.0, Math.Min(1.0, Vector3.Dot(lastForward, forward)));
+				cameraTurnRate = (float)(Math.Acos(dot) / dt);
+			}
+			else
+			{
+				cameraSpeed = 0.0f;
+				cameraTurnRate = 0.0f;
+			}
+			lastCameraPosition = cameraPosition;
+			lastForward = forward;
+			lastCacheTime = now;
+			hasCameraHistory = true;
+
+			double lightDot = Math.Max(-1.0, Math.Min(1.0, Vector3.Dot(lastLightDirection, lightDirection)));
+			bool lightChanged = frameIndex == 1 || Math.Acos(lightDot) > 0.00174533;
+
+			for (int i = 0; i < Caster.CascadeCount; i++)
+			{
+				int interval = i == 0 ? 1 : (i == 1 ? 2 : 4);
+				int phase = i == 2 ? 1 : 3;
+				bool due = frameIndex % interval == phase % interval || lightChanged || !committedValid[i];
+
+				if (!due && committedValid[i])
+				{
+					double dx = Caster.CascadeCenters[i].X - committedCenters[i].X;
+					double dy = Caster.CascadeCenters[i].Y - committedCenters[i].Y;
+					double dz = Caster.CascadeCenters[i].Z - committedCenters[i].Z;
+					double moved = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+					double radiusDelta = Math.Abs(Caster.CascadeRadii[i] - committedRadii[i]);
+					double margin = Caster.TexelWorldSizes[i] * 2.0 +
+						cameraSpeed * interval * dt +
+						cameraTurnRate * interval * Caster.CascadeRadii[i];
+					margin = Math.Max(1.0, Math.Min(250.0, margin));
+					if (moved + radiusDelta > margin)
+					{
+						due = true;
+					}
+				}
+
+				cascadeNeedsRender[i] = due;
+				if (!due)
+				{
+					continue;
+				}
+				committedMatrices[i] = Caster.LightSpaceMatrices[i];
+				committedLightViews[i] = Caster.LightViewMatrices[i];
+				committedBounds[i] = Caster.ReceiverBounds[i];
+				committedCenters[i] = Caster.CascadeCenters[i];
+				committedRadii[i] = Caster.CascadeRadii[i];
+				committedSplits[i] = Caster.SplitDistances[i];
+				committedBiases[i] = Caster.CascadeBiases[i];
+				committedTexelWorldSizes[i] = Caster.TexelWorldSizes[i];
+				committedValid[i] = true;
+			}
+			lastLightDirection = lightDirection;
+		}
+
+		private Vector3 GetCameraForward()
+		{
+			Matrix4D invView = Matrix4D.Inverse(renderer.CurrentViewMatrix);
+			Vector4 direction = Vector4.Transform(new Vector4(0.0, 0.0, -1.0, 0.0), invView);
+			Vector3 result = new Vector3(direction.X, direction.Y, direction.Z);
+			if (result.NormSquared() < 1e-8)
+			{
+				return new Vector3(0.0, 0.0, -1.0);
+			}
+			result.Normalize();
+			return result;
+		}
+
+		private static Vector3 TransformPoint(Vector3 p, Matrix4D m)
+		{
+			double x = p.X * m.Row0.X + p.Y * m.Row1.X + p.Z * m.Row2.X + m.Row3.X;
+			double y = p.X * m.Row0.Y + p.Y * m.Row1.Y + p.Z * m.Row2.Y + m.Row3.Y;
+			double z = p.X * m.Row0.Z + p.Y * m.Row1.Z + p.Z * m.Row2.Z + m.Row3.Z;
+			double w = p.X * m.Row0.W + p.Y * m.Row1.W + p.Z * m.Row2.W + m.Row3.W;
+			if (Math.Abs(w) > 1e-10)
+			{
+				return new Vector3(x / w, y / w, z / w);
+			}
+			return new Vector3(x, y, z);
 		}
 
 		/// <summary>
@@ -520,20 +753,27 @@ namespace LibRender2.ShadowMapping
 			float normalBiasTexels = Math.Max(MinNormalBiasTexels, Math.Min(MaxNormalBiasTexels, (float)renderer.currentOptions.ShadowNormalBias));
 			for (int i = 0; i < cascadeCount; i++)
 			{
-				shader.SetCascadeLightSpaceMatrix(i, Caster.LightSpaceMatrices[i]);
+				shader.SetCascadeLightSpaceMatrix(i, committedValid[i] ? committedMatrices[i] : Caster.LightSpaceMatrices[i]);
 				// Split distance = the view-space Z where this cascade ends.
-				shader.SetShadowSplitDistance(i, (float)Caster.SplitDistances[i]);
-				shader.SetCascadeBias(i, Caster.CascadeBiases[i] + (float)renderer.currentOptions.ShadowBias);
+				shader.SetShadowSplitDistance(i, committedValid[i] ? committedSplits[i] : Caster.SplitDistances[i]);
+				shader.SetCascadeBias(i, (committedValid[i] ? committedBiases[i] : Caster.CascadeBiases[i]) + (float)renderer.currentOptions.ShadowBias);
 				shader.SetNormalBias(i, normalBiasTexels);
-				shader.SetTexelWorldSize(i, Caster.TexelWorldSizes[i]);
+				shader.SetTexelWorldSize(i, committedValid[i] ? committedTexelWorldSizes[i] : Caster.TexelWorldSizes[i]);
+				shader.SetShadowCascadeEnabled(i, cascadeEnabled[i] && committedValid[i]);
 			}
 
 			for (int i = cascadeCount; i < 4; i++)
 			{
 				shader.SetShadowSplitDistance(i, 0.0f);
 				shader.SetTexelWorldSize(i, cascadeCount > 0 ? Caster.TexelWorldSizes[cascadeCount - 1] : 0.05f);
+				shader.SetShadowCascadeEnabled(i, false);
 			}
 			shader.SetShadowCascadeCount(cascadeCount);
+			// Receiver-plane bias is geometrically exact, so it is safe at full strength:
+			// it only predicts where the receiving plane sits at each PCF tap and never
+			// inflates the caster, so it cannot detach a contact shadow the way a large
+			// constant depth bias would.
+			shader.SetShadowReceiverBias(ReceiverPlaneBias);
 		}
 
 		/// <summary>
@@ -575,6 +815,16 @@ namespace LibRender2.ShadowMapping
 			DepthShader?.Dispose();
 			DepthShader = null;
 			Caster = null;
+			ShadowCulling.ClearCache();
+			for (int i = 0; i < cascadeFaces.Length; i++)
+			{
+				cascadeFaces[i].Clear();
+				committedValid[i] = false;
+				cascadeEnabled[i] = false;
+				cascadeNeedsRender[i] = false;
+			}
+			hasCameraHistory = false;
+			lastLightDirection = Vector3.Zero;
 			Enabled = false;
 		}
 	}

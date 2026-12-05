@@ -60,6 +60,8 @@ namespace LibRender2.Shaders
 		private readonly int[] uShadowBiasLocations;
 		private readonly int[] uShadowNormalBiasLocations;
 		private readonly int[] uShadowTexelWorldSizeLocations;
+		private readonly int[] uShadowCascadeEnabledLocations;
+		private readonly int uShadowReceiverBiasLocation;
 
 
 		/// <summary>
@@ -116,6 +118,11 @@ namespace LibRender2.Shaders
 			int uShadowTexelWorldSize1Location = GL.GetUniformLocation(Handle, "uShadowTexelWorldSize1");
 			int uShadowTexelWorldSize2Location = GL.GetUniformLocation(Handle, "uShadowTexelWorldSize2");
 			int uShadowTexelWorldSize3Location = GL.GetUniformLocation(Handle, "uShadowTexelWorldSize3");
+			uShadowReceiverBiasLocation = GL.GetUniformLocation(Handle, "uShadowReceiverBias");
+			int uShadowCascadeEnabled0Location = GL.GetUniformLocation(Handle, "uShadowCascadeEnabled[0]");
+			int uShadowCascadeEnabled1Location = GL.GetUniformLocation(Handle, "uShadowCascadeEnabled[1]");
+			int uShadowCascadeEnabled2Location = GL.GetUniformLocation(Handle, "uShadowCascadeEnabled[2]");
+			int uShadowCascadeEnabled3Location = GL.GetUniformLocation(Handle, "uShadowCascadeEnabled[3]");
 			int uLightSpaceMatrix0Location = GL.GetUniformLocation(Handle, "uLightSpaceMatrix0");
 			int uLightSpaceMatrix1Location = GL.GetUniformLocation(Handle, "uLightSpaceMatrix1");
 			int uLightSpaceMatrix2Location = GL.GetUniformLocation(Handle, "uLightSpaceMatrix2");
@@ -179,6 +186,7 @@ namespace LibRender2.Shaders
 			uShadowBiasLocations = new[] { uShadowBias0Location, uShadowBias1Location, uShadowBias2Location, uShadowBias3Location };
 			uShadowNormalBiasLocations = new[] { uShadowNormalBias0Location, uShadowNormalBias1Location, uShadowNormalBias2Location, uShadowNormalBias3Location };
 			uShadowTexelWorldSizeLocations = new[] { uShadowTexelWorldSize0Location, uShadowTexelWorldSize1Location, uShadowTexelWorldSize2Location, uShadowTexelWorldSize3Location };
+			uShadowCascadeEnabledLocations = new[] { uShadowCascadeEnabled0Location, uShadowCascadeEnabled1Location, uShadowCascadeEnabled2Location, uShadowCascadeEnabled3Location };
 
 			VertexLayout = GetVertexLayout();
 			UniformLayout = GetUniformLayout();
@@ -354,17 +362,9 @@ namespace LibRender2.Shaders
 		public void SetCurrentAnimationMatricies(ObjectState objectState)
 		{
 			Renderer.lastObjectState = null; // clear the cached object state, as otherwise it might be stale
-			Matrix4[] matriciesToShader = new Matrix4[objectState.Matricies.Length];
-
-			for (int i = 0; i < objectState.Matricies.Length; i++)
-			{
-				matriciesToShader[i] = ConvertToMatrix4(objectState.Matricies[i]);
-			}
-
 			// Plain BufferSubData (no persistent mapping / fence rotation) keeps the core
 			// UBO path without the client-wait stalls on animated routes.
-			UniformBufferStore.Upload(Renderer, objectState, matriciesToShader);
-
+			UniformBufferStore.Upload(Renderer, objectState, objectState.Matricies);
 		}
 
 		/// <summary>
@@ -899,6 +899,27 @@ namespace LibRender2.Shaders
 		public void SetShadowCascadeCount(int count)
 		{
 			GL.ProgramUniform1(Handle, uShadowCascadeCountLocation, count);
+		}
+
+		/// <summary>
+		/// Marks one cascade as valid for this frame. Cascades skipped by the staggered cache
+		/// update stay disabled so the receiver falls through to a coarser cascade instead of
+		/// sampling a stale tile that no longer covers the visible area.
+		/// </summary>
+		public void SetShadowCascadeEnabled(int cascade, bool enabled)
+		{
+			int loc = CascadeLocation(uShadowCascadeEnabledLocations, cascade);
+			if (loc != -1) GL.ProgramUniform1(Handle, loc, enabled ? 1 : 0);
+		}
+
+		/// <summary>
+		/// Receiver-plane depth bias in normalised light-space units. Applied in the fragment
+		/// shader against the interpolated light-space depth gradient, which is far cheaper than
+		/// inflating the caster geometry and does not leak shadow from thin casters.
+		/// </summary>
+		public void SetShadowReceiverBias(float bias)
+		{
+			if (uShadowReceiverBiasLocation != -1) GL.ProgramUniform1(Handle, uShadowReceiverBiasLocation, bias);
 		}
 
 		public void SetShadowStrength(float strength)

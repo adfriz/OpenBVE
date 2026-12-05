@@ -69,6 +69,14 @@ uniform float             uShadowNormalBias1;
 uniform float             uShadowNormalBias2;
 uniform float             uShadowNormalBias3;
 
+// 0 = this cascade's tile does not hold valid depth for the current frame (staggered
+// cache update skipped it and its coverage margin expired, or it had no casters).
+// The receiver then falls through to the next enabled, coarser cascade.
+uniform int               uShadowCascadeEnabled[4];
+// Scale of the receiver-plane depth bias. Geometrically exact, so it removes acne at
+// grazing angles without the peter-panning a large constant bias would cause.
+uniform float             uShadowReceiverBias;
+
 uniform vec2              uAlphaTest;
 uniform bool              uAlphaToCoverage;
 // 1 = no compositor tone map (SDR / post FX off), so PBR must display-encode itself.
@@ -210,6 +218,8 @@ const float SHADOW_MAX_BLEND = 40.0;
 const float SHADOW_BLEND_FRACTION = 0.2;
 const float SHADOW_BIAS_GUARD_TEXELS = 4.0;
 const float SHADOW_BIAS_EPSILON = 0.00002;
+// Ceiling for the receiver-plane term, in the same texel units as the guard above.
+const float SHADOW_RECEIVER_GUARD_TEXELS = 8.0;
 
 // Interleaved Gradient Noise (Jimenez 2014) - per-pixel rotation without texture
 float interleavedGradientNoise(vec2 p) {
@@ -239,6 +249,33 @@ float GetShadowTexelWorldSize(int idx)
     if (idx == 1) return uShadowTexelWorldSize1;
     if (idx == 2) return uShadowTexelWorldSize2;
     return uShadowTexelWorldSize3;
+}
+
+/// Receiver-plane depth gradient, in cascade UV units, from screen-space derivatives.
+///
+/// The depth stored in the shadow map is the light-space depth of the *blocker*; the
+/// value we compare against is the light-space depth of the *receiver*. For a receiver
+/// that is a plane, that depth varies linearly across the PCF kernel, so we can predict
+/// it exactly at every tap instead of inflating the whole kernel by one constant.
+/// This is what removes acne on ground planes at grazing sun angles without pushing
+/// shadows off their casters (no peter-panning, no light leak on thin geometry).
+///
+/// Solved from the screen-space Jacobian of (u, v, z):
+///   dz/dx = gx * du/dx + gy * dv/dx
+///   dz/dy = gx * du/dy + gy * dv/dy
+/// Inverting the 2x2 gives gx, gy. det collapses to 0 at silhouettes and where the
+/// cascade projection degenerates, so we fall back to zero gradient there.
+vec2 GetReceiverDepthGradient(vec3 projCoords)
+{
+    vec2 dz = vec2(dFdx(projCoords.z), dFdy(projCoords.z));
+    vec2 du = vec2(dFdx(projCoords.x), dFdy(projCoords.x));
+    vec2 dv = vec2(dFdx(projCoords.y), dFdy(projCoords.y));
+    float det = du.x * dv.y - du.y * dv.x;
+    if (abs(det) < 1e-12)
+    {
+        return vec2(0.0);
+    }
+    return vec2(dv.y * dz.x - dv.x * dz.y, du.x * dz.y - du.y * dz.x) / det;
 }
 
 /// Samples a single cascade using hardware PCF.
@@ -299,6 +336,16 @@ float GetCascadeShadowFactor(sampler2DShadow shadowMap, int idx, vec4 posLightSp
     // Hard clamp: never push more than ~4 texels of depth + epsilon.
     biasedDepth = max(biasedDepth, projCoords.z - (bias * SHADOW_BIAS_GUARD_TEXELS + SHADOW_BIAS_EPSILON));
 
+    // Receiver-plane bias, converted from cascade UV into atlas UV (the tile only covers
+    // a fraction of the atlas). Only ever *adds* depth: a negative plane term would
+    // re-introduce acne, and the guard above already covers the safe direction.
+    vec2 planeGradient = vec2(0.0);
+    if (uShadowReceiverBias > 0.0)
+    {
+        planeGradient = GetReceiverDepthGradient(projCoords) / max(tile.zw, vec2(1e-6));
+    }
+    float planeLimit = bias * SHADOW_RECEIVER_GUARD_TEXELS + SHADOW_BIAS_EPSILON;
+
     if (uShadowSmooth) {
         // Smooth path: Vogel disk + IGN - rotated per-pixel to hide sampling pattern.
         // radius in texels: fixed radius when light angle is 0, otherwise derived
@@ -310,17 +357,22 @@ float GetCascadeShadowFactor(sampler2DShadow shadowMap, int idx, vec4 posLightSp
         // 5 taps, constant loop bounds -> driver will unroll; each tap is HW PCF bilinear.
         for (int i = 0; i < 5; ++i) {
             vec2 offset = vogelDiskSample(i, cosPhi, sinPhi) * texelSize * radiusScaled;
-            shadow += texture(shadowMap, vec3(clamp(atlasUV + offset, tileMin, tileMax), biasedDepth));
+            float tapDepth = biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, offset), 0.0, planeLimit);
+            shadow += texture(shadowMap, vec3(clamp(atlasUV + offset, tileMin, tileMax), tapDepth));
         }
         shadow *= 0.2;
         return shadow;
     } else {
         // Sharp path: tight 4-tap grid at 0.5 texels, hardware PCF per tap.
         float shadow = 0.0;
-        shadow += texture(shadowMap, vec3(clamp(atlasUV + vec2(-0.5, -0.5) * texelSize, tileMin, tileMax), biasedDepth));
-        shadow += texture(shadowMap, vec3(clamp(atlasUV + vec2( 0.5, -0.5) * texelSize, tileMin, tileMax), biasedDepth));
-        shadow += texture(shadowMap, vec3(clamp(atlasUV + vec2(-0.5,  0.5) * texelSize, tileMin, tileMax), biasedDepth));
-        shadow += texture(shadowMap, vec3(clamp(atlasUV + vec2( 0.5,  0.5) * texelSize, tileMin, tileMax), biasedDepth));
+        vec2 o0 = vec2(-0.5, -0.5) * texelSize;
+        vec2 o1 = vec2( 0.5, -0.5) * texelSize;
+        vec2 o2 = vec2(-0.5,  0.5) * texelSize;
+        vec2 o3 = vec2( 0.5,  0.5) * texelSize;
+        shadow += texture(shadowMap, vec3(clamp(atlasUV + o0, tileMin, tileMax), biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, o0), 0.0, planeLimit)));
+        shadow += texture(shadowMap, vec3(clamp(atlasUV + o1, tileMin, tileMax), biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, o1), 0.0, planeLimit)));
+        shadow += texture(shadowMap, vec3(clamp(atlasUV + o2, tileMin, tileMax), biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, o2), 0.0, planeLimit)));
+        shadow += texture(shadowMap, vec3(clamp(atlasUV + o3, tileMin, tileMax), biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, o3), 0.0, planeLimit)));
         shadow *= 0.25;
         return shadow;
     }
@@ -429,8 +481,19 @@ float CalculateShadowFactor()
     float shadow = 1.0;
     int cascadeCount = uShadowCascadeCount;
 
+    // The farthest cascade that actually holds valid depth this frame. Only that one
+    // fades out; a cascade that was skipped by the staggered cache update is transparent
+    // to the loop and the depth falls through to the next coarser cascade instead.
+    int lastEnabled = -1;
     for (int i = 0; i < cascadeCount; i++)
     {
+        if (uShadowCascadeEnabled[i] != 0) lastEnabled = i;
+    }
+
+    for (int i = 0; i < cascadeCount; i++)
+    {
+        if (uShadowCascadeEnabled[i] == 0) continue;
+
         float splitDist = GetShadowSplitDistance(i);
         // Proportional blend: 10% of split distance, clamped. Fixed 15.0 was
         // too wide for near cascades and too narrow for far ones.
@@ -441,7 +504,7 @@ float CalculateShadowFactor()
             shadow = SampleCascadeByIndex(i);
 
             // Blend toward next cascade near the boundary
-            if (i < cascadeCount - 1)
+            if (i < cascadeCount - 1 && uShadowCascadeEnabled[i + 1] != 0)
             {
                 float blendStart = splitDist - blendRange;
                 if (vViewDepth > blendStart)
@@ -451,7 +514,7 @@ float CalculateShadowFactor()
                     shadow = mix(shadow, nextShadow, t);
                 }
             }
-            else
+            else if (i == lastEnabled)
             {
                 // Last cascade: fade out at far edge
                 float fadeStart = splitDist - blendRange * 2.0;

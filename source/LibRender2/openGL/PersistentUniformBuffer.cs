@@ -159,11 +159,20 @@ namespace LibRender2
 
 		internal unsafe void Upload(Matrix4[] matrices)
 		{
-			if (matrices == null || matrices.Length == 0)
+			Upload(matrices, matrices?.Length ?? 0);
+		}
+
+		/// <summary>
+		/// Uploads the first <paramref name="count"/> matrices of a larger scratch array.
+		/// Lets the animated-object path reuse one buffer instead of allocating an array per object.
+		/// </summary>
+		internal unsafe void Upload(Matrix4[] matrices, int count)
+		{
+			if (matrices == null || count <= 0)
 			{
 				return;
 			}
-			int bytes = matrices.Length * Marshal.SizeOf(typeof(Matrix4));
+			int bytes = count * Marshal.SizeOf(typeof(Matrix4));
 			if (bytes > Capacity)
 			{
 				throw new InvalidOperationException("Animation matrix buffer is too small.");
@@ -290,9 +299,47 @@ namespace LibRender2
 	{
 		private static readonly Dictionary<int, PersistentUniformBuffer> buffers = new Dictionary<int, PersistentUniformBuffer>();
 
+		/// <summary>
+		/// Reused staging array for animated-object matrices. The shadow pass runs once per
+		/// cascade and the main pass once more, so a per-object array here is pure GC churn
+		/// on animated routes. Uploads happen on the render thread only.
+		/// </summary>
+		private static Matrix4[] scratch = new Matrix4[64];
+
 		public static void Upload(BaseRenderer renderer, ObjectState state, Matrix4[] matrices)
 		{
-			int bytes = matrices.Length * Marshal.SizeOf(typeof(Matrix4));
+			Upload(renderer, state, matrices, matrices?.Length ?? 0);
+		}
+
+		/// <summary>
+		/// Uploads an object's animation matrices straight from the double-precision source,
+		/// reusing a shared staging array instead of allocating one per object per pass.
+		/// </summary>
+		public static void Upload(BaseRenderer renderer, ObjectState state, OpenBveApi.Math.Matrix4D[] source)
+		{
+			if (source == null || source.Length == 0)
+			{
+				return;
+			}
+			if (scratch.Length < source.Length)
+			{
+				scratch = new Matrix4[Math.Max(source.Length, scratch.Length * 2)];
+			}
+			for (int i = 0; i < source.Length; i++)
+			{
+				OpenBveApi.Math.Matrix4D mat = source[i];
+				scratch[i] = new Matrix4(
+					(float)mat.Row0.X, (float)mat.Row0.Y, (float)mat.Row0.Z, (float)mat.Row0.W,
+					(float)mat.Row1.X, (float)mat.Row1.Y, (float)mat.Row1.Z, (float)mat.Row1.W,
+					(float)mat.Row2.X, (float)mat.Row2.Y, (float)mat.Row2.Z, (float)mat.Row2.W,
+					(float)mat.Row3.X, (float)mat.Row3.Y, (float)mat.Row3.Z, (float)mat.Row3.W);
+			}
+			Upload(renderer, state, scratch, source.Length);
+		}
+
+		private static void Upload(BaseRenderer renderer, ObjectState state, Matrix4[] matrices, int count)
+		{
+			int bytes = count * Marshal.SizeOf(typeof(Matrix4));
 			PersistentUniformBuffer buffer = null;
 			if (state.MatrixBufferIndex == 0 || !buffers.TryGetValue(state.MatrixBufferIndex, out buffer) || buffer.Capacity < bytes)
 			{
@@ -308,7 +355,7 @@ namespace LibRender2
 				state.MatrixBufferIndex = buffer.Handle;
 				buffers[buffer.Handle] = buffer;
 			}
-			buffer.Upload(matrices);
+			buffer.Upload(matrices, count);
 		}
 
 		/// <summary>Binds a registered buffer's active region to a binding point</summary>

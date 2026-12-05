@@ -125,16 +125,9 @@ namespace LibRender2.Shaders
 
 		public void SetCurrentAnimationMatricies(ObjectState objectState)
 		{
-			OpenTK.Matrix4[] matriciesToShader = new OpenTK.Matrix4[objectState.Matricies.Length];
-
-			for (int i = 0; i < objectState.Matricies.Length; i++)
-			{
-				matriciesToShader[i] = ConvertToMatrix4(objectState.Matricies[i]);
-			}
-
 			// Plain BufferSubData (no persistent mapping / fence rotation) keeps the core
 			// UBO path without the client-wait stalls on animated routes.
-			UniformBufferStore.Upload(Renderer, objectState, matriciesToShader);
+			UniformBufferStore.Upload(Renderer, objectState, objectState.Matricies);
 		}
 
 		private static OpenTK.Matrix4 ConvertToMatrix4(OpenBveApi.Math.Matrix4D mat)

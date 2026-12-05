@@ -2505,6 +2505,14 @@ namespace LibRender2
 					continue;
 				}
 
+				// Faces that can never write depth (NoShadow flag, additive blending, empty
+				// geometry) are dropped here so they neither create instance batches nor end
+				// up in the per-object fallback grouping below.
+				if (!IsShadowCasterFace(face, state.Prototype.Mesh))
+				{
+					continue;
+				}
+
 				if (maxDistanceSquared < double.MaxValue)
 				{
 					double dx = state.WorldPosition.X - cameraPos.X;
@@ -2555,28 +2563,12 @@ namespace LibRender2
 				ObjectState state = face?.Object;
 				Mesh mesh = state?.Prototype?.Mesh;
 
-				if (mesh == null || ineligibleInstances.Contains(state) || !instancesByMesh.TryGetValue(mesh, out List<ObjectState> instances) || instances.Count < 2)
+				if (mesh == null || !IsShadowCasterFace(face, mesh) || ineligibleInstances.Contains(state) || !instancesByMesh.TryGetValue(mesh, out List<ObjectState> instances) || instances.Count < 2)
 				{
-					fallbackFaces.Add(face);
-					continue;
-				}
-
-				if (face.Face.Material < 0 || face.Face.Material >= mesh.Materials.Length)
-				{
-					fallbackFaces.Add(face);
-					continue;
-				}
-
-				MeshMaterial material = mesh.Materials[face.Face.Material];
-				if ((material.Flags & MaterialFlags.NoShadow) != 0 || material.BlendMode == MeshMaterialBlendMode.Additive)
-				{
-					fallbackFaces.Add(face);
-					continue;
-				}
-
-				if (face.Face.Vertices.Length == 0)
-				{
-					fallbackFaces.Add(face);
+					if (mesh != null && IsShadowCasterFace(face, mesh))
+					{
+						fallbackFaces.Add(face);
+					}
 					continue;
 				}
 
@@ -2665,6 +2657,29 @@ namespace LibRender2
 				shader.SetInstanced(false);
 				lastObjectState = null;
 			}
+		}
+
+		/// <summary>
+		/// True when a face is able to contribute depth to the shadow map. Faces flagged
+		/// <see cref="MaterialFlags.NoShadow"/>, additively blended materials and empty
+		/// geometry are rejected up front so they never reach the depth pass at all.
+		/// </summary>
+		private static bool IsShadowCasterFace(FaceState face, Mesh mesh)
+		{
+			if (face == null || mesh == null)
+			{
+				return false;
+			}
+			if (face.Face.Material < 0 || face.Face.Material >= mesh.Materials.Length)
+			{
+				return false;
+			}
+			if (face.Face.Vertices.Length == 0)
+			{
+				return false;
+			}
+			MeshMaterial material = mesh.Materials[face.Face.Material];
+			return (material.Flags & MaterialFlags.NoShadow) == 0 && material.BlendMode != MeshMaterialBlendMode.Additive;
 		}
 
 		/// <summary>Per-face fallback used by <see cref="RenderShadowFaces"/> when instancing is unavailable or unsafe.</summary>
