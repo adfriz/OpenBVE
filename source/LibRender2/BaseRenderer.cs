@@ -481,8 +481,13 @@ namespace LibRender2
 			// the integer version query is used there.
 			Capabilities = GlCapabilities.Detect(currentHost.Platform != HostPlatform.AppleOSX);
 			fileSystem?.AppendToLogFile("[GL] Active context: " + Capabilities);
+			fileSystem?.AppendToLogFile("[GL] Limits: " + Capabilities.MaxTextureUnits + " texture units, " +
+				Capabilities.MaxShaderStorageBufferBindings + " SSBO bindings, " +
+				Capabilities.MaxComputeWorkGroupInvocations + " compute invocations/group, " +
+				Capabilities.MaxDrawBuffers + " draw buffers");
 			TextureBinder.Configure(Capabilities);
 			BufferSupport.Configure(Capabilities);
+			GlCore.UseLegacyClipControl(Capabilities);
 
 			try
 			{
@@ -1675,7 +1680,7 @@ namespace LibRender2
 				return;
 			}
 			pbrMaterialBuffer = new PersistentUniformBuffer(Capabilities, pbrMaterialData.Length * sizeof(float), BufferTarget.UniformBuffer);
-			GL.BindBufferBase(BufferTarget.UniformBuffer, 2, pbrMaterialBuffer.Handle);
+			GlCore.BindBufferBase(BufferTarget.UniformBuffer, 2, pbrMaterialBuffer.Handle);
 		}
 
 		/// <summary>
@@ -1893,7 +1898,7 @@ namespace LibRender2
 				// n.b. if buffer has no data in it (matricies are of zero length), attempting to bind generates an InvalidValue
 				shader.SetCurrentAnimationMatricies(state);
 #pragma warning disable CS0618
-				GL.BindBufferBase(BufferTarget.UniformBuffer, 0, state.MatrixBufferIndex);
+				GlCore.BindBufferBase(BufferTarget.UniformBuffer, 0, state.MatrixBufferIndex);
 #pragma warning restore CS0618
 			}
 
@@ -2716,7 +2721,7 @@ namespace LibRender2
 				if (st.Matricies != null && st.Matricies.Length > 0)
 				{
 					shader.SetCurrentAnimationMatricies(st);
-					GL.BindBufferBase(BufferTarget.UniformBuffer, 0, st.MatrixBufferIndex);
+					GlCore.BindBufferBase(BufferTarget.UniformBuffer, 0, st.MatrixBufferIndex);
 				}
 
 				VertexArrayObject vao = (VertexArrayObject)mesh.VAO;
@@ -2786,7 +2791,7 @@ namespace LibRender2
 
 			GL.BindBuffer(BufferTarget.UniformBuffer, instanceMatrixBuffer);
 			GL.BufferSubData(BufferTarget.UniformBuffer, IntPtr.Zero, new IntPtr(count * 16 * sizeof(float)), instanceMatrixData);
-			GL.BindBufferBase(BufferTarget.UniformBuffer, 1, instanceMatrixBuffer);
+			GlCore.BindBufferBase(BufferTarget.UniformBuffer, 1, instanceMatrixBuffer);
 		}
 
 		/// <summary>Checks whether every animation matrix of an object is identity</summary>
@@ -2819,7 +2824,7 @@ namespace LibRender2
 					GL.BufferData(BufferTarget.UniformBuffer, sizeof(OpenTK.Matrix4) * identity.Length, identity, BufferUsageHint.StaticDraw);
 				}
 			}
-			GL.BindBufferBase(BufferTarget.UniformBuffer, 0, identityMatrixBuffer);
+			GlCore.BindBufferBase(BufferTarget.UniformBuffer, 0, identityMatrixBuffer);
 		}
 
 		/// <summary>Checks whether a matrix is exactly the identity matrix</summary>
@@ -2894,7 +2899,7 @@ namespace LibRender2
 			GL.BindBuffer(BufferTarget.UniformBuffer, instanceMatrixBuffer);
 			GL.BufferSubData(BufferTarget.UniformBuffer, IntPtr.Zero, new IntPtr(count * 16 * sizeof(float)), instanceMatrixData);
 #pragma warning disable CS0618
-			GL.BindBufferBase(BufferTarget.UniformBuffer, 1, instanceMatrixBuffer);
+			GlCore.BindBufferBase(BufferTarget.UniformBuffer, 1, instanceMatrixBuffer);
 #pragma warning restore CS0618
 		}
 

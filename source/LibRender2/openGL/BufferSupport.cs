@@ -22,8 +22,8 @@ namespace LibRender2
 
 		public static void Configure(GlCapabilities capabilities)
 		{
-			persistentMapping = capabilities != null && capabilities.IsAtLeast(4, 4);
-			directStateAccess = capabilities != null && capabilities.IsAtLeast(4, 5);
+			persistentMapping = capabilities != null && capabilities.SupportsPersistentMapping;
+			directStateAccess = capabilities != null && capabilities.SupportsDirectStateAccess;
 		}
 	}
 }

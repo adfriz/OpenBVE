@@ -142,6 +142,60 @@ namespace LibRender2.Shaders
 			}
 		}
 
+		/// <summary>Uploads an unsigned integer uniform without changing the current program.</summary>
+		public void SetUint(string name, uint value)
+		{
+			int location = Location(name);
+			if (location >= 0)
+			{
+				GL.ProgramUniform1(handle, location, value);
+			}
+		}
+
+		/// <summary>Uploads an unsigned integer array uniform.</summary>
+		public void SetUintArray(string name, uint[] values)
+		{
+			int location = Location(name);
+			if (location < 0 || values == null || values.Length == 0)
+			{
+				return;
+			}
+			// Bit-pattern copy: OpenTK exposes the uint-array uniform overload through int[].
+			int[] bits = new int[values.Length];
+			System.Buffer.BlockCopy(values, 0, bits, 0, values.Length * sizeof(uint));
+			GL.ProgramUniform1(handle, location, bits.Length, bits);
+		}
+
+		/// <summary>Uploads a vec4 uniform without changing the current program.</summary>
+		public void SetVector4(string name, float x, float y, float z, float w)
+		{
+			int location = Location(name);
+			if (location >= 0)
+			{
+				GL.ProgramUniform4(handle, location, x, y, z, w);
+			}
+		}
+
+		/// <summary>Uploads an ivec2 uniform without changing the current program.</summary>
+		public void SetIntVector2(string name, int x, int y)
+		{
+			int location = Location(name);
+			if (location >= 0)
+			{
+				GL.ProgramUniform2(handle, location, x, y);
+			}
+		}
+
+		/// <summary>Uploads an ivec3 uniform without changing the current program.</summary>
+		public void SetIntVector3(string name, int x, int y, int z)
+		{
+			int location = Location(name);
+			if (location >= 0)
+			{
+				GL.ProgramUniform3(handle, location, x, y, z);
+			}
+		}
+
 		/// <summary>Uploads a vec2 uniform without changing the current program.</summary>
 		public void SetVector2(string name, float x, float y)
 		{
@@ -181,6 +235,27 @@ namespace LibRender2.Shaders
 		public void Dispatch(int groupsX, int groupsY, int groupsZ)
 		{
 			GL.DispatchCompute(groupsX, groupsY, groupsZ);
+		}
+
+		/// <summary>
+		/// GL 4.3 indirect dispatch. The buffer must be bound to GL_DISPATCH_INDIRECT_BUFFER
+		/// and contain three uint group counts; no CPU readback is required.
+		/// </summary>
+		public void DispatchIndirect(IndirectCommandBuffer commands, long offsetBytes = 0)
+		{
+			if (commands == null)
+			{
+				throw new ArgumentNullException(nameof(commands));
+			}
+			commands.DispatchComputeIndirect(offsetBytes);
+		}
+
+		/// <summary>Returns the kernel's declared local_size, useful for indirect dispatch sizing.</summary>
+		public int[] GetWorkgroupSize()
+		{
+			int[] size = new int[3];
+			GL.GetProgram(handle, (GetProgramParameterName)ProgramParameter.MaxComputeWorkGroupSize, size);
+			return size;
 		}
 
 		public void Dispose()

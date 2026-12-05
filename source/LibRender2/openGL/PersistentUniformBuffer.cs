@@ -36,7 +36,7 @@ namespace LibRender2
 		{
 			this.target = target;
 			Capacity = Math.Max(1, capacityBytes);
-			int count = allowPersistent && capabilities != null && capabilities.IsAtLeast(4, 4) ? RegionCount : 1;
+			int count = allowPersistent && capabilities != null && capabilities.SupportsPersistentMapping ? RegionCount : 1;
 			bool named = BufferSupport.DirectStateAccess;
 			bool ok = true;
 
@@ -111,7 +111,7 @@ namespace LibRender2
 		/// <summary>Binds the active region to a uniform buffer binding point</summary>
 		public void Bind(int bindingPoint)
 		{
-			GL.BindBufferBase(target, bindingPoint, handles[current]);
+			GlCore.BindBufferBase(target, bindingPoint, handles[current]);
 		}
 
 		/// <summary>Binds the active region to its buffer target (used for indirect draws)</summary>

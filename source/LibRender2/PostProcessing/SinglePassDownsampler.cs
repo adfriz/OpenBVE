@@ -30,7 +30,7 @@ namespace LibRender2.PostProcessing
 		public SinglePassDownsampler(BaseRenderer renderer)
 		{
 			this.renderer = renderer;
-			if (renderer.Capabilities == null || !renderer.Capabilities.IsAtLeast(4, 3))
+			if (renderer.Capabilities == null || !renderer.Capabilities.SupportsComputeShaders)
 			{
 				Log("GL 4.3 unavailable; using glGenerateMipmap fallback.");
 				return;
@@ -99,7 +99,7 @@ namespace LibRender2.PostProcessing
 			uint zero = 0;
 			GL.BindBuffer(BufferTarget.AtomicCounterBuffer, counterBuffer);
 			GL.BufferSubData(BufferTarget.AtomicCounterBuffer, IntPtr.Zero, (IntPtr)4, ref zero);
-			GL.BindBufferBase(BufferTarget.AtomicCounterBuffer, CounterUnit, counterBuffer);
+			GlCore.BindBufferBase(BufferTarget.AtomicCounterBuffer, CounterUnit, counterBuffer);
 			GL.BindBuffer(BufferTarget.AtomicCounterBuffer, 0);
 		}
 

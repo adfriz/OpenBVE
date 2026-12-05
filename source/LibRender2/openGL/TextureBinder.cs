@@ -28,8 +28,8 @@ namespace LibRender2
 
 		public static void Configure(GlCapabilities capabilities)
 		{
-			directStateAccess = capabilities != null && capabilities.IsAtLeast(4, 5);
-			immutableStorage = capabilities != null && capabilities.IsAtLeast(4, 2);
+			directStateAccess = capabilities != null && capabilities.SupportsDirectStateAccess;
+			immutableStorage = capabilities != null && capabilities.SupportsImmutableTextures;
 		}
 
 		/// <summary>Binds a 2D texture to a numbered texture unit.</summary>

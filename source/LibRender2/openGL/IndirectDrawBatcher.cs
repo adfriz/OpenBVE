@@ -15,7 +15,7 @@ namespace LibRender2
 
 		internal IndirectDrawBatcher(GlCapabilities capabilities)
 		{
-			if (capabilities == null || !capabilities.IsAtLeast(4, 3))
+			if (capabilities == null || !capabilities.SupportsMultiDrawIndirect)
 			{
 				return;
 			}

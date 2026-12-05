@@ -69,7 +69,7 @@ namespace LibRender2.Shaders
 		/// <param name="vertexShaderName">file path and name to vertex shader source</param>
 		/// <param name="fragmentShaderName">file path and name to fragment shader source</param>
 		/// <param name="isFromStream"></param>
-		public Shader(BaseRenderer Renderer, string vertexShaderName, string fragmentShaderName, bool isFromStream = false, bool useGlsl430 = false) : base(Renderer, vertexShaderName, fragmentShaderName, isFromStream, true, useGlsl430)
+		public Shader(BaseRenderer Renderer, string vertexShaderName, string fragmentShaderName, bool isFromStream = false, bool useDetectedGlslVersion = true) : base(Renderer, vertexShaderName, fragmentShaderName, isFromStream, true, useDetectedGlslVersion)
 		{
 			uShadowEnabledLocation = GL.GetUniformLocation(Handle, "uShadowEnabled");
 			uShadowStrengthLocation = GL.GetUniformLocation(Handle, "uShadowStrength");
@@ -146,7 +146,9 @@ namespace LibRender2.Shaders
 			{
 				GL.UniformBlockBinding(Handle, sceneLightBlockIndex, 3);
 			}
-			// Froxel grid at 4, compacted light indices at 5.
+			// Froxel grid at 4, compacted light indices at 5. On GL 4.3+ the source is
+			// upgraded to GLSL 430+ and these blocks become shader storage blocks; on 4.1 they
+			// remain uniform blocks.
 			int froxelGridIndex = GL.GetUniformBlockIndex(Handle, "uFroxelGrid");
 			if (froxelGridIndex != -1)
 			{
@@ -156,6 +158,19 @@ namespace LibRender2.Shaders
 			if (froxelIndicesIndex != -1)
 			{
 				GL.UniformBlockBinding(Handle, froxelIndicesIndex, 5);
+			}
+			if (Renderer != null && Renderer.Capabilities != null && Renderer.Capabilities.SupportsShaderStorageBuffers)
+			{
+				int gridStorage = GL.GetProgramResourceIndex(Handle, ProgramInterface.ShaderStorageBlock, "uFroxelGrid");
+				if (gridStorage >= 0)
+				{
+					GL.ShaderStorageBlockBinding(Handle, gridStorage, 4);
+				}
+				int indicesStorage = GL.GetProgramResourceIndex(Handle, ProgramInterface.ShaderStorageBlock, "uFroxelIndices");
+				if (indicesStorage >= 0)
+				{
+					GL.ShaderStorageBlockBinding(Handle, indicesStorage, 5);
+				}
 			}
 			uLightSpaceMatrixLocations = new[] { uLightSpaceMatrix0Location, uLightSpaceMatrix1Location, uLightSpaceMatrix2Location, uLightSpaceMatrix3Location };
 			uShadowMapLocations = new[] { uShadowMap0Location1, uShadowMap1Location1, uShadowMap2Location1, uShadowMap3Location1 };

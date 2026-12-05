@@ -366,7 +366,7 @@ namespace LibRender2.PostProcessing.Passes
 				failed = true;
 				return;
 			}
-			if (renderer.Capabilities == null || !renderer.Capabilities.IsAtLeast(4, 3))
+			if (renderer.Capabilities == null || !renderer.Capabilities.SupportsComputeShaders)
 			{
 				Log("[AO] GL 4.3 compute unavailable; using passthrough.");
 				return;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using OpenTK;
 using OpenTK.Graphics.OpenGL;
@@ -8,10 +9,14 @@ namespace LibRender2
 	/// <summary>
 	/// Snapshot of the OpenGL capabilities of the current context.
 	/// Created once after a context is current; all feature selection reads this rather than
-	/// assuming a fixed GL version. The safe baseline is 4.1 - the version the current shaders target.
+	/// assuming a fixed GL version. The safe baseline is 4.1 - the legacy shader target.
 	/// </summary>
 	public sealed class GlCapabilities
 	{
+		/// <summary>Hard minimum context OpenBVE still supports. Never raise this for a rendering optimization.</summary>
+		public const int MinimumMajor = 4;
+		public const int MinimumMinor = 1;
+
 		/// <summary>Highest version requested first, descending to the established 4.1 baseline.</summary>
 		private static readonly int[][] CandidateVersions =
 		{
@@ -34,13 +39,79 @@ namespace LibRender2
 		public int Minor { get; private set; }
 		public string VersionString { get; private set; }
 		public string GlslVersion { get; private set; }
+		public string Vendor { get; private set; }
+		public string Renderer { get; private set; }
+
+		/// <summary>Extension names reported by the context; empty when string queries are disabled.</summary>
+		public string[] Extensions { get; private set; }
+
+		/// <summary>Highest GLSL version the context can compile, as an integer (4.6 => 460).</summary>
+		public int TargetGlslVersion
+		{
+			get { return Major * 100 + Minor * 10; }
+		}
+
+		public int MaxTextureUnits { get; private set; }
+		public int MaxCombinedTextureUnits { get; private set; }
+		public int MaxVertexTextureUnits { get; private set; }
+		public int MaxDrawBuffers { get; private set; }
+		public int MaxColorAttachments { get; private set; }
+		public int MaxUniformBlockSize { get; private set; }
+		public int MaxShaderStorageBlockSize { get; private set; }
+		public int MaxShaderStorageBufferBindings { get; private set; }
+		public int MaxComputeWorkGroupSizeX { get; private set; }
+		public int MaxComputeWorkGroupSizeY { get; private set; }
+		public int MaxComputeWorkGroupSizeZ { get; private set; }
+		public int MaxComputeWorkGroupInvocations { get; private set; }
+		public int MaxArrayTextureLayers { get; private set; }
+		public int MaxCubeMapTextureSize { get; private set; }
+		public int MaxVertexAttribs { get; private set; }
+		public uint MaxElementIndex { get; private set; }
+		public int MaxSamples { get; private set; }
+
+		public bool SupportsComputeShaders { get { return IsAtLeast(4, 3); } }
+		public bool SupportsIndirectDraw { get { return IsAtLeast(4, 0); } }
+		public bool SupportsMultiDrawIndirect { get { return IsAtLeast(4, 3); } }
+		public bool SupportsShaderStorageBuffers { get { return IsAtLeast(4, 3); } }
+		public bool SupportsAtomicCounters { get { return IsAtLeast(4, 3); } }
+		public bool SupportsPersistentMapping { get { return IsAtLeast(4, 4) || HasExtension("GL_ARB_buffer_storage"); } }
+		public bool SupportsDirectStateAccess { get { return IsAtLeast(4, 5) || HasExtension("GL_ARB_direct_state_access"); } }
+		public bool SupportsImmutableTextures { get { return IsAtLeast(4, 2) || HasExtension("GL_ARB_texture_storage"); } }
+		public bool SupportsClipControl { get { return IsAtLeast(4, 5) || HasExtension("GL_ARB_clip_control"); } }
+		public bool SupportsTextureBarrier { get { return IsAtLeast(4, 5) || HasExtension("GL_ARB_texture_barrier"); } }
+		public bool SupportsTextureGather { get { return IsAtLeast(4, 0); } }
+		public bool SupportsTessellation { get { return IsAtLeast(4, 0); } }
+		public bool SupportsIndirectParameters { get { return IsAtLeast(4, 6) || HasExtension("GL_ARB_indirect_parameters"); } }
+		public bool SupportsShaderDrawParameters { get { return IsAtLeast(4, 6) || HasExtension("GL_ARB_shader_draw_parameters"); } }
+		public bool SupportsDebugOutput { get { return IsAtLeast(4, 3) || HasExtension("GL_ARB_debug_output"); } }
+		public bool SupportsSpirv { get { return IsAtLeast(4, 6) || HasExtension("GL_ARB_gl_spirv"); } }
 
 		private GlCapabilities(int major, int minor, string versionString, string glslVersion)
 		{
 			Major = major;
 			Minor = minor;
-			VersionString = versionString;
-			GlslVersion = glslVersion;
+			VersionString = versionString ?? "unknown";
+			GlslVersion = glslVersion ?? "unknown";
+			Vendor = "unknown";
+			Renderer = "unknown";
+			Extensions = new string[0];
+			MaxTextureUnits = 0;
+			MaxCombinedTextureUnits = 0;
+			MaxVertexTextureUnits = 0;
+			MaxDrawBuffers = 0;
+			MaxColorAttachments = 0;
+			MaxUniformBlockSize = 0;
+			MaxShaderStorageBlockSize = 0;
+			MaxShaderStorageBufferBindings = 0;
+			MaxComputeWorkGroupSizeX = 0;
+			MaxComputeWorkGroupSizeY = 0;
+			MaxComputeWorkGroupSizeZ = 0;
+			MaxComputeWorkGroupInvocations = 0;
+			MaxArrayTextureLayers = 0;
+			MaxCubeMapTextureSize = 0;
+			MaxVertexAttribs = 0;
+			MaxElementIndex = 0;
+			MaxSamples = 0;
 		}
 
 		public bool IsAtLeast(int major, int minor)
@@ -48,12 +119,45 @@ namespace LibRender2
 			return Major > major || (Major == major && Minor >= minor);
 		}
 
-		public override string ToString()
+		/// <summary>Case-insensitive extension lookup. Safe on contexts where string queries are disabled.</summary>
+		public bool HasExtension(string name)
 		{
-			return Major + "." + Minor + " (" + VersionString + ", GLSL " + GlslVersion + ")";
+			if (string.IsNullOrEmpty(name))
+			{
+				return false;
+			}
+			for (int i = 0; i < Extensions.Length; i++)
+			{
+				if (string.Equals(Extensions[i], name, StringComparison.OrdinalIgnoreCase))
+				{
+					return true;
+				}
+			}
+			return false;
 		}
 
-		/// <summary>Reads the version of the currently current context. Never throws.</summary>
+		/// <summary>Compact feature line used by the renderer log.</summary>
+		public string FeatureSummary()
+		{
+			List<string> features = new List<string>();
+			if (SupportsComputeShaders) features.Add("compute");
+			if (SupportsPersistentMapping) features.Add("persistent-map");
+			if (SupportsDirectStateAccess) features.Add("DSA");
+			if (SupportsMultiDrawIndirect) features.Add("multi-draw-indirect");
+			if (SupportsIndirectParameters) features.Add("indirect-count");
+			if (SupportsShaderDrawParameters) features.Add("draw-id");
+			if (SupportsClipControl) features.Add("clip-control");
+			if (SupportsTextureBarrier) features.Add("texture-barrier");
+			if (SupportsDebugOutput) features.Add("debug-output");
+			return features.Count == 0 ? "baseline" : string.Join(", ", features.ToArray());
+		}
+
+		public override string ToString()
+		{
+			return Major + "." + Minor + " (" + VersionString + ", GLSL " + GlslVersion + ") [" + FeatureSummary() + "]";
+		}
+
+		/// <summary>Reads the version and limits of the currently current context. Never throws.</summary>
 		/// <param name="queryStrings">False on platforms where GL.GetString is known to be unsafe.</param>
 		public static GlCapabilities Detect(bool queryStrings = true)
 		{
@@ -78,30 +182,102 @@ namespace LibRender2
 				minor = 1;
 			}
 
-			string version = "unknown";
-			string glsl = "unknown";
+			GlCapabilities result = new GlCapabilities(major, minor, "unknown", "unknown");
+			QueryLimits(result);
 			if (queryStrings)
 			{
-				try
+				QueryStrings(result);
+			}
+			return result;
+		}
+
+		private static void QueryStrings(GlCapabilities result)
+		{
+			result.VersionString = SafeString(StringName.Version, "unknown");
+			result.GlslVersion = SafeString(StringName.ShadingLanguageVersion, "unknown");
+			result.Vendor = SafeString(StringName.Vendor, "unknown");
+			result.Renderer = SafeString(StringName.Renderer, "unknown");
+			string extensions = SafeString(StringName.Extensions, string.Empty);
+			if (string.IsNullOrEmpty(extensions))
+			{
+				result.Extensions = new string[0];
+				return;
+			}
+			result.Extensions = extensions.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+		}
+
+		private static string SafeString(StringName name, string fallback)
+		{
+			try
+			{
+				return GL.GetString(name) ?? fallback;
+			}
+			catch
+			{
+				GL.GetError();
+				return fallback;
+			}
+		}
+
+		private static void QueryLimits(GlCapabilities result)
+		{
+			result.MaxTextureUnits = SafeInt(GetPName.MaxTextureUnits);
+			result.MaxCombinedTextureUnits = SafeInt(GetPName.MaxCombinedTextureImageUnits);
+			result.MaxVertexTextureUnits = SafeInt(GetPName.MaxVertexTextureImageUnits);
+			result.MaxDrawBuffers = SafeInt(GetPName.MaxDrawBuffers);
+			result.MaxColorAttachments = SafeInt(GetPName.MaxColorAttachments);
+			result.MaxUniformBlockSize = SafeInt(GetPName.MaxUniformBlockSize);
+			result.MaxShaderStorageBlockSize = SafeInt((GetPName)All.MaxShaderStorageBlockSize);
+			result.MaxShaderStorageBufferBindings = SafeInt((GetPName)All.MaxShaderStorageBufferBindings);
+			result.MaxComputeWorkGroupInvocations = SafeInt((GetPName)All.MaxComputeWorkGroupInvocations);
+			int[] groupSize = SafeIntArray((GetPName)All.MaxComputeWorkGroupSize, 3);
+			if (groupSize.Length == 3)
+			{
+				result.MaxComputeWorkGroupSizeX = groupSize[0];
+				result.MaxComputeWorkGroupSizeY = groupSize[1];
+				result.MaxComputeWorkGroupSizeZ = groupSize[2];
+			}
+			result.MaxArrayTextureLayers = SafeInt(GetPName.MaxArrayTextureLayers);
+			result.MaxCubeMapTextureSize = SafeInt(GetPName.MaxCubeMapTextureSize);
+			result.MaxVertexAttribs = SafeInt(GetPName.MaxVertexAttribs);
+			result.MaxSamples = SafeInt(GetPName.MaxSamples);
+			result.MaxElementIndex = (uint)SafeInt((GetPName)All.MaxElementIndex);
+		}
+
+		private static int SafeInt(GetPName name)
+		{
+			int value;
+			try
+			{
+				GL.GetInteger(name, out value);
+				if (GL.GetError() == ErrorCode.NoError)
 				{
-					version = GL.GetString(StringName.Version) ?? "unknown";
-				}
-				catch
-				{
-					version = "unknown";
-					GL.GetError();
-				}
-				try
-				{
-					glsl = GL.GetString(StringName.ShadingLanguageVersion) ?? "unknown";
-				}
-				catch
-				{
-					glsl = "unknown";
-					GL.GetError();
+					return value;
 				}
 			}
-			return new GlCapabilities(major, minor, version, glsl);
+			catch
+			{
+				GL.GetError();
+			}
+			return 0;
+		}
+
+		private static int[] SafeIntArray(GetPName name, int count)
+		{
+			int[] values = new int[count];
+			try
+			{
+				GL.GetInteger(name, values);
+				if (GL.GetError() == ErrorCode.NoError)
+				{
+					return values;
+				}
+			}
+			catch
+			{
+				GL.GetError();
+			}
+			return new int[count];
 		}
 
 		/// <summary>

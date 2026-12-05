@@ -17,7 +17,7 @@ namespace LibRender2.Lightings
 			shader = null;
 			grid = null;
 			indices = null;
-			if (capabilities == null || !capabilities.IsAtLeast(4, 3))
+			if (capabilities == null || !capabilities.SupportsComputeShaders || !capabilities.SupportsShaderStorageBuffers)
 			{
 				return;
 			}
