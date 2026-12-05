@@ -512,8 +512,12 @@ namespace LibRender2.ShadowMapping
 
 			for (int i = 0; i < Caster.CascadeCount; i++)
 			{
+				// Round-robin the cache so exactly one far cascade is redrawn per frame:
+				// cascade 1 on even frames, cascades 2 and 3 on alternating 4-frame slots.
+				// An interval/phase pair that lets several fall due on the same frame (or
+				// none at all) makes the per-frame draw-call count swing wildly.
 				int interval = i == 0 ? 1 : (i == 1 ? 2 : 4);
-				int phase = i == 2 ? 1 : 3;
+				int phase = i == 0 ? 0 : (i == 1 ? 0 : (i == 2 ? 1 : 3));
 				bool due = frameIndex % interval == phase % interval || lightChanged || !committedValid[i];
 
 				if (!due && committedValid[i])

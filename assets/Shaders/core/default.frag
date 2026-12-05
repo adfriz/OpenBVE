@@ -219,7 +219,11 @@ const float SHADOW_BLEND_FRACTION = 0.2;
 const float SHADOW_BIAS_GUARD_TEXELS = 4.0;
 const float SHADOW_BIAS_EPSILON = 0.00002;
 // Ceiling for the receiver-plane term, in the same texel units as the guard above.
-const float SHADOW_RECEIVER_GUARD_TEXELS = 8.0;
+// Wide enough to cover the full kernel at a grazing sun angle, tight enough that a
+// degenerate Jacobian can never darken the whole surface.
+const float SHADOW_RECEIVER_GUARD_TEXELS = 32.0;
+// Squared ceiling on |d(normalised light depth)/d(cascade UV)|. A real plane stays under 1.0.
+const float SHADOW_RECEIVER_MAX_GRADIENT_SQ = 16.0;
 
 // Interleaved Gradient Noise (Jimenez 2014) - per-pixel rotation without texture
 float interleavedGradientNoise(vec2 p) {
@@ -337,13 +341,26 @@ float GetCascadeShadowFactor(sampler2DShadow shadowMap, int idx, vec4 posLightSp
     biasedDepth = max(biasedDepth, projCoords.z - (bias * SHADOW_BIAS_GUARD_TEXELS + SHADOW_BIAS_EPSILON));
 
     // Receiver-plane bias, converted from cascade UV into atlas UV (the tile only covers
-    // a fraction of the atlas). Only ever *adds* depth: a negative plane term would
-    // re-introduce acne, and the guard above already covers the safe direction.
+    // a fraction of the atlas).
+    //
+    // This term is SIGNED and that matters: it predicts where the receiving plane actually
+    // sits at each tap, so half the kernel needs a shallower reference depth and half needs
+    // a deeper one. Clamping it to >= 0 pushes the reference depth behind the surface for
+    // the shallower half, which makes the ground shadow itself along with everything else.
     vec2 planeGradient = vec2(0.0);
     if (uShadowReceiverBias > 0.0)
     {
         planeGradient = GetReceiverDepthGradient(projCoords) / max(tile.zw, vec2(1e-6));
+        // A plane cannot change normalised light depth faster than 1.0 per unit of cascade
+        // UV without leaving the frustum, so anything well beyond that is a degenerate
+        // Jacobian at a silhouette or a cascade edge. Drop it rather than trust it.
+        if (dot(planeGradient, planeGradient) > SHADOW_RECEIVER_MAX_GRADIENT_SQ)
+        {
+            planeGradient = vec2(0.0);
+        }
     }
+    // Cap the correction at the depth span of the widest kernel (radiusScaled texels) at a
+    // grazing 85 degrees: bias * radius * tan(85). radiusScaled <= 3, so 32 covers it.
     float planeLimit = bias * SHADOW_RECEIVER_GUARD_TEXELS + SHADOW_BIAS_EPSILON;
 
     if (uShadowSmooth) {
@@ -357,7 +374,7 @@ float GetCascadeShadowFactor(sampler2DShadow shadowMap, int idx, vec4 posLightSp
         // 5 taps, constant loop bounds -> driver will unroll; each tap is HW PCF bilinear.
         for (int i = 0; i < 5; ++i) {
             vec2 offset = vogelDiskSample(i, cosPhi, sinPhi) * texelSize * radiusScaled;
-            float tapDepth = biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, offset), 0.0, planeLimit);
+            float tapDepth = biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, offset), -planeLimit, planeLimit);
             shadow += texture(shadowMap, vec3(clamp(atlasUV + offset, tileMin, tileMax), tapDepth));
         }
         shadow *= 0.2;
@@ -369,10 +386,10 @@ float GetCascadeShadowFactor(sampler2DShadow shadowMap, int idx, vec4 posLightSp
         vec2 o1 = vec2( 0.5, -0.5) * texelSize;
         vec2 o2 = vec2(-0.5,  0.5) * texelSize;
         vec2 o3 = vec2( 0.5,  0.5) * texelSize;
-        shadow += texture(shadowMap, vec3(clamp(atlasUV + o0, tileMin, tileMax), biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, o0), 0.0, planeLimit)));
-        shadow += texture(shadowMap, vec3(clamp(atlasUV + o1, tileMin, tileMax), biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, o1), 0.0, planeLimit)));
-        shadow += texture(shadowMap, vec3(clamp(atlasUV + o2, tileMin, tileMax), biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, o2), 0.0, planeLimit)));
-        shadow += texture(shadowMap, vec3(clamp(atlasUV + o3, tileMin, tileMax), biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, o3), 0.0, planeLimit)));
+        shadow += texture(shadowMap, vec3(clamp(atlasUV + o0, tileMin, tileMax), biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, o0), -planeLimit, planeLimit)));
+        shadow += texture(shadowMap, vec3(clamp(atlasUV + o1, tileMin, tileMax), biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, o1), -planeLimit, planeLimit)));
+        shadow += texture(shadowMap, vec3(clamp(atlasUV + o2, tileMin, tileMax), biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, o2), -planeLimit, planeLimit)));
+        shadow += texture(shadowMap, vec3(clamp(atlasUV + o3, tileMin, tileMax), biasedDepth + clamp(uShadowReceiverBias * dot(planeGradient, o3), -planeLimit, planeLimit)));
         shadow *= 0.25;
         return shadow;
     }
