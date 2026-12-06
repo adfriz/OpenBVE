@@ -93,7 +93,13 @@ namespace LibRender2.Backgrounds
 				}
 			}
 
-			Vector3 light = renderer.Lighting.OptionLightPosition;
+			// OpenBVE's world Z axis is inverted relative to the renderer's, so every light
+			// vector handed to a shader is (x, y, -z); see TransformedLightPosition in the
+			// host renderers. The sky reconstructs its view ray in renderer space, so passing
+			// the raw option vector here mirrored the sun's azimuth: the disc sat in front of
+			// the camera while the shadows were cast as if the sun were behind it.
+			Vector3 optionLight = renderer.Lighting.OptionLightPosition;
+			Vector3 light = new Vector3(optionLight.X, optionLight.Y, -optionLight.Z);
 			double length = light.Norm();
 			if (length < 1e-6) return;
 			Vector3 sunDir = light * (1.0 / length);
