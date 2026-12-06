@@ -12,6 +12,7 @@ layout(std140) uniform uSkyParams
 	vec4 uSunDir;  // xyz direction, w angular diameter
 	vec4 uSlices;  // slice0, slice1, blend, unused
 	vec4 uToneMap; // operator, contrast, selfToneMap flag, exposure
+	vec4 uSunTransmittance; // rgb extinction toward the sun, w unused
 };
 
 void main()

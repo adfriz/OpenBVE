@@ -29,7 +29,7 @@ namespace LibRender2.Backgrounds
 		private int vao;
 		private int vbo;
 		private const int SkyBindingPoint = 6;
-		private const int UniformFloats = 44; // std140: 2 mat4 + 3 vec4
+		private const int UniformFloats = 48; // std140: 2 mat4 + 4 vec4
 		private PersistentUniformBuffer uniforms;
 		private readonly float[] paramData = new float[UniformFloats];
 		private int uLut;
@@ -37,6 +37,11 @@ namespace LibRender2.Backgrounds
 		private int toneMapTexture;
 		// log2(1 + 1000): the same clamp the CPU scattering LUT uses.
 		private const double ToneLogMax = 9.965784284662087;
+		// Angular diameter of the sun as seen from Earth, in degrees (0.526-0.545 depending on
+		// the orbit). The shadow softness option is an artistic penumbra control and must not
+		// size the disc: at the 3.7 degrees used for soft shadows the sun reads as a nearby
+		// ball instead of a distant star.
+		private const double SunAngularDiameter = 0.5357;
 		private const int ToneLutSize = 32;
 		private ToneMappingOperator cachedToneOperator = (ToneMappingOperator)(-1);
 		private ToneMappingContrast cachedToneContrast = (ToneMappingContrast)(-1);
@@ -128,7 +133,8 @@ namespace LibRender2.Backgrounds
 			paramData[32] = (float)sunDir.X;
 			paramData[33] = (float)sunDir.Y;
 			paramData[34] = (float)sunDir.Z;
-			paramData[35] = (float)(System.Math.Max(0.0, renderer.currentOptions.ShadowLightAngle) * System.Math.PI / 180.0);
+			// The disc is the real sun; the shadow angle only drives the penumbra width.
+			paramData[35] = (float)(SunAngularDiameter * System.Math.PI / 180.0);
 			paramData[36] = slice0;
 			paramData[37] = slice1;
 			paramData[38] = sliceBlend;
@@ -143,6 +149,13 @@ namespace LibRender2.Backgrounds
 			                          renderer.ColorMode == CompositorColorMode.HdrInternal;
 			paramData[42] = compositorToneMaps ? 0.0f : 1.0f;
 			paramData[43] = renderer.Compositor?.Exposure ?? 1.0f;
+			// Extinction toward the sun, evaluated on the CPU from the same atmosphere model
+			// that baked the LUT. Eight quadrature taps per frame, no extra texture.
+			SkyScattering.GetSunTransmittance(elevation, out double sunR, out double sunG, out double sunB);
+			paramData[44] = (float)sunR;
+			paramData[45] = (float)sunG;
+			paramData[46] = (float)sunB;
+			paramData[47] = 0.0f;
 			EnsureToneMapLut();
 			uniforms.Upload(paramData);
 			uniforms.Bind(SkyBindingPoint);

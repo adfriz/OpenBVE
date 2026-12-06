@@ -17,7 +17,7 @@ namespace LibRender2.Backgrounds
 		internal const int Slices = 24;
 		internal const int Channels = 3;
 		internal const int HeaderSize = 20;
-		internal const int LutVersion = 1;
+		internal const int LutVersion = 2;
 		internal const double MinElevation = -18.0 * Math.PI / 180.0;
 		internal const double MaxElevation = 90.0 * Math.PI / 180.0;
 
@@ -89,13 +89,63 @@ namespace LibRender2.Backgrounds
 			return MinElevation + (MaxElevation - MinElevation) * index / (Slices - 1);
 		}
 
+		/// <summary>
+		/// Transmittance from the ground toward the sun, per channel. This is what reddens and
+		/// dims the sun disc as it approaches the horizon: at 1 degree the path is roughly 38
+		/// air masses, which removes almost all of the green and blue. Cheap enough to evaluate
+		/// per frame (eight quadrature taps) instead of adding a transmittance LUT.
+		/// </summary>
+		internal static void GetSunTransmittance(double sunElevation, out double r, out double g, out double b)
+		{
+			r = g = b = 0.0;
+			if (sunElevation <= 0.0)
+			{
+				// The sun is behind the planet; the disc is faded out by the shader anyway.
+				return;
+			}
+			Vec3 sunDir = new Vec3(Math.Cos(sunElevation), Math.Sin(sunElevation), 0.0);
+			Vec3 origin = new Vec3(0.0, EarthRadius + 100.0, 0.0);
+			OpticalDepthToSun(origin, sunDir, out double odR, out double odM, out double odO);
+			r = Math.Exp(-(odR * RayleighCoefficients[0] + odM * MieCoefficient + odO * OzoneCoefficients[0]));
+			g = Math.Exp(-(odR * RayleighCoefficients[1] + odM * MieCoefficient + odO * OzoneCoefficients[1]));
+			b = Math.Exp(-(odR * RayleighCoefficients[2] + odM * MieCoefficient + odO * OzoneCoefficients[2]));
+		}
+
+		/// <summary>
+		/// Cheap stand-in for the multiple-scattering term Hillaire bakes into its own LUT.
+		/// Light that bounced before reaching the ray is isotropic and roughly proportional to
+		/// the energy already in the ray, so lifting each sample toward white by a fraction of
+		/// its own luminance reproduces what multiple scattering does to the image: it fills the
+		/// dark band just above the horizon and pulls the saturated sunset red toward pale
+		/// orange. The fraction grows as the sun drops, because the single-scattering path
+		/// through the atmosphere gets longer.
+		/// </summary>
+		private static double MultipleScatteringFill(double sunElevation)
+		{
+			double sinElevation = Math.Max(0.0, Math.Sin(sunElevation));
+			return 0.08 + 0.22 * (1.0 - sinElevation);
+		}
+
+		private static void AddMultipleScattering(double[] radiance, double fill)
+		{
+			if (fill <= 0.0)
+			{
+				return;
+			}
+			double luminance = 0.2126 * radiance[0] + 0.7152 * radiance[1] + 0.0722 * radiance[2];
+			double lift = luminance * fill;
+			radiance[0] += lift;
+			radiance[1] += lift;
+			radiance[2] += lift;
+		}
+
 		// Ambient sky colour per slice, cached so a moving sun only costs one
 		// cheap sampling pass when it crosses into the next baked slice.
 		private static readonly float[] AmbientR = new float[Slices];
 		private static readonly float[] AmbientG = new float[Slices];
 		private static readonly float[] AmbientB = new float[Slices];
 		private static readonly bool[] AmbientReady = new bool[Slices];
-		private const float AmbientScale = 420.0f;
+		private const float AmbientScale = 260.0f;
 
 		/// <summary>
 		/// Returns a Godot/UE-style sky-light colour: the average radiance of the upper
@@ -105,9 +155,19 @@ namespace LibRender2.Backgrounds
 		{
 			EnsureAmbient(slice0);
 			EnsureAmbient(slice1);
-			r = ToByte(AmbientR[slice0] + (AmbientR[slice1] - AmbientR[slice0]) * blend);
-			g = ToByte(AmbientG[slice0] + (AmbientG[slice1] - AmbientG[slice0]) * blend);
-			b = ToByte(AmbientB[slice0] + (AmbientB[slice1] - AmbientB[slice0]) * blend);
+			float red = AmbientR[slice0] + (AmbientR[slice1] - AmbientR[slice0]) * blend;
+			float green = AmbientG[slice0] + (AmbientG[slice1] - AmbientG[slice0]) * blend;
+			float blue = AmbientB[slice0] + (AmbientB[slice1] - AmbientB[slice0]) * blend;
+			// Sky light is blue, but daylight ambient is a cool tint on shadowed surfaces, not a
+			// cast over lit ones. Pull a quarter of the way to luminance; the remaining hue is
+			// what makes shadows read as blue without turning the whole scene cold.
+			float luminance = 0.2126f * red + 0.7152f * green + 0.0722f * blue;
+			red = luminance + (red - luminance) * 0.75f;
+			green = luminance + (green - luminance) * 0.75f;
+			blue = luminance + (blue - luminance) * 0.75f;
+			r = ToByte(red);
+			g = ToByte(green);
+			b = ToByte(blue);
 		}
 
 		private static byte ToByte(float radiance)
@@ -126,6 +186,7 @@ namespace LibRender2.Backgrounds
 			double sunElevation = SliceElevation(slice);
 			Vec3 sunDir = new Vec3(Math.Cos(sunElevation), Math.Sin(sunElevation), 0.0);
 			Vec3 origin = new Vec3(0.0, EarthRadius + 100.0, 0.0);
+			double msFill = MultipleScatteringFill(sunElevation);
 			double sumR = 0.0, sumG = 0.0, sumB = 0.0;
 			int samples = 0;
 			for (int y = Height / 2; y < Height; y += 4)
@@ -139,6 +200,7 @@ namespace LibRender2.Backgrounds
 					double azimuth = ((x + 0.5) / Width) * 2.0 * Math.PI - Math.PI;
 					Vec3 dir = new Vec3(ce * Math.Cos(azimuth), se, ce * Math.Sin(azimuth));
 					double[] radiance = InScatter(dir, sunDir, origin);
+					AddMultipleScattering(radiance, msFill);
 					sumR += Math.Max(0.0, Math.Min(1000.0, radiance[0]));
 					sumG += Math.Max(0.0, Math.Min(1000.0, radiance[1]));
 					sumB += Math.Max(0.0, Math.Min(1000.0, radiance[2]));
@@ -215,6 +277,7 @@ namespace LibRender2.Backgrounds
 			float[] data = new float[Width * Height * 4];
 			Vec3 sunDir = new Vec3(Math.Cos(sunElevation), Math.Sin(sunElevation), 0.0);
 			Vec3 origin = new Vec3(0.0, EarthRadius + 100.0, 0.0);
+			double msFill = MultipleScatteringFill(sunElevation);
 
 			for (int y = 0; y < Height; y++)
 			{
@@ -227,6 +290,7 @@ namespace LibRender2.Backgrounds
 					double azimuth = ((x + 0.5) / Width) * 2.0 * Math.PI - Math.PI;
 					Vec3 dir = new Vec3(ce * Math.Cos(azimuth), se, ce * Math.Sin(azimuth));
 					double[] radiance = InScatter(dir, sunDir, origin);
+					AddMultipleScattering(radiance, msFill);
 					int index = (y * Width + x) * 4;
 					for (int c = 0; c < Channels; c++)
 					{
