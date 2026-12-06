@@ -578,8 +578,16 @@ namespace RouteViewer
 			}
 			if (sidebarPanel != null && sidebarPanel.IsVisible)
 			{
-				if (press) sidebarPanel.MouseDown(x, y);
-				else sidebarPanel.MouseUp(x, y);
+				// The sidebar and the options tab container are congruent, and ProcessMouseDown
+				// always forwards to the tab container afterwards. Sending the same click to both
+				// made an open dropdown handle it twice: once to pick the item, and once on the
+				// row underneath once the list had closed. The sidebar only owns its chrome.
+				double contentTop = sidebarPanel.Location.Y + sidebarPanel.Padding + sidebarPanel.TabRowTop + sidebarPanel.TabHeight;
+				if (y <= contentTop)
+				{
+					if (press) sidebarPanel.MouseDown(x, y);
+					else sidebarPanel.MouseUp(x, y);
+				}
 			}
 		}
 

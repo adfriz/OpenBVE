@@ -198,33 +198,13 @@ namespace LibRender2.Primitives
                 public override void MouseDown(int x, int y)
                 {
                         if (!IsVisible || !Enabled) return;
-                        if (Expanded)
-                        {
-                                float itemHeight = 24f;
-                                float overlayHeight = Items.Count * itemHeight;
-                                bool expandUp = ShouldExpandUpward();
-                                Vector2 overlayLoc = expandUp
-                                        ? new Vector2(Location.X, Location.Y - overlayHeight)
-                                        : new Vector2(Location.X, Location.Y + Size.Y);
+                        bool onHeader = x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
 
-                                if (x >= overlayLoc.X && x <= overlayLoc.X + Size.X && y >= overlayLoc.Y && y <= overlayLoc.Y + overlayHeight)
-                                {
-                                        int item = (int)((y - overlayLoc.Y) / itemHeight);
-                                        if (item >= 0 && item < Items.Count)
-                                        {
-                                                SelectedIndex = item;
-                                                SelectionChanged?.Invoke(this, EventArgs.Empty);
-                                                OnClick?.Invoke(this, EventArgs.Empty);
-                                        }
-                                        Expanded = false;
-                                        if (ActiveDropdown == this) ActiveDropdown = null;
-                                        hoveredIndex = -1;
-                                        return;
-                                }
-                        }
-
-                        if (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y)
+                        if (onHeader)
                         {
+                                // Toggle on the header, open or closed. This is checked before the
+                                // item list so the list can never swallow the click that should
+                                // close it, which is why the dropdown appeared impossible to close.
                                 Expanded = !Expanded;
                                 if (Expanded)
                                 {
@@ -242,14 +222,34 @@ namespace LibRender2.Primitives
                                 else
                                 {
                                         if (ActiveDropdown == this) ActiveDropdown = null;
+                                        hoveredIndex = -1;
+                                }
+                                return;
+                        }
+
+                        if (!Expanded) return;
+
+                        float itemHeight = 24f;
+                        float overlayHeight = Items.Count * itemHeight;
+                        bool expandUp = ShouldExpandUpward();
+                        Vector2 overlayLoc = expandUp
+                                ? new Vector2(Location.X, Location.Y - overlayHeight)
+                                : new Vector2(Location.X, Location.Y + Size.Y);
+
+                        if (x >= overlayLoc.X && x <= overlayLoc.X + Size.X && y >= overlayLoc.Y && y <= overlayLoc.Y + overlayHeight)
+                        {
+                                int item = (int)((y - overlayLoc.Y) / itemHeight);
+                                if (item >= 0 && item < Items.Count)
+                                {
+                                        SelectedIndex = item;
+                                        SelectionChanged?.Invoke(this, EventArgs.Empty);
+                                        OnClick?.Invoke(this, EventArgs.Empty);
                                 }
                         }
-                        else
-                        {
-                                Expanded = false;
-                                if (ActiveDropdown == this) ActiveDropdown = null;
-                                hoveredIndex = -1;
-                        }
+
+                        Expanded = false;
+                        if (ActiveDropdown == this) ActiveDropdown = null;
+                        hoveredIndex = -1;
                 }
 
                 public static GLDropdown ActiveDropdown;

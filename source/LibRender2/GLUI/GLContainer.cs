@@ -7,6 +7,13 @@ namespace LibRender2.Primitives
         {
                 public readonly List<GLControl> Children = new List<GLControl>();
 
+                /// <summary>
+                /// True from the press that hit an open dropdown or color-picker popup until its
+                /// release. The whole click then belongs to the popup layer, so the control that
+                /// the popup was covering cannot also react to it.
+                /// </summary>
+                private bool popupOwnsPointer;
+
                 protected GLContainer(BaseRenderer renderer) : base(renderer)
                 {
                 }
@@ -242,6 +249,16 @@ namespace LibRender2.Primitives
                         }
                 }
 
+                /// <summary>True when <paramref name="candidate"/> is on the parent chain of <paramref name="node"/>.</summary>
+                private static bool IsAncestorOf(GLControl candidate, GLControl node)
+                {
+                        for (GLControl parent = node?.Parent; parent != null; parent = parent.Parent)
+                        {
+                                if (parent == candidate) return true;
+                        }
+                        return false;
+                }
+
                 /// <summary>Synchronises press and drag state for this container and its children.</summary>
                 public override void SyncPointer()
                 {
@@ -259,6 +276,31 @@ namespace LibRender2.Primitives
                         LastPointerX = x;
                         LastPointerY = y;
                         if (MouseFilter != GLMouseFilter.Ignore) CurrentlySelected = true;
+                        // An open popup owns the pointer: it is the only control under the cursor
+                        // that may hover, and everything it covers is cleared. Without this the
+                        // control behind the list highlighted while the cursor was on an item.
+                        GLControl popup = null;
+                        if (GLDropdown.ActiveDropdown != null && GLDropdown.ActiveDropdown.Expanded)
+                        {
+                                popup = GLDropdown.ActiveDropdown;
+                        }
+                        else if (GLColorPicker.ActivePicker != null && GLColorPicker.ActivePicker.Expanded)
+                        {
+                                popup = GLColorPicker.ActivePicker;
+                        }
+                        if (popup != null && popup.IsVisible && popup.HitTest(x, y))
+                        {
+                                popup.MouseMove(x, y);
+                                for (int i = 0; i < Children.Count; i++)
+                                {
+                                        GLControl child = Children[i];
+                                        if (child.IsVisible && !IsAncestorOf(child, popup))
+                                        {
+                                                child.ClearHover();
+                                        }
+                                }
+                                return;
+                        }
                         for (int i = 0; i < Children.Count; i++)
                         {
                                 GLControl child = Children[i];
@@ -280,16 +322,28 @@ namespace LibRender2.Primitives
                         if (!IsVisible || !Enabled) return;
                         LastPointerX = x;
                         LastPointerY = y;
-                        // An expanded dropdown captures input so clicks land on its overlay, not controls underneath
+                        // An open popup owns the pointer for the whole click. A press on the popup is
+                        // forwarded to it; a press anywhere else dismisses it and is consumed. Falling
+                        // through to the child list here was what let a covered control fire as well.
                         if (GLDropdown.ActiveDropdown != null)
                         {
                                 GLDropdown dropdown = GLDropdown.ActiveDropdown;
-                                if (dropdown.HitTest(x, y))
+                                if (dropdown.IsVisible && dropdown.Expanded)
                                 {
-                                        dropdown.MouseDown(x, y);
+                                        popupOwnsPointer = true;
+                                        if (dropdown.HitTest(x, y))
+                                        {
+                                                dropdown.MouseDown(x, y);
+                                        }
+                                        else
+                                        {
+                                                dropdown.Expanded = false;
+                                                GLDropdown.ActiveDropdown = null;
+                                        }
                                         return;
                                 }
-                                // Clicking outside an expanded dropdown closes it
+                                // A stale registration (panel rebuilt, control gone) must not swallow
+                                // clicks meant for the visible tree.
                                 dropdown.Expanded = false;
                                 GLDropdown.ActiveDropdown = null;
                         }
@@ -297,15 +351,24 @@ namespace LibRender2.Primitives
                         if (GLColorPicker.ActivePicker != null)
                         {
                                 GLColorPicker picker = GLColorPicker.ActivePicker;
-                                if (picker.HitTest(x, y))
+                                if (picker.IsVisible && picker.Expanded)
                                 {
-                                        picker.MouseDown(x, y);
+                                        popupOwnsPointer = true;
+                                        if (picker.HitTest(x, y))
+                                        {
+                                                picker.MouseDown(x, y);
+                                        }
+                                        else
+                                        {
+                                                picker.Expanded = false;
+                                                GLColorPicker.ActivePicker = null;
+                                        }
                                         return;
                                 }
-                                // Clicking outside an expanded picker closes it
                                 picker.Expanded = false;
                                 GLColorPicker.ActivePicker = null;
                         }
+                        popupOwnsPointer = false;
                         // Topmost child (last added) wins
                         for (int i = Children.Count - 1; i >= 0; i--)
                         {
@@ -324,12 +387,34 @@ namespace LibRender2.Primitives
                         if (!IsVisible || !Enabled) return;
                         LastPointerX = x;
                         LastPointerY = y;
+                        // The release belongs to the popup layer that claimed the press, even when the
+                        // press already dismissed the popup. Swallowing it is what stops the control
+                        // under the list from flipping when an item is picked.
+                        if (popupOwnsPointer)
+                        {
+                                popupOwnsPointer = false;
+                                return;
+                        }
+                        // A control that is dragging or still pressed keeps the release even when the
+                        // pointer has left its bounds.
                         for (int i = 0; i < Children.Count; i++)
                         {
                                 GLControl child = Children[i];
-                                if (child.IsVisible && (child.HitTest(x, y) || child.IsPressed || child.IsPointerCaptured))
+                                if (child.IsVisible && (child.IsPressed || child.IsPointerCaptured))
                                 {
                                         child.MouseUp(x, y);
+                                        return;
+                                }
+                        }
+                        // Otherwise only the topmost control under the pointer, so two overlapping
+                        // controls cannot both react to one click.
+                        for (int i = Children.Count - 1; i >= 0; i--)
+                        {
+                                GLControl child = Children[i];
+                                if (child.IsVisible && child.HitTest(x, y))
+                                {
+                                        child.MouseUp(x, y);
+                                        return;
                                 }
                         }
                 }
