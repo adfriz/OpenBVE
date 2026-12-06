@@ -197,7 +197,7 @@ namespace RouteViewer
 	            DefaultShader.SetIsLight(true);
 	            DefaultShader.SetLightPosition(TransformedLightPosition);
 	            DefaultShader.SetLightAmbient(Lighting.AmbientColor);
-	            DefaultShader.SetLightDiffuse(Lighting.OptionDiffuseColor);
+	            DefaultShader.SetLightDiffuse(Lighting.DiffuseColor);
 	            DefaultShader.SetLightSpecular(Lighting.OptionSpecularColor);
 	            DefaultShader.SetLightModel(Lighting.LightModel);
             }

@@ -28,9 +28,71 @@ namespace LibRender2.Lightings
 		/// the sky colour replaces the route's ambient colour; if no realistic sky is
 		/// available, the current diffuse (sun/sky) colour is used instead.
 		/// </summary>
-		public Color24 AmbientColor => renderer.currentOptions.UseSkyAmbientLight
-			? (renderer.currentOptions.RealisticSky && SkyAmbientValid ? SkyAmbientColor : OptionDiffuseColor)
-			: OptionAmbientColor;
+		public Color24 AmbientColor
+		{
+			get
+			{
+				if (!renderer.currentOptions.UseSkyAmbientLight)
+				{
+					return OptionAmbientColor;
+				}
+				if (!renderer.currentOptions.RealisticSky || !SkyAmbientValid)
+				{
+					return OptionDiffuseColor;
+				}
+				// The sky LUT ends at astronomical twilight (-18 degrees of sun elevation).
+				// Below that there is no scattered sunlight left, so the ambient has to go to
+				// night as well. Falling back to the route's own ambient was wrong: that colour
+				// is authored for the route's time of day, so overriding the sun direction to
+				// below the horizon left a black sky over a fully day-lit scene. Hold a dim
+				// moonlit blue-grey instead, which is what is left once the sun is gone.
+				// OptionLightPosition.Y is sin(sun elevation).
+				double night = 1.0 - SmoothStep(-0.30, -0.05, OptionLightPosition.Y);
+				if (night <= 0.0)
+				{
+					return SkyAmbientColor;
+				}
+				Color24 moonlit = new Color24(16, 18, 26);
+				return new Color24(
+					(byte)Math.Round(SkyAmbientColor.R + (moonlit.R - SkyAmbientColor.R) * night),
+					(byte)Math.Round(SkyAmbientColor.G + (moonlit.G - SkyAmbientColor.G) * night),
+					(byte)Math.Round(SkyAmbientColor.B + (moonlit.B - SkyAmbientColor.B) * night));
+			}
+		}
+
+		private static double SmoothStep(double edge0, double edge1, double x)
+		{
+			double t = Math.Max(0.0, Math.Min(1.0, (x - edge0) / (edge1 - edge0)));
+			return t * t * (3.0 - 2.0 * t);
+		}
+
+		/// <summary>
+		/// Direct sunlight colour actually used for rendering. The route's diffuse colour is
+		/// authored for the route's own time of day and knows nothing about the sun direction,
+		/// so with the physically based sky it has to fade out as the sun sets. Without this,
+		/// a sun below the horizon still lights every surface whose normal faces down - the
+		/// underside of double-sided foliage in particular - and trees stay lit against a
+		/// night sky.
+		/// </summary>
+		public Color24 DiffuseColor
+		{
+			get
+			{
+				if (!renderer.currentOptions.RealisticSky)
+				{
+					return OptionDiffuseColor;
+				}
+				double sunUp = SmoothStep(-0.035, 0.06, OptionLightPosition.Y);
+				if (sunUp >= 1.0)
+				{
+					return OptionDiffuseColor;
+				}
+				return new Color24(
+					(byte)Math.Round(OptionDiffuseColor.R * sunUp),
+					(byte)Math.Round(OptionDiffuseColor.G * sunUp),
+					(byte)Math.Round(OptionDiffuseColor.B * sunUp));
+			}
+		}
 
 		/// <summary>The current diffuse light color</summary>
 		public Color24 OptionDiffuseColor = Color24.LightGrey;
