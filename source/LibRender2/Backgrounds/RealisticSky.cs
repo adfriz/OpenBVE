@@ -28,12 +28,16 @@ namespace LibRender2.Backgrounds
 		private int texture;
 		private int vao;
 		private int vbo;
-		private const int SkyBindingPoint = 6;
-		private const int UniformFloats = 48; // std140: 2 mat4 + 4 vec4
+		internal const int SkyBindingPoint = 6;
+		internal const int SkyLutUnit = 15;
+		private const int MoonTextureUnit = 14;
+		private const int UniformFloats = 84; // std140: 2 mat4 + 13 vec4
 		private PersistentUniformBuffer uniforms;
 		private readonly float[] paramData = new float[UniformFloats];
 		private int uLut;
 		private int uToneMapLut;
+		private int uMoonTexture;
+		private int moonTexture;
 		private int toneMapTexture;
 		// log2(1 + 1000): the same clamp the CPU scattering LUT uses.
 		private const double ToneLogMax = 9.965784284662087;
@@ -61,7 +65,12 @@ namespace LibRender2.Backgrounds
 		/// <summary>Draws the sky if the option is enabled. Called at the start of background rendering.</summary>
 		public void Render()
 		{
-			if (!renderer.currentOptions.RealisticSky) return;
+			if (!renderer.currentOptions.RealisticSky)
+			{
+				renderer.DefaultShader?.SetAerialPerspective(false, Vector3.Zero);
+				renderer.DefaultShader?.SetHemisphereAmbient(false, 1.0f, 1.0f, 0.5f, 0.3f);
+				return;
+			}
 
 			if (shader == null)
 			{
@@ -75,10 +84,12 @@ namespace LibRender2.Backgrounds
 					shader.Activate();
 					uLut = GL.GetUniformLocation(shader.Handle, "uSkyLut");
 					uToneMapLut = GL.GetUniformLocation(shader.Handle, "uToneMapLut");
+					uMoonTexture = GL.GetUniformLocation(shader.Handle, "uMoonTexture");
 					GL.Uniform1(uToneMapLut, 7);
+					GL.Uniform1(uMoonTexture, MoonTextureUnit);
 					int block = GL.GetUniformBlockIndex(shader.Handle, "uSkyParams");
 					if (block >= 0) GL.UniformBlockBinding(shader.Handle, block, SkyBindingPoint);
-					GL.Uniform1(uLut, 15);
+					GL.Uniform1(uLut, SkyLutUnit);
 					// One 192-byte upload per frame. Fence rotation in the persistent path is
 					// meant for many uploads per frame; here it only adds a ClientWaitSync
 					// stall every third frame. Plain BufferSubData is cheaper and is also the
@@ -89,6 +100,7 @@ namespace LibRender2.Backgrounds
 					CreateGeometry();
 					CreateTexture();
 					CreateToneMapTexture();
+					LoadMoonTexture();
 					BindTextureUnit();
 				}
 				catch (Exception ex)
@@ -106,10 +118,18 @@ namespace LibRender2.Backgrounds
 			Vector3 optionLight = renderer.Lighting.OptionLightPosition;
 			Vector3 light = new Vector3(optionLight.X, optionLight.Y, -optionLight.Z);
 			double length = light.Norm();
-			if (length < 1e-6) return;
+			if (length < 1e-6)
+			{
+				renderer.DefaultShader?.SetAerialPerspective(false, Vector3.Zero);
+				renderer.DefaultShader?.SetHemisphereAmbient(false, 1.0f, 1.0f, 0.5f, 0.3f);
+				return;
+			}
 			Vector3 sunDir = light * (1.0 / length);
 			double elevation = System.Math.Asin(System.Math.Max(-1.0, System.Math.Min(1.0, sunDir.Y)));
-			double slicePos = (elevation - SkyScattering.MinElevation) / (SkyScattering.MaxElevation - SkyScattering.MinElevation) * (ElevationSlices - 1);
+			// Slices are uniform in sin(elevation); sunDir.Y is exactly that, so the lookup stays
+			// linear without an asin and the extra slices sit where twilight actually changes.
+			double slicePos = (sunDir.Y - Math.Sin(SkyScattering.MinElevation)) /
+				(Math.Sin(SkyScattering.MaxElevation) - Math.Sin(SkyScattering.MinElevation)) * (ElevationSlices - 1);
 			slicePos = System.Math.Max(0.0, System.Math.Min(ElevationSlices - 1, slicePos));
 			int slice0 = (int)System.Math.Floor(slicePos);
 			int slice1 = System.Math.Min(slice0 + 1, ElevationSlices - 1);
@@ -117,7 +137,10 @@ namespace LibRender2.Backgrounds
 			if (renderer.currentOptions.UseSkyAmbientLight)
 			{
 				SkyScattering.GetSkyAmbient(slice0, slice1, sliceBlend,
-					out byte ambientR, out byte ambientG, out byte ambientB);
+					out byte ambientR, out byte ambientG, out byte ambientB,
+					(float)renderer.currentOptions.SkyAmbientLevel,
+					(float)renderer.currentOptions.SkyAmbientTint,
+					(float)renderer.currentOptions.SkyAmbientShoulder);
 				renderer.Lighting.SkyAmbientColor = new OpenBveApi.Colors.Color24(ambientR, ambientG, ambientB);
 				renderer.Lighting.SkyAmbientValid = true;
 			}
@@ -133,8 +156,8 @@ namespace LibRender2.Backgrounds
 			paramData[32] = (float)sunDir.X;
 			paramData[33] = (float)sunDir.Y;
 			paramData[34] = (float)sunDir.Z;
-			// The disc is the real sun; the shadow angle only drives the penumbra width.
-			paramData[35] = (float)(SunAngularDiameter * System.Math.PI / 180.0);
+			// The disc is independent of the shadow penumbra angle, and is now user tunable.
+			paramData[35] = (float)(System.Math.Max(0.05, renderer.currentOptions.SunDiscDiameter) * System.Math.PI / 180.0);
 			paramData[36] = slice0;
 			paramData[37] = slice1;
 			paramData[38] = sliceBlend;
@@ -156,9 +179,72 @@ namespace LibRender2.Backgrounds
 			paramData[45] = (float)sunG;
 			paramData[46] = (float)sunB;
 			paramData[47] = 0.0f;
+			// Practical exponential height fog, lit by the sky atmosphere (UE's
+			// "Support Atmospheric Fog" idea). Density falls off with height, inscattering
+			// takes the sky colour at the horizon, and the sun adds a forward-scatter glow.
+			// The 3 m origin matches a train camera above the route ground plane.
+			paramData[48] = (float)renderer.currentOptions.FogDensity;
+			paramData[49] = (float)renderer.currentOptions.FogScaleHeight;
+			paramData[50] = (float)renderer.currentOptions.FogOriginHeight;
+			paramData[51] = (float)renderer.currentOptions.FogStartDistance;
+			paramData[52] = (float)renderer.currentOptions.FogGlowExponent;
+			paramData[53] = (float)renderer.currentOptions.FogGlowStrength;
+			paramData[54] = (float)renderer.currentOptions.FogInscatter;
+			paramData[55] = renderer.currentOptions.AtmosphericFog ? 1.0f : 0.0f;
+			paramData[56] = (float)renderer.currentOptions.NightSkyBrightness;
+			paramData[57] = (float)renderer.currentOptions.StarIntensity;
+			paramData[58] = (float)renderer.currentOptions.SunDiscBrightness;
+			paramData[59] = 0.0f;
+			paramData[60] = (float)renderer.currentOptions.HemisphereSkyGain;
+			paramData[61] = (float)renderer.currentOptions.HemisphereGroundGain;
+			paramData[62] = (float)renderer.currentOptions.HemisphereBias;
+			paramData[63] = renderer.currentOptions.HemisphereAmbient ? 1.0f : 0.0f;
+			paramData[64] = renderer.currentOptions.AerialPerspective ? 1.0f : 0.0f;
+			paramData[65] = (float)renderer.currentOptions.AerialStrength;
+			paramData[66] = (float)renderer.currentOptions.AerialStartDistance;
+			paramData[67] = (float)renderer.currentOptions.SkyShoulder;
+			paramData[68] = (float)renderer.currentOptions.SunLimbDarkening;
+			paramData[69] = (float)System.Math.Sin(renderer.currentOptions.NightFadeStart * System.Math.PI / 180.0);
+			paramData[70] = (float)System.Math.Sin(renderer.currentOptions.NightFadeEnd * System.Math.PI / 180.0);
+			paramData[71] = (float)renderer.currentOptions.StarDensity;
+
+			// The default moon sits opposite the sun, with independent offsets. Expressing it
+			// in the same renderer space as sunDir keeps the night sky aligned with the route.
+			Vector3 moonPos = -sunDir;
+			double moonAzimuth = System.Math.Atan2(moonPos.Z, moonPos.X) +
+				renderer.currentOptions.MoonAzimuthOffset * System.Math.PI / 180.0;
+			double moonElevation = System.Math.Asin(System.Math.Max(-1.0, System.Math.Min(1.0, moonPos.Y))) +
+				renderer.currentOptions.MoonElevationOffset * System.Math.PI / 180.0;
+			double moonCe = System.Math.Cos(moonElevation);
+			paramData[72] = (float)(moonCe * System.Math.Cos(moonAzimuth));
+			paramData[73] = (float)System.Math.Sin(moonElevation);
+			paramData[74] = (float)(moonCe * System.Math.Sin(moonAzimuth));
+			paramData[75] = (float)(renderer.currentOptions.MoonAngularDiameter * System.Math.PI / 180.0);
+			paramData[76] = (float)renderer.currentOptions.MoonBrightness;
+			paramData[77] = (float)renderer.currentOptions.MoonPhase;
+			paramData[78] = (float)renderer.currentOptions.MoonGlow;
+			paramData[79] = renderer.currentOptions.MoonEnabled ? 1.0f : 0.0f;
+			// The remaining night tunings reuse unused lanes in the existing vectors.
+			paramData[59] = (float)renderer.currentOptions.MilkyWayStrength;
+			paramData[80] = (float)renderer.currentOptions.NightHorizonGlow;
+			paramData[81] = moonTexture != 0 ? 1.0f : 0.0f;
+			paramData[82] = (float)System.Math.Sin(renderer.currentOptions.FogSunFadeStart * System.Math.PI / 180.0);
+			paramData[83] = (float)System.Math.Sin(renderer.currentOptions.FogSunFadeEnd * System.Math.PI / 180.0);
 			EnsureToneMapLut();
 			uniforms.Upload(paramData);
 			uniforms.Bind(SkyBindingPoint);
+			// The default shader reads this same UBO for aerial perspective, so it needs the
+			// camera origin as well; the sky shader reconstructs its view ray from the matrices.
+			renderer.DefaultShader?.SetAerialPerspective(renderer.currentOptions.AerialPerspective, renderer.Camera.AbsolutePosition);
+			// The flat sky ambient crushes vertical surfaces at high sun: they get no direct
+			// light but the same dim hemisphere average as the ground. Let the vertex shader
+			// shade them with a sky/ground hemisphere whenever sky light supplies ambient.
+			renderer.DefaultShader?.SetHemisphereAmbient(
+				renderer.currentOptions.UseSkyAmbientLight && renderer.currentOptions.HemisphereAmbient,
+				(float)renderer.currentOptions.HemisphereSkyGain,
+				(float)renderer.currentOptions.HemisphereGroundGain,
+				(float)renderer.currentOptions.HemisphereBias,
+				(float)renderer.currentOptions.HemisphereGroundTint);
 
 			GL.Disable(EnableCap.DepthTest);
 			GL.Disable(EnableCap.Blend);
@@ -186,6 +272,51 @@ namespace LibRender2.Backgrounds
 			renderer.DefaultShader?.Activate();
 		}
 
+		/// <summary>Loads the equirectangular lunar albedo shipped in Data/Environments.</summary>
+		private void LoadMoonTexture()
+		{
+			try
+			{
+				string folder = renderer.fileSystem?.GetDataFolder("Environments");
+				if (string.IsNullOrEmpty(folder)) return;
+				string path = Path.Combine(folder, "moon-2025-2k.jpg");
+				if (!File.Exists(path)) return;
+				using (System.Drawing.Bitmap bitmap = new System.Drawing.Bitmap(path))
+				{
+					bitmap.RotateFlip(System.Drawing.RotateFlipType.RotateNoneFlipY);
+					System.Drawing.Imaging.BitmapData data = bitmap.LockBits(
+						new System.Drawing.Rectangle(0, 0, bitmap.Width, bitmap.Height),
+						System.Drawing.Imaging.ImageLockMode.ReadOnly,
+						System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+					try
+					{
+						byte[] pixels = new byte[data.Stride * bitmap.Height];
+						System.Runtime.InteropServices.Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+						// Format32bppArgb is stored BGRA in memory, matching GL_BGRA.
+						moonTexture = GL.GenTexture();
+						GL.BindTexture(TextureTarget.Texture2D, moonTexture);
+						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
+						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
+						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+						GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, bitmap.Width, bitmap.Height, 0,
+							PixelFormat.Bgra, PixelType.UnsignedByte, pixels);
+						GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+						TextureBinder.ResetActiveUnit();
+						paramData[81] = 1.0f;
+					}
+					finally
+					{
+						bitmap.UnlockBits(data);
+					}
+				}
+			}
+			catch (Exception ex)
+			{
+				renderer.fileSystem?.AppendToLogFile("[Sky] Moon texture unavailable: " + ex.Message);
+			}
+		}
+
 		private static void WriteMatrix(Matrix4D matrix, float[] data, int offset)
 		{
 			data[offset + 0] = (float)matrix.Row0.X;
@@ -208,17 +339,20 @@ namespace LibRender2.Backgrounds
 
 		private void BindTextureUnit()
 		{
-			// Bound once. Unit 7 is free (4/8 are shadow maps, 9/12/13 are IBL),
-			// 15 is the scattering LUT.
+			// Bound once. Unit 7 is the tone map LUT, 14 the lunar albedo,
+			// 15 the scattering LUT.
 			if (TextureBinder.DirectStateAccess)
 			{
 				GL.BindTextureUnit(7, toneMapTexture);
+				GL.BindTextureUnit(14, moonTexture);
 				GL.BindTextureUnit(15, texture);
 			}
 			else
 			{
 				GL.ActiveTexture(TextureUnit.Texture7);
 				GL.BindTexture(TextureTarget.Texture3D, toneMapTexture);
+				GL.ActiveTexture(TextureUnit.Texture14);
+				GL.BindTexture(TextureTarget.Texture2D, moonTexture);
 				GL.ActiveTexture(TextureUnit.Texture15);
 				GL.BindTexture(TextureTarget.Texture2DArray, texture);
 				TextureBinder.ResetActiveUnit();
@@ -518,11 +652,12 @@ namespace LibRender2.Backgrounds
 			uniforms?.Dispose();
 			uniforms = null;
 			if (texture != 0) GL.DeleteTexture(texture);
+			if (moonTexture != 0) GL.DeleteTexture(moonTexture);
 			if (toneMapTexture != 0) GL.DeleteTexture(toneMapTexture);
 			if (vbo != 0) GL.DeleteBuffer(vbo);
 			if (vao != 0) GL.DeleteVertexArray(vao);
 			shader?.Dispose();
-			texture = toneMapTexture = vbo = vao = 0;
+			texture = moonTexture = toneMapTexture = vbo = vao = 0;
 			shader = null;
 		}
 	}

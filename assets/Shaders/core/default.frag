@@ -125,6 +125,30 @@ uniform float     uEnvMaxLod;
 uniform int       uHasEnv;
 uniform vec3      uCameraWorldPos;
 
+// Aerial perspective shares the sky pass's parameter block and baked sun-elevation table.
+// Binding point 6 and texture unit 15 are assigned once by BaseRenderer.
+layout(std140) uniform uSkyParams
+{
+	mat4 uProjection;
+	mat4 uView;
+	vec4 uSunDir;
+	vec4 uSlices;
+	vec4 uToneMap;
+	vec4 uSunTransmittance;
+	vec4 uHeightFog; // density, scale height, camera height, start distance
+	vec4 uHeightFogSun; // glow exponent, glow strength, inscatter contribution, enabled
+	vec4 uSkyTuning; // night sky, stars, sun disc brightness, unused
+	vec4 uHemisphereTuning; // sky gain, ground gain, bias, enabled
+	vec4 uSkyDetail; // aerial enable, aerial strength, aerial start, sky shoulder
+	vec4 uNightTuning; // sun limb darkening, night fade start, night fade end, star density
+	vec4 uMoonDir; // xyz direction, w angular diameter
+	vec4 uMoonParams; // brightness, phase, glow, enabled
+	vec4 uNightExtra; // horizon glow, unused, unused, unused
+};
+uniform int uAerialEnabled;
+uniform vec3 uAerialCameraPos;
+uniform sampler2DArray uAerialSkyLut;
+
 // Dynamic lights: one mat4 per light, view-space data from the CPU.
 #define SCENE_LIGHT_COUNT 256
 layout(std140) uniform uSceneLights
@@ -552,6 +576,101 @@ float CalculateShadowFactor()
 #include "tonemap/tonemap.glsl"
 #include "pbr.glsl"
 
+/// Sky radiance for a view ray, using the same sun-relative mapping as sky.frag.
+vec3 AerialSkyRadiance(vec3 dir)
+{
+	float elevation = asin(clamp(dir.y, -1.0, 1.0));
+	vec3 aerialSun = normalize(uSunDir.xyz);
+	float azimuth = atan(dir.z, dir.x) - atan(aerialSun.z, aerialSun.x);
+	azimuth = mod(azimuth + 3.14159265359, 6.28318530718) - 3.14159265359;
+	float q = azimuth / 3.14159265359;
+	float u = sign(q) * sqrt(abs(q)) * 0.5 + 0.5;
+	float e = clamp(elevation / 1.57079632679, -1.0, 1.0);
+	float v = clamp(sign(e) * sqrt(abs(e)) * 0.5 + 0.5, 0.0, 1.0);
+	return mix(
+		texture(uAerialSkyLut, vec3(u, v, uSlices.x)).rgb,
+		texture(uAerialSkyLut, vec3(u, v, uSlices.y)).rgb,
+		uSlices.z);
+}
+
+/// Column density along a ray through an exponential layer, in metres.
+float AirMass(float distance, float sinElevation, float height, float scaleHeight)
+{
+	float surface = exp(-height / scaleHeight);
+	if (sinElevation < 1e-4)
+	{
+		return distance * surface;
+	}
+	float rise = distance * sinElevation;
+	return surface * scaleHeight * (1.0 - exp(-rise / scaleHeight)) / sinElevation;
+}
+
+/// Transmittance from camera to fragment. The 100 m origin matches the bake; ozone is left
+/// out because its layer sits above the rays a train camera normally sees.
+/// Optical depth of an exponential height fog layer. Density falls off with world height;
+/// downward rays stop at the nominal ground plane instead of integrating through it.
+float HeightFogOpticalDepth(vec3 dir, float distance)
+{
+	float start = min(uHeightFog.w, distance);
+	float t = max(distance - start, 0.0);
+	if (t <= 0.0) return 0.0;
+	if (dir.y < -1e-4)
+	{
+		t = min(t, max(uHeightFog.z, 0.0) / -dir.y);
+	}
+	float density = max(uHeightFog.x, 0.0) * exp(-max(uHeightFog.z, 0.0) / max(uHeightFog.y, 1.0));
+	if (abs(dir.y) < 1e-4)
+	{
+		return density * t;
+	}
+	float optical = density * uHeightFog.y / dir.y *
+		(1.0 - exp(-dir.y * t / max(uHeightFog.y, 1.0)));
+	return max(optical, 0.0);
+}
+
+/// Fog inscattering: the sky atmosphere lights the fog at the horizon, and the sun adds a
+/// smooth forward-scatter lobe. This is the useful part of UE's atmospheric fog support.
+/// Sun visibility for height fog inscattering, matching sky.frag.
+float FogDaylight(vec3 sunDir)
+{
+	float start = uNightExtra.z;
+	float end = uNightExtra.w;
+	if (end <= start)
+	{
+		start = -0.0872; // -5 degrees
+		end = 0.0349;    // +2 degrees
+	}
+	return smoothstep(start, end, sunDir.y);
+}
+
+vec3 HeightFogInscatter(vec3 dir)
+{
+	vec3 sunDir = normalize(uSunDir.xyz);
+	vec3 fogDir = normalize(vec3(dir.x, max(dir.y, 0.02), dir.z));
+	vec3 sky = AerialSkyRadiance(fogDir);
+	sky = sky / (1.0 + sky / max(uSkyDetail.w, 1.0));
+	float daylight = FogDaylight(sunDir);
+	float up = clamp(fogDir.y, 0.0, 1.0);
+	vec3 nightSky = mix(vec3(0.060, 0.075, 0.130), vec3(0.018, 0.032, 0.080),
+		smoothstep(0.0, 0.75, up)) * uSkyTuning.x;
+	nightSky += vec3(0.045, 0.020, 0.010) * uNightExtra.x * exp(-up * 12.0);
+	sky = mix(nightSky, sky, daylight);
+	vec3 transmittance = max(uSunTransmittance.rgb, vec3(1e-5));
+	float luminance = max(dot(transmittance, vec3(0.2126, 0.7152, 0.0722)), 1e-5);
+	vec3 sunTint = min(transmittance / luminance, vec3(2.5));
+	float glow = pow(max(dot(dir, sunDir), 0.0), uHeightFogSun.x) * uHeightFogSun.y * daylight;
+	return sky * uHeightFogSun.z + sunTint * glow;
+}
+
+vec3 AerialTransmittance(vec3 dir, float distance)
+{
+	float sinElevation = abs(dir.y);
+	float rayleigh = AirMass(distance, sinElevation, 100.0, 8000.0);
+	float mie = AirMass(distance, sinElevation, 100.0, 1200.0);
+	vec3 opticalDepth = vec3(5.8e-6, 13.5e-6, 33.1e-6) * rayleigh + vec3(21e-6) * mie;
+	return exp(-min(opticalDepth, vec3(20.0)));
+}
+
 void main(void)
 {
 	vec4 finalColor;
@@ -657,6 +776,34 @@ void main(void)
 		finalColor *= oLightResult;
 	}
 	
+	// Aerial perspective: distant geometry dissolves into the sky it occludes, removing the
+	// hard tree-line seam. Transmittance is per channel so blue haze builds faster than red.
+	if (uAerialEnabled != 0 && uSkyDetail.x > 0.5)
+	{
+		vec3 toFragment = vWorldPos - uAerialCameraPos;
+		float aerialDistance = length(toFragment);
+		if (aerialDistance > uSkyDetail.z)
+		{
+			vec3 aerialDir = toFragment / aerialDistance;
+			vec3 aerialT = AerialTransmittance(aerialDir, aerialDistance);
+			finalColor.rgb = mix(finalColor.rgb,
+				finalColor.rgb * aerialT + AerialSkyRadiance(aerialDir) * (1.0 - aerialT),
+				clamp(uSkyDetail.y, 0.0, 1.0));
+		}
+	}
+
+	// Exponential height fog is applied under the atmosphere, so distant geometry and the
+	// empty sky meet at the same colour instead of meeting at a hard horizon line.
+	if (uAerialEnabled != 0 && uHeightFogSun.w > 0.5)
+	{
+		vec3 fogOffset = vWorldPos - uAerialCameraPos;
+		float fogDistance = length(fogOffset);
+		vec3 fogDir = fogOffset / max(fogDistance, 1e-4);
+		float fogDepth = HeightFogOpticalDepth(fogDir, fogDistance);
+		float fogFactorH = 1.0 - exp(-fogDepth);
+		finalColor.rgb = mix(finalColor.rgb, HeightFogInscatter(fogDir), fogFactorH);
+	}
+
 	// Fog
 	float fogFactor = 1.0;
 

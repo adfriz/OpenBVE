@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003" ToolsVersion="12.0">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -469,6 +469,9 @@
       <AssetFiles Include="$(SolutionDir)assets\**\*.*" />
     </ItemGroup>
     <Copy SkipUnchangedFiles="true" SourceFiles="@(AssetFiles)" DestinationFiles="@(AssetFiles->'$(TargetDir)Data\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <!-- The host links this assembly directly, so keep the root copy in sync with Data/Formats. -->
+    <Copy SkipUnchangedFiles="false" SourceFiles="$(TargetDir)Data\Formats\Formats.OpenBve.dll" DestinationFiles="$(TargetDir)Formats.OpenBve.dll" />
+    <Copy SkipUnchangedFiles="false" SourceFiles="$(MSBuildThisFileDirectory)..\..\assets\Environments\moon-2025-2k.jpg" DestinationFiles="$(TargetDir)Data\Environments\moon-2025-2k.jpg" />
   </Target>
   <Target Name="AfterClean">
     <Delete Files="Properties\AssemblyInfo.cs" />

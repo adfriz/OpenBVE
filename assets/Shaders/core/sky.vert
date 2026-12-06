@@ -13,6 +13,15 @@ layout(std140) uniform uSkyParams
 	vec4 uSlices;  // slice0, slice1, blend, unused
 	vec4 uToneMap; // operator, contrast, selfToneMap flag, exposure
 	vec4 uSunTransmittance; // rgb extinction toward the sun, w unused
+	vec4 uHeightFog; // density, scale height, camera height, start distance
+	vec4 uHeightFogSun; // glow exponent, glow strength, inscatter contribution, enabled
+	vec4 uSkyTuning; // night sky, stars, sun disc brightness, unused
+	vec4 uHemisphereTuning; // sky gain, ground gain, bias, enabled
+	vec4 uSkyDetail; // aerial enable, aerial strength, aerial start, sky shoulder
+	vec4 uNightTuning; // sun limb darkening, night fade start, night fade end, star density
+	vec4 uMoonDir; // xyz direction, w angular diameter
+	vec4 uMoonParams; // brightness, phase, glow, enabled
+	vec4 uNightExtra; // horizon glow, unused, unused, unused
 };
 
 void main()

@@ -77,6 +77,10 @@ uniform bool uIsLight;
 uniform Light uLight;
 uniform MaterialColor uMaterial;
 uniform int uMaterialFlags;
+// Shade ambient with a sky/ground hemisphere instead of one flat colour. Enabled by
+// RealisticSky whenever sky light supplies the ambient, so legacy routes are untouched.
+uniform int uHemisphereAmbient;
+uniform vec4 uHemisphereAmbientTuning; // sky gain, ground gain, bias, enabled
 
 layout (std140) uniform uAnimationMatricies {
     mat4 modelMatricies[128];
@@ -110,13 +114,29 @@ vec3 safeNormalizeVec3(vec3 v) {
 	return v * inversesqrt(l2);
 }
 
-vec4 getLightResult(vec3 normal)
+vec4 getLightResult(vec3 normal, vec3 worldNormal)
 {
 	float nDotVP = max(0.0, dot(normal, vec3(uLight.position))); // pre-normalized on CPU in SetLightPosition
 	float nDotHV = max(0.0, dot(normal, normalize(vec3(oViewPos.xyz + uLight.position))));
 	float pf = nDotVP == 0.0 ? 0.0 : pow(nDotHV, uMaterial.shininess);
 
-	vec4 ambient = vec4(uLight.ambient, 1.0);
+	vec3 ambientColor = uLight.ambient;
+	if (uHemisphereAmbient != 0)
+	{
+		// uLight.ambient is the upper-hemisphere radiance average. A vertical surface
+		// sees the bright sky and the dim ground, not that average twice over; at high
+		// sun it also gets no direct light, which is why foliage went nearly black.
+		// The sky end approximates the zenith (about 1.6x the hemisphere average),
+		// the ground end a dim grass bounce. Horizontal faces are biased toward sky
+		// because an open scene still exposes a vertical wall to most of the hemisphere.
+		float luma = dot(ambientColor, vec3(0.2126, 0.7152, 0.0722));
+		vec3 sky = min(ambientColor * uHemisphereAmbientTuning.x, vec3(1.0));
+		vec3 ground = mix(vec3(luma), ambientColor, clamp(uHemisphereAmbientTuning.w, 0.0, 1.0)) * uHemisphereAmbientTuning.y;
+		float bias = clamp(uHemisphereAmbientTuning.z, 0.0, 1.0);
+		float up = clamp(bias + (1.0 - bias) * worldNormal.y, 0.0, 1.0);
+		ambientColor = mix(ground, sky, up);
+	}
+	vec4 ambient = vec4(ambientColor, 1.0);
 	vec4 diffuse = vec4(uLight.diffuse, 1.0) * nDotVP;
 	vec4 specular = vec4(uLight.specular, 1.0) * pf;
 
@@ -283,5 +303,5 @@ void main()
 
 	oUv = (uCurrentTextureMatrix * vec4(iUv, 1.0, 1.0)).xy;
 	
-	oLightResult = uIsLight && (uMaterialFlags & 4) == 0 ? getLightResult(vNormal) : uMaterial.ambient;
+	oLightResult = uIsLight && (uMaterialFlags & 4) == 0 ? getLightResult(vNormal, vWorldNormal) : uMaterial.ambient;
 }

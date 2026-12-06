@@ -120,6 +120,87 @@ namespace OpenBveApi
 		/// <summary>View look applied before the display transform (Blender-style Low/Medium/High contrast).</summary>
 		public ToneMappingContrast ToneMapContrast = ToneMappingContrast.Medium;
 
+		// Physical sky and atmosphere tunings. These are runtime values, unlike the baked
+		// scattering tables, so they can be adjusted live from the GL options menu.
+		/// <summary>Angular diameter of the sun disc in degrees. The real sun is about 0.53.</summary>
+		public double SunDiscDiameter = 0.5357;
+		/// <summary>Brightness multiplier for the sun disc.</summary>
+		public double SunDiscBrightness = 1.0;
+		/// <summary>Scale from average upper-hemisphere sky radiance to the ambient colour.</summary>
+		public double SkyAmbientLevel = 260.0;
+		/// <summary>Fraction of sky hue kept in the ambient colour; 0 is neutral, 1 is full sky blue.</summary>
+		public double SkyAmbientTint = 0.2;
+		/// <summary>Strength of the high-sun ambient compression; 0 disables it.</summary>
+		public double SkyAmbientShoulder = 0.8;
+		/// <summary>Use a sky/ground hemisphere instead of one flat ambient colour.</summary>
+		public bool HemisphereAmbient = true;
+		/// <summary>Brightness of the sky end of the hemispheric ambient.</summary>
+		public double HemisphereSkyGain = 1.6;
+		/// <summary>Brightness of the ground bounce end of the hemispheric ambient.</summary>
+		public double HemisphereGroundGain = 0.5;
+		/// <summary>Sky bias of the hemispheric ambient; 0.5 is a straight hemisphere.</summary>
+		public double HemisphereBias = 0.68;
+		/// <summary>Enable exponential height fog lit by the sky atmosphere.</summary>
+		public bool AtmosphericFog = true;
+		/// <summary>Height fog density per metre at the fog origin.</summary>
+		public double FogDensity = 0.00018;
+		/// <summary>Height fog density falloff scale in metres.</summary>
+		public double FogScaleHeight = 120.0;
+		/// <summary>World height of the fog density origin in metres.</summary>
+		public double FogOriginHeight = 3.0;
+		/// <summary>Distance at which height fog starts in metres.</summary>
+		public double FogStartDistance = 4.0;
+		/// <summary>Sun glow lobe exponent for height fog inscattering.</summary>
+		public double FogGlowExponent = 22.0;
+		/// <summary>Strength of the sun glow in height fog inscattering.</summary>
+		public double FogGlowStrength = 0.55;
+		/// <summary>Amount of atmospheric sky colour in height fog inscattering.</summary>
+		public double FogInscatter = 0.75;
+		/// <summary>Brightness multiplier for the procedural night sky.</summary>
+		public double NightSkyBrightness = 1.0;
+		/// <summary>Brightness multiplier for procedural stars.</summary>
+		public double StarIntensity = 1.0;
+		/// <summary>Enable distance-based aerial perspective on opaque geometry.</summary>
+		public bool AerialPerspective = true;
+		/// <summary>Strength of aerial perspective; 1 is the calibrated amount.</summary>
+		public double AerialStrength = 1.0;
+		/// <summary>Distance at which aerial perspective starts, in metres.</summary>
+		public double AerialStartDistance = 250.0;
+		/// <summary>Radiance shoulder before tone mapping; lower values compress the horizon more.</summary>
+		public double SkyShoulder = 48.0;
+		/// <summary>Limb darkening of the sun disc; 0 is flat, 1 is fully darkened at the edge.</summary>
+		public double SunLimbDarkening = 0.6;
+		/// <summary>Sun elevation where the night fade starts, in degrees.</summary>
+		public double NightFadeStart = -6.0;
+		/// <summary>Sun elevation where the night fade ends, in degrees.</summary>
+		public double NightFadeEnd = -18.0;
+		/// <summary>Fraction of grid cells that contain a procedural star.</summary>
+		public double StarDensity = 0.0035;
+		/// <summary>How much of the ambient colour is taken from the ground rather than neutral luminance.</summary>
+		public double HemisphereGroundTint = 0.3;
+		/// <summary>Enable the procedural moon in the night sky.</summary>
+		public bool MoonEnabled = true;
+		/// <summary>Moon brightness multiplier.</summary>
+		public double MoonBrightness = 1.0;
+		/// <summary>Moon angular diameter in degrees. The real moon is about 0.52.</summary>
+		public double MoonAngularDiameter = 0.52;
+		/// <summary>Moon phase from 0 (full) to 1 (new).</summary>
+		public double MoonPhase = 0.12;
+		/// <summary>Strength of the moon's atmospheric glow.</summary>
+		public double MoonGlow = 0.55;
+		/// <summary>Azimuth offset of the moon from the anti-sun direction, in degrees.</summary>
+		public double MoonAzimuthOffset = 0.0;
+		/// <summary>Elevation offset of the moon from the anti-sun direction, in degrees.</summary>
+		public double MoonElevationOffset = 0.0;
+		/// <summary>Strength of the faint Milky Way band in the night sky.</summary>
+		public double MilkyWayStrength = 0.35;
+		/// <summary>Extra twilight glow near the horizon; 0 disables it.</summary>
+		public double NightHorizonGlow = 0.35;
+		/// <summary>Sun elevation where sun-driven height fog inscattering starts to fade out, in degrees.</summary>
+		public double FogSunFadeStart = -5.0;
+		/// <summary>Sun elevation where sun-driven height fog inscattering is fully off, in degrees.</summary>
+		public double FogSunFadeEnd = 2.0;
+
 
 		/// <summary>The sun azimuth in degrees</summary>
 		public double LightAzimuth = -26.57;

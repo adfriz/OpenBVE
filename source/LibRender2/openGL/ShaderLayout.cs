@@ -324,5 +324,14 @@ namespace LibRender2
 		public short PBRSpecularColor = -1;
 		public short SpecularMap = -1;
 		public short SpecularColorMap = -1;
+
+		/// <summary>Aerial perspective: sky LUT sampler, enable flag and world-space camera position</summary>
+		public short AerialSkyLut = -1;
+		public short AerialEnabled = -1;
+		public short AerialCameraPos = -1;
+
+		/// <summary>Hemispheric sky ambient: enable flag and tunable sky/ground/bias values</summary>
+		public short HemisphereAmbient = -1;
+		public short HemisphereTuning = -1;
 	}
 }

@@ -7,23 +7,48 @@ namespace LibRender2.Primitives
 	/// <summary>Builds labelled option fields into an existing container.</summary>
 	public sealed class GLForm
 	{
-		private readonly BaseRenderer renderer;
-		private readonly GLContainer parent;
+	private readonly BaseRenderer renderer;
+	private readonly GLContainer parent;
+	private GLContainer target;
 
-		public GLForm(BaseRenderer renderer, GLContainer parent)
-		{
-			if (renderer == null) throw new ArgumentNullException(nameof(renderer));
-			if (parent == null) throw new ArgumentNullException(nameof(parent));
-			this.renderer = renderer;
-			this.parent = parent;
-		}
+	public GLForm(BaseRenderer renderer, GLContainer parent)
+	{
+		if (renderer == null) throw new ArgumentNullException(nameof(renderer));
+		if (parent == null) throw new ArgumentNullException(nameof(parent));
+		this.renderer = renderer;
+		this.parent = parent;
+		target = parent;
+	}
 
-		private GLHBoxContainer NewRow(string label)
+	/// <summary>Container which receives new fields. Defaults to the original parent.</summary>
+	public GLContainer Target
+	{
+		get => target;
+		set => target = value ?? parent;
+	}
+
+	/// <summary>Adds a collapsible section and makes it the target for subsequent fields.</summary>
+	public GLCollapsibleSection AddCollapsibleSection(string title, bool expanded = true)
+	{
+		var section = new GLCollapsibleSection(renderer, title)
 		{
-			var row = GLUI.Row(renderer, label);
-			parent.AddChild(row);
-			return row;
-		}
+			Size = new Vector2(300f, GLTheme.RowHeight)
+		};
+		parent.AddChild(section);
+		if (expanded) section.SetCollapsed(false);
+		target = section;
+		return section;
+	}
+
+	/// <summary>Returns field insertion to the form's original parent.</summary>
+	public void EndSection() => target = parent;
+
+	private GLHBoxContainer NewRow(string label)
+	{
+		var row = GLUI.Row(renderer, label);
+		target.AddChild(row);
+		return row;
+	}
 
 		public GLBoolField AddBool(string label, bool value)
 		{

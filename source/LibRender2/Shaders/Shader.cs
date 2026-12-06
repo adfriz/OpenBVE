@@ -328,7 +328,12 @@ namespace LibRender2.Shaders
 				PBRSpecular = (short)GL.GetUniformLocation(Handle, "uPBRSpecular"),
 				PBRSpecularColor = (short)GL.GetUniformLocation(Handle, "uPBRSpecularColor"),
 				SpecularMap = (short)GL.GetUniformLocation(Handle, "uSpecularMap"),
-				SpecularColorMap = (short)GL.GetUniformLocation(Handle, "uSpecularColorMap")
+				SpecularColorMap = (short)GL.GetUniformLocation(Handle, "uSpecularColorMap"),
+				AerialSkyLut = (short)GL.GetUniformLocation(Handle, "uAerialSkyLut"),
+				AerialEnabled = (short)GL.GetUniformLocation(Handle, "uAerialEnabled"),
+				AerialCameraPos = (short)GL.GetUniformLocation(Handle, "uAerialCameraPos"),
+				HemisphereAmbient = (short)GL.GetUniformLocation(Handle, "uHemisphereAmbient"),
+				HemisphereTuning = (short)GL.GetUniformLocation(Handle, "uHemisphereAmbientTuning")
 			};
 		}
 
@@ -639,6 +644,33 @@ namespace LibRender2.Shaders
 		public void SetCameraWorldPos(Vector3 position)
 		{
 			if (UniformLayout.CameraWorldPos >= 0) GL.ProgramUniform3(Handle, UniformLayout.CameraWorldPos, (float)position.X, (float)position.Y, (float)position.Z);
+		}
+
+		/// <summary>Binds the realistic-sky LUT to the aerial-perspective sampler.</summary>
+		public void SetAerialSkyLutUnit(int unit)
+		{
+			if (UniformLayout.AerialSkyLut >= 0) GL.ProgramUniform1(Handle, UniformLayout.AerialSkyLut, unit);
+		}
+
+		/// <summary>Enables aerial perspective and uploads the world-space camera origin.</summary>
+		public void SetAerialPerspective(bool enabled, Vector3 cameraPosition)
+		{
+			if (UniformLayout.AerialEnabled >= 0) GL.ProgramUniform1(Handle, UniformLayout.AerialEnabled, enabled ? 1 : 0);
+			if (enabled && UniformLayout.AerialCameraPos >= 0)
+			{
+				GL.ProgramUniform3(Handle, UniformLayout.AerialCameraPos,
+					(float)cameraPosition.X, (float)cameraPosition.Y, (float)cameraPosition.Z);
+			}
+		}
+
+		/// <summary>Enables hemispheric sky ambient instead of one flat ambient colour for every normal.</summary>
+		public void SetHemisphereAmbient(bool enabled, float skyGain, float groundGain, float bias, float groundTint)
+		{
+			if (UniformLayout.HemisphereAmbient >= 0) GL.ProgramUniform1(Handle, UniformLayout.HemisphereAmbient, enabled ? 1 : 0);
+			if (UniformLayout.HemisphereTuning >= 0)
+			{
+				GL.ProgramUniform4(Handle, UniformLayout.HemisphereTuning, skyGain, groundGain, bias, groundTint);
+			}
 		}
 
 		/// <summary>True when the PBR path must tone map itself because no compositor pass will.</summary>

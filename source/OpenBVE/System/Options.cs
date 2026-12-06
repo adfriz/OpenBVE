@@ -330,6 +330,7 @@ namespace OpenBve
 				Builder.AppendLine("skyambientlight = " + (UseSkyAmbientLight ? "true" : "false"));
 				Builder.AppendLine("tonemapoperator = " + (int)ToneMapOperator);
 				Builder.AppendLine("tonemapcontrast = " + (int)ToneMapContrast);
+				AtmosphereOptions.Save(Builder, this, Culture);
 				Builder.AppendLine("fpslimit = " + FPSLimit.ToString(Culture));
 				Builder.AppendLine("upscalermode = " + (int)UpscalerMode);
 				Builder.AppendLine("upscalerquality = " + (int)UpscalerQuality);
@@ -608,6 +609,7 @@ namespace OpenBve
 									CurrentOptions.ToneMapContrast = (ToneMappingContrast)toneMapContrast;
 								}
 							}
+							AtmosphereOptions.Load(block, CurrentOptions);
 							block.GetValue(OptionsKey.FPSLimit, out CurrentOptions.FPSLimit);
 							if (CurrentOptions.FPSLimit < 0)
 							{

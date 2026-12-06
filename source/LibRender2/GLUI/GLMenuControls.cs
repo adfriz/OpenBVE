@@ -90,35 +90,50 @@ namespace LibRender2.Primitives
 
 		/// <summary>
 		/// Gives every row in a container the same label and control column, including rows
-		/// nested inside collapsible groups. Applied to option tabs and to each group's details.
+		/// nested inside collapsible sections and groups. One control width is shared across
+		/// the whole tab, so expanding a section never shifts the column.
 		/// </summary>
 		public static void AlignRows(GLContainer container, float innerWidth, float rowHeight, float minLabelWidth = 40f)
 		{
+			var rows = new List<GLHBoxContainer>();
+			var widths = new List<float>();
+			CollectRows(container, innerWidth, rows, widths, 0);
+
 			float maxControlWidth = 0f;
-			foreach (GLControl child in container.Children)
+			for (int i = 0; i < rows.Count; i++)
 			{
-				if (child is GLHBoxContainer row && row.Children.Count >= 2)
-				{
-					float need = Math.Min(row.Children[1].DesiredWidth, Math.Max(0f, innerWidth - row.Spacing - minLabelWidth));
-					if (need > maxControlWidth) maxControlWidth = need;
-				}
+				float limit = Math.Max(0f, widths[i] - rows[i].Spacing - minLabelWidth);
+				float need = Math.Min(rows[i].Children[1].DesiredWidth, limit);
+				if (need > maxControlWidth) maxControlWidth = need;
 			}
-			foreach (GLControl child in container.Children)
+			for (int i = 0; i < rows.Count; i++)
 			{
-				if (child is GLHBoxContainer row)
+				GLHBoxContainer row = rows[i];
+				row.Size = new Vector2(widths[i], rowHeight);
+				float labelWidth = Math.Max(0f, widths[i] - row.Spacing - maxControlWidth);
+				row.Children[0].Size = new Vector2(labelWidth, rowHeight);
+				row.Children[1].Size = new Vector2(maxControlWidth, rowHeight);
+			}
+		}
+
+		private static void CollectRows(GLContainer container, float innerWidth,
+			List<GLHBoxContainer> rows, List<float> widths, int startIndex)
+		{
+			for (int i = startIndex; i < container.Children.Count; i++)
+			{
+				GLControl child = container.Children[i];
+				if (child is GLCollapsibleGroup group)
 				{
-					row.Size = new Vector2(innerWidth, rowHeight);
-					if (row.Children.Count >= 2)
-					{
-						float labelWidth = Math.Max(0f, innerWidth - row.Spacing - maxControlWidth);
-						row.Children[0].Size = new Vector2(labelWidth, rowHeight);
-						row.Children[1].Size = new Vector2(maxControlWidth, rowHeight);
-					}
+					CollectRows(group, innerWidth - 8f, rows, widths, 1);
 				}
-				else if (child is GLCollapsibleGroup group)
+				else if (child is GLCollapsibleSection section)
 				{
-					// Detail rows inside a group are inset, so they get a slightly narrower column.
-					AlignRows(group, innerWidth - 8f, rowHeight, minLabelWidth);
+					CollectRows(section, innerWidth - 8f, rows, widths, 1);
+				}
+				else if (child is GLHBoxContainer row && row.Children.Count >= 2)
+				{
+					rows.Add(row);
+					widths.Add(innerWidth);
 				}
 			}
 		}

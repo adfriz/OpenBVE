@@ -149,6 +149,7 @@
     <Compile Include="GLUI\GLAspectRatioContainer.cs" />
     <Compile Include="GLUI\GLIconButton.cs" />
     <Compile Include="GLUI\GLCollapsibleGroup.cs" />
+    <Compile Include="GLUI\GLCollapsibleSection.cs" />
     <Compile Include="GLUI\GLReorderableList.cs" />
     <Compile Include="GLUI\GLMenuControls.cs" />
     <Compile Include="GLUI\GLScrollContainer.cs" />

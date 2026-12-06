@@ -502,6 +502,11 @@ namespace LibRender2
 				// PBR map samplers live on fixed units (0 is albedo, 4-7 shadows, 9 env)
 				DefaultShader.SetPBRMapUnits(1, 2, 3, 8, 10, 11);
 				DefaultShader.SetEnvMapUnit(9);
+				// Aerial perspective reads the same sky table and UBO the sky pass uses.
+				// Unit 15 is reserved for the sky LUT and binding point 6 for its parameters.
+				DefaultShader.SetAerialSkyLutUnit(RealisticSky.SkyLutUnit);
+				int skyBlock = GL.GetUniformBlockIndex(DefaultShader.Handle, "uSkyParams");
+				if (skyBlock >= 0) GL.UniformBlockBinding(DefaultShader.Handle, skyBlock, RealisticSky.SkyBindingPoint);
 				// Environment uploads lazily on the first PBR face: no PBR on screen,
 				// no HDR decode, no VRAM spent.
 				try

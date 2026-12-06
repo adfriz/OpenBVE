@@ -14,10 +14,10 @@ namespace LibRender2.Backgrounds
 	{
 		internal const int Width = 128;
 		internal const int Height = 64;
-		internal const int Slices = 24;
+		internal const int Slices = 18;
 		internal const int Channels = 3;
 		internal const int HeaderSize = 20;
-		internal const int LutVersion = 2;
+		internal const int LutVersion = 5;
 		internal const double MinElevation = -18.0 * Math.PI / 180.0;
 		internal const double MaxElevation = 90.0 * Math.PI / 180.0;
 
@@ -29,6 +29,16 @@ namespace LibRender2.Backgrounds
 		private const double SunIntensity = 20.0;
 		private const int ScatterSteps = 16;
 		private const double HalfPi = Math.PI / 2.0;
+
+		// Multiple-scattering transfer table, following Hillaire 2020 sections 5.3 and 5.4.
+		// 32x32 is the resolution the paper ships: Psi_ms varies slowly because orders above
+		// the second are assumed isotropic, so it only needs height and sun zenith.
+		private const int MsResolution = 32;
+		private const int MsDirectionsPerAxis = 8;      // 8 x 8 = 64 stratified directions
+		private const int MsSteps = 20;
+		private const double MsGroundAlbedo = 0.3;
+		private const double MsHeightScale = 10e3;
+		private const double MsHeightSpan = 0.99;
 
 		private static readonly double[] RayleighCoefficients = { 5.8e-6, 13.5e-6, 33.1e-6 };
 		private static readonly double[] OzoneCoefficients = { 0.65e-6, 1.881e-6, 0.085e-6 };
@@ -83,10 +93,16 @@ namespace LibRender2.Backgrounds
 			}
 		}
 
-		/// <summary>Elevation of a baked slice index, matching the runtime slice blend.</summary>
+		/// <summary>
+		/// Elevation of a baked slice index, matching the runtime slice blend. Slices are uniform
+		/// in sin(elevation) rather than in degrees, so twilight gets several times more samples
+		/// than the noon end of the range where the sky barely changes.
+		/// </summary>
 		internal static double SliceElevation(int index)
 		{
-			return MinElevation + (MaxElevation - MinElevation) * index / (Slices - 1);
+			double minSin = Math.Sin(MinElevation);
+			double maxSin = Math.Sin(MaxElevation);
+			return Math.Asin(minSin + (maxSin - minSin) * index / (Slices - 1));
 		}
 
 		/// <summary>
@@ -111,32 +127,231 @@ namespace LibRender2.Backgrounds
 			b = Math.Exp(-(odR * RayleighCoefficients[2] + odM * MieCoefficient + odO * OzoneCoefficients[2]));
 		}
 
-		/// <summary>
-		/// Cheap stand-in for the multiple-scattering term Hillaire bakes into its own LUT.
-		/// Light that bounced before reaching the ray is isotropic and roughly proportional to
-		/// the energy already in the ray, so lifting each sample toward white by a fraction of
-		/// its own luminance reproduces what multiple scattering does to the image: it fills the
-		/// dark band just above the horizon and pulls the saturated sunset red toward pale
-		/// orange. The fraction grows as the sun drops, because the single-scattering path
-		/// through the atmosphere gets longer.
-		/// </summary>
-		private static double MultipleScatteringFill(double sunElevation)
+		/// <summary>Second-order in-scattered luminance (L) and energy transfer (f) for one ray.</summary>
+		private struct MsSample
 		{
-			double sinElevation = Math.Max(0.0, Math.Sin(sunElevation));
-			return 0.08 + 0.22 * (1.0 - sinElevation);
+			internal double LR;
+			internal double LG;
+			internal double LB;
+			internal double FR;
+			internal double FG;
+			internal double FB;
 		}
 
-		private static void AddMultipleScattering(double[] radiance, double fill)
+		/// <summary>
+		/// Builds the multiple-scattering transfer profile for one sun elevation: Psi_ms sampled
+		/// at MsResolution heights. Evaluated once per baked slice, never at runtime.
+		/// </summary>
+		private static double[] BuildPsiProfile(double sunElevation)
 		{
-			if (fill <= 0.0)
+			double[] profile = new double[MsResolution * Channels];
+			for (int y = 0; y < MsResolution; y++)
 			{
+				double height = HeightFromProfile((y + 0.5) / MsResolution);
+				ComputePsiMs(height, sunElevation, out double r, out double g, out double b);
+				profile[y * Channels] = r;
+				profile[y * Channels + 1] = g;
+				profile[y * Channels + 2] = b;
+			}
+			return profile;
+		}
+
+		/// <summary>
+		/// Non-linear height mapping: half the texels sit below 7 km, where the density and the
+		/// scattering actually are. Hillaire maps this axis linearly over 100 km, which spends
+		/// most of a 32x32 table on air that contributes nothing to a ground-level view.
+		/// </summary>
+		private static double HeightFromProfile(double v)
+		{
+			return -MsHeightScale * Math.Log(1.0 - v * MsHeightSpan);
+		}
+
+		private static double ProfileFromHeight(double height)
+		{
+			return (1.0 - Math.Exp(-Math.Max(0.0, height) / MsHeightScale)) / MsHeightSpan;
+		}
+
+		private static void SamplePsiProfile(double[] profile, double height, out double r, out double g, out double b)
+		{
+			double v = ProfileFromHeight(height) * MsResolution - 0.5;
+			int last = MsResolution - 1;
+			if (v <= 0.0)
+			{
+				r = profile[0];
+				g = profile[1];
+				b = profile[2];
 				return;
 			}
-			double luminance = 0.2126 * radiance[0] + 0.7152 * radiance[1] + 0.0722 * radiance[2];
-			double lift = luminance * fill;
-			radiance[0] += lift;
-			radiance[1] += lift;
-			radiance[2] += lift;
+			if (v >= last)
+			{
+				r = profile[last * Channels];
+				g = profile[last * Channels + 1];
+				b = profile[last * Channels + 2];
+				return;
+			}
+			int index = (int)v;
+			double f = v - index;
+			int a = index * Channels;
+			int c = a + Channels;
+			r = profile[a] + (profile[c] - profile[a]) * f;
+			g = profile[a + 1] + (profile[c + 1] - profile[a + 1]) * f;
+			b = profile[a + 2] + (profile[c + 2] - profile[a + 2]) * f;
+		}
+
+		/// <summary>
+		/// Hillaire 2020 equations 5 to 10. The second scattering order is integrated explicitly
+		/// over 64 stratified directions with an isotropic phase function; every order above it
+		/// is assumed to redistribute the same energy, so the infinite sum collapses into the
+		/// geometric series 1 / (1 - f_ms). The result is a transfer function in 1/sr that depends
+		/// only on height and sun zenith, which is why it fits in a 32x32 table and why the whole
+		/// thing costs 0.07 ms instead of the 250 ms an iterative solve needs.
+		/// </summary>
+		private static void ComputePsiMs(double height, double sunElevation, out double r, out double g, out double b)
+		{
+			Vec3 origin = new Vec3(0.0, EarthRadius + height, 0.0);
+			Vec3 sunDir = new Vec3(Math.Cos(sunElevation), Math.Sin(sunElevation), 0.0);
+			double sumR = 0.0, sumG = 0.0, sumB = 0.0;
+			double sumFR = 0.0, sumFG = 0.0, sumFB = 0.0;
+			int n = MsDirectionsPerAxis;
+			for (int j = 0; j < n; j++)
+			{
+				// Uniform sphere picking: cos(phi) linear in the stratified coordinate.
+				double phi = Math.Acos(1.0 - 2.0 * (j + 0.5) / n);
+				double sinPhi = Math.Sin(phi);
+				double cosPhi = Math.Cos(phi);
+				for (int i = 0; i < n; i++)
+				{
+					double theta = 2.0 * Math.PI * (i + 0.5) / n;
+					Vec3 dir = new Vec3(Math.Cos(theta) * sinPhi, Math.Sin(theta) * sinPhi, cosPhi);
+					MsSample sample = IntegrateMsRay(origin, dir, sunDir);
+					sumR += sample.LR;
+					sumG += sample.LG;
+					sumB += sample.LB;
+					sumFR += sample.FR;
+					sumFG += sample.FG;
+					sumFB += sample.FB;
+				}
+			}
+			double inv = 1.0 / (n * n);
+			r = sumR * inv / SeriesDenominator(sumFR * inv);
+			g = sumG * inv / SeriesDenominator(sumFG * inv);
+			b = sumB * inv / SeriesDenominator(sumFB * inv);
+		}
+
+		/// <summary>The geometric series only converges while f &lt; 1; clamp so a dense atmosphere cannot flip the sign.</summary>
+		private static double SeriesDenominator(double f)
+		{
+			return 1.0 - Math.Min(0.95, Math.Max(0.0, f));
+		}
+
+		/// <summary>
+		/// One ray of the second-order integral, at unit sun illuminance. Returns the in-scattered
+		/// luminance (L_2nd) and the energy transfer factor (f_ms) the geometric series needs.
+		/// </summary>
+		private static MsSample IntegrateMsRay(Vec3 origin, Vec3 dir, Vec3 sunDir)
+		{
+			MsSample result = new MsSample();
+			double tMax = AtmosphereDistance(origin, dir);
+			if (tMax <= 0.0)
+			{
+				return result;
+			}
+			double ground = GroundDistance(origin, dir);
+			bool hitsGround = ground > 0.0 && ground < tMax;
+			if (hitsGround)
+			{
+				tMax = ground;
+			}
+
+			double dt = tMax / MsSteps;
+			double tr = 1.0, tg = 1.0, tb = 1.0;
+			const double isotropic = 1.0 / (4.0 * Math.PI);
+
+			for (int s = 0; s < MsSteps; s++)
+			{
+				// Sample at 0.3 of the segment, matching the reference integrator.
+				Vec3 p = origin + dir * (tMax * (s + 0.3) / MsSteps);
+				double h = Math.Max(0.0, p.Norm() - EarthRadius);
+				double densR = Math.Exp(-h / RayleighScale);
+				double densM = Math.Exp(-h / MieScale);
+				double densO = Math.Max(0.0, 1.0 - Math.Abs(h - 25000.0) / 15000.0);
+
+				double scatterR = densR * RayleighCoefficients[0] + densM * MieCoefficient;
+				double scatterG = densR * RayleighCoefficients[1] + densM * MieCoefficient;
+				double scatterB = densR * RayleighCoefficients[2] + densM * MieCoefficient;
+				double extR = scatterR + densO * OzoneCoefficients[0];
+				double extG = scatterG + densO * OzoneCoefficients[1];
+				double extB = scatterB + densO * OzoneCoefficients[2];
+
+				double sunR = 0.0, sunG = 0.0, sunB = 0.0;
+				if (!HitsEarth(p, sunDir))
+				{
+					OpticalDepthToSun(p, sunDir, out double odR, out double odM, out double odO);
+					sunR = Math.Exp(-(odR * RayleighCoefficients[0] + odM * MieCoefficient + odO * OzoneCoefficients[0]));
+					sunG = Math.Exp(-(odR * RayleighCoefficients[1] + odM * MieCoefficient + odO * OzoneCoefficients[1]));
+					sunB = Math.Exp(-(odR * RayleighCoefficients[2] + odM * MieCoefficient + odO * OzoneCoefficients[2]));
+				}
+
+				result.LR += tr * SegmentIntegral(sunR * scatterR * isotropic, extR, dt);
+				result.LG += tg * SegmentIntegral(sunG * scatterG * isotropic, extG, dt);
+				result.LB += tb * SegmentIntegral(sunB * scatterB * isotropic, extB, dt);
+				result.FR += tr * SegmentIntegral(scatterR, extR, dt);
+				result.FG += tg * SegmentIntegral(scatterG, extG, dt);
+				result.FB += tb * SegmentIntegral(scatterB, extB, dt);
+
+				tr *= Math.Exp(-extR * dt);
+				tg *= Math.Exp(-extG * dt);
+				tb *= Math.Exp(-extB * dt);
+			}
+
+			if (hitsGround)
+			{
+				// Sunlight reflected off the planet is a real part of the lower sky, and it is the
+				// reason the band just above the horizon is not black in Hillaire's model.
+				Vec3 p = origin + dir * tMax;
+				double length = p.Norm();
+				Vec3 up = new Vec3(p.X / length, p.Y / length, p.Z / length);
+				double nDotL = Vec3.Dot(up, sunDir);
+				if (nDotL > 0.0)
+				{
+					OpticalDepthToSun(p, sunDir, out double odR, out double odM, out double odO);
+					double bounceR = Math.Exp(-(odR * RayleighCoefficients[0] + odM * MieCoefficient + odO * OzoneCoefficients[0]));
+					double bounceG = Math.Exp(-(odR * RayleighCoefficients[1] + odM * MieCoefficient + odO * OzoneCoefficients[1]));
+					double bounceB = Math.Exp(-(odR * RayleighCoefficients[2] + odM * MieCoefficient + odO * OzoneCoefficients[2]));
+					double k = nDotL * MsGroundAlbedo / Math.PI;
+					result.LR += tr * bounceR * k;
+					result.LG += tg * bounceG * k;
+					result.LB += tb * bounceB * k;
+				}
+			}
+
+			return result;
+		}
+
+		/// <summary>
+		/// Analytic integral of sigma_s * T over one segment, from the Frostbite energy-conserving
+		/// form. Exact for a constant medium, which removes the bias a plain Euler step carries.
+		/// </summary>
+		private static double SegmentIntegral(double sigmaS, double sigmaT, double dt)
+		{
+			if (sigmaT <= 1e-12)
+			{
+				return sigmaS * dt;
+			}
+			return sigmaS * (1.0 - Math.Exp(-sigmaT * dt)) / sigmaT;
+		}
+
+		private static double GroundDistance(Vec3 origin, Vec3 dir)
+		{
+			double b = 2.0 * Vec3.Dot(origin, dir);
+			double c = origin.NormSquared() - EarthRadius * EarthRadius;
+			double discriminant = b * b - 4.0 * c;
+			if (discriminant <= 0.0)
+			{
+				return -1.0;
+			}
+			double t = (-b - Math.Sqrt(discriminant)) / 2.0;
+			return t > 0.0 ? t : -1.0;
 		}
 
 		// Ambient sky colour per slice, cached so a moving sun only costs one
@@ -145,34 +360,42 @@ namespace LibRender2.Backgrounds
 		private static readonly float[] AmbientG = new float[Slices];
 		private static readonly float[] AmbientB = new float[Slices];
 		private static readonly bool[] AmbientReady = new bool[Slices];
-		private const float AmbientScale = 260.0f;
-
 		/// <summary>
 		/// Returns a Godot/UE-style sky-light colour: the average radiance of the upper
 		/// hemisphere of the LUT slice(s), scaled into the 0-255 ambient colour range.
 		/// </summary>
-		internal static void GetSkyAmbient(int slice0, int slice1, float blend, out byte r, out byte g, out byte b)
+		internal static void GetSkyAmbient(int slice0, int slice1, float blend, out byte r, out byte g, out byte b,
+			float scale, float tint, float shoulderStrength)
 		{
 			EnsureAmbient(slice0);
 			EnsureAmbient(slice1);
 			float red = AmbientR[slice0] + (AmbientR[slice1] - AmbientR[slice0]) * blend;
 			float green = AmbientG[slice0] + (AmbientG[slice1] - AmbientG[slice0]) * blend;
 			float blue = AmbientB[slice0] + (AmbientB[slice1] - AmbientB[slice0]) * blend;
+			// AmbientScale was calibrated against the old single-scattering bake. Real multiple
+			// scattering raises the noon sky by about 67%, which would wash the scene out if it
+			// were scaled linearly. Compress only the high-sun end; golden hour keeps its level.
+			double elevation = SliceElevation(slice0) +
+				(SliceElevation(slice1) - SliceElevation(slice0)) * blend;
+			float shoulder = (float)(1.0 / (1.0 + Math.Max(0.0, Math.Sin(elevation) - 0.35) * shoulderStrength));
+			red *= shoulder;
+			green *= shoulder;
+			blue *= shoulder;
 			// Sky light is blue, but daylight ambient is a cool tint on shadowed surfaces, not a
-			// cast over lit ones. Pull a quarter of the way to luminance; the remaining hue is
-			// what makes shadows read as blue without turning the whole scene cold.
+			// cast over lit ones. Multiple scattering makes the sky considerably bluer than the
+			// old bake, so keep only a fifth of the hue: enough for blue shadows, not a blue cast.
 			float luminance = 0.2126f * red + 0.7152f * green + 0.0722f * blue;
-			red = luminance + (red - luminance) * 0.75f;
-			green = luminance + (green - luminance) * 0.75f;
-			blue = luminance + (blue - luminance) * 0.75f;
-			r = ToByte(red);
-			g = ToByte(green);
-			b = ToByte(blue);
+			red = luminance + (red - luminance) * tint;
+			green = luminance + (green - luminance) * tint;
+			blue = luminance + (blue - luminance) * tint;
+			r = ToByte(red * scale);
+			g = ToByte(green * scale);
+			b = ToByte(blue * scale);
 		}
 
 		private static byte ToByte(float radiance)
 		{
-			int value = (int)Math.Round(radiance * AmbientScale);
+			int value = (int)Math.Round(radiance);
 			return (byte)Math.Max(0, Math.Min(255, value));
 		}
 
@@ -186,7 +409,7 @@ namespace LibRender2.Backgrounds
 			double sunElevation = SliceElevation(slice);
 			Vec3 sunDir = new Vec3(Math.Cos(sunElevation), Math.Sin(sunElevation), 0.0);
 			Vec3 origin = new Vec3(0.0, EarthRadius + 100.0, 0.0);
-			double msFill = MultipleScatteringFill(sunElevation);
+			double[] psi = BuildPsiProfile(sunElevation);
 			double sumR = 0.0, sumG = 0.0, sumB = 0.0;
 			int samples = 0;
 			for (int y = Height / 2; y < Height; y += 4)
@@ -199,8 +422,7 @@ namespace LibRender2.Backgrounds
 				{
 					double azimuth = ((x + 0.5) / Width) * 2.0 * Math.PI - Math.PI;
 					Vec3 dir = new Vec3(ce * Math.Cos(azimuth), se, ce * Math.Sin(azimuth));
-					double[] radiance = InScatter(dir, sunDir, origin);
-					AddMultipleScattering(radiance, msFill);
+					double[] radiance = InScatter(dir, sunDir, origin, psi);
 					sumR += Math.Max(0.0, Math.Min(1000.0, radiance[0]));
 					sumG += Math.Max(0.0, Math.Min(1000.0, radiance[1]));
 					sumB += Math.Max(0.0, Math.Min(1000.0, radiance[2]));
@@ -277,7 +499,7 @@ namespace LibRender2.Backgrounds
 			float[] data = new float[Width * Height * 4];
 			Vec3 sunDir = new Vec3(Math.Cos(sunElevation), Math.Sin(sunElevation), 0.0);
 			Vec3 origin = new Vec3(0.0, EarthRadius + 100.0, 0.0);
-			double msFill = MultipleScatteringFill(sunElevation);
+			double[] psi = BuildPsiProfile(sunElevation);
 
 			for (int y = 0; y < Height; y++)
 			{
@@ -287,10 +509,15 @@ namespace LibRender2.Backgrounds
 				double se = Math.Sin(elevation);
 				for (int x = 0; x < Width; x++)
 				{
-					double azimuth = ((x + 0.5) / Width) * 2.0 * Math.PI - Math.PI;
+					// Relative azimuth is used rather than the angle to the sun: for a fixed view
+					// elevation only a narrow band of sun angles is reachable, so a gamma axis
+					// would clamp most texels onto the same few directions. A square mapping on
+					// azimuth keeps every texel reachable while spending most of them near the sun,
+					// where the Mie aureole changes fastest (under one degree per texel there).
+					double t = (x + 0.5) / Width * 2.0 - 1.0;
+					double azimuth = Math.Sign(t) * t * t * Math.PI;
 					Vec3 dir = new Vec3(ce * Math.Cos(azimuth), se, ce * Math.Sin(azimuth));
-					double[] radiance = InScatter(dir, sunDir, origin);
-					AddMultipleScattering(radiance, msFill);
+					double[] radiance = InScatter(dir, sunDir, origin, psi);
 					int index = (y * Width + x) * 4;
 					for (int c = 0; c < Channels; c++)
 					{
@@ -303,10 +530,16 @@ namespace LibRender2.Backgrounds
 			return data;
 		}
 
-		private static double[] InScatter(Vec3 dir, Vec3 sunDir, Vec3 origin)
+		private static double[] InScatter(Vec3 dir, Vec3 sunDir, Vec3 origin, double[] psi)
 		{
 			double[] result = { 0.0, 0.0, 0.0 };
 			double rayLength = AtmosphereDistance(origin, dir);
+			// Downward view rays leave the atmosphere on the far side of the planet unless
+			// they are clipped at the ground, which baked a bright, warm band below the
+			// horizon. Terrain occludes it in normal routes, but open water or a missing
+			// ground plane showed it, and it contaminated the sky ambient average.
+			double groundLength = GroundDistance(origin, dir);
+			if (groundLength > 0.0) rayLength = Math.Min(rayLength, groundLength);
 			if (rayLength <= 0.0) return result;
 
 			double segmentLength = rayLength / ScatterSteps;
@@ -334,13 +567,19 @@ namespace LibRender2.Backgrounds
 				if (!HitsEarth(p, sunDir))
 				{
 					OpticalDepthToSun(p, sunDir, out double sunR, out double sunM, out double sunO);
+					SamplePsiProfile(psi, height, out double psiR, out double psiG, out double psiB);
 					for (int c = 0; c < Channels; c++)
 					{
 						double tau = (odR + sunR) * RayleighCoefficients[c] +
 							(odM + sunM) * MieCoefficient + (odO + sunO) * OzoneCoefficients[c];
 						double attenuation = Math.Exp(-tau);
+						double sigma = densR * RayleighCoefficients[c] + densM * MieCoefficient;
+						double psiChannel = c == 0 ? psiR : (c == 1 ? psiG : psiB);
+						// Single scattering keeps its real phase function. The multiple-scattering
+						// term is isotropic by construction and already carries the average
+						// transmittance toward the sun, so it is not attenuated a second time here.
 						double scatter = segmentLength *
-							(densR * RayleighCoefficients[c] * phaseR + densM * MieCoefficient * phaseM);
+							(densR * RayleighCoefficients[c] * phaseR + densM * MieCoefficient * phaseM + sigma * psiChannel);
 						result[c] += attenuation * scatter * SunIntensity;
 					}
 				}

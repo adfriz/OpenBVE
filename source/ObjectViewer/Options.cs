@@ -132,6 +132,7 @@ namespace ObjectViewer
 				Builder.AppendLine("skyambientlight = " + (UseSkyAmbientLight ? "true" : "false"));
 				Builder.AppendLine("tonemapoperator = " + (int)ToneMapOperator);
 				Builder.AppendLine("tonemapcontrast = " + (int)ToneMapContrast);
+				AtmosphereOptions.Save(Builder, this, Culture);
 				Builder.AppendLine("lightazimuth = " + LightAzimuth.ToString(Culture));
 				Builder.AppendLine("lightelevation = " + LightElevation.ToString(Culture));
 				Builder.AppendLine("upscalermode = " + (int)UpscalerMode);
@@ -317,6 +318,7 @@ namespace ObjectViewer
 									Interface.CurrentOptions.ToneMapContrast = (ToneMappingContrast)toneMapContrast;
 								}
 							}
+							AtmosphereOptions.Load(block, Interface.CurrentOptions);
 							block.TryGetValue(OptionsKey.LightAzimuth, ref Interface.CurrentOptions.LightAzimuth);
 							block.TryGetValue(OptionsKey.LightElevation, ref Interface.CurrentOptions.LightElevation);
 							// Upscaler

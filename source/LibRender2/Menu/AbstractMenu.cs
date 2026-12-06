@@ -622,7 +622,7 @@ namespace LibRender2.Menu
 			if (lightingTab != null)
 			{
 				var form = new GLForm(Renderer, lightingTab);
-				form.AddSection("Shadow");
+				form.AddCollapsibleSection("Shadow", false);
 
 				var resValues = new[] { ShadowMapResolution.Off, ShadowMapResolution.Low, ShadowMapResolution.Medium, ShadowMapResolution.High, ShadowMapResolution.Ultra };
 				var resLabels = new[] { "Off", "Low (512)", "Medium (1024)", "High (2048)", "Ultra (4096)" };
@@ -689,8 +689,7 @@ namespace LibRender2.Menu
 					CurrentOptions.ShadowFilterRadius = v;
 				});
 
-				form.AddDivider();
-				form.AddSection("Sun");
+				form.AddCollapsibleSection("Sun", false);
 
 				form.AddScrub("Azimuth (Phi)", (float)System.Math.Max(-180.0, System.Math.Min(180.0, CurrentOptions.LightAzimuth)), -180f, 180f, 1f, "0°").OnChanged((s, v) =>
 				{
@@ -723,6 +722,171 @@ namespace LibRender2.Menu
 					new[] { "Low contrast", "Medium contrast", "High contrast" }, CurrentOptions.ToneMapContrast, ToneMappingContrast.Medium).OnChanged((s, v) =>
 				{
 					CurrentOptions.ToneMapContrast = v;
+				});
+
+				form.AddScrub("Sun disc size (degrees)", (float)CurrentOptions.SunDiscDiameter, 0.05f, 5f, 0.01f, "0.00°").OnChanged((s, v) =>
+				{
+					CurrentOptions.SunDiscDiameter = v;
+				});
+				form.AddScrub("Sun disc brightness", (float)CurrentOptions.SunDiscBrightness, 0f, 3f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.SunDiscBrightness = v;
+				});
+				form.AddScrub("Sky ambient level", (float)CurrentOptions.SkyAmbientLevel, 0f, 600f, 5f, "0").OnChanged((s, v) =>
+				{
+					CurrentOptions.SkyAmbientLevel = v;
+				});
+				form.AddScrub("Sky ambient tint", (float)CurrentOptions.SkyAmbientTint, 0f, 1f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.SkyAmbientTint = v;
+				});
+				form.AddScrub("Sky ambient shoulder", (float)CurrentOptions.SkyAmbientShoulder, 0f, 2f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.SkyAmbientShoulder = v;
+				});
+				form.AddBool("Hemisphere ambient", CurrentOptions.HemisphereAmbient).OnChanged((s, v) =>
+				{
+					CurrentOptions.HemisphereAmbient = v;
+				});
+				form.AddScrub("Hemisphere sky", (float)CurrentOptions.HemisphereSkyGain, 0f, 3f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.HemisphereSkyGain = v;
+				});
+				form.AddScrub("Hemisphere ground", (float)CurrentOptions.HemisphereGroundGain, 0f, 2f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.HemisphereGroundGain = v;
+				});
+				form.AddScrub("Hemisphere bias", (float)CurrentOptions.HemisphereBias, 0f, 1f, 0.01f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.HemisphereBias = v;
+				});
+				form.AddScrub("Hemisphere ground tint", (float)CurrentOptions.HemisphereGroundTint, 0f, 1f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.HemisphereGroundTint = v;
+				});
+				form.AddScrub("Sky shoulder", (float)CurrentOptions.SkyShoulder, 1f, 1000f, 1f, "0").OnChanged((s, v) =>
+				{
+					CurrentOptions.SkyShoulder = v;
+				});
+
+				form.AddCollapsibleSection("Atmospheric fog", false);
+				form.AddBool("Atmospheric fog", CurrentOptions.AtmosphericFog).OnChanged((s, v) =>
+				{
+					CurrentOptions.AtmosphericFog = v;
+				});
+				form.AddScrub("Fog density", (float)CurrentOptions.FogDensity, 0f, 0.002f, 0.00001f, "0.00000").OnChanged((s, v) =>
+				{
+					CurrentOptions.FogDensity = v;
+				});
+				form.AddScrub("Fog scale height", (float)CurrentOptions.FogScaleHeight, 1f, 1000f, 5f, "0").OnChanged((s, v) =>
+				{
+					CurrentOptions.FogScaleHeight = v;
+				});
+				form.AddScrub("Fog origin height", (float)CurrentOptions.FogOriginHeight, -100f, 1000f, 1f, "0").OnChanged((s, v) =>
+				{
+					CurrentOptions.FogOriginHeight = v;
+				});
+				form.AddScrub("Fog start distance", (float)CurrentOptions.FogStartDistance, 0f, 500f, 1f, "0").OnChanged((s, v) =>
+				{
+					CurrentOptions.FogStartDistance = v;
+				});
+				form.AddScrub("Fog glow exponent", (float)CurrentOptions.FogGlowExponent, 1f, 128f, 1f, "0").OnChanged((s, v) =>
+				{
+					CurrentOptions.FogGlowExponent = v;
+				});
+				form.AddScrub("Fog glow strength", (float)CurrentOptions.FogGlowStrength, 0f, 3f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.FogGlowStrength = v;
+				});
+				form.AddScrub("Fog inscatter", (float)CurrentOptions.FogInscatter, 0f, 2f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.FogInscatter = v;
+				});
+				form.AddScrub("Fog sun fade start", (float)CurrentOptions.FogSunFadeStart, -30f, 10f, 0.5f, "0.0°").OnChanged((s, v) =>
+				{
+					CurrentOptions.FogSunFadeStart = v;
+				});
+				form.AddScrub("Fog sun fade end", (float)CurrentOptions.FogSunFadeEnd, -30f, 20f, 0.5f, "0.0°").OnChanged((s, v) =>
+				{
+					CurrentOptions.FogSunFadeEnd = v;
+				});
+
+				form.AddCollapsibleSection("Aerial perspective", false);
+				form.AddBool("Aerial perspective", CurrentOptions.AerialPerspective).OnChanged((s, v) =>
+				{
+					CurrentOptions.AerialPerspective = v;
+				});
+				form.AddScrub("Aerial strength", (float)CurrentOptions.AerialStrength, 0f, 3f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.AerialStrength = v;
+				});
+				form.AddScrub("Aerial start distance", (float)CurrentOptions.AerialStartDistance, 0f, 5000f, 10f, "0").OnChanged((s, v) =>
+				{
+					CurrentOptions.AerialStartDistance = v;
+				});
+
+				form.AddCollapsibleSection("Night sky", false);
+				form.AddScrub("Night sky brightness", (float)CurrentOptions.NightSkyBrightness, 0f, 3f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.NightSkyBrightness = v;
+				});
+				form.AddScrub("Star intensity", (float)CurrentOptions.StarIntensity, 0f, 3f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.StarIntensity = v;
+				});
+				form.AddScrub("Sun limb darkening", (float)CurrentOptions.SunLimbDarkening, 0f, 1f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.SunLimbDarkening = v;
+				});
+				form.AddScrub("Night fade start", (float)CurrentOptions.NightFadeStart, -30f, 0f, 0.5f, "0.0°").OnChanged((s, v) =>
+				{
+					CurrentOptions.NightFadeStart = v;
+				});
+				form.AddScrub("Night fade end", (float)CurrentOptions.NightFadeEnd, -30f, 0f, 0.5f, "0.0°").OnChanged((s, v) =>
+				{
+					CurrentOptions.NightFadeEnd = v;
+				});
+				form.AddScrub("Star density", (float)CurrentOptions.StarDensity, 0f, 0.02f, 0.0005f, "0.0000").OnChanged((s, v) =>
+				{
+					CurrentOptions.StarDensity = v;
+				});
+				form.AddScrub("Milky Way strength", (float)CurrentOptions.MilkyWayStrength, 0f, 2f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.MilkyWayStrength = v;
+				});
+				form.AddScrub("Night horizon glow", (float)CurrentOptions.NightHorizonGlow, 0f, 2f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.NightHorizonGlow = v;
+				});
+
+				form.AddCollapsibleSection("Moon", false);
+				form.AddBool("Moon", CurrentOptions.MoonEnabled).OnChanged((s, v) =>
+				{
+					CurrentOptions.MoonEnabled = v;
+				});
+				form.AddScrub("Moon brightness", (float)CurrentOptions.MoonBrightness, 0f, 5f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.MoonBrightness = v;
+				});
+				form.AddScrub("Moon diameter", (float)CurrentOptions.MoonAngularDiameter, 0.1f, 5f, 0.01f, "0.00°").OnChanged((s, v) =>
+				{
+					CurrentOptions.MoonAngularDiameter = v;
+				});
+				form.AddScrub("Moon phase (0 full, 1 new)", (float)CurrentOptions.MoonPhase, 0f, 1f, 0.01f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.MoonPhase = v;
+				});
+				form.AddScrub("Moon glow", (float)CurrentOptions.MoonGlow, 0f, 3f, 0.05f, "0.00").OnChanged((s, v) =>
+				{
+					CurrentOptions.MoonGlow = v;
+				});
+				form.AddScrub("Moon azimuth offset", (float)CurrentOptions.MoonAzimuthOffset, -180f, 180f, 1f, "0°").OnChanged((s, v) =>
+				{
+					CurrentOptions.MoonAzimuthOffset = v;
+				});
+				form.AddScrub("Moon elevation offset", (float)CurrentOptions.MoonElevationOffset, -90f, 90f, 1f, "0°").OnChanged((s, v) =>
+				{
+					CurrentOptions.MoonElevationOffset = v;
 				});
 			}
 		}
