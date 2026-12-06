@@ -22,14 +22,17 @@ namespace LibRender2.Backgrounds
 		internal const double MaxElevation = 90.0 * Math.PI / 180.0;
 
 		private const double EarthRadius = 6360e3;
-		private const double AtmosphereRadius = 6420e3;
+		// Hillaire 2020 / Bruneton 2017: the atmosphere extends 100 km above the ground.
+		private const double AtmosphereRadius = 6460e3;
 		private const double RayleighScale = 8e3;
 		private const double MieScale = 1.2e3;
-		// Bruneton 2017 demo: mie_extinction = 5.328e-3 / 1200 m = 4.44e-6 / m.
-		// The old 21e-6 value was 4.7x stronger and smeared the aureole over the sky.
-		private const double MieCoefficient = 4.44e-6;
-		// Reference model is brighter after the Mie extinction fix, so the scene is
-		// recalibrated to keep noon exposure close to the previous shipped LUT.
+		// Hillaire demo (1/km): mie_scattering = 0.003996, mie_extinction = 0.004440.
+		// Extinction includes 10% absorption; using one coefficient for both overstates
+		// the aureole and removes the wavelength-independent Mie absorption loss.
+		private const double MieScattering = 3.996e-6;
+		private const double MieExtinction = 4.44e-6;
+		// Reference irradiance is normalised to one and applied by the host. This value
+		// calibrates the bake to the scene's fixed exposure.
 		private const double SunIntensity = 12.0;
 		private const int ScatterSteps = 16;
 		private const double HalfPi = Math.PI / 2.0;
@@ -126,9 +129,9 @@ namespace LibRender2.Backgrounds
 			Vec3 sunDir = new Vec3(Math.Cos(sunElevation), Math.Sin(sunElevation), 0.0);
 			Vec3 origin = new Vec3(0.0, EarthRadius + 100.0, 0.0);
 			OpticalDepthToSun(origin, sunDir, out double odR, out double odM, out double odO);
-			r = Math.Exp(-(odR * RayleighCoefficients[0] + odM * MieCoefficient + odO * OzoneCoefficients[0]));
-			g = Math.Exp(-(odR * RayleighCoefficients[1] + odM * MieCoefficient + odO * OzoneCoefficients[1]));
-			b = Math.Exp(-(odR * RayleighCoefficients[2] + odM * MieCoefficient + odO * OzoneCoefficients[2]));
+			r = Math.Exp(-(odR * RayleighCoefficients[0] + odM * MieExtinction + odO * OzoneCoefficients[0]));
+			g = Math.Exp(-(odR * RayleighCoefficients[1] + odM * MieExtinction + odO * OzoneCoefficients[1]));
+			b = Math.Exp(-(odR * RayleighCoefficients[2] + odM * MieExtinction + odO * OzoneCoefficients[2]));
 		}
 
 		/// <summary>Second-order in-scattered luminance (L) and energy transfer (f) for one ray.</summary>
@@ -280,20 +283,20 @@ namespace LibRender2.Backgrounds
 				double densM = Math.Exp(-h / MieScale);
 				double densO = Math.Max(0.0, 1.0 - Math.Abs(h - 25000.0) / 15000.0);
 
-				double scatterR = densR * RayleighCoefficients[0] + densM * MieCoefficient;
-				double scatterG = densR * RayleighCoefficients[1] + densM * MieCoefficient;
-				double scatterB = densR * RayleighCoefficients[2] + densM * MieCoefficient;
-				double extR = scatterR + densO * OzoneCoefficients[0];
-				double extG = scatterG + densO * OzoneCoefficients[1];
-				double extB = scatterB + densO * OzoneCoefficients[2];
+				double scatterR = densR * RayleighCoefficients[0] + densM * MieScattering;
+				double scatterG = densR * RayleighCoefficients[1] + densM * MieScattering;
+				double scatterB = densR * RayleighCoefficients[2] + densM * MieScattering;
+				double extR = densR * RayleighCoefficients[0] + densM * MieExtinction + densO * OzoneCoefficients[0];
+				double extG = densR * RayleighCoefficients[1] + densM * MieExtinction + densO * OzoneCoefficients[1];
+				double extB = densR * RayleighCoefficients[2] + densM * MieExtinction + densO * OzoneCoefficients[2];
 
 				double sunR = 0.0, sunG = 0.0, sunB = 0.0;
 				if (!HitsEarth(p, sunDir))
 				{
 					OpticalDepthToSun(p, sunDir, out double odR, out double odM, out double odO);
-					sunR = Math.Exp(-(odR * RayleighCoefficients[0] + odM * MieCoefficient + odO * OzoneCoefficients[0]));
-					sunG = Math.Exp(-(odR * RayleighCoefficients[1] + odM * MieCoefficient + odO * OzoneCoefficients[1]));
-					sunB = Math.Exp(-(odR * RayleighCoefficients[2] + odM * MieCoefficient + odO * OzoneCoefficients[2]));
+					sunR = Math.Exp(-(odR * RayleighCoefficients[0] + odM * MieExtinction + odO * OzoneCoefficients[0]));
+					sunG = Math.Exp(-(odR * RayleighCoefficients[1] + odM * MieExtinction + odO * OzoneCoefficients[1]));
+					sunB = Math.Exp(-(odR * RayleighCoefficients[2] + odM * MieExtinction + odO * OzoneCoefficients[2]));
 				}
 
 				result.LR += tr * SegmentIntegral(sunR * scatterR * isotropic, extR, dt);
@@ -319,9 +322,9 @@ namespace LibRender2.Backgrounds
 				if (nDotL > 0.0)
 				{
 					OpticalDepthToSun(p, sunDir, out double odR, out double odM, out double odO);
-					double bounceR = Math.Exp(-(odR * RayleighCoefficients[0] + odM * MieCoefficient + odO * OzoneCoefficients[0]));
-					double bounceG = Math.Exp(-(odR * RayleighCoefficients[1] + odM * MieCoefficient + odO * OzoneCoefficients[1]));
-					double bounceB = Math.Exp(-(odR * RayleighCoefficients[2] + odM * MieCoefficient + odO * OzoneCoefficients[2]));
+					double bounceR = Math.Exp(-(odR * RayleighCoefficients[0] + odM * MieExtinction + odO * OzoneCoefficients[0]));
+					double bounceG = Math.Exp(-(odR * RayleighCoefficients[1] + odM * MieExtinction + odO * OzoneCoefficients[1]));
+					double bounceB = Math.Exp(-(odR * RayleighCoefficients[2] + odM * MieExtinction + odO * OzoneCoefficients[2]));
 					double k = nDotL * MsGroundAlbedo / Math.PI;
 					result.LR += tr * bounceR * k;
 					result.LG += tg * bounceG * k;
@@ -575,17 +578,24 @@ namespace LibRender2.Backgrounds
 					SamplePsiProfile(psi, height, out double psiR, out double psiG, out double psiB);
 					for (int c = 0; c < Channels; c++)
 					{
-						double tau = (odR + sunR) * RayleighCoefficients[c] +
-							(odM + sunM) * MieCoefficient + (odO + sunO) * OzoneCoefficients[c];
-						double attenuation = Math.Exp(-tau);
-						double sigma = densR * RayleighCoefficients[c] + densM * MieCoefficient;
+						double viewTau = odR * RayleighCoefficients[c] +
+							odM * MieExtinction + odO * OzoneCoefficients[c];
+						double sunTau = sunR * RayleighCoefficients[c] +
+							sunM * MieExtinction + sunO * OzoneCoefficients[c];
+						double viewAttenuation = Math.Exp(-viewTau);
+						double sunAttenuation = Math.Exp(-sunTau);
+						double sigma = densR * RayleighCoefficients[c] + densM * MieScattering;
 						double psiChannel = c == 0 ? psiR : (c == 1 ? psiG : psiB);
-						// Single scattering keeps its real phase function. The multiple-scattering
-						// term is isotropic by construction and already carries the average
-						// transmittance toward the sun, so it is not attenuated a second time here.
+						// Hillaire's source term: single scattering is multiplied by view and sun
+						// transmittance, while the isotropic multi-scattering term gets view
+						// transmittance only. Psi_ms already carries the averaged sunlight
+						// reaching each scatterer, so applying sun transmittance here again
+						// removes a large part of the twilight and low-sun sky.
+						double single = densR * RayleighCoefficients[c] * phaseR +
+							densM * MieScattering * phaseM;
 						double scatter = segmentLength *
-							(densR * RayleighCoefficients[c] * phaseR + densM * MieCoefficient * phaseM + sigma * psiChannel);
-						result[c] += attenuation * scatter * SunIntensity;
+							(viewAttenuation * sunAttenuation * single + viewAttenuation * sigma * psiChannel);
+						result[c] += scatter * SunIntensity;
 					}
 				}
 
