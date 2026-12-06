@@ -1,5 +1,6 @@
 using OpenBveApi.Math;
 using OpenBveApi.Colors;
+using OpenTK.Graphics.OpenGL;
 using OpenTK.Input;
 
 namespace LibRender2.Primitives
@@ -108,25 +109,54 @@ namespace LibRender2.Primitives
                         MaxScroll = System.Math.Max(0.0, ContentHeight - ViewportHeight);
                         ClampScroll();
 
-                        // Only children which fit entirely within the viewport are visible and interactive
-                        double top = ViewportTop;
-                        double bottom = ViewportTop + ViewportHeight;
-                        for (int i = 0; i < Children.Count; i++)
-                        {
-                                GLControl child = Children[i];
-                                if (child == null) continue;
-                                child.IsVisible = child.Location.Y >= top - 0.5 && child.Location.Y + child.Size.Y <= bottom + 0.5;
-                        }
+					// A child only needs to intersect the viewport. Tall children such as expanded
+					// sections are clipped by Draw() below instead of vanishing as soon as one edge
+					// crosses the boundary.
+					double top = ViewportTop;
+					double bottom = ViewportTop + ViewportHeight;
+					for (int i = 0; i < Children.Count; i++)
+					{
+						GLControl child = Children[i];
+						if (child == null) continue;
+						child.IsVisible = child.Location.Y + child.Size.Y > top + 0.5 &&
+							child.Location.Y < bottom - 0.5;
+					}
                 }
 
-                public override void Draw()
-                {
-                        if (!IsVisible) return;
-                        PerformLayout();
-                        DrawZebraStripes();
-                        base.Draw();
-                        DrawScrollbar();
-                }
+		public override void Draw()
+		{
+			if (!IsVisible) return;
+			PerformLayout();
+			bool wasScissored = GL.IsEnabled(EnableCap.ScissorTest);
+			int[] previous = new int[4];
+			if (wasScissored) GL.GetInteger(GetPName.ScissorBox, previous);
+			try
+			{
+				int x = (int)System.Math.Floor(Location.X);
+				int y = (int)System.Math.Floor(Renderer.Screen.Height - (Location.Y + Padding + ViewportHeight));
+				int w = (int)System.Math.Ceiling(Size.X);
+				int h = (int)System.Math.Ceiling(ViewportHeight);
+				if (wasScissored)
+				{
+					int right = System.Math.Min(x + w, previous[0] + previous[2]);
+					int top = System.Math.Min(y + h, previous[1] + previous[3]);
+					x = System.Math.Max(x, previous[0]);
+					y = System.Math.Max(y, previous[1]);
+					w = System.Math.Max(0, right - x);
+					h = System.Math.Max(0, top - y);
+				}
+				GL.Enable(EnableCap.ScissorTest);
+				GL.Scissor(x, y, w, h);
+				DrawZebraStripes();
+				base.Draw();
+				DrawScrollbar();
+			}
+			finally
+			{
+				if (wasScissored) GL.Scissor(previous[0], previous[1], previous[2], previous[3]);
+				else GL.Disable(EnableCap.ScissorTest);
+			}
+		}
 
                 /// <summary>Draws subtle alternating backgrounds behind every other row.</summary>
                 private void DrawZebraStripes()
