@@ -194,7 +194,9 @@ float FogDaylight(vec3 sunDir)
 
 vec3 HeightFogInscatter(vec3 dir, vec3 sunDir)
 {
-	vec3 fogDir = normalize(vec3(dir.x, max(dir.y, 0.02), dir.z));
+	// Upward rays must keep their real elevation. Clamping them to the horizon made
+	// thick height fog paint the whole upper sky with the bright low-sun LUT colour.
+	vec3 fogDir = normalize(vec3(dir.x, dir.y >= 0.0 ? dir.y : 0.02, dir.z));
 	vec3 horizon = SampleSkyLut(fogDir, sunDir);
 	vec3 sky = horizon / (1.0 + horizon / max(uSkyDetail.w, 1.0));
 	float daylight = FogDaylight(sunDir);

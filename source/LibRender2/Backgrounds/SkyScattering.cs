@@ -25,8 +25,12 @@ namespace LibRender2.Backgrounds
 		private const double AtmosphereRadius = 6420e3;
 		private const double RayleighScale = 8e3;
 		private const double MieScale = 1.2e3;
-		private const double MieCoefficient = 21e-6;
-		private const double SunIntensity = 20.0;
+		// Bruneton 2017 demo: mie_extinction = 5.328e-3 / 1200 m = 4.44e-6 / m.
+		// The old 21e-6 value was 4.7x stronger and smeared the aureole over the sky.
+		private const double MieCoefficient = 4.44e-6;
+		// Reference model is brighter after the Mie extinction fix, so the scene is
+		// recalibrated to keep noon exposure close to the previous shipped LUT.
+		private const double SunIntensity = 12.0;
 		private const int ScatterSteps = 16;
 		private const double HalfPi = Math.PI / 2.0;
 
@@ -546,9 +550,10 @@ namespace LibRender2.Backgrounds
 			Vec3 segment = dir * segmentLength;
 			double mu = Vec3.Dot(dir, sunDir);
 			double phaseR = 3.0 / (16.0 * Math.PI) * (1.0 + mu * mu);
-			double g2 = 0.76 * 0.76;
+			double mieG = 0.8; // Bruneton 2017 demo default; tighter than the old 0.76.
+			double g2 = mieG * mieG;
 			double phaseM = 3.0 * (1.0 - g2) / (8.0 * Math.PI * (2.0 + g2)) *
-				(1.0 + mu * mu) / Math.Pow(1.0 + g2 - 2.0 * 0.76 * mu, 1.5);
+				(1.0 + mu * mu) / Math.Pow(1.0 + g2 - 2.0 * mieG * mu, 1.5);
 
 			double odR = 0.0, odM = 0.0, odO = 0.0;
 			Vec3 p = origin + segment * 0.5;

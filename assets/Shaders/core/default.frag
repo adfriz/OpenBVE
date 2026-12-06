@@ -646,7 +646,9 @@ float FogDaylight(vec3 sunDir)
 vec3 HeightFogInscatter(vec3 dir)
 {
 	vec3 sunDir = normalize(uSunDir.xyz);
-	vec3 fogDir = normalize(vec3(dir.x, max(dir.y, 0.02), dir.z));
+	// Keep the sampled sky at the real upward elevation so fog does not turn the
+	// whole dome into the low-sun horizon colour.
+	vec3 fogDir = normalize(vec3(dir.x, dir.y >= 0.0 ? dir.y : 0.02, dir.z));
 	vec3 sky = AerialSkyRadiance(fogDir);
 	sky = sky / (1.0 + sky / max(uSkyDetail.w, 1.0));
 	float daylight = FogDaylight(sunDir);
