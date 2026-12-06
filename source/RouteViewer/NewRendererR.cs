@@ -788,7 +788,7 @@ namespace RouteViewer
 							OpenGlString.Draw(Fonts.SmallFont, $"Current frame rate: {FrameRate.ToString("0.0", culture)}fps ({FrameTimeMs.ToString("0.0", culture)}ms)", new Vector2(4, Screen.Height - 104), TextAlignment.TopLeft, Color128.White, true);
 							OpenGlString.Draw(Fonts.SmallFont, $"Total faces: O {VisibleObjects.OpaqueFaces.Count} | A {VisibleObjects.AlphaFaces.Count}", new Vector2(4, Screen.Height - 92), TextAlignment.TopLeft, Color128.White, true);
 							OpenGlString.Draw(Fonts.SmallFont, $"Unique meshes: {OpaqueUniqueMeshes}", new Vector2(4, Screen.Height - 80), TextAlignment.TopLeft, Color128.White, true);
-							OpenGlString.Draw(Fonts.SmallFont, $"Draw calls: O {OpaqueDrawCalls} | A {AlphaDrawCalls} | S {ShadowDrawCalls}", new Vector2(4, Screen.Height - 68), TextAlignment.TopLeft, Color128.White, true);
+							OpenGlString.Draw(Fonts.SmallFont, $"Draw calls: O {OpaqueDrawCalls} | A {AlphaDrawCalls} | S {ShadowDrawCallsSmoothed}", new Vector2(4, Screen.Height - 68), TextAlignment.TopLeft, Color128.White, true);
 							OpenGlString.Draw(Fonts.SmallFont, $"Instanced alpha: {alphaInstancingMode} (F4)", new Vector2(4, Screen.Height - 56), TextAlignment.TopLeft, Color128.White, true);
 						}
 						

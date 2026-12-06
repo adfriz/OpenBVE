@@ -90,6 +90,11 @@ namespace LibRender2.ShadowMapping
 			this.renderer = renderer;
 		}
 
+		// Rolling window used only to report a steady draw-call figure; see RenderPass.
+		private readonly int[] drawCallHistory = new int[16];
+		private int drawCallHistoryIndex;
+		private int drawCallHistoryCount;
+
 		/// <summary>
 		/// Initializes (or reinitializes) shadow mapping from current options.
 		/// </summary>
@@ -291,6 +296,22 @@ namespace LibRender2.ShadowMapping
 		/// </summary>
 		public void RenderPass()
 		{
+			// Fold the previous frame's count into the rolling mean before it is reset. A
+			// 16-frame window spans exactly four cascade-cache cycles, so a steady scene
+			// reports one steady number even though the per-frame work alternates.
+			drawCallHistory[drawCallHistoryIndex] = renderer.ShadowDrawCalls;
+			drawCallHistoryIndex = (drawCallHistoryIndex + 1) % drawCallHistory.Length;
+			if (drawCallHistoryCount < drawCallHistory.Length)
+			{
+				drawCallHistoryCount++;
+			}
+			int drawCallTotal = 0;
+			for (int i = 0; i < drawCallHistoryCount; i++)
+			{
+				drawCallTotal += drawCallHistory[i];
+			}
+			renderer.ShadowDrawCallsSmoothed = drawCallTotal / drawCallHistoryCount;
+
 			renderer.ShadowDrawCalls = 0;
 			renderer.ShadowFallbackDrawCalls = 0;
 			renderer.ShadowInstancedDrawCalls = 0;

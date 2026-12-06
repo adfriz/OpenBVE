@@ -1696,6 +1696,12 @@ namespace LibRender2
 		public int AlphaDrawCalls;
 		/// <summary>The total number of draw calls issued by all shadow cascades of the current frame</summary>
 		public int ShadowDrawCalls;
+		/// <summary>
+		/// Mean shadow draw calls over the last 16 frames. The staggered cascade cache redraws a
+		/// different subset of cascades each frame, so the raw per-frame count alternates by design;
+		/// this is the number to display when a steady figure is wanted.
+		/// </summary>
+		public int ShadowDrawCallsSmoothed;
 		/// <summary>Shadow draw calls issued through the per-object fallback path</summary>
 		public int ShadowFallbackDrawCalls;
 		/// <summary>Shadow draw calls issued through the instanced batching path</summary>
