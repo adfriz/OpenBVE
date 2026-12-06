@@ -210,7 +210,12 @@ namespace LibRender2.ShadowMapping
 		/// <summary>Binds the single atlas to the shadow sampler unit.</summary>
 		public void BindAtlasForReading(TextureUnit unit)
 		{
-			TextureBinder.Bind((int)unit, AtlasTexture);
+			// TextureBinder takes a unit *index*, not a GL enum. Passing (int)unit sent
+			// 33988 (GL_TEXTURE4) as an index, so the bind failed with INVALID_VALUE and
+			// the atlas was never attached to the shadow unit: the sampler kept reading
+			// whatever was there before (the 1x1 null depth map), every comparison saw
+			// depth 0 and the whole scene rendered shadowed.
+			TextureBinder.Bind((int)unit - (int)TextureUnit.Texture0, AtlasTexture);
 		}
 
 		/// <summary>
