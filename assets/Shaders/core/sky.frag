@@ -359,9 +359,20 @@ vec4 CloudLayer(vec3 dir, float altitude, float scale, float coverage, float opa
 	// the one above is what creates a layered interior instead of flat puffs.
 	float n2 = texture(uCloudTexture, shifted * 2.91 + vec2(0.73, 0.55)).r;
 
-	float d0 = smoothstep(cut - fuzz, cut + fuzz, height);
-	float d1 = smoothstep(cut - fuzz, cut + fuzz, base.g + d0 * 0.25);
-	float d2 = smoothstep(cut - fuzz, cut + fuzz, n2 + d1 * 0.45);
+	// Erode the threshold instead of cutting the smooth field on a clean level set. A
+	// plain threshold traces the noise's own contour, and on a sparse deck that contour
+	// is a handful of slabs with a straight rim, because the texture's brightest texels
+	// are clipped flat at 1.0. Displacing the cut by a second field breaks that rim into
+	// billows. The displacement is mostly the mid deck's own frequency with a little of
+	// the fine deck on top, so it reads as soft edges rather than grain; one shared
+	// offset keeps the three decks coherent so no second contour appears inside the
+	// silhouette.
+	float warp = (base.g - 0.5) * 0.7 + (n2 - 0.5) * 0.3;
+	float edge = cut + warp * fuzz * 1.2;
+
+	float d0 = smoothstep(edge - fuzz, edge + fuzz, height);
+	float d1 = smoothstep(edge - fuzz, edge + fuzz, base.g + d0 * 0.25);
+	float d2 = smoothstep(edge - fuzz, edge + fuzz, n2 + d1 * 0.45);
 
 	// Weighted, not summed. Summing three saturated thresholds clamps to 1 across most
 	// of a cloud, which flattens the interior and leaves the coverage edge as a visible
@@ -383,8 +394,13 @@ vec4 CloudLayer(vec3 dir, float altitude, float scale, float coverage, float opa
 
 	// Vertical ramp by deck: the base sits in its own shadow, the top catches the sun.
 	// Without this the layer is one flat value and reads as painted cotton wool.
+	// A sparse deck is thin: nothing sits above it to shadow its own base, so it should
+	// read as a lit puff rather than the underside of a lid. shade0 is that shadowed
+	// underside, which is right for broken and overcast and wrong for clear, where it
+	// turned a few small clouds into dim grey specks.
+	vec3 deckBase = mix(light.shade1, light.shade0, clamp(coverage, 0.0, 1.0));
 	float weightSum = max(d0 + d1 + d2, 1e-3);
-	vec3 colour = (light.shade0 * d0 + light.shade1 * d1 + light.shade2 * d2) / weightSum;
+	vec3 colour = (deckBase * d0 + light.shade1 * d1 + light.shade2 * d2) / weightSum;
 
 	// Directional shading across the puff: the far side of a cloud is in its own
 	// shadow even when the deck as a whole is lit.

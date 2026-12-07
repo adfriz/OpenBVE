@@ -260,7 +260,7 @@ namespace OpenBveApi
 		/// <summary>World size of one noise tile, in metres. Larger means bigger cloud shapes.</summary>
 		public double CloudScale = 3500.0;
 		/// <summary>Width of the coverage threshold; higher gives wispier edges.</summary>
-		public double CloudSoftness = 0.12;
+		public double CloudSoftness = 0.18;
 		/// <summary>Parallax depth of the layer, in metres. 0 makes it a flat sheet.</summary>
 		public double CloudThickness = 500.0;
 		/// <summary>Strength of the sun-direction shading across the layer.</summary>
@@ -294,33 +294,36 @@ namespace OpenBveApi
 			switch (CloudPreset)
 			{
 				case CloudPreset.Clear:
-					CloudCoverage = 0.10;
-					CloudOpacity = 0.75;
-					CloudSoftness = 0.13;
-					CloudThickness = 400.0;
+					// A 0.10 cut selected about three percent of the noise, which read as a
+					// couple of grey specks rather than a sky with high cloud in it. Sparse
+					// still needs enough mass to be visible.
+					CloudCoverage = 0.15;
+					CloudOpacity = 0.78;
+					CloudSoftness = 0.18;
+					CloudThickness = 600.0;
 					CloudBrightness = 1.0;
-					CloudSunShadow = 0.60;
+					CloudSunShadow = 0.50;
 					CloudAltitude = 1800.0;
-					CloudScale = 2600.0;
-					CloudSpeed = 10.0;
+					CloudScale = 2400.0;
+					CloudSpeed = 9.0;
 					CloudSecondLayer = false;
 					break;
 				case CloudPreset.Scattered:
-					CloudCoverage = 0.30;
-					CloudOpacity = 0.90;
-					CloudSoftness = 0.14;
-					CloudThickness = 450.0;
+					CloudCoverage = 0.36;
+					CloudOpacity = 0.95;
+					CloudSoftness = 0.18;
+					CloudThickness = 700.0;
 					CloudBrightness = 1.0;
-					CloudSunShadow = 0.65;
+					CloudSunShadow = 0.60;
 					CloudAltitude = 1800.0;
-					CloudScale = 3500.0;
+					CloudScale = 3400.0;
 					CloudSpeed = 12.0;
 					CloudSecondLayer = false;
 					break;
 				case CloudPreset.Broken:
 					CloudCoverage = 0.52;
 					CloudOpacity = 0.94;
-					CloudSoftness = 0.16;
+					CloudSoftness = 0.18;
 					CloudThickness = 600.0;
 					CloudBrightness = 1.0;
 					CloudSunShadow = 0.70;
