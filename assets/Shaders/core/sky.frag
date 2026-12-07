@@ -248,13 +248,69 @@ vec3 HeightFogInscatter(vec3 dir, vec3 sunDir)
 	return sky * uHeightFogSun.z + sunTint * glow;
 }
 
+/// Everything cloud-related that depends only on uniforms. Computing it once for the
+/// whole stack matters: the sky LUT lookup was previously repeated for every layer,
+/// and it is two 3D texture fetches plus a full atan/asin projection each time.
+struct CloudLight
+{
+	vec3 lightDir;
+	vec2 flatLight;
+	vec3 lightColour;
+	vec3 shade0;
+	vec3 shade1;
+	vec3 shade2;
+};
+
+CloudLight PrepareCloudLight(vec3 sunDir, float night)
+{
+	CloudLight l;
+	l.lightDir = night > 0.5 ? normalize(uMoonDir.xyz) : sunDir;
+	vec2 groundDir = sunDir.xz;
+	float groundLength = length(groundDir);
+	l.flatLight = groundLength > 1e-4 ? groundDir / groundLength : vec2(1.0, 0.0);
+
+	// The disc keeps its brightness and only changes colour, so the layer does the
+	// same: normalise the extinction and let the hue carry the sunset.
+	vec3 transmittance = max(uSunTransmittance.rgb, vec3(1e-5));
+	float luminance = max(dot(transmittance, vec3(0.2126, 0.7152, 0.0722)), 1e-5);
+	vec3 sunColour = min(transmittance / luminance, vec3(3.0));
+	// The moon is a very dim source compared with the sun: the disc is bright, the light
+	// it casts is not. Scaling by the moonlight slider and the phase keeps a full moon
+	// readable without turning the deck into a daylight cloud at midnight.
+	float moonLight = max(uCloudsCamera.w, 0.0);
+	float moonPhase = pow(1.0 - clamp(uMoonParams.y, 0.0, 1.0), 2.0);
+	vec3 moonColour = vec3(0.62, 0.70, 0.92) * (0.06 * moonLight * moonPhase);
+	l.lightColour = mix(sunColour, moonColour, night);
+
+	// Lit from above by the sky, so sample the zenith rather than the view direction.
+	// Below astronomical twilight the LUT is out of range, so use the night gradient
+	// and skip the lookup entirely. Night is a uniform, so the whole draw takes the
+	// same side of the branch and nothing diverges.
+	vec3 nightAmbient = vec3(0.030, 0.037, 0.055) * (1.0 + uNightAtmosphere.x) * uSkyTuning.x;
+	vec3 ambient = nightAmbient;
+	if (night < 0.999)
+	{
+		vec3 dayAmbient = SampleSkyLut(vec3(0.0, 1.0, 0.0), sunDir) * 0.35;
+		ambient = mix(dayAmbient, nightAmbient, night);
+	}
+	// Desaturate toward the light's own luminance rather than toward white. A normalised
+	// sunset transmittance is a deep orange, and mixing toward white brightened it, which
+	// at night turned a 0.05 moonlight into a 0.47 cloud.
+	float lightLuminance = dot(l.lightColour, vec3(0.2126, 0.7152, 0.0722));
+	vec3 litTint = mix(l.lightColour, vec3(lightLuminance), 0.45);
+	l.shade0 = mix(ambient, litTint, 0.30);
+	l.shade1 = mix(ambient, litTint, 0.70);
+	l.shade2 = litTint;
+	return l;
+}
+
 /// One 2D cloud layer. The view ray is intersected with a plane at the layer altitude
 /// and the hit point drives a seamless noise texture. A dome-only projection would be
 /// marginally cheaper, but it would not parallax as the camera moves along a route, and
 /// the intersection is a single divide.
 /// Returns premultiplied colour: rgb already scaled by alpha.
-vec4 CloudLayer(vec3 dir, vec3 sunDir, float night, float altitude, float scale,
-	float coverage, float opacity, float speed, float direction)
+vec4 CloudLayer(vec3 dir, float altitude, float scale, float coverage, float opacity,
+	float speed, float direction, CloudLight light)
 {
 	if (coverage <= 0.0 || opacity <= 0.0) return vec4(0.0);
 
@@ -285,24 +341,26 @@ vec4 CloudLayer(vec3 dir, vec3 sunDir, float night, float altitude, float scale,
 	float invScale = 1.0 / max(scale, 100.0);
 	vec2 uv = (hit + wind) * invScale;
 
+	// One fetch supplies the height and the mid-frequency deck. The G channel is a
+	// separate FBM of comparable frequency to the old 1.73x R fetch, so the second
+	// deck stays decorrelated without paying for another lookup.
+	vec4 base = texture(uCloudTexture, uv);
+	float height = base.r;
+
 	// Parallax: offset the lookup along the view ray by a sampled height, then resample
 	// at the shifted position. One tap buys the layer visible thickness, so it stops
 	// reading as a decal painted on a plane.
-	float height = texture(uCloudTexture, uv).r;
-	uv += dir.xz * (height * uCloudsCamera.z * invScale);
+	vec2 shifted = uv + dir.xz * (height * uCloudsCamera.z * invScale);
 
 	float cut = 1.0 - clamp(coverage, 0.0, 1.0);
 	float fuzz = max(uClouds.w, 0.005);
 
-	// Three decorrelated samples at different scales. One threshold produces isolated
-	// flat puffs; the lower deck bleeding into the one above is what creates a layered
-	// interior and breaks the visible tiling. The parallaxed height doubles as the base
-	// deck, which is close enough at a few percent of a tile.
-	float n1 = texture(uCloudTexture, uv * 1.73 + vec2(0.41, 0.17)).r;
-	float n2 = texture(uCloudTexture, uv * 2.91 + vec2(0.73, 0.55)).r;
+	// The finest deck keeps its own fetch at a higher scale. Lower-deck bleeding into
+	// the one above is what creates a layered interior instead of flat puffs.
+	float n2 = texture(uCloudTexture, shifted * 2.91 + vec2(0.73, 0.55)).r;
 
 	float d0 = smoothstep(cut - fuzz, cut + fuzz, height);
-	float d1 = smoothstep(cut - fuzz, cut + fuzz, n1 + d0 * 0.25);
+	float d1 = smoothstep(cut - fuzz, cut + fuzz, base.g + d0 * 0.25);
 	float d2 = smoothstep(cut - fuzz, cut + fuzz, n2 + d1 * 0.45);
 
 	// Weighted, not summed. Summing three saturated thresholds clamps to 1 across most
@@ -312,48 +370,21 @@ vec4 CloudLayer(vec3 dir, vec3 sunDir, float night, float altitude, float scale,
 	density *= smoothstep(0.0, 0.05, dir.y);
 	if (density <= 0.0) return vec4(0.0);
 
-	// Two taps toward the light estimate how much cloud sits between this point and
-	// the sun. Far cheaper than a march and enough for a directional gradient.
-	vec2 flatLight = sunDir.xz;
-	float flatLength = length(flatLight);
-	flatLight = flatLength > 1e-4 ? flatLight / flatLength : vec2(1.0, 0.0);
-	float nearDensity = texture(uCloudTexture, uv + flatLight * 0.02).r;
-	float farDensity = texture(uCloudTexture, uv + flatLight * 0.09).r;
-	float occlusion = clamp((farDensity - nearDensity) * 1.8 + farDensity * 0.3, 0.0, 1.0);
-	float lit = clamp(1.0 - occlusion * uCloudsSun.x, 0.0, 1.0);
-
-	vec3 lightDir = night > 0.5 ? normalize(uMoonDir.xyz) : sunDir;
-	// The disc keeps its brightness and only changes colour, so the layer does the
-	// same: normalise the extinction and let the hue carry the sunset.
-	vec3 transmittance = max(uSunTransmittance.rgb, vec3(1e-5));
-	float luminance = max(dot(transmittance, vec3(0.2126, 0.7152, 0.0722)), 1e-5);
-	vec3 sunColour = min(transmittance / luminance, vec3(3.0));
-	// The moon is a very dim source compared with the sun: the disc is bright, the light
-	// it casts is not. Scaling by the moonlight slider and the phase keeps a full moon
-	// readable without turning the deck into a daylight cloud at midnight.
-	float moonLight = max(uCloudsCamera.w, 0.0);
-	float moonPhase = pow(1.0 - clamp(uMoonParams.y, 0.0, 1.0), 2.0);
-	vec3 moonColour = vec3(0.62, 0.70, 0.92) * (0.06 * moonLight * moonPhase);
-	vec3 lightColour = mix(sunColour, moonColour, night);
-
-	// Lit from above by the sky, so sample the zenith rather than the view direction.
-	// Below astronomical twilight the LUT is out of range, so use the night gradient.
-	vec3 dayAmbient = SampleSkyLut(vec3(0.0, 1.0, 0.0), sunDir) * 0.35;
-	vec3 nightAmbient = vec3(0.030, 0.037, 0.055) * (1.0 + uNightAtmosphere.x) * uSkyTuning.x;
-	vec3 ambient = mix(dayAmbient, nightAmbient, night);
+	// One tap toward the light, with the parallaxed height standing in for the near
+	// sample. The old two-tap gradient was 0.07 of a tile apart; this keeps the same
+	// offset and the same weights, minus one fetch.
+	float lit = 1.0;
+	if (uCloudsSun.x > 0.0)
+	{
+		float ahead = texture(uCloudTexture, shifted + light.flatLight * 0.07).r;
+		float occlusion = clamp((ahead - height) * 1.8 + ahead * 0.3, 0.0, 1.0);
+		lit = clamp(1.0 - occlusion * uCloudsSun.x, 0.0, 1.0);
+	}
 
 	// Vertical ramp by deck: the base sits in its own shadow, the top catches the sun.
 	// Without this the layer is one flat value and reads as painted cotton wool.
-	// Desaturate toward the light's own luminance rather than toward white. A normalised
-	// sunset transmittance is a deep orange, and mixing toward white brightened it, which
-	// at night turned a 0.05 moonlight into a 0.47 cloud.
-	float lightLuminance = dot(lightColour, vec3(0.2126, 0.7152, 0.0722));
-	vec3 litTint = mix(lightColour, vec3(lightLuminance), 0.45);
-	vec3 shade0 = mix(ambient, litTint, 0.30);
-	vec3 shade1 = mix(ambient, litTint, 0.70);
-	vec3 shade2 = litTint;
 	float weightSum = max(d0 + d1 + d2, 1e-3);
-	vec3 colour = (shade0 * d0 + shade1 * d1 + shade2 * d2) / weightSum;
+	vec3 colour = (light.shade0 * d0 + light.shade1 * d1 + light.shade2 * d2) / weightSum;
 
 	// Directional shading across the puff: the far side of a cloud is in its own
 	// shadow even when the deck as a whole is lit.
@@ -366,16 +397,20 @@ vec4 CloudLayer(vec3 dir, vec3 sunDir, float night, float altitude, float scale,
 	colour *= mix(0.40, 1.0, grazing);
 	colour *= uCloudsSun.y;
 
-	// Forward scatter: thin edges toward the light pick up a silver lining.
-	float forward = pow(max(dot(dir, lightDir), 0.0), 8.0);
-	colour += lightColour * forward * (1.0 - density) * 0.6;
+	// Forward scatter: thin edges toward the light pick up a silver lining. Three
+	// multiplies replace pow(x, 8.0) and avoid a transcendental per pixel.
+	float f = max(dot(dir, light.lightDir), 0.0);
+	float f2 = f * f;
+	float f4 = f2 * f2;
+	colour += light.lightColour * (f4 * f4) * (1.0 - density) * 0.6;
 
 	float alpha = clamp(density * opacity * fade, 0.0, 1.0);
 	return vec4(colour * alpha, alpha);
 }
 
-/// The 2D cloud stack. The optional high layer is composited first because it sits
-/// above the low layer, so the low layer has to occlude it.
+/// The 2D cloud stack. The low layer is evaluated first so an opaque deck can skip
+/// the high layer entirely. Compositing is premultiplied "low over high", which does
+/// not depend on the order the two layers were evaluated in.
 vec4 Clouds2D(vec3 dir, vec3 sunDir, float night)
 {
 	if (uClouds.x < 0.5) return vec4(0.0);
@@ -383,18 +418,14 @@ vec4 Clouds2D(vec3 dir, vec3 sunDir, float night)
 	// ray approaches it. The layers stop a little above the horizon line instead.
 	if (dir.y <= 0.003) return vec4(0.0);
 
-	vec4 result = vec4(0.0);
-	if (uCloudsSecond.x > 0.5)
-	{
-		result = CloudLayer(dir, sunDir, night, uCloudsSecond.y, uCloudsSecond.z,
-			uCloudsSecond.w, uCloudsThird.x, uCloudsThird.y, uCloudsThird.z);
-	}
+	CloudLight light = PrepareCloudLight(sunDir, night);
+	vec4 low = CloudLayer(dir, uCloudsMotion.x, uCloudsMotion.y, uClouds.y, uClouds.z,
+		uCloudsMotion.z, uCloudsMotion.w, light);
+	if (low.a >= 0.999 || uCloudsSecond.x < 0.5) return low;
 
-	vec4 low = CloudLayer(dir, sunDir, night, uCloudsMotion.x, uCloudsMotion.y,
-		uClouds.y, uClouds.z, uCloudsMotion.z, uCloudsMotion.w);
-
-	// Premultiplied "low over high".
-	return low + result * (1.0 - low.a);
+	vec4 high = CloudLayer(dir, uCloudsSecond.y, uCloudsSecond.z, uCloudsSecond.w,
+		uCloudsThird.x, uCloudsThird.y, uCloudsThird.z, light);
+	return low + high * (1.0 - low.a);
 }
 
 void main()
