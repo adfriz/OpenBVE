@@ -58,7 +58,7 @@ namespace LibRender2.Primitives
                 internal static bool TrySet(ref double current, double next, double minimum, double maximum,
                         EventHandler changed, object sender)
                 {
-                        double clamped = System.Math.Max(minimum, System.Math.Min(maximum, next));
+                        double clamped = OpenTK.MathHelper.Clamp(next, minimum, maximum);
                         if (System.Math.Abs(clamped - current) < 0.000001) return false;
                         current = clamped;
                         changed?.Invoke(sender, EventArgs.Empty);

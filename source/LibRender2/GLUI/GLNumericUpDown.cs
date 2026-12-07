@@ -95,7 +95,7 @@ namespace LibRender2.Primitives
                 {
                         if (!Enabled) return false;
                         CommitEdit();
-                        Value = System.Math.Max(Minimum, System.Math.Min(Maximum, Value + direction * Increment));
+                        Value = OpenTK.MathHelper.Clamp(Value + direction * Increment, Minimum, Maximum);
                         ValueChanged?.Invoke(this, EventArgs.Empty);
                         return true;
                 }
@@ -165,7 +165,7 @@ namespace LibRender2.Primitives
                             float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out parsed))
                         {
                                 if (IntegerOnly) parsed = (float)System.Math.Round(parsed);
-                                Value = System.Math.Max(Minimum, System.Math.Min(Maximum, parsed));
+                                Value = OpenTK.MathHelper.Clamp(parsed, Minimum, Maximum);
                                 ValueChanged?.Invoke(this, EventArgs.Empty);
                                 OnClick?.Invoke(this, EventArgs.Empty);
                         }

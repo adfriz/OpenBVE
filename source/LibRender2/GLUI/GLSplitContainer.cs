@@ -61,7 +61,7 @@ namespace LibRender2.Primitives
 		{
 			double extent = Orientation == GLSplitOrientation.Vertical ? Size.X : Size.Y;
 			double cross = Orientation == GLSplitOrientation.Vertical ? Size.Y : Size.X;
-			double first = System.Math.Max(0.0, System.Math.Min(extent - DividerThickness, extent * SplitPosition));
+			double first = OpenTK.MathHelper.Clamp(extent * SplitPosition, 0.0, extent - DividerThickness);
 			double second = System.Math.Max(0.0, extent - first - DividerThickness);
 			if (Orientation == GLSplitOrientation.Vertical)
 			{
@@ -127,7 +127,7 @@ namespace LibRender2.Primitives
 				double pointer = Orientation == GLSplitOrientation.Vertical ? x - Location.X : y - Location.Y;
 				if (extent > DividerThickness)
 				{
-					SplitPosition = System.Math.Max(0.0, System.Math.Min(1.0, pointer / extent));
+					SplitPosition = OpenTK.MathHelper.Clamp(pointer / extent, 0.0, 1.0);
 				}
 				PerformLayout();
 				return;

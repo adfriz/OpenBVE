@@ -79,7 +79,7 @@ namespace LibRender2.Primitives
 			{
 				double length = TrackLength;
 				if (Range <= 0.0 || PageSize <= 0.0) return length;
-				double ratio = Math.Max(0.05, Math.Min(1.0, PageSize / Range));
+				double ratio = OpenTK.MathHelper.Clamp(PageSize / Range, 0.05, 1.0);
 				length = System.Math.Max(12.0, length * ratio);
 				return Math.Min(length, TrackLength);
 			}

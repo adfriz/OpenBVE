@@ -78,7 +78,7 @@ namespace LibRender2.Primitives
 		private void SetValue(float value, bool notify = true)
 		{
 			if (IntegerOnly) value = (float)Math.Round(value);
-			float clamped = Math.Max(Minimum, Math.Min(Maximum, value));
+			float clamped = OpenTK.MathHelper.Clamp(value, Minimum, Maximum);
 			if (clamped == Value) return;
 			Value = clamped;
 			if (notify)
@@ -160,7 +160,7 @@ namespace LibRender2.Primitives
 			{
 				float step = (float)(Size.X / (input.Length + 1f));
 				int rough = (int)System.Math.Round((x - start) / step);
-				return System.Math.Max(0, System.Math.Min(input.Length, rough));
+				return OpenTK.MathHelper.Clamp(rough, 0, input.Length);
 			}
 			float cursor = start;
 			float bestDistance = float.MaxValue;

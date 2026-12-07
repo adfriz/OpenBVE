@@ -105,7 +105,7 @@ namespace LibRender2.Primitives
                         if (drag.Active)
                         {
                                 double trackWidth = TrackWidth();
-                                double localX = System.Math.Max(0.0, System.Math.Min(trackWidth - 12.0, x - Location.X - 6.0));
+                                double localX = OpenTK.MathHelper.Clamp(x - Location.X - 6.0, 0.0, trackWidth - 12.0);
                                 double r = localX / (trackWidth - 12.0);
                                 SetValue(MinValue + r * Range);
                         }

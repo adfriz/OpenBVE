@@ -12,6 +12,8 @@ namespace LibRender2.Primitives
 		private sealed class HeaderRow : GLHBoxContainer
 		{
 			private readonly System.Action toggle;
+			/// <summary>True when a child (the inline enable switch) consumed the release.</summary>
+			public System.Func<int, int, bool> ClickConsumer;
 
 			public HeaderRow(BaseRenderer renderer, System.Action toggle) : base(renderer)
 			{
@@ -29,14 +31,20 @@ namespace LibRender2.Primitives
 			{
 				if (!IsVisible || !Enabled) return;
 				bool clicked = IsPressed && HitTest(x, y);
+				bool consumed = ClickConsumer != null && ClickConsumer(x, y);
 				IsPressed = false;
 				base.MouseUp(x, y);
-				if (clicked) toggle();
+				// A release on the inline switch must not also collapse the section.
+				if (clicked && !consumed) toggle();
 			}
 		}
 
 		private readonly HeaderRow header;
 		private readonly GLIconButton chevron;
+		private readonly GLLabel titleLabel;
+
+		/// <summary>Optional enable switch on the header, between the chevron and the title.</summary>
+		public GLToggle HeaderToggle { get; private set; }
 
 		/// <summary>Display name of the section</summary>
 		public string Title { get; }
@@ -61,14 +69,43 @@ namespace LibRender2.Primitives
 				OpticalOffset = new Vector2(1f, 0f)
 			};
 			header.Children.Add(chevron);
-			header.AddChild(new GLLabel(renderer)
+			titleLabel = new GLLabel(renderer)
 			{
 				Text = title,
 				TextColor = GLTheme.Accent,
 				Size = new Vector2(260f, GLTheme.RowHeight)
-			});
+			};
+			header.AddChild(titleLabel);
+			header.ClickConsumer = (x, y) => HeaderToggle != null && HeaderToggle.IsVisible &&
+				HeaderToggle.Enabled && HeaderToggle.HitTest(x, y);
 			Children.Add(header);
 			SetCollapsed(true);
+		}
+
+		/// <summary>
+		/// Puts an enable switch directly on the header. Repeated calls return the same switch.
+		/// The label gives up 60px so the chevron, switch and title fit in the standard width.
+		/// </summary>
+		public GLToggle AddHeaderToggle(bool initial, System.EventHandler handler)
+		{
+			if (HeaderToggle != null)
+			{
+				return HeaderToggle;
+			}
+			HeaderToggle = new GLToggle(Renderer)
+			{
+				Size = new Vector2(44f, GLTheme.RowHeight),
+				Checked = initial
+			};
+			if (handler != null)
+			{
+				HeaderToggle.ValueChanged += handler;
+			}
+			// Index 1: after the chevron, before the title.
+			header.Children.Insert(1, HeaderToggle);
+			titleLabel.Size = new Vector2(200f, GLTheme.RowHeight);
+			PerformLayout();
+			return HeaderToggle;
 		}
 
 		/// <summary>Adds a row which is hidden while the section is collapsed</summary>

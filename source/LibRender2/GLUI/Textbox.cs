@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using LibRender2.Text;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
@@ -53,7 +52,16 @@ namespace LibRender2.Primitives
 					currentLine += currentChar;
 					if (myFont.MeasureString(currentLine).X > width)
 					{
-						if (currentLine.Any(char.IsWhiteSpace))
+						bool hasSpace = false;
+						for (int k = 0; k < currentLine.Length; k++)
+						{
+							if (char.IsWhiteSpace(currentLine[k]))
+							{
+								hasSpace = true;
+								break;
+							}
+						}
+						if (hasSpace)
 						{
 							// Exceeded length, back up to last space
 							int moveback = 1;

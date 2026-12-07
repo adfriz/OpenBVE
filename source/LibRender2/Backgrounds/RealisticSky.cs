@@ -109,12 +109,12 @@ namespace LibRender2.Backgrounds
 				return false;
 			}
 			Vector3 sunDir = light * (1.0 / length);
-			double elevation = System.Math.Asin(System.Math.Max(-1.0, System.Math.Min(1.0, sunDir.Y)));
+			double elevation = System.Math.Asin(OpenTK.MathHelper.Clamp(sunDir.Y, -1.0, 1.0));
 			// Slices are uniform in sin(elevation); sunDir.Y is exactly that, so the lookup stays
 			// linear without an asin and the extra slices sit where twilight actually changes.
 			double slicePos = (sunDir.Y - Math.Sin(SkyScattering.MinElevation)) /
 				(Math.Sin(SkyScattering.MaxElevation) - Math.Sin(SkyScattering.MinElevation)) * (ElevationSlices - 1);
-			slicePos = System.Math.Max(0.0, System.Math.Min(ElevationSlices - 1, slicePos));
+			slicePos = OpenTK.MathHelper.Clamp(slicePos, 0.0, ElevationSlices - 1);
 			int slice0 = (int)System.Math.Floor(slicePos);
 			int slice1 = System.Math.Min(slice0 + 1, ElevationSlices - 1);
 			float sliceBlend = (float)(slicePos - slice0);
@@ -198,7 +198,7 @@ namespace LibRender2.Backgrounds
 			Vector3 moonPos = -sunDir;
 			double moonAzimuth = System.Math.Atan2(moonPos.Z, moonPos.X) +
 				renderer.currentOptions.MoonAzimuthOffset * System.Math.PI / 180.0;
-			double moonElevation = System.Math.Asin(System.Math.Max(-1.0, System.Math.Min(1.0, moonPos.Y))) +
+			double moonElevation = System.Math.Asin(OpenTK.MathHelper.Clamp(moonPos.Y, -1.0, 1.0)) +
 				renderer.currentOptions.MoonElevationOffset * System.Math.PI / 180.0;
 			double moonCe = System.Math.Cos(moonElevation);
 			paramData[72] = (float)(moonCe * System.Math.Cos(moonAzimuth));

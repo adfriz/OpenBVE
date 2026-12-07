@@ -104,7 +104,7 @@ namespace LibRender2.Primitives
 			double usable = Size.X - ArrowWidth * 2f - Spacing;
 			double perTab = System.Math.Max(1.0, TabPreferredWidth + Spacing);
 			int capacity = (int)System.Math.Floor(usable / perTab);
-			return (int)System.Math.Max(1, System.Math.Min(capacity, tabButtons.Length));
+			return (int)OpenTK.MathHelper.Clamp(capacity, 1, System.Math.Max(1, tabButtons.Length));
 		}
 
 		/// <summary>Scrolls the strip so the given tab is visible.</summary>
@@ -115,7 +115,7 @@ namespace LibRender2.Primitives
 			if (index < firstVisibleTab) firstVisibleTab = index;
 			else if (index >= firstVisibleTab + capacity) firstVisibleTab = index - capacity + 1;
 			int maxStart = System.Math.Max(0, tabButtons.Length - capacity);
-			firstVisibleTab = (int)System.Math.Max(0, System.Math.Min(firstVisibleTab, maxStart));
+			firstVisibleTab = (int)OpenTK.MathHelper.Clamp(firstVisibleTab, 0, maxStart);
 		}
 
 		/// <summary>Offset arrows move the selection and page the strip when needed.</summary>
@@ -161,7 +161,7 @@ namespace LibRender2.Primitives
 
 			int capacity = VisibleCapacity();
 			int maxStart = System.Math.Max(0, tabButtons.Length - capacity);
-			firstVisibleTab = (int)System.Math.Max(0, System.Math.Min(firstVisibleTab, maxStart));
+			firstVisibleTab = (int)OpenTK.MathHelper.Clamp(firstVisibleTab, 0, maxStart);
 			for (int i = 0; i < tabButtons.Length; i++)
 			{
 				tabButtons[i].IsVisible = i >= firstVisibleTab && i < firstVisibleTab + capacity;

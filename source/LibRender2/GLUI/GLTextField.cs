@@ -167,7 +167,7 @@ namespace LibRender2.Primitives
 				}
 				else
 				{
-					caret = System.Math.Max(0, System.Math.Min(text.Length, caret + (key == Key.Left ? -1 : 1)));
+					caret = OpenTK.MathHelper.Clamp(caret + (key == Key.Left ? -1 : 1), 0, text.Length);
 				}
 				UpdateScroll();
 				return;

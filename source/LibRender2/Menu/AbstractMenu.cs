@@ -833,10 +833,11 @@ namespace LibRender2.Menu
 					CurrentOptions.ToneMapLook = ToneMapping.SanitizeLook(CurrentOptions.ToneMapOperator, v);
 				});
 
-				form.AddCollapsibleSection("Atmospheric fog", false);
-				form.AddBool("Atmospheric fog", CurrentOptions.AtmosphericFog).WithReset(defaults.AtmosphericFog).OnChanged((s, v) =>
+				GLCollapsibleSection fogSection = form.AddCollapsibleSection("Atmospheric fog", false);
+				GLToggle fogToggle = null;
+				fogToggle = fogSection.AddHeaderToggle(CurrentOptions.AtmosphericFog, (s, e) =>
 				{
-					CurrentOptions.AtmosphericFog = v;
+					CurrentOptions.AtmosphericFog = fogToggle.Checked;
 				});
 				form.AddScrub("Fog density", (float)CurrentOptions.FogDensity, 0f, 0.002f, 0.00001f, "0.00000").WithReset((float)defaults.FogDensity).OnChanged((s, v) =>
 				{
@@ -875,10 +876,11 @@ namespace LibRender2.Menu
 					CurrentOptions.FogSunFadeEnd = v;
 				});
 
-				form.AddCollapsibleSection("Aerial perspective", false);
-				form.AddBool("Aerial perspective", CurrentOptions.AerialPerspective).WithReset(defaults.AerialPerspective).OnChanged((s, v) =>
+				GLCollapsibleSection aerialSection = form.AddCollapsibleSection("Aerial perspective", false);
+				GLToggle aerialToggle = null;
+				aerialToggle = aerialSection.AddHeaderToggle(CurrentOptions.AerialPerspective, (s, e) =>
 				{
-					CurrentOptions.AerialPerspective = v;
+					CurrentOptions.AerialPerspective = aerialToggle.Checked;
 				});
 				form.AddScrub("Aerial strength", (float)CurrentOptions.AerialStrength, 0f, 3f, 0.05f, "0.00").WithReset((float)defaults.AerialStrength).OnChanged((s, v) =>
 				{
@@ -1160,9 +1162,10 @@ namespace LibRender2.Menu
 
 				GLCollapsibleSection moonSection = form.AddCollapsibleSection("Moon", false);
 				skyOnlyControls.Add(moonSection);
-				form.AddBool("Moon", CurrentOptions.MoonEnabled).WithReset(defaults.MoonEnabled).OnChanged((s, v) =>
+				GLToggle moonToggle = null;
+				moonToggle = moonSection.AddHeaderToggle(CurrentOptions.MoonEnabled, (s, e) =>
 				{
-					CurrentOptions.MoonEnabled = v;
+					CurrentOptions.MoonEnabled = moonToggle.Checked;
 				});
 				form.AddScrub("Moon brightness", (float)CurrentOptions.MoonBrightness, 0f, 5f, 0.05f, "0.00").WithReset((float)defaults.MoonBrightness).OnChanged((s, v) =>
 				{
@@ -1216,7 +1219,12 @@ namespace LibRender2.Menu
 			GLCollapsibleSection section = control as GLCollapsibleSection;
 			if (section != null)
 			{
-				// Children[0] is the header; leave it interactive.
+				// Children[0] is the header; leave the chevron and title interactive, but take
+				// its inline enable switch with the rest of the rows.
+				if (section.HeaderToggle != null)
+				{
+					section.HeaderToggle.Enabled = enabled;
+				}
 				for (int i = 1; i < section.Children.Count; i++)
 				{
 					SetControlsEnabled(section.Children[i], enabled);

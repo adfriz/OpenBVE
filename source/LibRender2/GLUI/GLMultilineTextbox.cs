@@ -122,7 +122,7 @@ namespace LibRender2.Primitives
 			if (!IsVisible || !Enabled) return;
 			FocusedControl = this;
 			if (ReadOnly) return;
-			caretLine = System.Math.Max(0, System.Math.Min(lines.Count - 1, scroll + (int)((y - Location.Y - Padding) / LineHeight)));
+			caretLine = OpenTK.MathHelper.Clamp(scroll + (int)((y - Location.Y - Padding) / LineHeight), 0, lines.Count - 1);
 			string current = lines[caretLine];
 			float target = (float)(x - Location.X - Padding);
 			caretColumn = current.Length;

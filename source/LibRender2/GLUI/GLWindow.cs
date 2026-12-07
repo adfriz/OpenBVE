@@ -259,8 +259,8 @@ namespace LibRender2.Primitives
 			double maxX = System.Math.Max(0.0, Renderer.Screen.Width - Size.X);
 			double maxY = System.Math.Max(0.0, Renderer.Screen.Height - Size.Y);
 			Location = new Vector2(
-				(float)System.Math.Max(0.0, System.Math.Min(maxX, Location.X)),
-				(float)System.Math.Max(0.0, System.Math.Min(maxY, Location.Y)));
+				(float)OpenTK.MathHelper.Clamp(Location.X, 0.0, maxX),
+				(float)OpenTK.MathHelper.Clamp(Location.Y, 0.0, maxY));
 		}
 
 		private bool IsOnTitleBar(int x, int y)
@@ -303,10 +303,10 @@ namespace LibRender2.Primitives
 
 			double minWidth = System.Math.Min(MinimumSize.X, Renderer.Screen.Width);
 			double minHeight = System.Math.Min(MinimumSize.Y, Renderer.Screen.Height);
-			left = System.Math.Max(0.0, System.Math.Min(left, Renderer.Screen.Width - minWidth));
-			top = System.Math.Max(0.0, System.Math.Min(top, Renderer.Screen.Height - minHeight));
-			right = System.Math.Max(left + minWidth, System.Math.Min(Renderer.Screen.Width, right));
-			bottom = System.Math.Max(top + minHeight, System.Math.Min(Renderer.Screen.Height, bottom));
+			left = OpenTK.MathHelper.Clamp(left, 0.0, Renderer.Screen.Width - minWidth);
+			top = OpenTK.MathHelper.Clamp(top, 0.0, Renderer.Screen.Height - minHeight);
+			right = OpenTK.MathHelper.Clamp(right, left + minWidth, Renderer.Screen.Width);
+			bottom = OpenTK.MathHelper.Clamp(bottom, top + minHeight, Renderer.Screen.Height);
 
 			Location = new Vector2((float)left, (float)top);
 			Size = new Vector2((float)(right - left), (float)(bottom - top));
