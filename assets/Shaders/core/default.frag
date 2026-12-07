@@ -581,7 +581,6 @@ float CalculateShadowFactor()
 }
 
 #include "tonemap/display.glsl"
-#include "tonemap/tonemap.glsl"
 #include "pbr.glsl"
 
 /// Sky radiance for a view ray, using the same sun-relative mapping as sky.frag.

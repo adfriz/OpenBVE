@@ -172,7 +172,7 @@ namespace OpenBveApi
 		/// <summary>Strength of the high-sun ambient compression; 0 disables it.</summary>
 		public double SkyAmbientShoulder = 0.8;
 		/// <summary>Use a sky/ground hemisphere instead of one flat ambient colour.</summary>
-		public bool HemisphereAmbient = true;
+		public bool HemisphereAmbient = false;
 		/// <summary>Brightness of the sky end of the hemispheric ambient.</summary>
 		public double HemisphereSkyGain = 1.6;
 		/// <summary>Brightness of the ground bounce end of the hemispheric ambient.</summary>
@@ -180,7 +180,7 @@ namespace OpenBveApi
 		/// <summary>Sky bias of the hemispheric ambient; 0.5 is a straight hemisphere.</summary>
 		public double HemisphereBias = 0.68;
 		/// <summary>Enable exponential height fog lit by the sky atmosphere.</summary>
-		public bool AtmosphericFog = true;
+		public bool AtmosphericFog = false;
 		/// <summary>Height fog density per metre at the fog origin.</summary>
 		public double FogDensity = 0.00018;
 		/// <summary>Height fog density falloff scale in metres.</summary>
@@ -204,13 +204,18 @@ namespace OpenBveApi
 		/// <summary>Brightness multiplier for procedural stars.</summary>
 		public double StarIntensity = 1.0;
 		/// <summary>Enable distance-based aerial perspective on opaque geometry.</summary>
-		public bool AerialPerspective = true;
+		public bool AerialPerspective = false;
 		/// <summary>Strength of aerial perspective; 1 is the calibrated amount.</summary>
 		public double AerialStrength = 1.0;
 		/// <summary>Distance at which aerial perspective starts, in metres.</summary>
 		public double AerialStartDistance = 250.0;
-		/// <summary>Radiance shoulder before tone mapping; lower values compress the horizon more.</summary>
-		public double SkyShoulder = 48.0;
+		/// <summary>
+		/// White point of the soft shoulder applied to the sky before tone mapping: values are
+		/// mapped as x / (1 + x / SkyShoulder). The sky's radiance peaks near 1.9, so the useful
+		/// range is roughly 0.3 to 3 and anything much larger is indistinguishable from off.
+		/// 0 disables the shoulder.
+		/// </summary>
+		public double SkyShoulder = 0.0;
 		/// <summary>Limb darkening of the sun disc; 0 is flat, 1 is fully darkened at the edge.</summary>
 		public double SunLimbDarkening = 0.6;
 		/// <summary>Sun elevation where the night fade starts, in degrees.</summary>

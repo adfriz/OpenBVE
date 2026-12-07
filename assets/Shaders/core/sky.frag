@@ -234,7 +234,7 @@ vec3 HeightFogInscatter(vec3 dir, vec3 sunDir)
 	// thick height fog paint the whole upper sky with the bright low-sun LUT colour.
 	vec3 fogDir = normalize(vec3(dir.x, dir.y >= 0.0 ? dir.y : 0.02, dir.z));
 	vec3 horizon = SampleSkyLut(fogDir, sunDir);
-	vec3 sky = horizon / (1.0 + horizon / max(uSkyDetail.w, 1.0));
+	vec3 sky = uSkyDetail.w > 0.0 ? horizon / (1.0 + horizon / uSkyDetail.w) : horizon;
 	float daylight = FogDaylight(sunDir);
 	float up = clamp(fogDir.y, 0.0, 1.0);
 	vec3 nightSky = mix(vec3(0.055, 0.066, 0.090), vec3(0.030, 0.037, 0.055),
@@ -456,11 +456,15 @@ void main()
 
 	vec3 radiance = SampleSkyLut(dir, sunDir);
 
-	// Soft shoulder on the top end. ACES pushes bright, desaturated values toward
-	// yellow-green, and the noon horizon is the brightest, most desaturated part of the sky,
-	// which is what made it look dirty. Compressing here keeps the hue neutral without
-	// touching the mid tones. Applied before the sun disc so the disc is not clipped.
-	radiance = radiance / (1.0 + radiance / max(uSkyDetail.w, 1.0));
+	// Soft shoulder on the top end: Reinhard with white point K, so anything far below K is
+	// left alone. The sky's own radiance peaks around 1.9 in this LUT (measured over all 18
+	// elevation slices), so K only does anything in the range 0.3 to 3; the old 1..1000
+	// slider spent its whole travel above the signal and looked dead. 0 disables it.
+	// Applied before the sun disc so the disc is not clipped.
+	if (uSkyDetail.w > 0.0)
+	{
+		radiance = radiance / (1.0 + radiance / uSkyDetail.w);
+	}
 
 	// Night: the LUT ends at astronomical twilight. Below it the sky is replaced by a
 	// gradient, a faint Milky Way band, layered stars and an optional moon. Values are

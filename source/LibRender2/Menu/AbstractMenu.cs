@@ -624,6 +624,10 @@ namespace LibRender2.Menu
 				var form = new GLForm(Renderer, lightingTab);
 				var defaults = (BaseOptions)System.Activator.CreateInstance(CurrentOptions.GetType(), true);
 				int defaultStrength = (int)System.Math.Max(1.0, System.Math.Min(100.0, System.Math.Round(defaults.ShadowStrength * 100.0)));
+				// Controls that only mean something while the physical sky is drawn: the dome,
+				// its disc, and the decks in front of it. They are dimmed rather than hidden --
+				// a control that vanishes reads as a bug.
+				List<GLControl> skyOnlyControls = new List<GLControl>();
 				form.AddCollapsibleSection("Shadow", false);
 
 				var resValues = new[] { ShadowMapResolution.Off, ShadowMapResolution.Low, ShadowMapResolution.Medium, ShadowMapResolution.High, ShadowMapResolution.Ultra };
@@ -710,74 +714,28 @@ namespace LibRender2.Menu
 				form.AddBool("Realistic sky", CurrentOptions.RealisticSky).WithReset(defaults.RealisticSky).OnChanged((s, v) =>
 				{
 					CurrentOptions.RealisticSky = v;
+					for (int i = 0; i < skyOnlyControls.Count; i++)
+					{
+						SetControlsEnabled(skyOnlyControls[i], v);
+					}
 				});
 				form.AddBool("Sky light as ambient", CurrentOptions.UseSkyAmbientLight).WithReset(defaults.UseSkyAmbientLight).OnChanged((s, v) =>
 				{
 					CurrentOptions.UseSkyAmbientLight = v;
 				});
-				// Blender's view transforms. The four with a curve are baked LUTs from its own
-				// OCIO config; PBR Neutral and Standard are closed form.
-				ToneMappingOperator[] toneMapOperators =
-				{
-					ToneMappingOperator.AgX, ToneMappingOperator.ACES, ToneMappingOperator.ACES2,
-					ToneMappingOperator.Filmic, ToneMappingOperator.PBRNeutral, ToneMappingOperator.Standard
-				};
-				string[] toneMapOperatorLabels = new string[toneMapOperators.Length];
-				for (int i = 0; i < toneMapOperators.Length; i++)
-				{
-					toneMapOperatorLabels[i] = ToneMapping.OperatorName(toneMapOperators[i]);
-				}
 
-				// Declared first because the operator handler has to reset the look when the new
-				// operator does not offer it. A look that is not baked for the operator resolves
-				// to None, and the dropdown snapping back is the feedback.
-				GLField<ToneMappingLook> toneMapLookField = null;
-				form.AddEnum("Tone mapping", toneMapOperators, toneMapOperatorLabels,
-					CurrentOptions.ToneMapOperator, ToneMappingOperator.AgX).WithReset(defaults.ToneMapOperator).OnChanged((s, v) =>
-				{
-					CurrentOptions.ToneMapOperator = v;
-					ToneMappingLook resolved = ToneMapping.SanitizeLook(v, CurrentOptions.ToneMapLook);
-					if (resolved != CurrentOptions.ToneMapLook)
-					{
-						CurrentOptions.ToneMapLook = resolved;
-						if (toneMapLookField != null)
-						{
-							toneMapLookField.Value = resolved;
-						}
-					}
-				});
-
-				ToneMappingLook[] toneMapLooks =
-				{
-					ToneMappingLook.None, ToneMappingLook.Punchy, ToneMappingLook.Greyscale,
-					ToneMappingLook.VeryHighContrast, ToneMappingLook.HighContrast, ToneMappingLook.MediumHighContrast,
-					ToneMappingLook.MediumLowContrast, ToneMappingLook.LowContrast, ToneMappingLook.VeryLowContrast,
-					ToneMappingLook.ReferenceGamutCompression
-				};
-				string[] toneMapLookLabels = new string[toneMapLooks.Length];
-				for (int i = 0; i < toneMapLooks.Length; i++)
-				{
-					toneMapLookLabels[i] = ToneMapping.LookName(toneMapLooks[i]);
-				}
-				toneMapLookField = form.AddEnum("Tone map look", toneMapLooks, toneMapLookLabels,
-					CurrentOptions.ToneMapLook, ToneMappingLook.None).WithReset(defaults.ToneMapLook).OnChanged((s, v) =>
-				{
-					ToneMappingLook resolved = ToneMapping.SanitizeLook(CurrentOptions.ToneMapOperator, v);
-					CurrentOptions.ToneMapLook = resolved;
-					if (resolved != v)
-					{
-						toneMapLookField.Value = resolved;
-					}
-				});
-
-				form.AddScrub("Sun disc size (degrees)", (float)CurrentOptions.SunDiscDiameter, 0.05f, 5f, 0.01f, "0.00°").WithReset((float)defaults.SunDiscDiameter).OnChanged((s, v) =>
+				GLScrubField sunDiscSizeField = form.AddScrub("Sun disc size (degrees)", (float)CurrentOptions.SunDiscDiameter, 0.05f, 5f, 0.01f, "0.00°");
+				sunDiscSizeField.WithReset((float)defaults.SunDiscDiameter).OnChanged((s, v) =>
 				{
 					CurrentOptions.SunDiscDiameter = v;
 				});
-				form.AddScrub("Sun disc brightness", (float)CurrentOptions.SunDiscBrightness, 0f, 3f, 0.05f, "0.00").WithReset((float)defaults.SunDiscBrightness).OnChanged((s, v) =>
+				GLScrubField sunDiscBrightnessField = form.AddScrub("Sun disc brightness", (float)CurrentOptions.SunDiscBrightness, 0f, 3f, 0.05f, "0.00");
+				sunDiscBrightnessField.WithReset((float)defaults.SunDiscBrightness).OnChanged((s, v) =>
 				{
 					CurrentOptions.SunDiscBrightness = v;
 				});
+				skyOnlyControls.Add(sunDiscSizeField.Control);
+				skyOnlyControls.Add(sunDiscBrightnessField.Control);
 				form.AddScrub("Sky ambient level", (float)CurrentOptions.SkyAmbientLevel, 0f, 600f, 5f, "0").WithReset((float)defaults.SkyAmbientLevel).OnChanged((s, v) =>
 				{
 					CurrentOptions.SkyAmbientLevel = v;
@@ -810,9 +768,69 @@ namespace LibRender2.Menu
 				{
 					CurrentOptions.HemisphereGroundTint = v;
 				});
-				form.AddScrub("Sky shoulder", (float)CurrentOptions.SkyShoulder, 1f, 1000f, 1f, "0").WithReset((float)defaults.SkyShoulder).OnChanged((s, v) =>
+				GLScrubField skyShoulderField = form.AddScrub("Sky shoulder (0 = off)", (float)CurrentOptions.SkyShoulder, 0f, 8f, 0.05f, "0.00");
+				skyShoulderField.WithReset((float)defaults.SkyShoulder).OnChanged((s, v) =>
 				{
 					CurrentOptions.SkyShoulder = v;
+				});
+				skyOnlyControls.Add(skyShoulderField.Control);
+
+				// Own section, expanded, after the Sun rows rather than in the middle of them:
+				// AddCollapsibleSection retargets everything that follows, so inserting this
+				// inside the Sun block moved the sun disc and ambient rows into it.
+				form.AddCollapsibleSection("Tone mapping", true);
+
+				// Blender's view transforms. The four with a curve are baked LUTs from its own
+				// OCIO config; PBR Neutral and Standard are closed form.
+				ToneMappingOperator[] toneMapOperators =
+				{
+					ToneMappingOperator.AgX, ToneMappingOperator.ACES, ToneMappingOperator.ACES2,
+					ToneMappingOperator.Filmic, ToneMappingOperator.PBRNeutral, ToneMappingOperator.Standard
+				};
+				string[] toneMapOperatorLabels = new string[toneMapOperators.Length];
+				for (int i = 0; i < toneMapOperators.Length; i++)
+				{
+					toneMapOperatorLabels[i] = ToneMapping.OperatorName(toneMapOperators[i]);
+				}
+
+				// Declared first: the operator handler has to rebuild the look list, because the
+				// looks an operator accepts are not the same set (AgX nine, Filmic seven, the
+				// ACES family one, the closed-form operators none).
+				GLEnumField<ToneMappingLook> toneMapLookField = null;
+				form.AddEnum("Tone mapping", toneMapOperators, toneMapOperatorLabels,
+					CurrentOptions.ToneMapOperator, ToneMappingOperator.AgX).WithReset(defaults.ToneMapOperator).OnChanged((s, v) =>
+				{
+					CurrentOptions.ToneMapOperator = v;
+					ToneMappingLook resolved = ToneMapping.SanitizeLook(v, CurrentOptions.ToneMapLook);
+					CurrentOptions.ToneMapLook = resolved;
+					if (toneMapLookField != null)
+					{
+						ToneMappingLook[] looks = ToneMapping.AvailableLooks(v);
+						string[] labels = new string[looks.Length];
+						for (int i = 0; i < looks.Length; i++)
+						{
+							labels[i] = ToneMapping.LookName(looks[i]);
+						}
+						toneMapLookField.SetOptions(looks, labels);
+						toneMapLookField.Value = resolved;
+						// PBR Neutral and Standard have no looks at all: dim the row rather than
+						// offering a one-item list that looks selectable but does nothing.
+						toneMapLookField.Control.Enabled = looks.Length > 1;
+					}
+				});
+
+				ToneMappingLook[] toneMapLooks = ToneMapping.AvailableLooks(CurrentOptions.ToneMapOperator);
+				string[] toneMapLookLabels = new string[toneMapLooks.Length];
+				for (int i = 0; i < toneMapLooks.Length; i++)
+				{
+					toneMapLookLabels[i] = ToneMapping.LookName(toneMapLooks[i]);
+				}
+				toneMapLookField = form.AddEnum("Tone map look", toneMapLooks, toneMapLookLabels,
+					CurrentOptions.ToneMapLook, ToneMappingLook.None);
+				toneMapLookField.Control.Enabled = toneMapLooks.Length > 1;
+				toneMapLookField.WithReset(defaults.ToneMapLook).OnChanged((s, v) =>
+				{
+					CurrentOptions.ToneMapLook = ToneMapping.SanitizeLook(CurrentOptions.ToneMapOperator, v);
 				});
 
 				form.AddCollapsibleSection("Atmospheric fog", false);
@@ -871,7 +889,8 @@ namespace LibRender2.Menu
 					CurrentOptions.AerialStartDistance = v;
 				});
 
-				form.AddCollapsibleSection("Clouds", false);
+				GLCollapsibleSection cloudsSection = form.AddCollapsibleSection("Clouds", false);
+				skyOnlyControls.Add(cloudsSection);
 				GLEnumField<CloudPreset> cloudPresetField = form.AddEnum("Preset",
 					new[] { CloudPreset.Custom, CloudPreset.Clear, CloudPreset.Scattered, CloudPreset.Broken, CloudPreset.Overcast, CloudPreset.Storm },
 					new[] { "Custom", "Clear", "Scattered", "Broken", "Overcast", "Storm" },
@@ -1076,7 +1095,8 @@ namespace LibRender2.Menu
 					MarkCloudCustom();
 				});
 
-				form.AddCollapsibleSection("Night sky", false);
+				GLCollapsibleSection nightSkySection = form.AddCollapsibleSection("Night sky", false);
+				skyOnlyControls.Add(nightSkySection);
 				form.AddScrub("Night sky brightness", (float)CurrentOptions.NightSkyBrightness, 0f, 3f, 0.05f, "0.00").WithReset((float)defaults.NightSkyBrightness).OnChanged((s, v) =>
 				{
 					CurrentOptions.NightSkyBrightness = v;
@@ -1138,7 +1158,8 @@ namespace LibRender2.Menu
 					CurrentOptions.NightHorizonGlow = v;
 				});
 
-				form.AddCollapsibleSection("Moon", false);
+				GLCollapsibleSection moonSection = form.AddCollapsibleSection("Moon", false);
+				skyOnlyControls.Add(moonSection);
 				form.AddBool("Moon", CurrentOptions.MoonEnabled).WithReset(defaults.MoonEnabled).OnChanged((s, v) =>
 				{
 					CurrentOptions.MoonEnabled = v;
@@ -1159,6 +1180,12 @@ namespace LibRender2.Menu
 				{
 					CurrentOptions.MoonPhase = v;
 				});
+
+				// Applied once the sections are populated, since the rows only exist now.
+				for (int i = 0; i < skyOnlyControls.Count; i++)
+				{
+					SetControlsEnabled(skyOnlyControls[i], CurrentOptions.RealisticSky);
+				}
 				form.AddScrub("Moon glow", (float)CurrentOptions.MoonGlow, 0f, 3f, 0.05f, "0.00").WithReset((float)defaults.MoonGlow).OnChanged((s, v) =>
 				{
 					CurrentOptions.MoonGlow = v;
@@ -1175,6 +1202,37 @@ namespace LibRender2.Menu
 		}
 
 		private GLHBoxContainer CreateRow(string name) => GLUI.Row(Renderer, name);
+
+		/// <summary>
+		/// Enables or disables a control and everything inside it. A collapsible section keeps
+		/// its header live, so it can still be opened and read while its rows are dimmed.
+		/// </summary>
+		private static void SetControlsEnabled(GLControl control, bool enabled)
+		{
+			if (control == null)
+			{
+				return;
+			}
+			GLCollapsibleSection section = control as GLCollapsibleSection;
+			if (section != null)
+			{
+				// Children[0] is the header; leave it interactive.
+				for (int i = 1; i < section.Children.Count; i++)
+				{
+					SetControlsEnabled(section.Children[i], enabled);
+				}
+				return;
+			}
+			control.Enabled = enabled;
+			GLContainer container = control as GLContainer;
+			if (container != null)
+			{
+				for (int i = 0; i < container.Children.Count; i++)
+				{
+					SetControlsEnabled(container.Children[i], enabled);
+				}
+			}
+		}
 
 		/// <summary>
 		/// Recreates the post-processing options from the compositor's registered passes, so all

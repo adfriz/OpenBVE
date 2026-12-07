@@ -44,9 +44,3 @@ vec3 ToneMapDisplay(vec3 linear, int op, float exposure)
 	return EncodeSrgb(ToneMap(linear, op, exposure));
 }
 
-/// Entry point for shaders that tone map in-shader rather than through the post
-/// pass. Follows the selected operator so the two paths cannot drift apart.
-vec3 PBR_Output(vec3 linear)
-{
-	return EncodeSrgb(ToneMap(linear, uToneMapOperator, uToneMapExposure));
-}

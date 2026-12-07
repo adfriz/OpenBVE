@@ -97,7 +97,19 @@ namespace ObjectViewer.Graphics
 			TransformedMoonPosition = new Vector3(moonWorld.X, moonWorld.Y, -moonWorld.Z);
 			TransformedMoonPosition.Transform(CurrentViewMatrix);
 
-			if (Interface.CurrentOptions.RealisticSky && Sky != null) Sky.Render();
+			if (Sky != null)
+			{
+				if (Interface.CurrentOptions.RealisticSky)
+				{
+					Sky.Render();
+				}
+				else
+				{
+					// The atmosphere block feeds the geometry shader's fog and aerial
+					// perspective, so it still has to be uploaded with the dome off.
+					Sky.UpdateAtmosphere();
+				}
+			}
 			
 			Lighting.OptionLightingResultingAmount = (Lighting.AmbientColor.R + Lighting.AmbientColor.G + Lighting.AmbientColor.B) / 480.0f;
 

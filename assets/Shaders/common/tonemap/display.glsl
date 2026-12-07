@@ -79,3 +79,34 @@ vec3 ToneMapStandard(vec3 colour)
 {
 	return clamp(colour, 0.0, 1.0);
 }
+
+/// ACES RRT+ODT fit (Stephen Hill). Only used by the geometry shader when it has to
+/// display-encode itself because the compositor is bypassed, and no LUT is bound there:
+/// the default program already uses every texture unit it can afford, so it cannot take
+/// a sampler3D. This is the same curve that path used before the LUTs existed.
+vec3 ToneMapAcesFit(vec3 x)
+{
+	const mat3 acesInput = mat3(
+		vec3(0.59719, 0.07600, 0.02840),
+		vec3(0.35458, 0.90834, 0.13383),
+		vec3(0.04823, 0.01566, 0.83777)
+	);
+	const mat3 acesOutput = mat3(
+		vec3(1.60475, -0.10208, -0.00327),
+		vec3(-0.53108, 1.10813, -0.07276),
+		vec3(-0.07367, -0.00605, 1.07602)
+	);
+	vec3 c = acesInput * x;
+	vec3 a = c * (c + 0.0245786) - 0.000090537;
+	vec3 b = c * (0.983729 * c + 0.4329510) + 0.238081;
+	return clamp(acesOutput * (a / b), 0.0, 1.0);
+}
+
+/// Entry point for the geometry shader when it has to display-encode itself because the
+/// compositor is bypassed (no active pass, or the spatial upscaler is running). Lives here
+/// rather than in tonemap.glsl on purpose: the default program is already at its texture
+/// unit budget, so it must not pull in the display cube sampler.
+vec3 PBR_Output(vec3 linear)
+{
+	return EncodeSrgb(ToneMapAcesFit(max(linear, vec3(0.0))));
+}

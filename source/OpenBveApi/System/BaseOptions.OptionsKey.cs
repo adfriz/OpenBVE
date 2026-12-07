@@ -91,6 +91,8 @@ namespace OpenBveApi
 		AerialStrength,
 		AerialStartDistance,
 		SkyShoulder,
+		/// <summary>Revision of the saved atmosphere block, used for one-time migrations.</summary>
+		OptionsRevision,
 		SunLimbDarkening,
 		NightFadeStart,
 		NightFadeEnd,

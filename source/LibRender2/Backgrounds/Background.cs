@@ -17,7 +17,15 @@ namespace LibRender2.Backgrounds
 
 		private bool DrawRealisticSky()
 		{
-			if (!renderer.currentOptions.RealisticSky || renderer.Sky == null) return false;
+			if (renderer.Sky == null) return false;
+			if (!renderer.currentOptions.RealisticSky)
+			{
+				// Height fog, aerial perspective and hemisphere ambient come from the same block
+				// the dome uses. Uploading it only while the dome was drawn switched all three
+				// off with the option, and left hemisphere ambient running on stale gains.
+				renderer.Sky.UpdateAtmosphere();
+				return false;
+			}
 			renderer.Sky.Render();
 			return true;
 		}

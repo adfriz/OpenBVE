@@ -131,6 +131,18 @@ namespace LibRender2.Primitives
 
 		public override GLControl Control => dropdown;
 		public override T Value { get => dropdown.Value; set => dropdown.Value = value; }
+
+		/// <summary>Replaces the offered values and their labels, e.g. when another control narrows them.</summary>
+		public void SetOptions(IEnumerable<T> values, IList<string> labels)
+		{
+			List<T> items = new List<T>(values);
+			Dictionary<T, string> names = new Dictionary<T, string>();
+			for (int i = 0; i < items.Count && i < labels.Count; i++)
+			{
+				names[items[i]] = labels[i];
+			}
+			dropdown.SetValues(items, v => names.TryGetValue(v, out string text) ? text : v.ToString());
+		}
 	}
 
 	public sealed class GLScrubField : GLField<float>

@@ -7,6 +7,9 @@ namespace Formats.OpenBve
 	/// <summary>Save and load the runtime sky and atmosphere tunings shared by all hosts.</summary>
 	public static class AtmosphereOptions
 	{
+		/// <summary>Bumped when a saved value has to be rewritten once. See the migration in Load.</summary>
+		private const int AtmosphereRevision = 2;
+
 		public static void Save(StringBuilder builder, BaseOptions options, CultureInfo culture)
 		{
 			builder.AppendLine("sundiscdiameter = " + options.SunDiscDiameter.ToString(culture));
@@ -34,6 +37,7 @@ namespace Formats.OpenBve
 			builder.AppendLine("aerialstrength = " + options.AerialStrength.ToString(culture));
 			builder.AppendLine("aerialstartdistance = " + options.AerialStartDistance.ToString(culture));
 			builder.AppendLine("skyshoulder = " + options.SkyShoulder.ToString(culture));
+			builder.AppendLine("optionsrevision = " + AtmosphereRevision.ToString(culture));
 			builder.AppendLine("sunlimbdarkening = " + options.SunLimbDarkening.ToString(culture));
 			builder.AppendLine("nightfadestart = " + options.NightFadeStart.ToString(culture));
 			builder.AppendLine("nightfadeend = " + options.NightFadeEnd.ToString(culture));
@@ -200,7 +204,30 @@ namespace Formats.OpenBve
 			options.StarIntensity = Clamp(options.StarIntensity, 0.0, 3.0, 1.0);
 			options.AerialStrength = Clamp(options.AerialStrength, 0.0, 3.0, 1.0);
 			options.AerialStartDistance = Clamp(options.AerialStartDistance, 0.0, 5000.0, 250.0);
-			options.SkyShoulder = Clamp(options.SkyShoulder, 1.0, 1000.0, 48.0);
+			// The old range was 1..1000, which sat entirely above the sky's own radiance (peak
+			// about 1.9) and so did nothing. Saved values above the new ceiling were no-ops,
+			// so they migrate to off rather than to the top of the range, which would dim a
+			// sky that was never dimmed before.
+			if (options.SkyShoulder > 8.0)
+			{
+				options.SkyShoulder = 0.0;
+			}
+			options.SkyShoulder = Clamp(options.SkyShoulder, 0.0, 8.0, 0.0);
+			// Revision 2 turns hemisphere ambient, atmospheric fog and aerial perspective off by
+			// default. Configurations written before that stamp recorded them as true, so they
+			// would keep overriding the new defaults for ever; clear them once here and let the
+			// revision stop this from running again.
+			int revision = 0;
+			if (block.GetValue(OptionsKey.OptionsRevision, out int storedRevision))
+			{
+				revision = storedRevision;
+			}
+			if (revision < AtmosphereRevision)
+			{
+				options.HemisphereAmbient = false;
+				options.AtmosphericFog = false;
+				options.AerialPerspective = false;
+			}
 			options.SunLimbDarkening = Clamp(options.SunLimbDarkening, 0.0, 1.0, 0.6);
 			options.NightFadeStart = Clamp(options.NightFadeStart, -30.0, 0.0, -6.0);
 			options.NightFadeEnd = Clamp(options.NightFadeEnd, -30.0, 0.0, -18.0);

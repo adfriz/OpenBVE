@@ -162,6 +162,11 @@ namespace LibRender2.PostProcessing
 			// upload; GL reads straight out of it rather than copying first.
 			System.Runtime.InteropServices.GCHandle handle =
 				System.Runtime.InteropServices.GCHandle.Alloc(fileData, System.Runtime.InteropServices.GCHandleType.Pinned);
+			// One row is Size * 3 * 2 = 198 bytes, which is not a multiple of the default
+			// 4-byte unpack alignment. GL would then round the row stride up to 200 and read
+			// two bytes further into the cube on every row, rotating the channels as it went:
+			// that is what turned the sky into a rainbow. Alignment 1 means "rows are packed".
+			GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
 			try
 			{
 				IntPtr pointer = new IntPtr(handle.AddrOfPinnedObject().ToInt64() + offset);
@@ -170,6 +175,7 @@ namespace LibRender2.PostProcessing
 			}
 			finally
 			{
+				GL.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
 				handle.Free();
 			}
 			return true;

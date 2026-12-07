@@ -73,55 +73,25 @@ namespace LibRender2.Backgrounds
 		/// <summary>Draws the sky if the option is enabled. Called at the start of background rendering.</summary>
 		public void Render()
 		{
-			if (!renderer.currentOptions.RealisticSky)
+			if (!UpdateAtmosphere())
 			{
-				renderer.DefaultShader?.SetAerialPerspective(false, Vector3.Zero);
-				renderer.DefaultShader?.SetHemisphereAmbient(false, 1.0f, 1.0f, 0.5f, 0.3f);
 				return;
 			}
+			DrawDome();
+		}
 
-			if (shader == null)
+		/// <summary>
+		/// Fills and uploads the shared atmosphere block. Runs whether or not the dome is drawn:
+		/// the geometry shader reads the same block for height fog, aerial perspective and
+		/// hemisphere ambient, so tying the upload to the dome draw silently switched all three
+		/// off whenever "Realistic sky" was disabled, and left hemisphere ambient enabled with
+		/// stale gains from the last frame it ran.
+		/// </summary>
+		public bool UpdateAtmosphere()
+		{
+			if (!EnsureResources())
 			{
-				if (shaderAttempted) return;
-				shaderAttempted = true;
-				try
-				{
-					shader = new Shader(renderer, "sky", "sky", true);
-					// glUniform* targets the currently bound program; activate sky before
-					// assigning the sampler, otherwise the value lands on another shader.
-					shader.Activate();
-					uLut = GL.GetUniformLocation(shader.Handle, "uSkyLut");
-					uToneMapLut = GL.GetUniformLocation(shader.Handle, "uToneMapLut");
-					uMoonTexture = GL.GetUniformLocation(shader.Handle, "uMoonTexture");
-					uGalaxyTexture = GL.GetUniformLocation(shader.Handle, "uGalaxyTexture");
-					uCloudTexture = GL.GetUniformLocation(shader.Handle, "uCloudTexture");
-					GL.Uniform1(uToneMapLut, 7);
-					GL.Uniform1(uMoonTexture, MoonTextureUnit);
-					GL.Uniform1(uGalaxyTexture, GalaxyTextureUnit);
-					GL.Uniform1(uCloudTexture, CloudTextureUnit);
-					int block = GL.GetUniformBlockIndex(shader.Handle, "uSkyParams");
-					if (block >= 0) GL.UniformBlockBinding(shader.Handle, block, SkyBindingPoint);
-					GL.Uniform1(uLut, SkyLutUnit);
-					// One 192-byte upload per frame. Fence rotation in the persistent path is
-					// meant for many uploads per frame; here it only adds a ClientWaitSync
-					// stall every third frame. Plain BufferSubData is cheaper and is also the
-					// GL 4.1 fallback, so both paths behave identically.
-					uniforms = new PersistentUniformBuffer(renderer.Capabilities, UniformFloats * 4,
-						BufferTarget.UniformBuffer, false);
-					uniforms.Bind(SkyBindingPoint);
-					CreateGeometry();
-					CreateTexture();
-					CreateToneMapTexture();
-					LoadMoonTexture();
-					LoadGalaxyTexture();
-					LoadCloudTexture();
-					BindTextureUnit();
-				}
-				catch (Exception ex)
-				{
-					renderer.fileSystem?.AppendToLogFile("[Sky] Realistic sky unavailable: " + ex.Message);
-					return;
-				}
+				return false;
 			}
 
 			// OpenBVE's world Z axis is inverted relative to the renderer's, so every light
@@ -136,7 +106,7 @@ namespace LibRender2.Backgrounds
 			{
 				renderer.DefaultShader?.SetAerialPerspective(false, Vector3.Zero);
 				renderer.DefaultShader?.SetHemisphereAmbient(false, 1.0f, 1.0f, 0.5f, 0.3f);
-				return;
+				return false;
 			}
 			Vector3 sunDir = light * (1.0 / length);
 			double elevation = System.Math.Asin(System.Math.Max(-1.0, System.Math.Min(1.0, sunDir.Y)));
@@ -301,6 +271,12 @@ namespace LibRender2.Backgrounds
 				(float)renderer.currentOptions.HemisphereBias,
 				(float)renderer.currentOptions.HemisphereGroundTint);
 
+			return true;
+		}
+
+		/// <summary>Draws the dome. Only reached when the sky option is on.</summary>
+		private void DrawDome()
+		{
 			GL.Disable(EnableCap.DepthTest);
 			GL.Disable(EnableCap.Blend);
 			// The fullscreen quad is wound counter-clockwise, while the renderer culls
@@ -325,6 +301,59 @@ namespace LibRender2.Backgrounds
 			renderer.RestoreBlendFunc();
 			// Normal background rendering leaves the default shader active; do the same.
 			renderer.DefaultShader?.Activate();
+		}
+
+		/// <summary>Creates the shader, textures and uniform buffer once, on first use.</summary>
+		private bool EnsureResources()
+		{
+			if (shader != null)
+			{
+				return true;
+			}
+			if (shaderAttempted)
+			{
+				return false;
+			}
+			shaderAttempted = true;
+			try
+			{
+				shader = new Shader(renderer, "sky", "sky", true);
+				// glUniform* targets the currently bound program; activate sky before
+				// assigning the sampler, otherwise the value lands on another shader.
+				shader.Activate();
+				uLut = GL.GetUniformLocation(shader.Handle, "uSkyLut");
+				uToneMapLut = GL.GetUniformLocation(shader.Handle, "uToneMapLut");
+				uMoonTexture = GL.GetUniformLocation(shader.Handle, "uMoonTexture");
+				uGalaxyTexture = GL.GetUniformLocation(shader.Handle, "uGalaxyTexture");
+				uCloudTexture = GL.GetUniformLocation(shader.Handle, "uCloudTexture");
+				GL.Uniform1(uToneMapLut, 7);
+				GL.Uniform1(uMoonTexture, MoonTextureUnit);
+				GL.Uniform1(uGalaxyTexture, GalaxyTextureUnit);
+				GL.Uniform1(uCloudTexture, CloudTextureUnit);
+				int block = GL.GetUniformBlockIndex(shader.Handle, "uSkyParams");
+				if (block >= 0) GL.UniformBlockBinding(shader.Handle, block, SkyBindingPoint);
+				GL.Uniform1(uLut, SkyLutUnit);
+				// One 192-byte upload per frame. Fence rotation in the persistent path is
+				// meant for many uploads per frame; here it only adds a ClientWaitSync
+				// stall every third frame. Plain BufferSubData is cheaper and is also the
+				// GL 4.1 fallback, so both paths behave identically.
+				uniforms = new PersistentUniformBuffer(renderer.Capabilities, UniformFloats * 4,
+					BufferTarget.UniformBuffer, false);
+				uniforms.Bind(SkyBindingPoint);
+				CreateGeometry();
+				CreateTexture();
+				CreateToneMapTexture();
+				LoadMoonTexture();
+				LoadGalaxyTexture();
+				LoadCloudTexture();
+				BindTextureUnit();
+			}
+			catch (Exception ex)
+			{
+				renderer.fileSystem?.AppendToLogFile("[Sky] Realistic sky unavailable: " + ex.Message);
+				return false;
+			}
+			return true;
 		}
 
 		/// <summary>Loads the equirectangular lunar albedo shipped in Data/Environments.</summary>
