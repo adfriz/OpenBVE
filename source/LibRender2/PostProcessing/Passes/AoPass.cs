@@ -77,6 +77,7 @@ namespace LibRender2.PostProcessing.Passes
 		private bool failed;
 		private bool disposed;
 		private bool loggedBypass;
+		private bool loggedFailure;
 		private AoUniformState uploaded;
 
 		public override string Name => "AmbientOcclusion";
@@ -220,11 +221,12 @@ namespace LibRender2.PostProcessing.Passes
 				TextureBinder.Bind(DepthUnit, depthTexture);
 				SetCompositeUniforms(state, source.Width, source.Height);
 				quad.Draw();
+				loggedFailure = false;
 			}
 			catch (Exception ex)
 			{
 				// Never break the frame: bypass this frame only, no permanent latch.
-				Log("[AO] dispatch failed, bypassing frame: " + ex.Message);
+				LogFailure("[AO] dispatch failed, bypassing frame: " + ex.Message);
 				try
 				{
 					Passthrough(source);
@@ -267,11 +269,12 @@ namespace LibRender2.PostProcessing.Passes
 				DispatchATrous(state);
 				DispatchDenoise(state);
 				afterUpscaleState = state;
+				loggedFailure = false;
 				return true;
 			}
 			catch (Exception ex)
 			{
-				Log("[AO] after-upscale prepare failed, AO skipped: " + ex.Message);
+				LogFailure("[AO] after-upscale prepare failed, AO skipped: " + ex.Message);
 				afterUpscaleState = null;
 				return false;
 			}
@@ -333,11 +336,12 @@ namespace LibRender2.PostProcessing.Passes
 					if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
 					if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
 				}
+				loggedFailure = false;
 				return presentToScreen ? 0 : compositeTarget.ColorTexture;
 			}
 			catch (Exception ex)
 			{
-				Log("[AO] after-upscale composite failed, using upscaled colour: " + ex.Message);
+				LogFailure("[AO] after-upscale composite failed, using upscaled colour: " + ex.Message);
 				return inputTexture;
 			}
 			finally
@@ -961,6 +965,21 @@ namespace LibRender2.PostProcessing.Passes
 			{
 				// ignored: logging must not throw
 			}
+		}
+
+		/// <summary>
+		/// Per-frame failures must not append to the log forever. A driver rejecting one
+		/// image format used to write a line every frame at 60 fps, which grew the log
+		/// without bound and could stall the app. Report the first occurrence only.
+		/// </summary>
+		private void LogFailure(string text)
+		{
+			if (loggedFailure)
+			{
+				return;
+			}
+			loggedFailure = true;
+			Log(text);
 		}
 
 		private void ReleaseKernels()

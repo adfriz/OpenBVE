@@ -222,6 +222,16 @@ namespace LibRender2.PostProcessing
 				{
 					return false;
 				}
+				// Enabling AO while the upscaler is active used to switch it onto a
+				// separate window-resolution path: prepare AO against the low-res
+				// scene depth, then composite it after the upscale. That combination
+				// has been observed to freeze the app the moment GTAO is toggled on.
+				// The normal in-chain path at render resolution uses the same depth
+				// the upscaler sampled and is the path that works everywhere else.
+				if (renderer != null && renderer.Upscaler != null && renderer.Upscaler.Active)
+				{
+					return true;
+				}
 				int aoIndex = passes.IndexOf(AmbientOcclusion);
 				for (int i = aoIndex + 1; i < passes.Count; i++)
 				{
