@@ -58,6 +58,12 @@ namespace LibRender2.Primitives
 			ResetButton.HideIcon = EqualityComparer<T>.Default.Equals(Value, resetDefault);
 		}
 
+		/// <summary>Re-evaluates the reset icon after a value was set without raising a change.</summary>
+		public void RefreshReset()
+		{
+			UpdateResetVisibility();
+		}
+
 		/// <summary>Connects a handler and returns this field for chaining.</summary>
 		public GLField<T> OnChanged(Action<object, T> handler)
 		{

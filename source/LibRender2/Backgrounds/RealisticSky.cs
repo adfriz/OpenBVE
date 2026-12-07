@@ -32,16 +32,22 @@ namespace LibRender2.Backgrounds
 		internal const int SkyLutUnit = 15;
 		private const int MoonTextureUnit = 14;
 		private const int GalaxyTextureUnit = 13;
-		private const int UniformFloats = 88; // std140: 2 mat4 + 14 vec4
+		private const int CloudTextureUnit = 12;
+		private const int UniformFloats = 112; // std140: 2 mat4 + 20 vec4
 		private PersistentUniformBuffer uniforms;
 		private readonly float[] paramData = new float[UniformFloats];
 		private int uLut;
 		private int uToneMapLut;
 		private int uMoonTexture;
 		private int uGalaxyTexture;
+		private int uCloudTexture;
 		private int moonTexture;
 		private int galaxyTexture;
+		private int cloudTexture;
 		private int toneMapTexture;
+		/// <summary>Seconds since the sky was created, used to drift the cloud layer.</summary>
+		private double cloudClock;
+		private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
 		// log2(1 + 1000): the same clamp the CPU scattering LUT uses.
 		private const double ToneLogMax = 9.965784284662087;
 		// Angular diameter of the sun as seen from Earth, in degrees (0.526-0.545 depending on
@@ -89,9 +95,11 @@ namespace LibRender2.Backgrounds
 					uToneMapLut = GL.GetUniformLocation(shader.Handle, "uToneMapLut");
 					uMoonTexture = GL.GetUniformLocation(shader.Handle, "uMoonTexture");
 					uGalaxyTexture = GL.GetUniformLocation(shader.Handle, "uGalaxyTexture");
+					uCloudTexture = GL.GetUniformLocation(shader.Handle, "uCloudTexture");
 					GL.Uniform1(uToneMapLut, 7);
 					GL.Uniform1(uMoonTexture, MoonTextureUnit);
 					GL.Uniform1(uGalaxyTexture, GalaxyTextureUnit);
+					GL.Uniform1(uCloudTexture, CloudTextureUnit);
 					int block = GL.GetUniformBlockIndex(shader.Handle, "uSkyParams");
 					if (block >= 0) GL.UniformBlockBinding(shader.Handle, block, SkyBindingPoint);
 					GL.Uniform1(uLut, SkyLutUnit);
@@ -107,6 +115,7 @@ namespace LibRender2.Backgrounds
 					CreateToneMapTexture();
 					LoadMoonTexture();
 					LoadGalaxyTexture();
+					LoadCloudTexture();
 					BindTextureUnit();
 				}
 				catch (Exception ex)
@@ -240,6 +249,41 @@ namespace LibRender2.Backgrounds
 			paramData[85] = (float)(renderer.currentOptions.MilkyWayAzimuth * System.Math.PI / 180.0);
 			paramData[86] = (float)(renderer.currentOptions.MilkyWayElevation * System.Math.PI / 180.0);
 			paramData[87] = (float)renderer.currentOptions.MilkyWayWidth;
+			// Cloud layer. Read straight from options every frame, so the mode and every
+			// slider take effect on the next frame without touching the shader.
+			cloudClock = clock.Elapsed.TotalSeconds;
+			paramData[88] = renderer.currentOptions.CloudMode == OpenBveApi.CloudMode.Off ? 0.0f : 1.0f;
+			paramData[89] = (float)renderer.currentOptions.CloudCoverage;
+			paramData[90] = (float)renderer.currentOptions.CloudOpacity;
+			paramData[91] = (float)renderer.currentOptions.CloudSoftness;
+			paramData[92] = (float)renderer.currentOptions.CloudSunShadow;
+			paramData[93] = (float)renderer.currentOptions.CloudBrightness;
+			paramData[94] = (float)renderer.currentOptions.CloudFadeDistance;
+			paramData[95] = (float)cloudClock;
+			paramData[96] = (float)renderer.currentOptions.CloudAltitude;
+			paramData[97] = (float)renderer.currentOptions.CloudScale;
+			paramData[98] = (float)renderer.currentOptions.CloudSpeed;
+			paramData[99] = (float)(renderer.currentOptions.CloudDirection * System.Math.PI / 180.0);
+			// Renderer space mirrors world Z, so the camera's Z is negated here the same
+			// way every light vector is. Without the negation the layer parallaxes in the
+			// wrong direction as the camera moves.
+			paramData[100] = (float)renderer.Camera.AbsolutePosition.X;
+			paramData[101] = (float)-renderer.Camera.AbsolutePosition.Z;
+			paramData[102] = (float)renderer.currentOptions.CloudThickness;
+			// Moonlight strength for the cloud deck. The moon disc and the light it
+			// casts are separate: a full moon is a bright disc and a very dim source,
+			// so the shader scales this down again before using it.
+			paramData[103] = (float)renderer.currentOptions.MoonLightIntensity;
+			// Optional high layer. Same texture, different altitude, scale and drift, so
+			// it reads as a separate deck rather than a copy of the low layer.
+			paramData[104] = renderer.currentOptions.CloudSecondLayer ? 1.0f : 0.0f;
+			paramData[105] = (float)renderer.currentOptions.Cloud2Altitude;
+			paramData[106] = (float)renderer.currentOptions.Cloud2Scale;
+			paramData[107] = (float)renderer.currentOptions.Cloud2Coverage;
+			paramData[108] = (float)renderer.currentOptions.Cloud2Opacity;
+			paramData[109] = (float)renderer.currentOptions.Cloud2Speed;
+			paramData[110] = (float)(renderer.currentOptions.Cloud2Direction * System.Math.PI / 180.0);
+			paramData[111] = 0.0f;
 			EnsureToneMapLut();
 			uniforms.Upload(paramData);
 			uniforms.Bind(SkyBindingPoint);
@@ -370,6 +414,50 @@ namespace LibRender2.Backgrounds
 			}
 		}
 
+		/// <summary>Loads the seamless cloud noise shipped in Data/Environments.</summary>
+		private void LoadCloudTexture()
+		{
+			try
+			{
+				string folder = renderer.fileSystem?.GetDataFolder("Environments");
+				if (string.IsNullOrEmpty(folder)) return;
+				string path = Path.Combine(folder, "cloud-noise-256.png");
+				if (!File.Exists(path)) return;
+				using (System.Drawing.Bitmap bitmap = new System.Drawing.Bitmap(path))
+				{
+					bitmap.RotateFlip(System.Drawing.RotateFlipType.RotateNoneFlipY);
+					System.Drawing.Imaging.BitmapData data = bitmap.LockBits(
+						new System.Drawing.Rectangle(0, 0, bitmap.Width, bitmap.Height),
+						System.Drawing.Imaging.ImageLockMode.ReadOnly,
+						System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+					try
+					{
+						byte[] pixels = new byte[data.Stride * bitmap.Height];
+						System.Runtime.InteropServices.Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+						cloudTexture = GL.GenTexture();
+						GL.BindTexture(TextureTarget.Texture2D, cloudTexture);
+						// Repeat on both axes: the layer is an infinite tiling field.
+						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
+						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
+						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
+						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+						GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, bitmap.Width, bitmap.Height, 0,
+							PixelFormat.Bgra, PixelType.UnsignedByte, pixels);
+						GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+						TextureBinder.ResetActiveUnit();
+					}
+					finally
+					{
+						bitmap.UnlockBits(data);
+					}
+				}
+			}
+			catch (Exception ex)
+			{
+				renderer.fileSystem?.AppendToLogFile("[Sky] Cloud texture unavailable: " + ex.Message);
+			}
+		}
+
 		private static void WriteMatrix(Matrix4D matrix, float[] data, int offset)
 		{
 			data[offset + 0] = (float)matrix.Row0.X;
@@ -392,11 +480,12 @@ namespace LibRender2.Backgrounds
 
 		private void BindTextureUnit()
 		{
-			// Bound once. Unit 7 is the tone map LUT, 13 the Milky Way panorama,
-			// 14 the lunar albedo, 15 the scattering LUT.
+			// Bound once. Unit 7 is the tone map LUT, 12 the cloud noise, 13 the
+			// Milky Way panorama, 14 the lunar albedo, 15 the scattering LUT.
 			if (TextureBinder.DirectStateAccess)
 			{
 				GL.BindTextureUnit(7, toneMapTexture);
+				GL.BindTextureUnit(12, cloudTexture);
 				GL.BindTextureUnit(13, galaxyTexture);
 				GL.BindTextureUnit(14, moonTexture);
 				GL.BindTextureUnit(15, texture);
@@ -405,6 +494,8 @@ namespace LibRender2.Backgrounds
 			{
 				GL.ActiveTexture(TextureUnit.Texture7);
 				GL.BindTexture(TextureTarget.Texture3D, toneMapTexture);
+				GL.ActiveTexture(TextureUnit.Texture12);
+				GL.BindTexture(TextureTarget.Texture2D, cloudTexture);
 				GL.ActiveTexture(TextureUnit.Texture13);
 				GL.BindTexture(TextureTarget.Texture2D, galaxyTexture);
 				GL.ActiveTexture(TextureUnit.Texture14);
@@ -710,11 +801,12 @@ namespace LibRender2.Backgrounds
 			if (texture != 0) GL.DeleteTexture(texture);
 			if (moonTexture != 0) GL.DeleteTexture(moonTexture);
 			if (galaxyTexture != 0) GL.DeleteTexture(galaxyTexture);
+			if (cloudTexture != 0) GL.DeleteTexture(cloudTexture);
 			if (toneMapTexture != 0) GL.DeleteTexture(toneMapTexture);
 			if (vbo != 0) GL.DeleteBuffer(vbo);
 			if (vao != 0) GL.DeleteVertexArray(vao);
 			shader?.Dispose();
-			texture = moonTexture = galaxyTexture = toneMapTexture = vbo = vao = 0;
+			texture = moonTexture = galaxyTexture = cloudTexture = toneMapTexture = vbo = vao = 0;
 			shader = null;
 		}
 	}

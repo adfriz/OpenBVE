@@ -827,6 +827,211 @@ namespace LibRender2.Menu
 					CurrentOptions.AerialStartDistance = v;
 				});
 
+				form.AddCollapsibleSection("Clouds", false);
+				GLEnumField<CloudPreset> cloudPresetField = form.AddEnum("Preset",
+					new[] { CloudPreset.Custom, CloudPreset.Clear, CloudPreset.Scattered, CloudPreset.Broken, CloudPreset.Overcast, CloudPreset.Storm },
+					new[] { "Custom", "Clear", "Scattered", "Broken", "Overcast", "Storm" },
+					CurrentOptions.CloudPreset, CloudPreset.Custom);
+				cloudPresetField.WithReset(defaults.CloudPreset);
+				GLEnumField<CloudMode> cloudModeField = form.AddEnum("Cloud mode",
+					new[] { CloudMode.Off, CloudMode.Clouds2D },
+					new[] { "Off", "2D dynamic" },
+					CurrentOptions.CloudMode, CloudMode.Off);
+				cloudModeField.WithReset(defaults.CloudMode);
+				cloudModeField.OnChanged((s, v) =>
+				{
+					CurrentOptions.CloudMode = v;
+				});
+				GLScrubField cloudCoverageField = form.AddScrub("Coverage", (float)CurrentOptions.CloudCoverage, 0f, 1f, 0.01f, "0.00");
+				cloudCoverageField.WithReset((float)defaults.CloudCoverage);
+				GLScrubField cloudOpacityField = form.AddScrub("Opacity", (float)CurrentOptions.CloudOpacity, 0f, 1f, 0.01f, "0.00");
+				cloudOpacityField.WithReset((float)defaults.CloudOpacity);
+				GLScrubField cloudBrightnessField = form.AddScrub("Brightness", (float)CurrentOptions.CloudBrightness, 0f, 4f, 0.05f, "0.00");
+				cloudBrightnessField.WithReset((float)defaults.CloudBrightness);
+				GLScrubField cloudAltitudeField = form.AddScrub("Altitude", (float)CurrentOptions.CloudAltitude, 100f, 12000f, 25f, "0 m");
+				cloudAltitudeField.WithReset((float)defaults.CloudAltitude);
+				GLScrubField cloudScaleField = form.AddScrub("Scale", (float)CurrentOptions.CloudScale, 300f, 60000f, 50f, "0 m");
+				cloudScaleField.WithReset((float)defaults.CloudScale);
+				GLScrubField cloudSoftnessField = form.AddScrub("Softness", (float)CurrentOptions.CloudSoftness, 0.02f, 0.6f, 0.01f, "0.00");
+				cloudSoftnessField.WithReset((float)defaults.CloudSoftness);
+				GLScrubField cloudThicknessField = form.AddScrub("Thickness", (float)CurrentOptions.CloudThickness, 0f, 3000f, 25f, "0 m");
+				cloudThicknessField.WithReset((float)defaults.CloudThickness);
+				GLScrubField cloudSunShadowField = form.AddScrub("Sun shadow", (float)CurrentOptions.CloudSunShadow, 0f, 2f, 0.05f, "0.00");
+				cloudSunShadowField.WithReset((float)defaults.CloudSunShadow);
+				GLScrubField cloudSpeedField = form.AddScrub("Drift speed", (float)CurrentOptions.CloudSpeed, 0f, 200f, 1f, "0 m/s");
+				cloudSpeedField.WithReset((float)defaults.CloudSpeed);
+				GLScrubField cloudDirectionField = form.AddScrub("Drift direction", (float)CurrentOptions.CloudDirection, -180f, 180f, 1f, "0°");
+				cloudDirectionField.WithReset((float)defaults.CloudDirection);
+				GLScrubField cloudFadeField = form.AddScrub("Fade distance", (float)CurrentOptions.CloudFadeDistance, 0f, 200000f, 500f, "0 m");
+				cloudFadeField.WithReset((float)defaults.CloudFadeDistance);
+				GLBoolField cloudHighLayerField = form.AddBool("High layer", CurrentOptions.CloudSecondLayer);
+				cloudHighLayerField.WithReset(defaults.CloudSecondLayer);
+				GLScrubField cloud2AltitudeField = form.AddScrub("High altitude", (float)CurrentOptions.Cloud2Altitude, 100f, 12000f, 25f, "0 m");
+				cloud2AltitudeField.WithReset((float)defaults.Cloud2Altitude);
+				GLScrubField cloud2ScaleField = form.AddScrub("High scale", (float)CurrentOptions.Cloud2Scale, 300f, 60000f, 50f, "0 m");
+				cloud2ScaleField.WithReset((float)defaults.Cloud2Scale);
+				GLScrubField cloud2CoverageField = form.AddScrub("High coverage", (float)CurrentOptions.Cloud2Coverage, 0f, 1f, 0.01f, "0.00");
+				cloud2CoverageField.WithReset((float)defaults.Cloud2Coverage);
+				GLScrubField cloud2OpacityField = form.AddScrub("High opacity", (float)CurrentOptions.Cloud2Opacity, 0f, 1f, 0.01f, "0.00");
+				cloud2OpacityField.WithReset((float)defaults.Cloud2Opacity);
+				GLScrubField cloud2SpeedField = form.AddScrub("High drift speed", (float)CurrentOptions.Cloud2Speed, 0f, 200f, 1f, "0 m/s");
+				cloud2SpeedField.WithReset((float)defaults.Cloud2Speed);
+				GLScrubField cloud2DirectionField = form.AddScrub("High drift direction", (float)CurrentOptions.Cloud2Direction, -180f, 180f, 1f, "0°");
+				cloud2DirectionField.WithReset((float)defaults.Cloud2Direction);
+
+				// A preset writes the options, then pushes every value back into its control.
+				// Assigning a control's value directly does not raise its change event, so this
+				// cannot re-enter the handlers below and cannot clear the preset it just set.
+				void SyncCloudControls()
+				{
+					cloudCoverageField.Value = (float)CurrentOptions.CloudCoverage;
+					cloudOpacityField.Value = (float)CurrentOptions.CloudOpacity;
+					cloudBrightnessField.Value = (float)CurrentOptions.CloudBrightness;
+					cloudAltitudeField.Value = (float)CurrentOptions.CloudAltitude;
+					cloudScaleField.Value = (float)CurrentOptions.CloudScale;
+					cloudSoftnessField.Value = (float)CurrentOptions.CloudSoftness;
+					cloudThicknessField.Value = (float)CurrentOptions.CloudThickness;
+					cloudSunShadowField.Value = (float)CurrentOptions.CloudSunShadow;
+					cloudSpeedField.Value = (float)CurrentOptions.CloudSpeed;
+					cloudDirectionField.Value = (float)CurrentOptions.CloudDirection;
+					cloudFadeField.Value = (float)CurrentOptions.CloudFadeDistance;
+					cloudHighLayerField.Value = CurrentOptions.CloudSecondLayer;
+					cloud2AltitudeField.Value = (float)CurrentOptions.Cloud2Altitude;
+					cloud2ScaleField.Value = (float)CurrentOptions.Cloud2Scale;
+					cloud2CoverageField.Value = (float)CurrentOptions.Cloud2Coverage;
+					cloud2OpacityField.Value = (float)CurrentOptions.Cloud2Opacity;
+					cloud2SpeedField.Value = (float)CurrentOptions.Cloud2Speed;
+					cloud2DirectionField.Value = (float)CurrentOptions.Cloud2Direction;
+					// The reset icons refresh on the change signal, which a direct assignment
+					// does not raise, so nudge them explicitly.
+					cloudCoverageField.RefreshReset();
+					cloudOpacityField.RefreshReset();
+					cloudBrightnessField.RefreshReset();
+					cloudAltitudeField.RefreshReset();
+					cloudScaleField.RefreshReset();
+					cloudSoftnessField.RefreshReset();
+					cloudThicknessField.RefreshReset();
+					cloudSunShadowField.RefreshReset();
+					cloudSpeedField.RefreshReset();
+					cloudDirectionField.RefreshReset();
+					cloudFadeField.RefreshReset();
+					cloudHighLayerField.RefreshReset();
+					cloud2AltitudeField.RefreshReset();
+					cloud2ScaleField.RefreshReset();
+					cloud2CoverageField.RefreshReset();
+					cloud2OpacityField.RefreshReset();
+					cloud2SpeedField.RefreshReset();
+					cloud2DirectionField.RefreshReset();
+				}
+
+				// Any manual edit means the sliders no longer match the preset, so the dropdown
+				// has to say Custom or it would be lying about the current look.
+				void MarkCloudCustom()
+				{
+					if (CurrentOptions.CloudPreset == CloudPreset.Custom) return;
+					CurrentOptions.CloudPreset = CloudPreset.Custom;
+					cloudPresetField.Value = CloudPreset.Custom;
+				}
+
+				cloudPresetField.OnChanged((s, v) =>
+				{
+					CurrentOptions.CloudPreset = v;
+					if (v == CloudPreset.Custom) return;
+					CurrentOptions.ApplyCloudPreset();
+					SyncCloudControls();
+				});
+
+				cloudCoverageField.OnChanged((s, v) =>
+				{
+					CurrentOptions.CloudCoverage = v;
+					MarkCloudCustom();
+				});
+				cloudOpacityField.OnChanged((s, v) =>
+				{
+					CurrentOptions.CloudOpacity = v;
+					MarkCloudCustom();
+				});
+				cloudBrightnessField.OnChanged((s, v) =>
+				{
+					CurrentOptions.CloudBrightness = v;
+					MarkCloudCustom();
+				});
+				cloudAltitudeField.OnChanged((s, v) =>
+				{
+					CurrentOptions.CloudAltitude = v;
+					MarkCloudCustom();
+				});
+				cloudScaleField.OnChanged((s, v) =>
+				{
+					CurrentOptions.CloudScale = v;
+					MarkCloudCustom();
+				});
+				cloudSoftnessField.OnChanged((s, v) =>
+				{
+					CurrentOptions.CloudSoftness = v;
+					MarkCloudCustom();
+				});
+				cloudThicknessField.OnChanged((s, v) =>
+				{
+					CurrentOptions.CloudThickness = v;
+					MarkCloudCustom();
+				});
+				cloudSunShadowField.OnChanged((s, v) =>
+				{
+					CurrentOptions.CloudSunShadow = v;
+					MarkCloudCustom();
+				});
+				cloudSpeedField.OnChanged((s, v) =>
+				{
+					CurrentOptions.CloudSpeed = v;
+					MarkCloudCustom();
+				});
+				cloudDirectionField.OnChanged((s, v) =>
+				{
+					CurrentOptions.CloudDirection = v;
+					MarkCloudCustom();
+				});
+				cloudFadeField.OnChanged((s, v) =>
+				{
+					CurrentOptions.CloudFadeDistance = v;
+					MarkCloudCustom();
+				});
+				cloudHighLayerField.OnChanged((s, v) =>
+				{
+					CurrentOptions.CloudSecondLayer = v;
+					MarkCloudCustom();
+				});
+				cloud2AltitudeField.OnChanged((s, v) =>
+				{
+					CurrentOptions.Cloud2Altitude = v;
+					MarkCloudCustom();
+				});
+				cloud2ScaleField.OnChanged((s, v) =>
+				{
+					CurrentOptions.Cloud2Scale = v;
+					MarkCloudCustom();
+				});
+				cloud2CoverageField.OnChanged((s, v) =>
+				{
+					CurrentOptions.Cloud2Coverage = v;
+					MarkCloudCustom();
+				});
+				cloud2OpacityField.OnChanged((s, v) =>
+				{
+					CurrentOptions.Cloud2Opacity = v;
+					MarkCloudCustom();
+				});
+				cloud2SpeedField.OnChanged((s, v) =>
+				{
+					CurrentOptions.Cloud2Speed = v;
+					MarkCloudCustom();
+				});
+				cloud2DirectionField.OnChanged((s, v) =>
+				{
+					CurrentOptions.Cloud2Direction = v;
+					MarkCloudCustom();
+				});
+
 				form.AddCollapsibleSection("Night sky", false);
 				form.AddScrub("Night sky brightness", (float)CurrentOptions.NightSkyBrightness, 0f, 3f, 0.05f, "0.00").WithReset((float)defaults.NightSkyBrightness).OnChanged((s, v) =>
 				{

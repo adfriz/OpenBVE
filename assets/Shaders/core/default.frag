@@ -145,6 +145,12 @@ layout(std140) uniform uSkyParams
 	vec4 uMoonParams; // brightness, phase, glow, enabled
 	vec4 uNightExtra; // horizon glow, moon texture, fog fade start, fog fade end
 	vec4 uNightAtmosphere; // airglow strength, unused, unused, unused
+	vec4 uClouds; // mode, coverage, opacity, softness
+	vec4 uCloudsSun; // sun shadow, brightness, fade distance, elapsed seconds
+	vec4 uCloudsMotion; // altitude, scale, speed, direction
+	vec4 uCloudsCamera; // camera x and z in renderer space, parallax thickness, moonlight
+	vec4 uCloudsSecond; // high layer enabled, altitude, scale, coverage
+	vec4 uCloudsThird; // high layer opacity, speed, direction, unused
 };
 uniform int uAerialEnabled;
 uniform vec3 uAerialCameraPos;

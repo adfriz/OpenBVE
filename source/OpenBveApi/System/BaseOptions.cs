@@ -17,6 +17,32 @@ namespace OpenBveApi
 		Cinematic
 	}
 
+	/// <summary>Cloud rendering mode used by the realistic sky. Every mode is switchable at runtime.</summary>
+	public enum CloudMode
+	{
+		/// <summary>No clouds.</summary>
+		Off,
+		/// <summary>Panning two-dimensional layer projected onto a virtual plane at the cloud altitude.</summary>
+		Clouds2D
+	}
+
+	/// <summary>Coarse cloud looks. A preset writes every look parameter; editing a slider afterwards switches back to Custom.</summary>
+	public enum CloudPreset
+	{
+		/// <summary>Whatever the sliders currently say. Never applied automatically.</summary>
+		Custom,
+		/// <summary>Almost clear with a few small clouds.</summary>
+		Clear,
+		/// <summary>Small scattered cumulus on a blue sky.</summary>
+		Scattered,
+		/// <summary>Half covered with a high cirrus deck above.</summary>
+		Broken,
+		/// <summary>Full flat grey lid.</summary>
+		Overcast,
+		/// <summary>Very dense, dark and fast moving.</summary>
+		Storm
+	}
+
 	/// <summary>Defines the base shared options to be passed to the Renderer etc.</summary>
 	public abstract class BaseOptions
 	{
@@ -218,6 +244,123 @@ namespace OpenBveApi
 		public double MilkyWayElevation = 65.3;
 		/// <summary>Width multiplier of the Milky Way band; 1 is the calibrated width.</summary>
 		public double MilkyWayWidth = 1.0;
+
+		// Cloud layer. Every value is read straight from the options block each frame, so
+		// switching mode or dragging a slider takes effect on the next rendered frame.
+		/// <summary>Cloud rendering mode. Off until the user asks for clouds.</summary>
+		public CloudMode CloudMode = CloudMode.Off;
+		/// <summary>Coarse look preset. The sliders below are the fine controls.</summary>
+		public CloudPreset CloudPreset = CloudPreset.Custom;
+		/// <summary>Fraction of the sky the layer covers; 0 is clear, 1 is overcast.</summary>
+		public double CloudCoverage = 0.50;
+		/// <summary>Opacity multiplier of the layer.</summary>
+		public double CloudOpacity = 0.85;
+		/// <summary>Altitude of the cloud layer above the camera origin, in metres.</summary>
+		public double CloudAltitude = 1800.0;
+		/// <summary>World size of one noise tile, in metres. Larger means bigger cloud shapes.</summary>
+		public double CloudScale = 3500.0;
+		/// <summary>Width of the coverage threshold; higher gives wispier edges.</summary>
+		public double CloudSoftness = 0.12;
+		/// <summary>Parallax depth of the layer, in metres. 0 makes it a flat sheet.</summary>
+		public double CloudThickness = 500.0;
+		/// <summary>Strength of the sun-direction shading across the layer.</summary>
+		public double CloudSunShadow = 0.6;
+		/// <summary>Drift speed of the layer, in metres per second.</summary>
+		public double CloudSpeed = 12.0;
+		/// <summary>Drift direction of the layer, in degrees.</summary>
+		public double CloudDirection = 35.0;
+		/// <summary>Distance at which the layer fades out, in metres. 0 disables the fade.</summary>
+		public double CloudFadeDistance = 45000.0;
+		/// <summary>Brightness multiplier of the layer relative to the sky.</summary>
+		public double CloudBrightness = 1.0;
+		/// <summary>Add a second, higher cloud layer above the first.</summary>
+		public bool CloudSecondLayer = false;
+		/// <summary>Altitude of the high layer above the camera origin, in metres.</summary>
+		public double Cloud2Altitude = 6500.0;
+		/// <summary>World size of one noise tile for the high layer, in metres.</summary>
+		public double Cloud2Scale = 11000.0;
+		/// <summary>Fraction of the sky the high layer covers.</summary>
+		public double Cloud2Coverage = 0.30;
+		/// <summary>Opacity multiplier of the high layer.</summary>
+		public double Cloud2Opacity = 0.55;
+		/// <summary>Drift speed of the high layer, in metres per second.</summary>
+		public double Cloud2Speed = 30.0;
+		/// <summary>Drift direction of the high layer, in degrees.</summary>
+		public double Cloud2Direction = 70.0;
+
+		/// <summary>Writes every cloud look parameter for the selected preset. Does nothing for Custom.</summary>
+		public void ApplyCloudPreset()
+		{
+			switch (CloudPreset)
+			{
+				case CloudPreset.Clear:
+					CloudCoverage = 0.10;
+					CloudOpacity = 0.75;
+					CloudSoftness = 0.13;
+					CloudThickness = 400.0;
+					CloudBrightness = 1.0;
+					CloudSunShadow = 0.60;
+					CloudAltitude = 1800.0;
+					CloudScale = 2600.0;
+					CloudSpeed = 10.0;
+					CloudSecondLayer = false;
+					break;
+				case CloudPreset.Scattered:
+					CloudCoverage = 0.30;
+					CloudOpacity = 0.90;
+					CloudSoftness = 0.14;
+					CloudThickness = 450.0;
+					CloudBrightness = 1.0;
+					CloudSunShadow = 0.65;
+					CloudAltitude = 1800.0;
+					CloudScale = 3500.0;
+					CloudSpeed = 12.0;
+					CloudSecondLayer = false;
+					break;
+				case CloudPreset.Broken:
+					CloudCoverage = 0.52;
+					CloudOpacity = 0.94;
+					CloudSoftness = 0.16;
+					CloudThickness = 600.0;
+					CloudBrightness = 1.0;
+					CloudSunShadow = 0.70;
+					CloudAltitude = 2000.0;
+					CloudScale = 5000.0;
+					Cloud2Altitude = 7000.0;
+					Cloud2Scale = 11000.0;
+					Cloud2Coverage = 0.28;
+					Cloud2Opacity = 0.45;
+					CloudSpeed = 15.0;
+					CloudSecondLayer = true;
+					break;
+				case CloudPreset.Overcast:
+					CloudCoverage = 0.97;
+					CloudOpacity = 1.0;
+					CloudSoftness = 0.06;
+					CloudThickness = 900.0;
+					// A full lid blocks the sun, so the deck itself has to come down in
+					// brightness or it reads as snow rather than cloud.
+					CloudBrightness = 0.62;
+					CloudSunShadow = 0.35;
+					CloudAltitude = 1600.0;
+					CloudScale = 11000.0;
+					CloudSpeed = 18.0;
+					CloudSecondLayer = false;
+					break;
+				case CloudPreset.Storm:
+					CloudCoverage = 1.0;
+					CloudOpacity = 1.0;
+					CloudSoftness = 0.05;
+					CloudThickness = 1400.0;
+					CloudBrightness = 0.38;
+					CloudSunShadow = 0.22;
+					CloudAltitude = 1200.0;
+					CloudScale = 15000.0;
+					CloudSpeed = 40.0;
+					CloudSecondLayer = false;
+					break;
+			}
+		}
 
 		/// <summary>Applies a coarse Milky Way look without moving the band's position.</summary>
 		public void ApplyMilkyWayPreset()

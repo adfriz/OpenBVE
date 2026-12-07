@@ -55,6 +55,26 @@ namespace Formats.OpenBve
 			builder.AppendLine("nighthorizonglow = " + options.NightHorizonGlow.ToString(culture));
 			builder.AppendLine("fogsunfadestart = " + options.FogSunFadeStart.ToString(culture));
 			builder.AppendLine("fogsunfadeend = " + options.FogSunFadeEnd.ToString(culture));
+			builder.AppendLine("cloudmode = " + ((int)options.CloudMode).ToString(culture));
+			builder.AppendLine("cloudpreset = " + ((int)options.CloudPreset).ToString(culture));
+			builder.AppendLine("cloudcoverage = " + options.CloudCoverage.ToString(culture));
+			builder.AppendLine("cloudopacity = " + options.CloudOpacity.ToString(culture));
+			builder.AppendLine("cloudaltitude = " + options.CloudAltitude.ToString(culture));
+			builder.AppendLine("cloudscale = " + options.CloudScale.ToString(culture));
+			builder.AppendLine("cloudsoftness = " + options.CloudSoftness.ToString(culture));
+			builder.AppendLine("cloudthickness = " + options.CloudThickness.ToString(culture));
+			builder.AppendLine("cloudsunshadow = " + options.CloudSunShadow.ToString(culture));
+			builder.AppendLine("cloudspeed = " + options.CloudSpeed.ToString(culture));
+			builder.AppendLine("clouddirection = " + options.CloudDirection.ToString(culture));
+			builder.AppendLine("cloudfadedistance = " + options.CloudFadeDistance.ToString(culture));
+			builder.AppendLine("cloudbrightness = " + options.CloudBrightness.ToString(culture));
+			builder.AppendLine("cloudsecondlayer = " + (options.CloudSecondLayer ? "true" : "false"));
+			builder.AppendLine("cloud2altitude = " + options.Cloud2Altitude.ToString(culture));
+			builder.AppendLine("cloud2scale = " + options.Cloud2Scale.ToString(culture));
+			builder.AppendLine("cloud2coverage = " + options.Cloud2Coverage.ToString(culture));
+			builder.AppendLine("cloud2opacity = " + options.Cloud2Opacity.ToString(culture));
+			builder.AppendLine("cloud2speed = " + options.Cloud2Speed.ToString(culture));
+			builder.AppendLine("cloud2direction = " + options.Cloud2Direction.ToString(culture));
 		}
 
 		public static void Load<T1>(Block<T1, OptionsKey> block, BaseOptions options) where T1 : struct, System.Enum
@@ -122,6 +142,42 @@ namespace Formats.OpenBve
 			block.TryGetValue(OptionsKey.NightHorizonGlow, ref options.NightHorizonGlow, NumberRange.Any);
 			block.TryGetValue(OptionsKey.FogSunFadeStart, ref options.FogSunFadeStart, NumberRange.Any);
 			block.TryGetValue(OptionsKey.FogSunFadeEnd, ref options.FogSunFadeEnd, NumberRange.Any);
+			if (block.GetValue(OptionsKey.CloudMode, out int cloudMode))
+			{
+				// Clamp to the defined members: a file from a newer build must not leave the
+				// renderer on a mode this build cannot draw.
+				options.CloudMode = (CloudMode)System.Math.Max(0,
+					System.Math.Min((int)CloudMode.Clouds2D, cloudMode));
+			}
+			// Preset first, then the explicit sliders below can still override it. A file
+			// that stored Custom skips this and keeps whatever the sliders say.
+			if (block.GetValue(OptionsKey.CloudPreset, out int cloudPreset))
+			{
+				options.CloudPreset = (CloudPreset)System.Math.Max(0,
+					System.Math.Min((int)CloudPreset.Storm, cloudPreset));
+				options.ApplyCloudPreset();
+			}
+			block.TryGetValue(OptionsKey.CloudCoverage, ref options.CloudCoverage, NumberRange.Any);
+			block.TryGetValue(OptionsKey.CloudOpacity, ref options.CloudOpacity, NumberRange.Any);
+			block.TryGetValue(OptionsKey.CloudAltitude, ref options.CloudAltitude, NumberRange.Any);
+			block.TryGetValue(OptionsKey.CloudScale, ref options.CloudScale, NumberRange.Any);
+			block.TryGetValue(OptionsKey.CloudSoftness, ref options.CloudSoftness, NumberRange.Any);
+			block.TryGetValue(OptionsKey.CloudThickness, ref options.CloudThickness, NumberRange.Any);
+			block.TryGetValue(OptionsKey.CloudSunShadow, ref options.CloudSunShadow, NumberRange.Any);
+			block.TryGetValue(OptionsKey.CloudSpeed, ref options.CloudSpeed, NumberRange.Any);
+			block.TryGetValue(OptionsKey.CloudDirection, ref options.CloudDirection, NumberRange.Any);
+			block.TryGetValue(OptionsKey.CloudFadeDistance, ref options.CloudFadeDistance, NumberRange.Any);
+			block.TryGetValue(OptionsKey.CloudBrightness, ref options.CloudBrightness, NumberRange.Any);
+			if (block.GetValue(OptionsKey.CloudSecondLayer, out bool cloudSecond))
+			{
+				options.CloudSecondLayer = cloudSecond;
+			}
+			block.TryGetValue(OptionsKey.Cloud2Altitude, ref options.Cloud2Altitude, NumberRange.Any);
+			block.TryGetValue(OptionsKey.Cloud2Scale, ref options.Cloud2Scale, NumberRange.Any);
+			block.TryGetValue(OptionsKey.Cloud2Coverage, ref options.Cloud2Coverage, NumberRange.Any);
+			block.TryGetValue(OptionsKey.Cloud2Opacity, ref options.Cloud2Opacity, NumberRange.Any);
+			block.TryGetValue(OptionsKey.Cloud2Speed, ref options.Cloud2Speed, NumberRange.Any);
+			block.TryGetValue(OptionsKey.Cloud2Direction, ref options.Cloud2Direction, NumberRange.Any);
 
 			options.SunDiscDiameter = Clamp(options.SunDiscDiameter, 0.05, 5.0, 0.5357);
 			options.SunDiscBrightness = Clamp(options.SunDiscBrightness, 0.0, 3.0, 1.0);
@@ -172,6 +228,23 @@ namespace Formats.OpenBve
 			{
 				options.FogSunFadeEnd = options.FogSunFadeStart + 1.0;
 			}
+			options.CloudCoverage = Clamp(options.CloudCoverage, 0.0, 1.0, 0.50);
+			options.CloudOpacity = Clamp(options.CloudOpacity, 0.0, 1.0, 0.85);
+			options.CloudAltitude = Clamp(options.CloudAltitude, 100.0, 12000.0, 1800.0);
+			options.CloudScale = Clamp(options.CloudScale, 300.0, 60000.0, 3500.0);
+			options.CloudSoftness = Clamp(options.CloudSoftness, 0.02, 0.6, 0.12);
+			options.CloudThickness = Clamp(options.CloudThickness, 0.0, 3000.0, 500.0);
+			options.CloudSunShadow = Clamp(options.CloudSunShadow, 0.0, 2.0, 0.6);
+			options.CloudSpeed = Clamp(options.CloudSpeed, 0.0, 200.0, 12.0);
+			options.CloudDirection = Clamp(options.CloudDirection, -180.0, 180.0, 35.0);
+			options.CloudFadeDistance = Clamp(options.CloudFadeDistance, 0.0, 200000.0, 45000.0);
+			options.CloudBrightness = Clamp(options.CloudBrightness, 0.0, 4.0, 1.0);
+			options.Cloud2Altitude = Clamp(options.Cloud2Altitude, 100.0, 12000.0, 6500.0);
+			options.Cloud2Scale = Clamp(options.Cloud2Scale, 300.0, 60000.0, 11000.0);
+			options.Cloud2Coverage = Clamp(options.Cloud2Coverage, 0.0, 1.0, 0.30);
+			options.Cloud2Opacity = Clamp(options.Cloud2Opacity, 0.0, 1.0, 0.55);
+			options.Cloud2Speed = Clamp(options.Cloud2Speed, 0.0, 200.0, 30.0);
+			options.Cloud2Direction = Clamp(options.Cloud2Direction, -180.0, 180.0, 70.0);
 		}
 
 		private static double Clamp(double value, double min, double max, double fallback)

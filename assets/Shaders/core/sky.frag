@@ -8,6 +8,7 @@ uniform sampler2DArray uSkyLut;
 uniform sampler3D uToneMapLut;
 uniform sampler2D uMoonTexture; // equirectangular lunar albedo, unit 14
 uniform sampler2D uGalaxyTexture; // downscaled NASA Milky Way panorama, unit 13
+uniform sampler2D uCloudTexture; // seamless RGBA cloud noise, unit 12
 
 layout(std140) uniform uSkyParams
 {
@@ -27,6 +28,12 @@ layout(std140) uniform uSkyParams
 	vec4 uMoonParams; // brightness, phase, glow, enabled
 	vec4 uNightExtra; // horizon glow, moon texture, fog fade start, fog fade end
 	vec4 uNightAtmosphere; // airglow strength, Milky Way pole azimuth, Milky Way pole elevation, Milky Way width
+	vec4 uClouds; // mode, coverage, opacity, softness
+	vec4 uCloudsSun; // sun shadow, brightness, fade distance, elapsed seconds
+	vec4 uCloudsMotion; // altitude, scale, speed, direction
+	vec4 uCloudsCamera; // camera x and z in renderer space, parallax thickness, moonlight
+	vec4 uCloudsSecond; // high layer enabled, altitude, scale, coverage
+	vec4 uCloudsThird; // high layer opacity, speed, direction, unused
 };
 
 const float PI = 3.14159265358979323846;
@@ -241,6 +248,155 @@ vec3 HeightFogInscatter(vec3 dir, vec3 sunDir)
 	return sky * uHeightFogSun.z + sunTint * glow;
 }
 
+/// One 2D cloud layer. The view ray is intersected with a plane at the layer altitude
+/// and the hit point drives a seamless noise texture. A dome-only projection would be
+/// marginally cheaper, but it would not parallax as the camera moves along a route, and
+/// the intersection is a single divide.
+/// Returns premultiplied colour: rgb already scaled by alpha.
+vec4 CloudLayer(vec3 dir, vec3 sunDir, float night, float altitude, float scale,
+	float coverage, float opacity, float speed, float direction)
+{
+	if (coverage <= 0.0 || opacity <= 0.0) return vec4(0.0);
+
+	// Two distances. The fade needs the true plane distance so repetition still dies
+	// before the horizon, but the sampling must not use it: a plane projection scales
+	// with 1/dir.y, which at 10 degrees elevation magnifies the noise tenfold and smears
+	// the clouds into horizontal taffy. 1/sqrt(dir.y) is a compressed dome projection,
+	// 3x less stretch at that elevation, and it keeps the shapes round.
+	float planeDistance = max(altitude, 1.0) / max(dir.y, 0.004);
+	float sampleDistance = max(altitude, 1.0) * inversesqrt(max(dir.y, 0.004));
+
+	// Fade the layer out well before the tiling becomes visible. Without this the
+	// horizon shows a hard band where the texture repeats at grazing angles.
+	float fade = 1.0;
+	if (uCloudsSun.z > 0.0)
+	{
+		fade = 1.0 - smoothstep(uCloudsSun.z * 0.55, uCloudsSun.z, planeDistance);
+		if (fade <= 0.0) return vec4(0.0);
+	}
+
+	// The eye position is passed in the UBO rather than extracted from uView. OpenBVE
+	// uses a row-vector convention, so the row-major upload lands in std140 as the
+	// correct column-vector matrix and uView[3].xyz is the translation; extracting it
+	// would work. Two floats in the block are simply cheaper and unambiguous.
+	vec2 hit = uCloudsCamera.xy + dir.xz * sampleDistance;
+
+	vec2 wind = vec2(cos(direction), sin(direction)) * speed * uCloudsSun.w;
+	float invScale = 1.0 / max(scale, 100.0);
+	vec2 uv = (hit + wind) * invScale;
+
+	// Parallax: offset the lookup along the view ray by a sampled height, then resample
+	// at the shifted position. One tap buys the layer visible thickness, so it stops
+	// reading as a decal painted on a plane.
+	float height = texture(uCloudTexture, uv).r;
+	uv += dir.xz * (height * uCloudsCamera.z * invScale);
+
+	float cut = 1.0 - clamp(coverage, 0.0, 1.0);
+	float fuzz = max(uClouds.w, 0.005);
+
+	// Three decorrelated samples at different scales. One threshold produces isolated
+	// flat puffs; the lower deck bleeding into the one above is what creates a layered
+	// interior and breaks the visible tiling. The parallaxed height doubles as the base
+	// deck, which is close enough at a few percent of a tile.
+	float n1 = texture(uCloudTexture, uv * 1.73 + vec2(0.41, 0.17)).r;
+	float n2 = texture(uCloudTexture, uv * 2.91 + vec2(0.73, 0.55)).r;
+
+	float d0 = smoothstep(cut - fuzz, cut + fuzz, height);
+	float d1 = smoothstep(cut - fuzz, cut + fuzz, n1 + d0 * 0.25);
+	float d2 = smoothstep(cut - fuzz, cut + fuzz, n2 + d1 * 0.45);
+
+	// Weighted, not summed. Summing three saturated thresholds clamps to 1 across most
+	// of a cloud, which flattens the interior and leaves the coverage edge as a visible
+	// contour line.
+	float density = d0 * 0.58 + d1 * 0.28 + d2 * 0.14;
+	density *= smoothstep(0.0, 0.05, dir.y);
+	if (density <= 0.0) return vec4(0.0);
+
+	// Two taps toward the light estimate how much cloud sits between this point and
+	// the sun. Far cheaper than a march and enough for a directional gradient.
+	vec2 flatLight = sunDir.xz;
+	float flatLength = length(flatLight);
+	flatLight = flatLength > 1e-4 ? flatLight / flatLength : vec2(1.0, 0.0);
+	float nearDensity = texture(uCloudTexture, uv + flatLight * 0.02).r;
+	float farDensity = texture(uCloudTexture, uv + flatLight * 0.09).r;
+	float occlusion = clamp((farDensity - nearDensity) * 1.8 + farDensity * 0.3, 0.0, 1.0);
+	float lit = clamp(1.0 - occlusion * uCloudsSun.x, 0.0, 1.0);
+
+	vec3 lightDir = night > 0.5 ? normalize(uMoonDir.xyz) : sunDir;
+	// The disc keeps its brightness and only changes colour, so the layer does the
+	// same: normalise the extinction and let the hue carry the sunset.
+	vec3 transmittance = max(uSunTransmittance.rgb, vec3(1e-5));
+	float luminance = max(dot(transmittance, vec3(0.2126, 0.7152, 0.0722)), 1e-5);
+	vec3 sunColour = min(transmittance / luminance, vec3(3.0));
+	// The moon is a very dim source compared with the sun: the disc is bright, the light
+	// it casts is not. Scaling by the moonlight slider and the phase keeps a full moon
+	// readable without turning the deck into a daylight cloud at midnight.
+	float moonLight = max(uCloudsCamera.w, 0.0);
+	float moonPhase = pow(1.0 - clamp(uMoonParams.y, 0.0, 1.0), 2.0);
+	vec3 moonColour = vec3(0.62, 0.70, 0.92) * (0.06 * moonLight * moonPhase);
+	vec3 lightColour = mix(sunColour, moonColour, night);
+
+	// Lit from above by the sky, so sample the zenith rather than the view direction.
+	// Below astronomical twilight the LUT is out of range, so use the night gradient.
+	vec3 dayAmbient = SampleSkyLut(vec3(0.0, 1.0, 0.0), sunDir) * 0.35;
+	vec3 nightAmbient = vec3(0.030, 0.037, 0.055) * (1.0 + uNightAtmosphere.x) * uSkyTuning.x;
+	vec3 ambient = mix(dayAmbient, nightAmbient, night);
+
+	// Vertical ramp by deck: the base sits in its own shadow, the top catches the sun.
+	// Without this the layer is one flat value and reads as painted cotton wool.
+	// Desaturate toward the light's own luminance rather than toward white. A normalised
+	// sunset transmittance is a deep orange, and mixing toward white brightened it, which
+	// at night turned a 0.05 moonlight into a 0.47 cloud.
+	float lightLuminance = dot(lightColour, vec3(0.2126, 0.7152, 0.0722));
+	vec3 litTint = mix(lightColour, vec3(lightLuminance), 0.45);
+	vec3 shade0 = mix(ambient, litTint, 0.30);
+	vec3 shade1 = mix(ambient, litTint, 0.70);
+	vec3 shade2 = litTint;
+	float weightSum = max(d0 + d1 + d2, 1e-3);
+	vec3 colour = (shade0 * d0 + shade1 * d1 + shade2 * d2) / weightSum;
+
+	// Directional shading across the puff: the far side of a cloud is in its own
+	// shadow even when the deck as a whole is lit.
+	colour = mix(colour * 0.60, colour, lit);
+
+	// Beer's law through the deck. Grazing rays pass through far more cloud than
+	// vertical ones, so the layer darkens toward the horizon. This is what makes it
+	// read as volume instead of a flat sheet, and it hides the tile edge.
+	float grazing = exp(-2.2 * (1.0 - density * clamp(dir.y, 0.0, 1.0)));
+	colour *= mix(0.40, 1.0, grazing);
+	colour *= uCloudsSun.y;
+
+	// Forward scatter: thin edges toward the light pick up a silver lining.
+	float forward = pow(max(dot(dir, lightDir), 0.0), 8.0);
+	colour += lightColour * forward * (1.0 - density) * 0.6;
+
+	float alpha = clamp(density * opacity * fade, 0.0, 1.0);
+	return vec4(colour * alpha, alpha);
+}
+
+/// The 2D cloud stack. The optional high layer is composited first because it sits
+/// above the low layer, so the low layer has to occlude it.
+vec4 Clouds2D(vec3 dir, vec3 sunDir, float night)
+{
+	if (uClouds.x < 0.5) return vec4(0.0);
+	// Below the horizon there is no plane to hit, and the projection explodes as the
+	// ray approaches it. The layers stop a little above the horizon line instead.
+	if (dir.y <= 0.003) return vec4(0.0);
+
+	vec4 result = vec4(0.0);
+	if (uCloudsSecond.x > 0.5)
+	{
+		result = CloudLayer(dir, sunDir, night, uCloudsSecond.y, uCloudsSecond.z,
+			uCloudsSecond.w, uCloudsThird.x, uCloudsThird.y, uCloudsThird.z);
+	}
+
+	vec4 low = CloudLayer(dir, sunDir, night, uCloudsMotion.x, uCloudsMotion.y,
+		uClouds.y, uClouds.z, uCloudsMotion.z, uCloudsMotion.w);
+
+	// Premultiplied "low over high".
+	return low + result * (1.0 - low.a);
+}
+
 void main()
 {
 	vec3 dir = normalize(vDirection);
@@ -305,6 +461,17 @@ void main()
 		radiance = mix(radiance, nightSky, night);
 	}
 
+	// Cloud layer. Composited before the height fog so the fog sits in front of the
+	// clouds, which is the physical order: fog is between the camera and the layer.
+	vec4 clouds = Clouds2D(dir, sunDir, night);
+	// The sun disc is drawn after everything, but it is at infinity and therefore behind
+	// the deck. Keep the transmittance so it can be occluded below.
+	float cloudTransmittance = 1.0 - clouds.a;
+	if (clouds.a > 0.0)
+	{
+		radiance = radiance * cloudTransmittance + clouds.rgb;
+	}
+
 	// Height fog. For upward rays integrate a long path; for downward rays stop at the
 	// nominal ground. Same lighting as the geometry pass, so the horizon boundary dissolves.
 	if (uHeightFogSun.w > 0.5)
@@ -338,7 +505,8 @@ void main()
 			// fall through the epsilon in the normalisation above and come out white.
 			float aboveHorizon = smoothstep(-0.004, 0.008, dir.y);
 			float sunVisible = smoothstep(-0.005, 0.02, sunDir.y);
-			radiance += vec3(1.0, 0.98, 0.94) * limb * sunTint * aboveHorizon * sunVisible * uSkyTuning.z;
+			radiance += vec3(1.0, 0.98, 0.94) * limb * sunTint * aboveHorizon * sunVisible *
+				uSkyTuning.z * cloudTransmittance;
 		}
 	}
 
