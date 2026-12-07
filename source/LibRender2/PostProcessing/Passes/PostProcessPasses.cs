@@ -16,12 +16,73 @@ namespace LibRender2.PostProcessing.Passes
 		private FullScreenTriangle quad;
 		private float exposure = 1.0f;
 
+		private int lutTexture;
+		private ToneMappingOperator cachedOperator = (ToneMappingOperator)(-1);
+		private ToneMappingLook cachedLook = (ToneMappingLook)(-1);
+		private bool lutValid;
+
 		public override string Name => "ToneMap";
 
 		public float Exposure
 		{
 			get { return exposure; }
 			set { exposure = Math.Max(0.01f, value); }
+		}
+
+		/// <summary>
+		/// Re-uploads the display cube when the operator or look changes. The cubes are
+		/// 33^3 RGB16, about 210 KB each, so this is cheap enough to do on selection
+		/// rather than keeping one texture per combination resident.
+		/// </summary>
+		private void EnsureLut(BaseRenderer renderer)
+		{
+			ToneMappingOperator op = renderer.currentOptions.ToneMapOperator;
+			ToneMappingLook look = ToneMapping.SanitizeLook(op, renderer.currentOptions.ToneMapLook);
+			if (op == cachedOperator && look == cachedLook)
+			{
+				return;
+			}
+			cachedOperator = op;
+			cachedLook = look;
+			lutValid = false;
+
+			if (!ToneMapping.UsesBakedLut(op))
+			{
+				return;
+			}
+
+			string folder = renderer.fileSystem == null ? null : renderer.fileSystem.GetDataFolder("Environments");
+			if (!ToneMapLuts.EnsureLoaded(folder, message => renderer.fileSystem?.AppendToLogFile(message)))
+			{
+				return;
+			}
+
+			if (lutTexture == 0)
+			{
+				lutTexture = GL.GenTexture();
+				GL.BindTexture(TextureTarget.Texture3D, lutTexture);
+				ToneMapLuts.Allocate();
+			}
+			else
+			{
+				GL.BindTexture(TextureTarget.Texture3D, lutTexture);
+			}
+			lutValid = ToneMapLuts.UploadSelection(op, look);
+			TextureBinder.ResetActiveUnit();
+		}
+
+		private void BindLut(int unit)
+		{
+			if (TextureBinder.DirectStateAccess)
+			{
+				GL.BindTextureUnit(unit, lutTexture);
+			}
+			else
+			{
+				GL.ActiveTexture((TextureUnit)((int)TextureUnit.Texture0 + unit));
+				GL.BindTexture(TextureTarget.Texture3D, lutTexture);
+				TextureBinder.ResetActiveUnit();
+			}
 		}
 
 		public override void Execute(BaseRenderer renderer, RenderTarget source)
@@ -31,9 +92,15 @@ namespace LibRender2.PostProcessing.Passes
 				material = new PostMaterial(renderer, "post_tonemap");
 				quad = new FullScreenTriangle();
 			}
+			EnsureLut(renderer);
 			material.Activate(source.ColorTexture, 0.0f, exposure);
 			material.SetInt("uToneMapOperator", (int)renderer.currentOptions.ToneMapOperator);
-			material.SetFloat("uToneMapContrast", ToneMapping.ContrastValue(renderer.currentOptions.ToneMapContrast));
+			material.SetInt("uToneMapUseLut", lutValid ? 1 : 0);
+			material.SetInt("uToneMapLut", 1);
+			if (lutValid)
+			{
+				BindLut(1);
+			}
 			quad.Draw();
 		}
 
@@ -43,6 +110,11 @@ namespace LibRender2.PostProcessing.Passes
 			material = null;
 			quad?.Dispose();
 			quad = null;
+			if (lutTexture != 0)
+			{
+				GL.DeleteTexture(lutTexture);
+				lutTexture = 0;
+			}
 		}
 	}
 

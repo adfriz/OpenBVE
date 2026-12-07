@@ -153,8 +153,11 @@ namespace OpenBveApi
 		public bool UseSkyAmbientLight = false;
 		/// <summary>Display transform used by both the in-shader scene path and the HDR compositor tone map.</summary>
 		public ToneMappingOperator ToneMapOperator = ToneMappingOperator.ACES;
-		/// <summary>View look applied before the display transform (Blender-style Low/Medium/High contrast).</summary>
-		public ToneMappingContrast ToneMapContrast = ToneMappingContrast.Medium;
+		/// <summary>
+		/// Blender view look for the selected operator. Not every look applies to every
+		/// operator; see ToneMapping.AvailableLooks. Resolved with ToneMapping.SanitizeLook.
+		/// </summary>
+		public ToneMappingLook ToneMapLook = ToneMappingLook.None;
 
 		// Physical sky and atmosphere tunings. These are runtime values, unlike the baked
 		// scattering tables, so they can be adjusted live from the GL options menu.

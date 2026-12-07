@@ -518,7 +518,7 @@ namespace OpenBve {
 			checkboxRealisticSky.Checked = Interface.CurrentOptions.RealisticSky;
 			checkboxSkyAmbient.Checked = Interface.CurrentOptions.UseSkyAmbientLight;
 			comboboxToneMap.SelectedIndex = (int)Interface.CurrentOptions.ToneMapOperator;
-			comboboxToneMapLook.SelectedIndex = (int)Interface.CurrentOptions.ToneMapContrast;
+			RefreshToneMapLooks();
 			// Upscaler
 			// Setting the mode combobox populates the quality list with the
 			// vendor-recommended presets of the selected upscaler and syncs the
@@ -1406,9 +1406,9 @@ namespace OpenBve {
 			{
 				Interface.CurrentOptions.ToneMapOperator = (ToneMappingOperator)comboboxToneMap.SelectedIndex;
 			}
-			if (comboboxToneMapLook.SelectedIndex >= 0)
+			if (comboboxToneMapLook.SelectedIndex >= 0 && comboboxToneMapLook.SelectedIndex < toneMapLookList.Length)
 			{
-				Interface.CurrentOptions.ToneMapContrast = (ToneMappingContrast)comboboxToneMapLook.SelectedIndex;
+				Interface.CurrentOptions.ToneMapLook = toneMapLookList[comboboxToneMapLook.SelectedIndex];
 			}
 			// Upscaler
 			if (comboboxUpscaler.SelectedIndex >= 0)

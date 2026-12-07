@@ -149,14 +149,56 @@ namespace OpenBve {
 			Interface.CurrentOptions.UseSkyAmbientLight = checkboxSkyAmbient.Checked;
 		}
 
+		/// <summary>Looks currently offered in the dropdown, parallel to its items.</summary>
+		private ToneMappingLook[] toneMapLookList = new ToneMappingLook[0];
+
+		/// <summary>
+		/// Refills the look dropdown for the selected operator. AgX offers nine looks, Filmic
+		/// seven, the ACES family only a gamut compressor, and the closed-form operators none,
+		/// so a static item list cannot be right for all of them.
+		/// </summary>
+		private void RefreshToneMapLooks()
+		{
+			ToneMappingLook[] looks = ToneMapping.AvailableLooks(Interface.CurrentOptions.ToneMapOperator);
+			toneMapLookList = looks;
+			comboboxToneMapLook.BeginUpdate();
+			comboboxToneMapLook.Items.Clear();
+			foreach (ToneMappingLook look in looks)
+			{
+				comboboxToneMapLook.Items.Add(ToneMapping.LookName(look));
+			}
+			comboboxToneMapLook.EndUpdate();
+
+			int index = 0;
+			for (int i = 0; i < looks.Length; i++)
+			{
+				if (looks[i] == Interface.CurrentOptions.ToneMapLook)
+				{
+					index = i;
+					break;
+				}
+			}
+			comboboxToneMapLook.SelectedIndex = index;
+			Interface.CurrentOptions.ToneMapLook = looks[index];
+		}
+
 		private void comboboxToneMap_SelectedIndexChanged(object sender, EventArgs e)
 		{
+			if (comboboxToneMap.SelectedIndex < 0)
+			{
+				return;
+			}
 			Interface.CurrentOptions.ToneMapOperator = (ToneMappingOperator)comboboxToneMap.SelectedIndex;
+			RefreshToneMapLooks();
 		}
 
 		private void comboboxToneMapLook_SelectedIndexChanged(object sender, EventArgs e)
 		{
-			Interface.CurrentOptions.ToneMapContrast = (ToneMappingContrast)comboboxToneMapLook.SelectedIndex;
+			if (comboboxToneMapLook.SelectedIndex < 0 || comboboxToneMapLook.SelectedIndex >= toneMapLookList.Length)
+			{
+				return;
+			}
+			Interface.CurrentOptions.ToneMapLook = toneMapLookList[comboboxToneMapLook.SelectedIndex];
 		}
 
 		

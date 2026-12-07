@@ -10,13 +10,17 @@ uniform sampler2D uMoonTexture; // equirectangular lunar albedo, unit 14
 uniform sampler2D uGalaxyTexture; // downscaled NASA Milky Way panorama, unit 13
 uniform sampler2D uCloudTexture; // seamless RGBA cloud noise, unit 12
 
+// Shared with the post pass: the same LUT shaper and the same sRGB encode, so the
+// self tone map path cannot drift away from the compositor's.
+#include "tonemap/display.glsl"
+
 layout(std140) uniform uSkyParams
 {
 	mat4 uProjection;
 	mat4 uView;
 	vec4 uSunDir;  // xyz direction, w angular diameter
 	vec4 uSlices;  // slice0, slice1, blend, unused
-	vec4 uToneMap; // operator, contrast, selfToneMap flag, exposure
+	vec4 uToneMap; // operator, baked LUT available, selfToneMap flag, exposure
 	vec4 uSunTransmittance; // rgb extinction toward the sun, w unused
 	vec4 uHeightFog; // density, scale height, camera height, start distance
 	vec4 uHeightFogSun; // glow exponent, glow strength, inscatter contribution, enabled
@@ -559,8 +563,28 @@ void main()
 
 	// SDR has no compositor tone map: one precomputed LUT fetch does the display
 	// transform. Internal HDR leaves the radiance linear for the compositor pass.
-	vec3 toneUv = clamp(log2(1.0 + max(radiance * uToneMap.w, vec3(0.0))) / 9.9657843, 0.0, 1.0);
-	vec3 displayColor = uToneMap.z > 0.5 ? texture(uToneMapLut, toneUv).rgb : radiance;
+	vec3 displayColor = radiance;
+	if (uToneMap.z > 0.5)
+	{
+		// The compositor is off, so this shader is the display transform. Same LUT and
+		// the same operators as the post pass; encoded here because the target is 8-bit.
+		vec3 exposed = max(radiance * uToneMap.w, vec3(0.0));
+		int op = int(uToneMap.x + 0.5);
+		vec3 mapped;
+		if (uToneMap.y > 0.5)
+		{
+			mapped = texture(uToneMapLut, ToneMapLutUv(exposed)).rgb;
+		}
+		else if (op == TONEMAP_PBR_NEUTRAL)
+		{
+			mapped = ToneMapPbrNeutral(exposed);
+		}
+		else
+		{
+			mapped = ToneMapStandard(exposed);
+		}
+		displayColor = EncodeSrgb(mapped);
+	}
 	// One LSB of display-space dither breaks up the dark blue halo's 8-bit contours.
 	displayColor += (Hash13(vec3(gl_FragCoord.xy, 0.0)) - 0.5) / 255.0;
 	fragColor = vec4(displayColor, 1.0);

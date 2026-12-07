@@ -580,6 +580,7 @@ float CalculateShadowFactor()
     return mix(1.0, shadow, uShadowStrength);
 }
 
+#include "tonemap/display.glsl"
 #include "tonemap/tonemap.glsl"
 #include "pbr.glsl"
 

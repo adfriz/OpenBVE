@@ -131,7 +131,7 @@ namespace ObjectViewer
 				Builder.AppendLine("realisticsky = " + (RealisticSky ? "true" : "false"));
 				Builder.AppendLine("skyambientlight = " + (UseSkyAmbientLight ? "true" : "false"));
 				Builder.AppendLine("tonemapoperator = " + (int)ToneMapOperator);
-				Builder.AppendLine("tonemapcontrast = " + (int)ToneMapContrast);
+				Builder.AppendLine("tonemaplook = " + (int)ToneMapLook);
 				AtmosphereOptions.Save(Builder, this, Culture);
 				Builder.AppendLine("lightazimuth = " + LightAzimuth.ToString(Culture));
 				Builder.AppendLine("lightelevation = " + LightElevation.ToString(Culture));
@@ -311,11 +311,13 @@ namespace ObjectViewer
 									Interface.CurrentOptions.ToneMapOperator = (ToneMappingOperator)toneMapOperator;
 								}
 							}
-							if (block.GetValue(OptionsKey.ToneMapContrast, out int toneMapContrast))
+							if (block.GetValue(OptionsKey.ToneMapLook, out int toneMapLook))
 							{
-								if (toneMapContrast >= 0 && Enum.IsDefined(typeof(ToneMappingContrast), toneMapContrast))
+								if (Enum.IsDefined(typeof(ToneMappingLook), toneMapLook))
 								{
-									Interface.CurrentOptions.ToneMapContrast = (ToneMappingContrast)toneMapContrast;
+									// Not every look belongs to every operator, and the saved pair can
+									// disagree if the file was edited by hand.
+									Interface.CurrentOptions.ToneMapLook = ToneMapping.SanitizeLook(Interface.CurrentOptions.ToneMapOperator, (ToneMappingLook)toneMapLook);
 								}
 							}
 							AtmosphereOptions.Load(block, Interface.CurrentOptions);

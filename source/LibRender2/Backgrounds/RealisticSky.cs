@@ -48,16 +48,15 @@ namespace LibRender2.Backgrounds
 		/// <summary>Seconds since the sky was created, used to drift the cloud layer.</summary>
 		private double cloudClock;
 		private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
-		// log2(1 + 1000): the same clamp the CPU scattering LUT uses.
-		private const double ToneLogMax = 9.965784284662087;
 		// Angular diameter of the sun as seen from Earth, in degrees (0.526-0.545 depending on
 		// the orbit). The shadow softness option is an artistic penumbra control and must not
 		// size the disc: at the 3.7 degrees used for soft shadows the sun reads as a nearby
 		// ball instead of a distant star.
 		private const double SunAngularDiameter = 0.5357;
-		private const int ToneLutSize = 32;
 		private ToneMappingOperator cachedToneOperator = (ToneMappingOperator)(-1);
-		private ToneMappingContrast cachedToneContrast = (ToneMappingContrast)(-1);
+		private ToneMappingLook cachedToneLook = (ToneMappingLook)(-1);
+		/// <summary>True when toneMapTexture holds a baked cube matching the current selection.</summary>
+		private bool toneLutValid;
 		private readonly bool[] uploaded = new bool[ElevationSlices];
 		private readonly ConcurrentDictionary<int, Task<float[]>> pendingSlices = new ConcurrentDictionary<int, Task<float[]>>();
 		private bool bakedLutLoaded;
@@ -180,7 +179,8 @@ namespace LibRender2.Backgrounds
 			// SDR has no compositor tone map, so the sky display-encodes itself.
 			// Internal HDR leaves the radiance linear for the compositor pass.
 			paramData[40] = (int)renderer.currentOptions.ToneMapOperator;
-			paramData[41] = ToneMapping.ContrastValue(renderer.currentOptions.ToneMapContrast);
+			// Filled in below, after EnsureToneMapLut() has decided whether a cube is bound.
+			paramData[41] = 0.0f;
 			bool compositorToneMaps = renderer.Compositor != null && renderer.Compositor.Enabled &&
 			                          (renderer.Upscaler == null || !renderer.Upscaler.Active) &&
 			                          renderer.Compositor.HasActivePass() &&
@@ -285,6 +285,7 @@ namespace LibRender2.Backgrounds
 			paramData[110] = (float)(renderer.currentOptions.Cloud2Direction * System.Math.PI / 180.0);
 			paramData[111] = 0.0f;
 			EnsureToneMapLut();
+			paramData[41] = toneLutValid ? 1.0f : 0.0f;
 			uniforms.Upload(paramData);
 			uniforms.Bind(SkyBindingPoint);
 			// The default shader reads this same UBO for aerial perspective, so it needs the
@@ -551,158 +552,37 @@ namespace LibRender2.Backgrounds
 			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
 			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
 			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureWrapR, (int)TextureWrapMode.ClampToEdge);
-			GL.TexImage3D(TextureTarget.Texture3D, 0, PixelInternalFormat.Rgb8,
-				ToneLutSize, ToneLutSize, ToneLutSize, 0, PixelFormat.Rgb, PixelType.UnsignedByte, IntPtr.Zero);
+			ToneMapLuts.Allocate();
 		}
 
-		/// <summary>Rebuilds the display LUT only when the operator or look changes.</summary>
+		/// <summary>
+		/// Uploads the baked display cube for the current operator and look. This used to be a
+		/// CPU rebuild of AgX, Filmic and ACES from hand-copied matrices, which could not be
+		/// kept honest against Blender; the cubes now come from Blender's own OCIO config.
+		/// </summary>
 		private void EnsureToneMapLut()
 		{
 			ToneMappingOperator op = renderer.currentOptions.ToneMapOperator;
-			ToneMappingContrast look = renderer.currentOptions.ToneMapContrast;
-			if (op == cachedToneOperator && look == cachedToneContrast) return;
+			ToneMappingLook look = ToneMapping.SanitizeLook(op, renderer.currentOptions.ToneMapLook);
+			if (op == cachedToneOperator && look == cachedToneLook) return;
 			cachedToneOperator = op;
-			cachedToneContrast = look;
-			byte[] data = BuildToneMapLut(op, look);
+			cachedToneLook = look;
+			toneLutValid = false;
+
+			if (!ToneMapping.UsesBakedLut(op))
+			{
+				// Closed form in the shader, so no cube is needed and the flag tells it so.
+				return;
+			}
+
+			string folder = renderer.fileSystem == null ? null : renderer.fileSystem.GetDataFolder("Environments");
+			if (!ToneMapLuts.EnsureLoaded(folder, message => renderer.fileSystem?.AppendToLogFile(message)))
+			{
+				return;
+			}
 			GL.BindTexture(TextureTarget.Texture3D, toneMapTexture);
-			GL.TexSubImage3D(TextureTarget.Texture3D, 0, 0, 0, 0,
-				ToneLutSize, ToneLutSize, ToneLutSize, PixelFormat.Rgb, PixelType.UnsignedByte, data);
+			toneLutValid = ToneMapLuts.UploadSelection(op, look);
 			TextureBinder.ResetActiveUnit();
-		}
-
-		private static byte[] BuildToneMapLut(ToneMappingOperator op, ToneMappingContrast look)
-		{
-			byte[] data = new byte[ToneLutSize * ToneLutSize * ToneLutSize * 3];
-			double contrast = ToneMapping.ContrastValue(look);
-			int index = 0;
-			for (int z = 0; z < ToneLutSize; z++)
-			{
-				for (int y = 0; y < ToneLutSize; y++)
-				{
-					for (int x = 0; x < ToneLutSize; x++)
-					{
-						double[] radiance =
-						{
-							System.Math.Pow(2.0, x / (double)(ToneLutSize - 1) * ToneLogMax) - 1.0,
-							System.Math.Pow(2.0, y / (double)(ToneLutSize - 1) * ToneLogMax) - 1.0,
-							System.Math.Pow(2.0, z / (double)(ToneLutSize - 1) * ToneLogMax) - 1.0
-						};
-						double[] colour = ToneMapLinear(radiance, op, contrast);
-						data[index++] = (byte)(colour[0] * 255.0 + 0.5);
-						data[index++] = (byte)(colour[1] * 255.0 + 0.5);
-						data[index++] = (byte)(colour[2] * 255.0 + 0.5);
-					}
-				}
-			}
-			return data;
-		}
-
-		private static readonly double[][] AcesIn =
-		{
-			new[] { 0.59719, 0.35458, 0.04823 },
-			new[] { 0.07600, 0.90834, 0.01566 },
-			new[] { 0.02840, 0.13383, 0.83777 }
-		};
-		private static readonly double[][] AcesOut =
-		{
-			new[] { 1.60475, -0.53108, -0.07367 },
-			new[] { -0.10208, 1.10813, -0.00605 },
-			new[] { -0.00327, -0.07276, 1.07602 }
-		};
-		private static readonly double[][] SrgbToRec2020 =
-		{
-			new[] { 0.6274, 0.3293, 0.0433 },
-			new[] { 0.0691, 0.9195, 0.0113 },
-			new[] { 0.0164, 0.0880, 0.8956 }
-		};
-		private static readonly double[][] Rec2020ToSrgb =
-		{
-			new[] { 1.6605, -0.5876, -0.0728 },
-			new[] { -0.1246, 1.1329, -0.0083 },
-			new[] { -0.0182, -0.1006, 1.1187 }
-		};
-		private static readonly double[][] AgxInset =
-		{
-			new[] { 0.856627153315983, 0.0951212405381588, 0.0482516061458583 },
-			new[] { 0.137318972929847, 0.761241990602591, 0.101439036467562 },
-			new[] { 0.11189821299995, 0.0767994186031903, 0.811302368396859 }
-		};
-		private static readonly double[][] AgxOutset =
-		{
-			new[] { 1.1271005818144368, -0.11060664309660323, -0.016493938717834573 },
-			new[] { -0.1413297634984383, 1.157823702216272, -0.016493938717834257 },
-			new[] { -0.14132976349843826, -0.11060664309660294, 1.2519364065950405 }
-		};
-
-		private static double[] Multiply(double[][] matrix, double[] value)
-		{
-			double[] result = new double[3];
-			for (int i = 0; i < 3; i++)
-			{
-				result[i] = matrix[i][0] * value[0] + matrix[i][1] * value[1] + matrix[i][2] * value[2];
-			}
-			return result;
-		}
-
-		private static double Clamp01(double v)
-		{
-			return System.Math.Max(0.0, System.Math.Min(1.0, v));
-		}
-
-		/// <summary>C# mirror of tonemap.glsl: scene-linear HDR to gamma-encoded display.</summary>
-		private static double[] ToneMapLinear(double[] radiance, ToneMappingOperator op, double contrast)
-		{
-			double[] x = new double[3];
-			for (int c = 0; c < 3; c++)
-			{
-				x[c] = 0.18 * System.Math.Pow(System.Math.Max(radiance[c], 1e-6) / 0.18, contrast);
-			}
-
-			double[] mapped;
-			if (op == ToneMappingOperator.AgX)
-			{
-				double[] v = Multiply(AgxInset, Multiply(SrgbToRec2020, x));
-				for (int c = 0; c < 3; c++)
-				{
-					v[c] = Clamp01((System.Math.Log(System.Math.Max(v[c], 1e-10), 2.0) + 12.47393) /
-					               (4.026069 + 12.47393));
-				}
-				for (int c = 0; c < 3; c++)
-				{
-					double t = v[c], t2 = t * t, t4 = t2 * t2;
-					v[c] = 15.5 * t4 * t2 - 40.14 * t4 * t + 31.96 * t4 - 6.868 * t2 * t +
-					       0.4298 * t2 + 0.1191 * t - 0.00232;
-				}
-				v = Multiply(AgxOutset, v);
-				for (int c = 0; c < 3; c++) v[c] = System.Math.Pow(System.Math.Max(v[c], 0.0), 2.2);
-				mapped = Multiply(Rec2020ToSrgb, v);
-			}
-			else if (op == ToneMappingOperator.Filmic)
-			{
-				mapped = new double[3];
-				for (int c = 0; c < 3; c++)
-				{
-					double t = System.Math.Max(0.0, x[c] - 0.004);
-					mapped[c] = (t * (6.2 * t + 0.5)) / (t * (6.2 * t + 1.7) + 0.06);
-				}
-			}
-			else
-			{
-				double[] v = Multiply(AcesIn, x);
-				for (int c = 0; c < 3; c++)
-				{
-					v[c] = (v[c] * (v[c] + 0.0245786) - 0.000090537) /
-					       (v[c] * (0.983729 * v[c] + 0.4329510) + 0.238081);
-				}
-				mapped = Multiply(AcesOut, v);
-			}
-
-			double[] result = new double[3];
-			for (int c = 0; c < 3; c++)
-			{
-				result[c] = System.Math.Pow(Clamp01(mapped[c]), 1.0 / 2.2);
-			}
-			return result;
 		}
 
 		private void EnsureSlice(int index)

@@ -9,12 +9,13 @@ uniform float uExposure;
 in vec2 vUv;
 out vec4 fragColor;
 
-// Same real ACES RRT+ODT fit as the PBR path. Gamma encoding is deliberately NOT
-// applied here: the compositor applies it in the final blit, after every effect.
+// Gamma encoding is deliberately NOT applied here: the compositor applies it in the
+// final blit, after every effect.
+#include "tonemap/display.glsl"
 #include "tonemap/tonemap.glsl"
 
 void main()
 {
 	vec4 source = texture(uSource, vUv);
-	fragColor = vec4(ToneMap(source.rgb, uToneMapOperator, uToneMapContrast, uExposure), source.a);
+	fragColor = vec4(ToneMap(source.rgb, uToneMapOperator, uExposure), source.a);
 }

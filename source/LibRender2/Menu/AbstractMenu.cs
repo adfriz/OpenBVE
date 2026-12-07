@@ -715,15 +715,59 @@ namespace LibRender2.Menu
 				{
 					CurrentOptions.UseSkyAmbientLight = v;
 				});
-				form.AddEnum("Tone mapping", new[] { ToneMappingOperator.ACES, ToneMappingOperator.Filmic, ToneMappingOperator.AgX },
-					new[] { "ACES", "Filmic", "AgX" }, CurrentOptions.ToneMapOperator, ToneMappingOperator.ACES).WithReset(defaults.ToneMapOperator).OnChanged((s, v) =>
+				// Blender's view transforms. The four with a curve are baked LUTs from its own
+				// OCIO config; PBR Neutral and Standard are closed form.
+				ToneMappingOperator[] toneMapOperators =
+				{
+					ToneMappingOperator.AgX, ToneMappingOperator.ACES, ToneMappingOperator.ACES2,
+					ToneMappingOperator.Filmic, ToneMappingOperator.PBRNeutral, ToneMappingOperator.Standard
+				};
+				string[] toneMapOperatorLabels = new string[toneMapOperators.Length];
+				for (int i = 0; i < toneMapOperators.Length; i++)
+				{
+					toneMapOperatorLabels[i] = ToneMapping.OperatorName(toneMapOperators[i]);
+				}
+
+				// Declared first because the operator handler has to reset the look when the new
+				// operator does not offer it. A look that is not baked for the operator resolves
+				// to None, and the dropdown snapping back is the feedback.
+				GLField<ToneMappingLook> toneMapLookField = null;
+				form.AddEnum("Tone mapping", toneMapOperators, toneMapOperatorLabels,
+					CurrentOptions.ToneMapOperator, ToneMappingOperator.AgX).WithReset(defaults.ToneMapOperator).OnChanged((s, v) =>
 				{
 					CurrentOptions.ToneMapOperator = v;
+					ToneMappingLook resolved = ToneMapping.SanitizeLook(v, CurrentOptions.ToneMapLook);
+					if (resolved != CurrentOptions.ToneMapLook)
+					{
+						CurrentOptions.ToneMapLook = resolved;
+						if (toneMapLookField != null)
+						{
+							toneMapLookField.Value = resolved;
+						}
+					}
 				});
-				form.AddEnum("Tone map look", new[] { ToneMappingContrast.Low, ToneMappingContrast.Medium, ToneMappingContrast.High },
-					new[] { "Low contrast", "Medium contrast", "High contrast" }, CurrentOptions.ToneMapContrast, ToneMappingContrast.Medium).WithReset(defaults.ToneMapContrast).OnChanged((s, v) =>
+
+				ToneMappingLook[] toneMapLooks =
 				{
-					CurrentOptions.ToneMapContrast = v;
+					ToneMappingLook.None, ToneMappingLook.Punchy, ToneMappingLook.Greyscale,
+					ToneMappingLook.VeryHighContrast, ToneMappingLook.HighContrast, ToneMappingLook.MediumHighContrast,
+					ToneMappingLook.MediumLowContrast, ToneMappingLook.LowContrast, ToneMappingLook.VeryLowContrast,
+					ToneMappingLook.ReferenceGamutCompression
+				};
+				string[] toneMapLookLabels = new string[toneMapLooks.Length];
+				for (int i = 0; i < toneMapLooks.Length; i++)
+				{
+					toneMapLookLabels[i] = ToneMapping.LookName(toneMapLooks[i]);
+				}
+				toneMapLookField = form.AddEnum("Tone map look", toneMapLooks, toneMapLookLabels,
+					CurrentOptions.ToneMapLook, ToneMappingLook.None).WithReset(defaults.ToneMapLook).OnChanged((s, v) =>
+				{
+					ToneMappingLook resolved = ToneMapping.SanitizeLook(CurrentOptions.ToneMapOperator, v);
+					CurrentOptions.ToneMapLook = resolved;
+					if (resolved != v)
+					{
+						toneMapLookField.Value = resolved;
+					}
 				});
 
 				form.AddScrub("Sun disc size (degrees)", (float)CurrentOptions.SunDiscDiameter, 0.05f, 5f, 0.01f, "0.00°").WithReset((float)defaults.SunDiscDiameter).OnChanged((s, v) =>

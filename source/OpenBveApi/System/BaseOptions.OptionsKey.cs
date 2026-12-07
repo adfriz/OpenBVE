@@ -67,7 +67,7 @@ namespace OpenBveApi
 		RealisticSky,
 		SkyAmbientLight,
 		ToneMapOperator,
-		ToneMapContrast,
+		ToneMapLook,
 		SunDiscDiameter,
 		SunDiscBrightness,
 		SkyAmbientLevel,

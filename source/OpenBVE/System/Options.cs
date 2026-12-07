@@ -329,7 +329,7 @@ namespace OpenBve
 				Builder.AppendLine("realisticsky = " + (RealisticSky ? "true" : "false"));
 				Builder.AppendLine("skyambientlight = " + (UseSkyAmbientLight ? "true" : "false"));
 				Builder.AppendLine("tonemapoperator = " + (int)ToneMapOperator);
-				Builder.AppendLine("tonemapcontrast = " + (int)ToneMapContrast);
+				Builder.AppendLine("tonemaplook = " + (int)ToneMapLook);
 				AtmosphereOptions.Save(Builder, this, Culture);
 				Builder.AppendLine("fpslimit = " + FPSLimit.ToString(Culture));
 				Builder.AppendLine("upscalermode = " + (int)UpscalerMode);
@@ -602,11 +602,13 @@ namespace OpenBve
 									CurrentOptions.ToneMapOperator = (ToneMappingOperator)toneMapOperator;
 								}
 							}
-							if (block.GetValue(OptionsKey.ToneMapContrast, out int toneMapContrast))
+							if (block.GetValue(OptionsKey.ToneMapLook, out int toneMapLook))
 							{
-								if (toneMapContrast >= 0 && Enum.IsDefined(typeof(ToneMappingContrast), toneMapContrast))
+								if (Enum.IsDefined(typeof(ToneMappingLook), toneMapLook))
 								{
-									CurrentOptions.ToneMapContrast = (ToneMappingContrast)toneMapContrast;
+									// Not every look belongs to every operator, and the saved pair can
+									// disagree if the file was edited by hand.
+									CurrentOptions.ToneMapLook = ToneMapping.SanitizeLook(CurrentOptions.ToneMapOperator, (ToneMappingLook)toneMapLook);
 								}
 							}
 							AtmosphereOptions.Load(block, CurrentOptions);

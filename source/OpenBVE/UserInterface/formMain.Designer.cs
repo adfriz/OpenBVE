@@ -2910,9 +2910,12 @@ namespace OpenBve {
             this.comboboxToneMap.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
             this.comboboxToneMap.FormattingEnabled = true;
             this.comboboxToneMap.Items.AddRange(new object[] {
-            "ACES",
+            "ACES 1.3",
             "Filmic",
-            "AgX"});
+            "AgX",
+            "ACES 2.0",
+            "PBR Neutral",
+            "Standard"});
             this.comboboxToneMap.Location = new System.Drawing.Point(120, 293);
             this.comboboxToneMap.Name = "comboboxToneMap";
             this.comboboxToneMap.Size = new System.Drawing.Size(113, 21);
@@ -2932,10 +2935,8 @@ namespace OpenBve {
             //
             this.comboboxToneMapLook.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
             this.comboboxToneMapLook.FormattingEnabled = true;
-            this.comboboxToneMapLook.Items.AddRange(new object[] {
-            "Low contrast",
-            "Medium contrast",
-            "High contrast"});
+            // Filled at runtime from ToneMapping.AvailableLooks: the looks an operator
+            // accepts differ per operator.
             this.comboboxToneMapLook.Location = new System.Drawing.Point(120, 318);
             this.comboboxToneMapLook.Name = "comboboxToneMapLook";
             this.comboboxToneMapLook.Size = new System.Drawing.Size(113, 21);

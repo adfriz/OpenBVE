@@ -119,6 +119,7 @@
     <Compile Include="PostProcessing\RenderTarget.cs" />
     <Compile Include="PostProcessing\RenderTargetPool.cs" />
     <Compile Include="PostProcessing\SinglePassDownsampler.cs" />
+    <Compile Include="PostProcessing\ToneMapLuts.cs" />
     <Compile Include="GLUI\Button.cs" />
     <Compile Include="Primitives\Cube.cs" />
     <Compile Include="GLUI\GLControl.cs" />
