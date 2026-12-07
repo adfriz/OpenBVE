@@ -31,13 +31,16 @@ namespace LibRender2.Backgrounds
 		internal const int SkyBindingPoint = 6;
 		internal const int SkyLutUnit = 15;
 		private const int MoonTextureUnit = 14;
-		private const int UniformFloats = 84; // std140: 2 mat4 + 13 vec4
+		private const int GalaxyTextureUnit = 13;
+		private const int UniformFloats = 88; // std140: 2 mat4 + 14 vec4
 		private PersistentUniformBuffer uniforms;
 		private readonly float[] paramData = new float[UniformFloats];
 		private int uLut;
 		private int uToneMapLut;
 		private int uMoonTexture;
+		private int uGalaxyTexture;
 		private int moonTexture;
+		private int galaxyTexture;
 		private int toneMapTexture;
 		// log2(1 + 1000): the same clamp the CPU scattering LUT uses.
 		private const double ToneLogMax = 9.965784284662087;
@@ -85,8 +88,10 @@ namespace LibRender2.Backgrounds
 					uLut = GL.GetUniformLocation(shader.Handle, "uSkyLut");
 					uToneMapLut = GL.GetUniformLocation(shader.Handle, "uToneMapLut");
 					uMoonTexture = GL.GetUniformLocation(shader.Handle, "uMoonTexture");
+					uGalaxyTexture = GL.GetUniformLocation(shader.Handle, "uGalaxyTexture");
 					GL.Uniform1(uToneMapLut, 7);
 					GL.Uniform1(uMoonTexture, MoonTextureUnit);
+					GL.Uniform1(uGalaxyTexture, GalaxyTextureUnit);
 					int block = GL.GetUniformBlockIndex(shader.Handle, "uSkyParams");
 					if (block >= 0) GL.UniformBlockBinding(shader.Handle, block, SkyBindingPoint);
 					GL.Uniform1(uLut, SkyLutUnit);
@@ -101,6 +106,7 @@ namespace LibRender2.Backgrounds
 					CreateTexture();
 					CreateToneMapTexture();
 					LoadMoonTexture();
+					LoadGalaxyTexture();
 					BindTextureUnit();
 				}
 				catch (Exception ex)
@@ -230,6 +236,10 @@ namespace LibRender2.Backgrounds
 			paramData[81] = moonTexture != 0 ? 1.0f : 0.0f;
 			paramData[82] = (float)System.Math.Sin(renderer.currentOptions.FogSunFadeStart * System.Math.PI / 180.0);
 			paramData[83] = (float)System.Math.Sin(renderer.currentOptions.FogSunFadeEnd * System.Math.PI / 180.0);
+			paramData[84] = (float)renderer.currentOptions.NightAirglowStrength;
+			paramData[85] = (float)(renderer.currentOptions.MilkyWayAzimuth * System.Math.PI / 180.0);
+			paramData[86] = (float)(renderer.currentOptions.MilkyWayElevation * System.Math.PI / 180.0);
+			paramData[87] = (float)renderer.currentOptions.MilkyWayWidth;
 			EnsureToneMapLut();
 			uniforms.Upload(paramData);
 			uniforms.Bind(SkyBindingPoint);
@@ -317,6 +327,49 @@ namespace LibRender2.Backgrounds
 			}
 		}
 
+		/// <summary>Loads the downscaled NASA Milky Way panorama shipped in Data/Environments.</summary>
+		private void LoadGalaxyTexture()
+		{
+			try
+			{
+				string folder = renderer.fileSystem?.GetDataFolder("Environments");
+				if (string.IsNullOrEmpty(folder)) return;
+				string path = Path.Combine(folder, "milky-way-512.png");
+				if (!File.Exists(path)) return;
+				using (System.Drawing.Bitmap bitmap = new System.Drawing.Bitmap(path))
+				{
+					bitmap.RotateFlip(System.Drawing.RotateFlipType.RotateNoneFlipY);
+					System.Drawing.Imaging.BitmapData data = bitmap.LockBits(
+						new System.Drawing.Rectangle(0, 0, bitmap.Width, bitmap.Height),
+						System.Drawing.Imaging.ImageLockMode.ReadOnly,
+						System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+					try
+					{
+						byte[] pixels = new byte[data.Stride * bitmap.Height];
+						System.Runtime.InteropServices.Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+						galaxyTexture = GL.GenTexture();
+						GL.BindTexture(TextureTarget.Texture2D, galaxyTexture);
+						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
+						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
+						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+						GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, bitmap.Width, bitmap.Height, 0,
+							PixelFormat.Bgra, PixelType.UnsignedByte, pixels);
+						GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+						TextureBinder.ResetActiveUnit();
+					}
+					finally
+					{
+						bitmap.UnlockBits(data);
+					}
+				}
+			}
+			catch (Exception ex)
+			{
+				renderer.fileSystem?.AppendToLogFile("[Sky] Milky Way texture unavailable: " + ex.Message);
+			}
+		}
+
 		private static void WriteMatrix(Matrix4D matrix, float[] data, int offset)
 		{
 			data[offset + 0] = (float)matrix.Row0.X;
@@ -339,11 +392,12 @@ namespace LibRender2.Backgrounds
 
 		private void BindTextureUnit()
 		{
-			// Bound once. Unit 7 is the tone map LUT, 14 the lunar albedo,
-			// 15 the scattering LUT.
+			// Bound once. Unit 7 is the tone map LUT, 13 the Milky Way panorama,
+			// 14 the lunar albedo, 15 the scattering LUT.
 			if (TextureBinder.DirectStateAccess)
 			{
 				GL.BindTextureUnit(7, toneMapTexture);
+				GL.BindTextureUnit(13, galaxyTexture);
 				GL.BindTextureUnit(14, moonTexture);
 				GL.BindTextureUnit(15, texture);
 			}
@@ -351,6 +405,8 @@ namespace LibRender2.Backgrounds
 			{
 				GL.ActiveTexture(TextureUnit.Texture7);
 				GL.BindTexture(TextureTarget.Texture3D, toneMapTexture);
+				GL.ActiveTexture(TextureUnit.Texture13);
+				GL.BindTexture(TextureTarget.Texture2D, galaxyTexture);
 				GL.ActiveTexture(TextureUnit.Texture14);
 				GL.BindTexture(TextureTarget.Texture2D, moonTexture);
 				GL.ActiveTexture(TextureUnit.Texture15);
@@ -653,11 +709,12 @@ namespace LibRender2.Backgrounds
 			uniforms = null;
 			if (texture != 0) GL.DeleteTexture(texture);
 			if (moonTexture != 0) GL.DeleteTexture(moonTexture);
+			if (galaxyTexture != 0) GL.DeleteTexture(galaxyTexture);
 			if (toneMapTexture != 0) GL.DeleteTexture(toneMapTexture);
 			if (vbo != 0) GL.DeleteBuffer(vbo);
 			if (vao != 0) GL.DeleteVertexArray(vao);
 			shader?.Dispose();
-			texture = moonTexture = toneMapTexture = vbo = vao = 0;
+			texture = moonTexture = galaxyTexture = toneMapTexture = vbo = vao = 0;
 			shader = null;
 		}
 	}

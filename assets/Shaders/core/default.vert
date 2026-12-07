@@ -75,6 +75,8 @@ uniform mat4 uModelMatrix;
 
 uniform bool uIsLight;
 uniform Light uLight;
+uniform vec4 uMoonLight;      // xyz view-space direction, w unused
+uniform vec3 uMoonLightColor; // already scaled by moon phase and visibility
 uniform MaterialColor uMaterial;
 uniform int uMaterialFlags;
 // Shade ambient with a sky/ground hemisphere instead of one flat colour. Enabled by
@@ -142,6 +144,18 @@ vec4 getLightResult(vec3 normal, vec3 worldNormal)
 
 	vec4 sceneColor = (uMaterialFlags & 1) != 0 ? vec4(uMaterial.emission, 1.0) + uMaterial.ambient * uLight.lightModel : uLight.lightModel;
 	vec4 finalColor = sceneColor + ambient * uMaterial.ambient + diffuse * uMaterial.diffuse + specular * uMaterial.specular;
+	// Secondary moon light. The colour is zero when the moon is down or new, so this
+	// stays free during the day and needs no separate disable flag.
+	vec3 moonDir = length(uMoonLight.xyz) > 1e-6 ? normalize(uMoonLight.xyz) : vec3(0.0, 1.0, 0.0);
+	float moonNdotL = max(0.0, dot(normal, moonDir));
+	float moonPf = 0.0;
+	if (moonNdotL > 0.0)
+	{
+		vec3 moonHalf = normalize(vec3(oViewPos.xyz) + moonDir);
+		moonPf = pow(max(0.0, dot(normal, moonHalf)), uMaterial.shininess);
+	}
+	finalColor.rgb += (uMoonLightColor * moonNdotL) * uMaterial.diffuse.rgb +
+		(uMoonLightColor * moonPf) * uMaterial.specular.rgb;
 	return clamp(finalColor, 0.0, 1.0);
 }
 

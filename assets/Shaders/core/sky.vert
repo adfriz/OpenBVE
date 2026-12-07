@@ -21,7 +21,8 @@ layout(std140) uniform uSkyParams
 	vec4 uNightTuning; // sun limb darkening, night fade start, night fade end, star density
 	vec4 uMoonDir; // xyz direction, w angular diameter
 	vec4 uMoonParams; // brightness, phase, glow, enabled
-	vec4 uNightExtra; // horizon glow, unused, unused, unused
+	vec4 uNightExtra; // horizon glow, moon texture, fog fade start, fog fade end
+	vec4 uNightAtmosphere; // airglow strength, unused, unused, unused
 };
 
 void main()

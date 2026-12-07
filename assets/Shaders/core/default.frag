@@ -143,7 +143,8 @@ layout(std140) uniform uSkyParams
 	vec4 uNightTuning; // sun limb darkening, night fade start, night fade end, star density
 	vec4 uMoonDir; // xyz direction, w angular diameter
 	vec4 uMoonParams; // brightness, phase, glow, enabled
-	vec4 uNightExtra; // horizon glow, unused, unused, unused
+	vec4 uNightExtra; // horizon glow, moon texture, fog fade start, fog fade end
+	vec4 uNightAtmosphere; // airglow strength, unused, unused, unused
 };
 uniform int uAerialEnabled;
 uniform vec3 uAerialCameraPos;
@@ -653,9 +654,11 @@ vec3 HeightFogInscatter(vec3 dir)
 	sky = sky / (1.0 + sky / max(uSkyDetail.w, 1.0));
 	float daylight = FogDaylight(sunDir);
 	float up = clamp(fogDir.y, 0.0, 1.0);
-	vec3 nightSky = mix(vec3(0.060, 0.075, 0.130), vec3(0.018, 0.032, 0.080),
-		smoothstep(0.0, 0.75, up)) * uSkyTuning.x;
+	vec3 nightSky = mix(vec3(0.055, 0.066, 0.090), vec3(0.030, 0.037, 0.055),
+		smoothstep(0.0, 0.75, up));
+	nightSky += vec3(0.022, 0.027, 0.040) * uNightAtmosphere.x;
 	nightSky += vec3(0.045, 0.020, 0.010) * uNightExtra.x * exp(-up * 12.0);
+	nightSky *= uSkyTuning.x;
 	sky = mix(nightSky, sky, daylight);
 	vec3 transmittance = max(uSunTransmittance.rgb, vec3(1e-5));
 	float luminance = max(dot(transmittance, vec3(0.2126, 0.7152, 0.0722)), 1e-5);

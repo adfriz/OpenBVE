@@ -253,6 +253,8 @@ namespace LibRender2.Shaders
 				LightDiffuse = (short)GL.GetUniformLocation(Handle, "uLight.diffuse"),
 				LightSpecular = (short)GL.GetUniformLocation(Handle, "uLight.specular"),
 				LightModel = (short)GL.GetUniformLocation(Handle, "uLight.lightModel"),
+				MoonLight = (short)GL.GetUniformLocation(Handle, "uMoonLight"),
+				MoonLightColor = (short)GL.GetUniformLocation(Handle, "uMoonLightColor"),
 				SceneLightCount = (short)GL.GetUniformLocation(Handle, "uSceneLightCount"),
 				UseFroxels = (short)GL.GetUniformLocation(Handle, "uUseFroxels"),
 				FroxelViewport = (short)GL.GetUniformLocation(Handle, "uFroxelViewport"),
@@ -453,6 +455,22 @@ namespace LibRender2.Shaders
 		public void SetLightModel(Vector4 LightModel)
 		{
 			GL.ProgramUniform4(Handle, UniformLayout.LightModel, (float)LightModel.X, (float)LightModel.Y, (float)LightModel.Z, (float)LightModel.W);
+		}
+
+		/// <summary>Sets the secondary moon light direction and colour (zero colour disables it).</summary>
+		public void SetMoonLight(Vector3 Direction, Color24 Diffuse)
+		{
+			if (UniformLayout.MoonLight >= 0)
+			{
+				Direction.Normalize();
+				GL.ProgramUniform4(Handle, UniformLayout.MoonLight,
+					(float)Direction.X, (float)Direction.Y, (float)Direction.Z, 0.0f);
+			}
+			if (UniformLayout.MoonLightColor >= 0)
+			{
+				GL.ProgramUniform3(Handle, UniformLayout.MoonLightColor,
+					Diffuse.R / 255.0f, Diffuse.G / 255.0f, Diffuse.B / 255.0f);
+			}
 		}
 
 		/// <summary>Sets the number of active dynamic scene lights</summary>

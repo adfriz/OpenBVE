@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using OpenBveApi.Math;
 
 namespace LibRender2.Primitives
 {
@@ -14,6 +16,47 @@ namespace LibRender2.Primitives
 		public abstract GLControl Control { get; }
 		public GLSignal<T> Changed { get; } = new GLSignal<T>();
 		public abstract T Value { get; set; }
+		public GLIconButton ResetButton { get; private set; }
+		private T resetDefault;
+		private bool hasResetDefault;
+
+		/// <summary>Adds an icon button which restores this field to a default value.</summary>
+		public GLField<T> WithReset(T defaultValue)
+		{
+			if (ResetButton != null) return this;
+			resetDefault = defaultValue;
+			hasResetDefault = true;
+			var button = new GLIconButton(Control.Renderer, Control.Renderer.PassResetTexture)
+			{
+				Size = new Vector2(GLTheme.TargetSize, GLTheme.RowHeight),
+				IconSize = GLTheme.IconSize,
+				DrawHoverBackground = true,
+				CornerRadius = 4f
+			};
+			button.OnClick += (s, e) =>
+			{
+				Value = defaultValue;
+				// The underlying controls use public fields, so programmatic assignment does
+				// not raise ValueChanged. Emit once here to push the default back to options.
+				EmitChanged();
+			};
+			// Left gutter: label, reset, control. Keeping the gutter reserved stops the
+			// control column from shifting when the icon appears or disappears.
+			Row.Children.Insert(1, button);
+			button.Parent = Row;
+			ResetButton = button;
+			Changed.Connect((s, v) => UpdateResetVisibility());
+			UpdateResetVisibility();
+			return this;
+		}
+
+		private void UpdateResetVisibility()
+		{
+			if (!hasResetDefault || ResetButton == null) return;
+			// Keep the button in layout so the control column never shifts. Only the
+			// artwork and hit target are hidden when the value is already the default.
+			ResetButton.HideIcon = EqualityComparer<T>.Default.Equals(Value, resetDefault);
+		}
 
 		/// <summary>Connects a handler and returns this field for chaining.</summary>
 		public GLField<T> OnChanged(Action<object, T> handler)

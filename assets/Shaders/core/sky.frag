@@ -7,6 +7,7 @@ out vec4 fragColor;
 uniform sampler2DArray uSkyLut;
 uniform sampler3D uToneMapLut;
 uniform sampler2D uMoonTexture; // equirectangular lunar albedo, unit 14
+uniform sampler2D uGalaxyTexture; // downscaled NASA Milky Way panorama, unit 13
 
 layout(std140) uniform uSkyParams
 {
@@ -24,7 +25,8 @@ layout(std140) uniform uSkyParams
 	vec4 uNightTuning; // sun limb darkening, night fade start, night fade end, star density
 	vec4 uMoonDir; // xyz direction, w angular diameter
 	vec4 uMoonParams; // brightness, phase, glow, enabled
-	vec4 uNightExtra; // horizon glow, unused, unused, unused
+	vec4 uNightExtra; // horizon glow, moon texture, fog fade start, fog fade end
+	vec4 uNightAtmosphere; // airglow strength, Milky Way pole azimuth, Milky Way pole elevation, Milky Way width
 };
 
 const float PI = 3.14159265358979323846;
@@ -57,43 +59,66 @@ vec3 StarColour(float temperature)
 // sixthsurge/photon shaders/include/sky/stars.glsl (Photon Shaders License,
 // Copyright 2021-2025 Benjamin Stott), itself based on Shadertoy Md2SR3. This
 // is an independent implementation without copied source.
-vec3 StarCell(vec2 cell, float coverage)
+// One sparse layer of sub-cell points. The old implementation interpolated a whole
+// cell, which made every star a soft multi-pixel blob. Here the hash picks a point
+// inside each cell and a fwidth-based radius keeps the core near one screen pixel.
+vec3 StarLayer(vec2 coord, float coverage, float size, float gain)
 {
-	vec4 h = Hash42(cell);
-	float present = smoothstep(1.0 - coverage, 1.0, h.x);
-	present *= present;
-	present *= present;
-	present *= present;
-	float magnitude = mix(0.2, 1.6, pow(h.z, 4.0));
-	return StarColour(mix(3500.0, 8500.0, h.y)) * present * magnitude;
-}
-
-vec3 StableStars(vec2 coord, float coverage)
-{
-	vec2 cell = floor(coord);
+	vec2 base = floor(coord);
 	vec2 f = fract(coord);
-	f = f * f * (3.0 - 2.0 * f);
-	return StarCell(cell, coverage) * (1.0 - f.x) * (1.0 - f.y) +
-		StarCell(cell + vec2(1.0, 0.0), coverage) * f.x * (1.0 - f.y) +
-		StarCell(cell + vec2(0.0, 1.0), coverage) * (1.0 - f.x) * f.y +
-		StarCell(cell + vec2(1.0, 1.0), coverage) * f.x * f.y;
+	float pixel = clamp(max(fwidth(coord.x), fwidth(coord.y)), 0.05, 2.0);
+	float radius = max(size, pixel * 0.75);
+	vec3 acc = vec3(0.0);
+	for (int y = -1; y <= 1; y++)
+	{
+		for (int x = -1; x <= 1; x++)
+		{
+			vec2 offset = vec2(float(x), float(y));
+			vec4 h = Hash42(base + offset);
+			float present = smoothstep(1.0 - coverage, 1.0, h.x);
+			if (present <= 0.0) continue;
+			vec2 centre = offset + vec2(0.15 + 0.7 * h.y, 0.15 + 0.7 * h.z);
+			vec2 d = f - centre;
+			float core = exp(-dot(d, d) / (radius * radius));
+			float brightness = pow(fract(h.w * 13.71 + h.y * 7.13), 5.0);
+			float temperature = fract(h.w * 3.77 + h.z * 9.31);
+			acc += StarColour(mix(4500.0, 8500.0, temperature)) * present * brightness * core * gain;
+		}
+	}
+	return acc;
 }
 
 vec2 StarProjection(vec3 dir)
 {
-	// Cube-face-like projection: no polar pinch and no seam at the horizon.
+	// Stereographic-style mapping with a hemisphere offset: no texture, no polar pinch.
 	vec2 p = dir.xy / max(abs(dir.z) + length(dir.xy), 1e-4);
-	return (p + 41.21 * sign(dir.z)) * 420.0;
+	return (p + 19.37 * sign(dir.z)) * 1400.0;
 }
 
-float MilkyWayBand(vec3 dir)
+vec3 MilkyWayBand(vec3 dir)
 {
-	// Fixed galactic pole; the band is a broad, low-frequency haze rather than a texture.
-	const vec3 pole = vec3(0.315, 0.910, -0.275);
-	float d = dot(dir, normalize(pole));
-	float band = exp(-d * d * 34.0);
-	float clump = Hash13(floor(dir * 26.0)) * 0.45 + Hash13(floor(dir * 9.0)) * 0.55;
-	return band * (0.55 + 0.45 * clump);
+	// Flat-band projection. The earlier atan/asin mapping pinched at the pole and
+	// stretched dark lanes into rays. Orthographic coordinates have no singularity.
+	float poleElevation = uNightAtmosphere.z;
+	float poleAzimuth = uNightAtmosphere.y;
+	vec3 pole = vec3(cos(poleElevation) * cos(poleAzimuth), sin(poleElevation),
+		cos(poleElevation) * sin(poleAzimuth));
+
+	vec3 upReference = abs(pole.z) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
+	vec3 along = normalize(cross(pole, upReference));
+	float across = dot(dir, pole);
+	float bandWidth = max(uNightAtmosphere.w, 0.1);
+	vec2 uv = vec2(dot(dir, along) * 0.5 + 0.5,
+		0.5 - clamp(across / (2.0 * bandWidth), -0.5, 0.5));
+
+	// Force a blurrier mip level so small survey details stay smooth.
+	vec3 galaxy = textureLod(uGalaxyTexture, uv, 1.5).rgb;
+	// sRGB to linear. A steeper curve keeps bright cores from washing out the sky.
+	galaxy = pow(galaxy, vec3(2.6));
+	// The survey has strong colour contrast; real night vision reads mostly neutral.
+	float luminance = dot(galaxy, vec3(0.2126, 0.7152, 0.0722));
+	galaxy = mix(vec3(luminance), galaxy, 0.40);
+	return galaxy * vec3(1.02, 0.98, 1.06) * 4.00;
 }
 
 float MoonNoise(vec2 p)
@@ -201,9 +226,11 @@ vec3 HeightFogInscatter(vec3 dir, vec3 sunDir)
 	vec3 sky = horizon / (1.0 + horizon / max(uSkyDetail.w, 1.0));
 	float daylight = FogDaylight(sunDir);
 	float up = clamp(fogDir.y, 0.0, 1.0);
-	vec3 nightSky = mix(vec3(0.060, 0.075, 0.130), vec3(0.018, 0.032, 0.080),
-		smoothstep(0.0, 0.75, up)) * uSkyTuning.x;
+	vec3 nightSky = mix(vec3(0.055, 0.066, 0.090), vec3(0.030, 0.037, 0.055),
+		smoothstep(0.0, 0.75, up));
+	nightSky += vec3(0.022, 0.027, 0.040) * uNightAtmosphere.x;
 	nightSky += vec3(0.045, 0.020, 0.010) * uNightExtra.x * exp(-up * 12.0);
+	nightSky *= uSkyTuning.x;
 	// Blend on sun visibility, not astronomical night. At -5 degrees the fog must already
 	// be night-lit even though the upper sky can still show twilight.
 	sky = mix(nightSky, sky, daylight);
@@ -236,21 +263,26 @@ void main()
 	if (night > 0.0)
 	{
 		float up = clamp(dir.y, 0.0, 1.0);
-		vec3 horizon = vec3(0.060, 0.075, 0.130);
-		vec3 zenith = vec3(0.018, 0.032, 0.080);
+		vec3 horizon = vec3(0.055, 0.066, 0.090);
+		vec3 zenith = vec3(0.030, 0.037, 0.055);
 		vec3 nightSky = mix(horizon, zenith, smoothstep(0.0, 0.75, up));
 		// Residual low-altitude glow keeps twilight from snapping to flat blue.
+		nightSky += vec3(0.022, 0.027, 0.040) * uNightAtmosphere.x;
 		nightSky += vec3(0.045, 0.020, 0.010) * uNightExtra.x *
 			exp(-up * 12.0) * (1.0 - night * 0.35);
 		nightSky *= uSkyTuning.x;
 
-		float galaxy = MilkyWayBand(dir) * max(uSkyTuning.w, 0.0);
-		nightSky += vec3(0.030, 0.027, 0.050) * galaxy;
+		vec3 galaxy = MilkyWayBand(dir) * max(uSkyTuning.w, 0.0);
+		nightSky += galaxy;
 
 		vec2 starCoord = StarProjection(dir);
-		float coverage = uNightTuning.w * (1.0 + 1.4 * galaxy);
-		vec3 stars = StableStars(starCoord, coverage);
-		stars += StableStars(starCoord * 0.41 + vec2(17.0, 9.0), coverage * 0.35) * 0.8;
+		// Photon-style coverage mapping: 0.05 * density of cells carry a star. Split into
+		// three magnitude layers so there are many faint points and very few bright ones.
+		float galaxyLight = max(max(galaxy.r, galaxy.g), galaxy.b);
+		float coverage = uNightTuning.w * 0.05 * (1.0 + 0.6 * galaxyLight);
+		vec3 stars = StarLayer(starCoord, coverage * 0.70, 0.035, 0.16);
+		stars += StarLayer(starCoord * 0.71 + vec2(17.0, 9.0), coverage * 0.25, 0.055, 0.45);
+		stars += StarLayer(starCoord * 0.43 + vec2(37.0, 23.0), coverage * 0.05, 0.080, 1.25);
 		nightSky += stars * uSkyTuning.y * smoothstep(-0.02, 0.12, dir.y);
 
 		vec3 moonDir = normalize(uMoonDir.xyz);
@@ -263,7 +295,9 @@ void main()
 			float disc = 1.0 - smoothstep(moonRadius * 0.97, moonRadius * 1.03, moonAngle);
 			vec3 surface = MoonDisc(dir, moonDir, starCoord, moonRadius);
 			vec3 moonLight = vec3(1.0, 0.97, 0.90) * surface * disc * uMoonParams.x * 6.0;
-			float halo = exp(-moonAngle / max(moonRadius * 3.0, 1e-4)) * uMoonParams.z;
+			float haloRadius = max(moonRadius * 1.8, 1e-4);
+			float haloFalloff = exp(-pow(moonAngle / haloRadius, 1.35));
+			float halo = haloFalloff * uMoonParams.z;
 			moonLight += vec3(0.30, 0.36, 0.48) * halo * uMoonParams.x;
 			nightSky += moonLight * aboveHorizon * moonAbove;
 		}
@@ -311,5 +345,8 @@ void main()
 	// SDR has no compositor tone map: one precomputed LUT fetch does the display
 	// transform. Internal HDR leaves the radiance linear for the compositor pass.
 	vec3 toneUv = clamp(log2(1.0 + max(radiance * uToneMap.w, vec3(0.0))) / 9.9657843, 0.0, 1.0);
-	fragColor = vec4(uToneMap.z > 0.5 ? texture(uToneMapLut, toneUv).rgb : radiance, 1.0);
+	vec3 displayColor = uToneMap.z > 0.5 ? texture(uToneMapLut, toneUv).rgb : radiance;
+	// One LSB of display-space dither breaks up the dark blue halo's 8-bit contours.
+	displayColor += (Hash13(vec3(gl_FragCoord.xy, 0.0)) - 0.5) / 255.0;
+	fragColor = vec4(displayColor, 1.0);
 }

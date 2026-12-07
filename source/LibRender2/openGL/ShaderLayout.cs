@@ -83,6 +83,12 @@ namespace LibRender2
 		/// </summary>
 		public short LightModel = -1;
 
+		/// <summary>The handle of "uMoonLight" within the shader</summary>
+		public short MoonLight = -1;
+
+		/// <summary>The handle of "uMoonLightColor" within the shader</summary>
+		public short MoonLightColor = -1;
+
 		/// <summary>
 		/// The handle of "uSceneLightCount" within the shader
 		/// </summary>

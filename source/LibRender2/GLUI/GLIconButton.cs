@@ -32,6 +32,8 @@ namespace LibRender2.Primitives
 		public float IconSize = GLTheme.IconSize;
 		/// <summary>Optical nudge applied after centring, e.g. toward the point of a caret</summary>
 		public Vector2 OpticalOffset;
+		/// <summary>Keeps the button in the layout but draws and accepts nothing.</summary>
+		public bool HideIcon;
 
 		public GLIconButton(BaseRenderer renderer, Texture texture = null, Texture alternateTexture = null) : base(renderer)
 		{
@@ -42,7 +44,7 @@ namespace LibRender2.Primitives
 
 		public override void Draw()
 		{
-			if (!IsVisible) return;
+			if (!IsVisible || HideIcon) return;
 			if (DrawHoverBackground && (CurrentlySelected || IsPressed))
 			{
 				Renderer.Rectangle.DrawRounded(null, Location, Size, CornerRadius, GLTheme.IconHoverBackground);
@@ -58,17 +60,22 @@ namespace LibRender2.Primitives
 
 		public override void MouseMove(int x, int y)
 		{
-			CurrentlySelected = Enabled && HitTest(x, y);
+			CurrentlySelected = !HideIcon && Enabled && HitTest(x, y);
 		}
 
 		public override void MouseDown(int x, int y)
 		{
-			if (!IsVisible || !Enabled) return;
+			if (!IsVisible || HideIcon || !Enabled) return;
 			if (HitTest(x, y)) IsPressed = true;
 		}
 
 		public override void MouseUp(int x, int y)
 		{
+			if (HideIcon)
+			{
+				IsPressed = false;
+				return;
+			}
 			bool clicked = IsPressed && HitTest(x, y);
 			IsPressed = false;
 			if (clicked) OnClick?.Invoke(this, EventArgs.Empty);

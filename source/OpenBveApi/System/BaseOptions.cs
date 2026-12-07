@@ -7,6 +7,16 @@ using OpenBveApi.Interface;
 
 namespace OpenBveApi
 {
+	/// <summary>Coarse presets for the textured Milky Way band.</summary>
+	public enum MilkyWayPreset
+	{
+		Off,
+		Faint,
+		Realistic,
+		Bright,
+		Cinematic
+	}
+
 	/// <summary>Defines the base shared options to be passed to the Renderer etc.</summary>
 	public abstract class BaseOptions
 	{
@@ -156,8 +166,12 @@ namespace OpenBveApi
 		public double FogGlowStrength = 0.55;
 		/// <summary>Amount of atmospheric sky colour in height fog inscattering.</summary>
 		public double FogInscatter = 0.75;
-		/// <summary>Brightness multiplier for the procedural night sky.</summary>
+		/// <summary>Brightness multiplier for the procedural night sky as drawn by the camera.</summary>
 		public double NightSkyBrightness = 1.0;
+		/// <summary>Strength of the airglow floor that keeps a moonless sky above black.</summary>
+		public double NightAirglowStrength = 1.0;
+		/// <summary>Strength of the blue-grey ambient fill used for night shadows.</summary>
+		public double NightAmbientFill = 1.0;
 		/// <summary>Brightness multiplier for procedural stars.</summary>
 		public double StarIntensity = 1.0;
 		/// <summary>Enable distance-based aerial perspective on opaque geometry.</summary>
@@ -180,20 +194,59 @@ namespace OpenBveApi
 		public double HemisphereGroundTint = 0.3;
 		/// <summary>Enable the procedural moon in the night sky.</summary>
 		public bool MoonEnabled = true;
-		/// <summary>Moon brightness multiplier.</summary>
+		/// <summary>Moon brightness multiplier for the drawn disc.</summary>
 		public double MoonBrightness = 1.0;
+		/// <summary>Intensity of the moon as a directional light on scene geometry.</summary>
+		public double MoonLightIntensity = 1.0;
 		/// <summary>Moon angular diameter in degrees. The real moon is about 0.52.</summary>
 		public double MoonAngularDiameter = 0.52;
 		/// <summary>Moon phase from 0 (full) to 1 (new).</summary>
 		public double MoonPhase = 0.12;
 		/// <summary>Strength of the moon's atmospheric glow.</summary>
-		public double MoonGlow = 0.55;
+		public double MoonGlow = 0.18;
 		/// <summary>Azimuth offset of the moon from the anti-sun direction, in degrees.</summary>
 		public double MoonAzimuthOffset = 0.0;
 		/// <summary>Elevation offset of the moon from the anti-sun direction, in degrees.</summary>
 		public double MoonElevationOffset = 0.0;
+		/// <summary>Coarse look preset. The sliders below are the fine controls.</summary>
+		public MilkyWayPreset MilkyWayPreset = MilkyWayPreset.Realistic;
 		/// <summary>Strength of the faint Milky Way band in the night sky.</summary>
-		public double MilkyWayStrength = 0.35;
+		public double MilkyWayStrength = 0.55;
+		/// <summary>Azimuth of the Milky Way pole in degrees.</summary>
+		public double MilkyWayAzimuth = -41.0;
+		/// <summary>Elevation of the Milky Way pole in degrees.</summary>
+		public double MilkyWayElevation = 65.3;
+		/// <summary>Width multiplier of the Milky Way band; 1 is the calibrated width.</summary>
+		public double MilkyWayWidth = 1.0;
+
+		/// <summary>Applies a coarse Milky Way look without moving the band's position.</summary>
+		public void ApplyMilkyWayPreset()
+		{
+			switch (MilkyWayPreset)
+			{
+				case MilkyWayPreset.Off:
+					MilkyWayStrength = 0.0;
+					MilkyWayWidth = 1.0;
+					break;
+				case MilkyWayPreset.Faint:
+					MilkyWayStrength = 0.25;
+					MilkyWayWidth = 0.9;
+					break;
+				case MilkyWayPreset.Bright:
+					MilkyWayStrength = 1.0;
+					MilkyWayWidth = 1.15;
+					break;
+				case MilkyWayPreset.Cinematic:
+					MilkyWayStrength = 1.6;
+					MilkyWayWidth = 1.35;
+					break;
+				default:
+					MilkyWayStrength = 0.55;
+					MilkyWayWidth = 1.0;
+					break;
+			}
+		}
+
 		/// <summary>Extra twilight glow near the horizon; 0 disables it.</summary>
 		public double NightHorizonGlow = 0.35;
 		/// <summary>Sun elevation where sun-driven height fog inscattering starts to fade out, in degrees.</summary>

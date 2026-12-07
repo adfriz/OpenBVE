@@ -93,6 +93,9 @@ namespace ObjectViewer.Graphics
 			CurrentViewMatrix = Matrix4D.LookAt(Vector3.Zero, new Vector3(Camera.AbsoluteDirection.X, Camera.AbsoluteDirection.Y, -Camera.AbsoluteDirection.Z), new Vector3(Camera.AbsoluteUp.X, Camera.AbsoluteUp.Y, -Camera.AbsoluteUp.Z));
 			TransformedLightPosition = new Vector3(Lighting.OptionLightPosition.X, Lighting.OptionLightPosition.Y, -Lighting.OptionLightPosition.Z);
 			TransformedLightPosition.Transform(CurrentViewMatrix);
+			Vector3 moonWorld = Lighting.MoonDirection;
+			TransformedMoonPosition = new Vector3(moonWorld.X, moonWorld.Y, -moonWorld.Z);
+			TransformedMoonPosition.Transform(CurrentViewMatrix);
 
 			if (Interface.CurrentOptions.RealisticSky && Sky != null) Sky.Render();
 			
@@ -127,6 +130,7 @@ namespace ObjectViewer.Graphics
             {
 	            DefaultShader.SetIsLight(true);
 	            DefaultShader.SetLightPosition(TransformedLightPosition);
+	            DefaultShader.SetMoonLight(TransformedMoonPosition, Lighting.MoonDiffuseColor);
 	            DefaultShader.SetLightAmbient(Lighting.AmbientColor);
 	            DefaultShader.SetLightDiffuse(Lighting.DiffuseColor);
 	            DefaultShader.SetLightSpecular(Lighting.OptionSpecularColor);

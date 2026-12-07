@@ -27,6 +27,8 @@ namespace Formats.OpenBve
 			builder.AppendLine("fogglowstrength = " + options.FogGlowStrength.ToString(culture));
 			builder.AppendLine("foginscatter = " + options.FogInscatter.ToString(culture));
 			builder.AppendLine("nightskybrightness = " + options.NightSkyBrightness.ToString(culture));
+			builder.AppendLine("nightairglowstrength = " + options.NightAirglowStrength.ToString(culture));
+			builder.AppendLine("nightambientfill = " + options.NightAmbientFill.ToString(culture));
 			builder.AppendLine("starintensity = " + options.StarIntensity.ToString(culture));
 			builder.AppendLine("aerialperspective = " + (options.AerialPerspective ? "true" : "false"));
 			builder.AppendLine("aerialstrength = " + options.AerialStrength.ToString(culture));
@@ -39,12 +41,17 @@ namespace Formats.OpenBve
 			builder.AppendLine("hemispheregroundtint = " + options.HemisphereGroundTint.ToString(culture));
 			builder.AppendLine("moonenabled = " + (options.MoonEnabled ? "true" : "false"));
 			builder.AppendLine("moonbrightness = " + options.MoonBrightness.ToString(culture));
+			builder.AppendLine("moonlightintensity = " + options.MoonLightIntensity.ToString(culture));
 			builder.AppendLine("moondiameter = " + options.MoonAngularDiameter.ToString(culture));
 			builder.AppendLine("moonphase = " + options.MoonPhase.ToString(culture));
 			builder.AppendLine("moonglow = " + options.MoonGlow.ToString(culture));
 			builder.AppendLine("moonazimuthoffset = " + options.MoonAzimuthOffset.ToString(culture));
 			builder.AppendLine("moonelevationoffset = " + options.MoonElevationOffset.ToString(culture));
+			builder.AppendLine("milkywaypreset = " + ((int)options.MilkyWayPreset).ToString(culture));
 			builder.AppendLine("milkywaystrength = " + options.MilkyWayStrength.ToString(culture));
+			builder.AppendLine("milkywayazimuth = " + options.MilkyWayAzimuth.ToString(culture));
+			builder.AppendLine("milkywayelevation = " + options.MilkyWayElevation.ToString(culture));
+			builder.AppendLine("milkywaywidth = " + options.MilkyWayWidth.ToString(culture));
 			builder.AppendLine("nighthorizonglow = " + options.NightHorizonGlow.ToString(culture));
 			builder.AppendLine("fogsunfadestart = " + options.FogSunFadeStart.ToString(culture));
 			builder.AppendLine("fogsunfadeend = " + options.FogSunFadeEnd.ToString(culture));
@@ -52,6 +59,12 @@ namespace Formats.OpenBve
 
 		public static void Load<T1>(Block<T1, OptionsKey> block, BaseOptions options) where T1 : struct, System.Enum
 		{
+			// Preset first, then explicit sliders below can still override it.
+			if (block.GetValue(OptionsKey.MilkyWayPreset, out int preset, NumberRange.Any))
+			{
+				options.MilkyWayPreset = (MilkyWayPreset)System.Math.Max(0, System.Math.Min(4, preset));
+				options.ApplyMilkyWayPreset();
+			}
 			block.TryGetValue(OptionsKey.SunDiscDiameter, ref options.SunDiscDiameter, NumberRange.Any);
 			block.TryGetValue(OptionsKey.SunDiscBrightness, ref options.SunDiscBrightness, NumberRange.Any);
 			block.TryGetValue(OptionsKey.SkyAmbientLevel, ref options.SkyAmbientLevel, NumberRange.Any);
@@ -76,6 +89,8 @@ namespace Formats.OpenBve
 			block.TryGetValue(OptionsKey.FogGlowStrength, ref options.FogGlowStrength, NumberRange.Any);
 			block.TryGetValue(OptionsKey.FogInscatter, ref options.FogInscatter, NumberRange.Any);
 			block.TryGetValue(OptionsKey.NightSkyBrightness, ref options.NightSkyBrightness, NumberRange.Any);
+			block.TryGetValue(OptionsKey.NightAirglowStrength, ref options.NightAirglowStrength, NumberRange.Any);
+			block.TryGetValue(OptionsKey.NightAmbientFill, ref options.NightAmbientFill, NumberRange.Any);
 			block.TryGetValue(OptionsKey.StarIntensity, ref options.StarIntensity, NumberRange.Any);
 			if (block.GetValue(OptionsKey.AerialPerspective, out bool aerial))
 			{
@@ -94,12 +109,16 @@ namespace Formats.OpenBve
 				options.MoonEnabled = moon;
 			}
 			block.TryGetValue(OptionsKey.MoonBrightness, ref options.MoonBrightness, NumberRange.Any);
+			block.TryGetValue(OptionsKey.MoonLightIntensity, ref options.MoonLightIntensity, NumberRange.Any);
 			block.TryGetValue(OptionsKey.MoonAngularDiameter, ref options.MoonAngularDiameter, NumberRange.Any);
 			block.TryGetValue(OptionsKey.MoonPhase, ref options.MoonPhase, NumberRange.Any);
 			block.TryGetValue(OptionsKey.MoonGlow, ref options.MoonGlow, NumberRange.Any);
 			block.TryGetValue(OptionsKey.MoonAzimuthOffset, ref options.MoonAzimuthOffset, NumberRange.Any);
 			block.TryGetValue(OptionsKey.MoonElevationOffset, ref options.MoonElevationOffset, NumberRange.Any);
 			block.TryGetValue(OptionsKey.MilkyWayStrength, ref options.MilkyWayStrength, NumberRange.Any);
+			block.TryGetValue(OptionsKey.MilkyWayAzimuth, ref options.MilkyWayAzimuth, NumberRange.Any);
+			block.TryGetValue(OptionsKey.MilkyWayElevation, ref options.MilkyWayElevation, NumberRange.Any);
+			block.TryGetValue(OptionsKey.MilkyWayWidth, ref options.MilkyWayWidth, NumberRange.Any);
 			block.TryGetValue(OptionsKey.NightHorizonGlow, ref options.NightHorizonGlow, NumberRange.Any);
 			block.TryGetValue(OptionsKey.FogSunFadeStart, ref options.FogSunFadeStart, NumberRange.Any);
 			block.TryGetValue(OptionsKey.FogSunFadeEnd, ref options.FogSunFadeEnd, NumberRange.Any);
@@ -120,6 +139,8 @@ namespace Formats.OpenBve
 			options.FogGlowStrength = Clamp(options.FogGlowStrength, 0.0, 3.0, 0.55);
 			options.FogInscatter = Clamp(options.FogInscatter, 0.0, 2.0, 0.75);
 			options.NightSkyBrightness = Clamp(options.NightSkyBrightness, 0.0, 3.0, 1.0);
+			options.NightAirglowStrength = Clamp(options.NightAirglowStrength, 0.0, 3.0, 1.0);
+			options.NightAmbientFill = Clamp(options.NightAmbientFill, 0.0, 3.0, 1.0);
 			options.StarIntensity = Clamp(options.StarIntensity, 0.0, 3.0, 1.0);
 			options.AerialStrength = Clamp(options.AerialStrength, 0.0, 3.0, 1.0);
 			options.AerialStartDistance = Clamp(options.AerialStartDistance, 0.0, 5000.0, 250.0);
@@ -134,12 +155,16 @@ namespace Formats.OpenBve
 			options.StarDensity = Clamp(options.StarDensity, 0.0, 0.02, 0.0035);
 			options.HemisphereGroundTint = Clamp(options.HemisphereGroundTint, 0.0, 1.0, 0.3);
 			options.MoonBrightness = Clamp(options.MoonBrightness, 0.0, 5.0, 1.0);
+			options.MoonLightIntensity = Clamp(options.MoonLightIntensity, 0.0, 3.0, 1.0);
 			options.MoonAngularDiameter = Clamp(options.MoonAngularDiameter, 0.1, 5.0, 0.52);
 			options.MoonPhase = Clamp(options.MoonPhase, 0.0, 1.0, 0.12);
-			options.MoonGlow = Clamp(options.MoonGlow, 0.0, 3.0, 0.55);
+			options.MoonGlow = Clamp(options.MoonGlow, 0.0, 3.0, 0.18);
 			options.MoonAzimuthOffset = Clamp(options.MoonAzimuthOffset, -180.0, 180.0, 0.0);
 			options.MoonElevationOffset = Clamp(options.MoonElevationOffset, -90.0, 90.0, 0.0);
 			options.MilkyWayStrength = Clamp(options.MilkyWayStrength, 0.0, 2.0, 0.35);
+			options.MilkyWayAzimuth = Clamp(options.MilkyWayAzimuth, -180.0, 180.0, -41.0);
+			options.MilkyWayElevation = Clamp(options.MilkyWayElevation, -89.0, 89.0, 65.3);
+			options.MilkyWayWidth = Clamp(options.MilkyWayWidth, 0.3, 3.0, 1.0);
 			options.NightHorizonGlow = Clamp(options.NightHorizonGlow, 0.0, 2.0, 0.35);
 			options.FogSunFadeStart = Clamp(options.FogSunFadeStart, -30.0, 10.0, -5.0);
 			options.FogSunFadeEnd = Clamp(options.FogSunFadeEnd, -30.0, 20.0, 2.0);

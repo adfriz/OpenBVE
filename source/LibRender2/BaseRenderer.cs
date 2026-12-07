@@ -144,6 +144,7 @@ namespace LibRender2
 		public Matrix4D CurrentViewMatrix;
 
 		public Vector3 TransformedLightPosition;
+		public Vector3 TransformedMoonPosition;
 
 		protected List<Matrix4D> projectionMatrixList;
 		protected List<Matrix4D> viewMatrixList;
@@ -195,8 +196,12 @@ namespace LibRender2
 			set { if (Compositor != null) Compositor.ColorMode = value; }
 		}
 
-		/// <summary>Whether shadows are enabled.</summary>
-		public bool ShadowsEnabled => Shadows?.Enabled ?? false;
+		/// <summary>
+		/// Whether shadows are enabled. With the realistic sky, a sun below the horizon has no
+		/// direct light to shadow, and the moon has no shadow map yet, so CSM is skipped.
+		/// </summary>
+		public bool ShadowsEnabled => (Shadows?.Enabled ?? false) &&
+			!(currentOptions.RealisticSky && Lighting.OptionLightPosition.Y < 0.0);
 
 		/// <summary>Shadow strength: 0=invisible, 1=full darkness.</summary>
 		public float ShadowStrength => Shadows?.Strength ?? 0.7f;

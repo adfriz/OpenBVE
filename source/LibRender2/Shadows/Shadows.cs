@@ -316,7 +316,8 @@ namespace LibRender2.ShadowMapping
 			renderer.ShadowFallbackDrawCalls = 0;
 			renderer.ShadowInstancedDrawCalls = 0;
 
-			if (!Enabled || Map == null || Caster == null || DepthShader == null)
+			if (!Enabled || Map == null || Caster == null || DepthShader == null ||
+				(renderer.currentOptions.RealisticSky && renderer.Lighting.OptionLightPosition.Y < 0.0))
 			{
 				return;
 			}
@@ -721,7 +722,8 @@ namespace LibRender2.ShadowMapping
 		/// </summary>
 		public void Bind(Shader shader)
 		{
-			if (!Enabled || Map == null || Caster == null)
+			if (!Enabled || Map == null || Caster == null ||
+				(renderer.currentOptions.RealisticSky && renderer.Lighting.OptionLightPosition.Y < 0.0))
 			{
 				shader.SetShadowEnabled(false);
 				shader.SetShadowFiltered(false);

@@ -24,6 +24,69 @@ namespace LibRender2.Lightings
 		public bool SkyAmbientValid;
 
 		/// <summary>
+		/// Moon direction in OpenBVE world space, using the same convention as
+		/// <see cref="OptionLightPosition"/>. The renderer flips Z before feeding a shader.
+		/// </summary>
+		public Vector3 MoonDirection
+		{
+			get
+			{
+				if (!renderer.currentOptions.RealisticSky || !renderer.currentOptions.MoonEnabled)
+				{
+					return Vector3.Zero;
+				}
+				Vector3 sun = new Vector3(OptionLightPosition.X, OptionLightPosition.Y, -OptionLightPosition.Z);
+				double length = sun.Norm();
+				if (length < 1e-6)
+				{
+					return Vector3.Zero;
+				}
+				sun *= 1.0 / length;
+				Vector3 anti = new Vector3(-sun.X, -sun.Y, -sun.Z);
+				double azimuth = System.Math.Atan2(anti.Z, anti.X) +
+					renderer.currentOptions.MoonAzimuthOffset * System.Math.PI / 180.0;
+				double elevation = System.Math.Asin(System.Math.Max(-1.0, System.Math.Min(1.0, anti.Y))) +
+					renderer.currentOptions.MoonElevationOffset * System.Math.PI / 180.0;
+				double cosElevation = System.Math.Cos(elevation);
+				Vector3 rendererDir = new Vector3(
+					(float)(cosElevation * System.Math.Cos(azimuth)),
+					(float)System.Math.Sin(elevation),
+					(float)(cosElevation * System.Math.Sin(azimuth)));
+				return new Vector3(rendererDir.X, rendererDir.Y, -rendererDir.Z);
+			}
+		}
+
+		/// <summary>
+		/// Moonlight colour for the secondary directional light. Phase brightness follows the
+		/// empirical p^3.5 law, so a quarter moon is about 8% of a full moon, not 50%.
+		/// </summary>
+		public Color24 MoonDiffuseColor
+		{
+			get
+			{
+				Vector3 moon = MoonDirection;
+				if (moon.Norm() < 1e-6)
+				{
+					return Color24.Black;
+				}
+				double visibility = SmoothStep(-0.02, 0.04, moon.Y);
+				double phase = System.Math.Pow(
+					System.Math.Max(0.0, 1.0 - renderer.currentOptions.MoonPhase), 3.5);
+				double strength = renderer.currentOptions.MoonBrightness *
+					renderer.currentOptions.MoonLightIntensity * phase * visibility;
+				if (strength <= 0.0)
+				{
+					return Color24.Black;
+				}
+				double scale = System.Math.Min(255.0, 255.0 * strength);
+				return new Color24(
+					(byte)System.Math.Round(scale * 0.62),
+					(byte)System.Math.Round(scale * 0.72),
+					(byte)System.Math.Round(scale));
+			}
+		}
+
+		/// <summary>
 		/// Ambient light actually used for rendering. When the sky-light option is on,
 		/// the sky colour replaces the route's ambient colour; if no realistic sky is
 		/// available, the current diffuse (sun/sky) colour is used instead.
@@ -52,7 +115,11 @@ namespace LibRender2.Lightings
 				{
 					return SkyAmbientColor;
 				}
-				Color24 moonlit = new Color24(16, 18, 26);
+				double fill = System.Math.Max(0.0, renderer.currentOptions.NightAmbientFill);
+				Color24 moonlit = new Color24(
+					(byte)System.Math.Max(0.0, System.Math.Min(255.0, 22.0 * fill)),
+					(byte)System.Math.Max(0.0, System.Math.Min(255.0, 27.0 * fill)),
+					(byte)System.Math.Max(0.0, System.Math.Min(255.0, 40.0 * fill)));
 				return new Color24(
 					(byte)Math.Round(SkyAmbientColor.R + (moonlit.R - SkyAmbientColor.R) * night),
 					(byte)Math.Round(SkyAmbientColor.G + (moonlit.G - SkyAmbientColor.G) * night),

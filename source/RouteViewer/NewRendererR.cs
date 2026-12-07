@@ -127,7 +127,11 @@ namespace RouteViewer
 			}
 			TransformedLightPosition = new Vector3(Lighting.OptionLightPosition.X, Lighting.OptionLightPosition.Y, -Lighting.OptionLightPosition.Z);
 			TransformedLightPosition.Transform(CurrentViewMatrix);
+			Vector3 moonWorld = Lighting.MoonDirection;
+			TransformedMoonPosition = new Vector3(moonWorld.X, moonWorld.Y, -moonWorld.Z);
+			TransformedMoonPosition.Transform(CurrentViewMatrix);
 			
+
 			Lighting.OptionLightingResultingAmount = (Lighting.AmbientColor.R + Lighting.AmbientColor.G + Lighting.AmbientColor.B) / 480.0f;
 
 			if (Lighting.OptionLightingResultingAmount > 1.0f)
@@ -196,6 +200,7 @@ namespace RouteViewer
             {
 	            DefaultShader.SetIsLight(true);
 	            DefaultShader.SetLightPosition(TransformedLightPosition);
+	            DefaultShader.SetMoonLight(TransformedMoonPosition, Lighting.MoonDiffuseColor);
 	            DefaultShader.SetLightAmbient(Lighting.AmbientColor);
 	            DefaultShader.SetLightDiffuse(Lighting.DiffuseColor);
 	            DefaultShader.SetLightSpecular(Lighting.OptionSpecularColor);

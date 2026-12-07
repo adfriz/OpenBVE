@@ -102,17 +102,31 @@ namespace LibRender2.Primitives
 			float maxControlWidth = 0f;
 			for (int i = 0; i < rows.Count; i++)
 			{
-				float limit = Math.Max(0f, widths[i] - rows[i].Spacing - minLabelWidth);
-				float need = Math.Min(rows[i].Children[1].DesiredWidth, limit);
+				GLHBoxContainer row = rows[i];
+				bool hasReset = row.Children.Count >= 3 && row.Children[1] is GLIconButton;
+				GLControl control = hasReset ? row.Children[2] : row.Children[1];
+				float resetWidth = hasReset ? GLTheme.TargetSize + row.Spacing : 0f;
+				float limit = Math.Max(0f, widths[i] - row.Spacing - resetWidth - minLabelWidth);
+				float need = Math.Min(control.DesiredWidth, limit);
 				if (need > maxControlWidth) maxControlWidth = need;
 			}
 			for (int i = 0; i < rows.Count; i++)
 			{
 				GLHBoxContainer row = rows[i];
+				bool hasReset = row.Children.Count >= 3 && row.Children[1] is GLIconButton;
+				float resetWidth = hasReset ? GLTheme.TargetSize + row.Spacing : 0f;
 				row.Size = new Vector2(widths[i], rowHeight);
-				float labelWidth = Math.Max(0f, widths[i] - row.Spacing - maxControlWidth);
+				float labelWidth = Math.Max(0f, widths[i] - row.Spacing - resetWidth - maxControlWidth);
 				row.Children[0].Size = new Vector2(labelWidth, rowHeight);
-				row.Children[1].Size = new Vector2(maxControlWidth, rowHeight);
+				if (hasReset)
+				{
+					row.Children[1].Size = new Vector2(GLTheme.TargetSize, rowHeight);
+					row.Children[2].Size = new Vector2(maxControlWidth, rowHeight);
+				}
+				else
+				{
+					row.Children[1].Size = new Vector2(maxControlWidth, rowHeight);
+				}
 			}
 		}
 

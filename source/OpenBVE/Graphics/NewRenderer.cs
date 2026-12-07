@@ -126,6 +126,9 @@ namespace OpenBve.Graphics
 			CurrentViewMatrix = Matrix4D.LookAt(Vector3.Zero, new Vector3(Camera.AbsoluteDirection.X, Camera.AbsoluteDirection.Y, -Camera.AbsoluteDirection.Z), new Vector3(Camera.AbsoluteUp.X, Camera.AbsoluteUp.Y, -Camera.AbsoluteUp.Z));
 			TransformedLightPosition = new Vector3(Lighting.OptionLightPosition.X, Lighting.OptionLightPosition.Y, -Lighting.OptionLightPosition.Z);
 			TransformedLightPosition.Transform(CurrentViewMatrix);
+			Vector3 moonWorld = Lighting.MoonDirection;
+			TransformedMoonPosition = new Vector3(moonWorld.X, moonWorld.Y, -moonWorld.Z);
+			TransformedMoonPosition.Transform(CurrentViewMatrix);
 
 			UpdateViewport(ViewportChangeMode.ChangeToScenery);
 
@@ -206,6 +209,7 @@ namespace OpenBve.Graphics
             {
 	            DefaultShader.SetIsLight(true);
 	            DefaultShader.SetLightPosition(TransformedLightPosition);
+	            DefaultShader.SetMoonLight(TransformedMoonPosition, Lighting.MoonDiffuseColor);
 	            DefaultShader.SetLightAmbient(Lighting.AmbientColor);
 	            DefaultShader.SetLightDiffuse(Lighting.DiffuseColor);
 	            DefaultShader.SetLightSpecular(Lighting.OptionSpecularColor);
@@ -341,6 +345,7 @@ namespace OpenBve.Graphics
 				DefaultShader.SetIsLight(true);
 				TransformedLightPosition = new Vector3(Lighting.OptionLightPosition.X, Lighting.OptionLightPosition.Y, -Lighting.OptionLightPosition.Z);
 				DefaultShader.SetLightPosition(TransformedLightPosition);
+				DefaultShader.SetMoonLight(Vector3.Zero, Color24.Black);
 				DefaultShader.SetLightAmbient(Lighting.OptionAmbientColor);
 				DefaultShader.SetLightDiffuse(Lighting.OptionDiffuseColor);
 				DefaultShader.SetLightSpecular(Lighting.OptionSpecularColor);
