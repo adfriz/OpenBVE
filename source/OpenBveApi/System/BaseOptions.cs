@@ -346,15 +346,42 @@ namespace OpenBveApi
 		/// <summary>Opacity multiplier of the high slab.</summary>
 		public double VolumetricHighOpacity = 0.50;
 
+		/// <summary>
+		/// Rebuilds the legacy volumetric fields from the shared cloud sliders. The renderer
+		/// only reads these legacy lanes, so every shared slider change must run this. Keeping
+		/// the mapping in one place is what allows the GLUI to show one set of cloud controls.
+		/// </summary>
+		public void SyncVolumetricFromShared()
+		{
+			double coverage = CloudCoverage;
+			VolumetricCloudCoverage = 0.05 + 0.5 * coverage * coverage;
+			VolumetricCloudBase = CloudAltitude;
+			VolumetricCloudWeatherScale = CloudScale;
+			// Shared Thickness is the 2D band height. A volumetric deck needs a deeper slab
+			// to read as cumulus, but the slider still controls both modes monotonically.
+			VolumetricCloudTop = CloudAltitude + CloudThickness * 4.0;
+			double density = 0.0012 + 0.013 * coverage * coverage + 0.0038 * System.Math.Pow(coverage, 6.0);
+			VolumetricCloudDensity = System.Math.Max(0.0005, System.Math.Min(0.018, density));
+
+			Cloud2Speed = CloudSpeed;
+			Cloud2Direction = CloudDirection;
+			VolumetricHighLayer = CloudSecondLayer;
+			VolumetricHighBase = Cloud2Altitude;
+			double highCoverage = Cloud2Coverage;
+			VolumetricHighTop = Cloud2Altitude + 700.0 + 3000.0 * highCoverage * highCoverage;
+			double highDensity = 0.00015 + 0.005 * highCoverage * highCoverage + 0.001 * Cloud2Opacity;
+			VolumetricHighDensity = System.Math.Max(0.0001, System.Math.Min(0.0025, highDensity));
+			VolumetricHighCoverage = Cloud2Coverage;
+			VolumetricHighScale = Cloud2Scale;
+			VolumetricHighOpacity = Cloud2Opacity;
+		}
+
 		/// <summary>Writes every cloud look parameter for the selected preset. Does nothing for Custom.</summary>
 		public void ApplyCloudPreset()
 		{
 			switch (CloudPreset)
 			{
 				case CloudPreset.Clear:
-					// A 0.10 cut selected about three percent of the noise, which read as a
-					// couple of grey specks rather than a sky with high cloud in it. Sparse
-					// still needs enough mass to be visible.
 					CloudCoverage = 0.15;
 					CloudOpacity = 0.78;
 					CloudSoftness = 0.18;
@@ -364,7 +391,11 @@ namespace OpenBveApi
 					CloudAltitude = 1800.0;
 					CloudScale = 2400.0;
 					CloudSpeed = 9.0;
-					CloudSecondLayer = false;
+					CloudSecondLayer = true;
+					Cloud2Altitude = 8500.0;
+					Cloud2Scale = 30000.0;
+					Cloud2Coverage = 0.16;
+					Cloud2Opacity = 0.35;
 					break;
 				case CloudPreset.Scattered:
 					CloudCoverage = 0.36;
@@ -376,7 +407,11 @@ namespace OpenBveApi
 					CloudAltitude = 1800.0;
 					CloudScale = 3400.0;
 					CloudSpeed = 12.0;
-					CloudSecondLayer = false;
+					CloudSecondLayer = true;
+					Cloud2Altitude = 8200.0;
+					Cloud2Scale = 26000.0;
+					Cloud2Coverage = 0.24;
+					Cloud2Opacity = 0.48;
 					break;
 				case CloudPreset.Broken:
 					CloudCoverage = 0.52;
@@ -387,12 +422,12 @@ namespace OpenBveApi
 					CloudSunShadow = 0.70;
 					CloudAltitude = 2000.0;
 					CloudScale = 5000.0;
-					Cloud2Altitude = 7000.0;
-					Cloud2Scale = 11000.0;
-					Cloud2Coverage = 0.28;
-					Cloud2Opacity = 0.45;
 					CloudSpeed = 15.0;
 					CloudSecondLayer = true;
+					Cloud2Altitude = 6800.0;
+					Cloud2Scale = 19000.0;
+					Cloud2Coverage = 0.34;
+					Cloud2Opacity = 0.65;
 					break;
 				case CloudPreset.Overcast:
 					CloudCoverage = 0.97;
@@ -406,7 +441,11 @@ namespace OpenBveApi
 					CloudAltitude = 1600.0;
 					CloudScale = 11000.0;
 					CloudSpeed = 18.0;
-					CloudSecondLayer = false;
+					CloudSecondLayer = true;
+					Cloud2Altitude = 5600.0;
+					Cloud2Scale = 22000.0;
+					Cloud2Coverage = 0.58;
+					Cloud2Opacity = 0.82;
 					break;
 				case CloudPreset.Storm:
 					CloudCoverage = 1.0;
@@ -415,91 +454,20 @@ namespace OpenBveApi
 					CloudThickness = 1400.0;
 					CloudBrightness = 0.38;
 					CloudSunShadow = 0.22;
-				CloudAltitude = 1200.0;
-				CloudScale = 15000.0;
-				CloudSpeed = 40.0;
-				CloudSecondLayer = false;
-				break;
+					CloudAltitude = 1200.0;
+					CloudScale = 15000.0;
+					CloudSpeed = 40.0;
+					CloudSecondLayer = true;
+					Cloud2Altitude = 7400.0;
+					Cloud2Scale = 17000.0;
+					Cloud2Coverage = 0.62;
+					Cloud2Opacity = 0.90;
+					break;
+			}
+			// Preset values above define the shared sliders. Derive every volumetric lane
+			// from those sliders so 2D and 3D cannot drift apart.
+			SyncVolumetricFromShared();
 		}
-		// The 3D chain reads coverage as the fraction of the slab volume that survives the
-		// threshold. A grazing ray stacks those cells, so 30% occupancy is already a blanket
-		// while 10-15% reads as separated cumulus. The old squared mapping from the 2D
-		// coverage gave every preset almost the same occupancy. Each preset now sets its own
-		// 3D values, with a second, thinner slab for the high cloud story.
-		switch (CloudPreset)
-		{
-			case CloudPreset.Clear:
-				VolumetricCloudCoverage = 0.055;
-				VolumetricCloudDensity = 0.0016;
-				VolumetricCloudBase = 1900.0;
-				VolumetricCloudTop = 3100.0;
-				VolumetricCloudWeatherScale = 15000.0;
-				VolumetricHighLayer = true;
-				VolumetricHighBase = 8500.0;
-				VolumetricHighTop = 9400.0;
-				VolumetricHighDensity = 0.00035;
-				VolumetricHighCoverage = 0.16;
-				VolumetricHighScale = 30000.0;
-				VolumetricHighOpacity = 0.35;
-				break;
-			case CloudPreset.Scattered:
-				VolumetricCloudCoverage = 0.10;
-				VolumetricCloudDensity = 0.0035;
-				VolumetricCloudBase = 1700.0;
-				VolumetricCloudTop = 3700.0;
-				VolumetricCloudWeatherScale = 13000.0;
-				VolumetricHighLayer = true;
-				VolumetricHighBase = 8200.0;
-				VolumetricHighTop = 9200.0;
-				VolumetricHighDensity = 0.00055;
-				VolumetricHighCoverage = 0.24;
-				VolumetricHighScale = 26000.0;
-				VolumetricHighOpacity = 0.48;
-				break;
-			case CloudPreset.Broken:
-				VolumetricCloudCoverage = 0.17;
-				VolumetricCloudDensity = 0.0065;
-				VolumetricCloudBase = 1400.0;
-				VolumetricCloudTop = 4400.0;
-				VolumetricCloudWeatherScale = 12000.0;
-				VolumetricHighLayer = true;
-				VolumetricHighBase = 6800.0;
-				VolumetricHighTop = 8000.0;
-				VolumetricHighDensity = 0.0010;
-				VolumetricHighCoverage = 0.34;
-				VolumetricHighScale = 19000.0;
-				VolumetricHighOpacity = 0.65;
-				break;
-			case CloudPreset.Overcast:
-				VolumetricCloudCoverage = 0.52;
-				VolumetricCloudDensity = 0.010;
-				VolumetricCloudBase = 1200.0;
-				VolumetricCloudTop = 3900.0;
-				VolumetricCloudWeatherScale = 18000.0;
-				VolumetricHighLayer = true;
-				VolumetricHighBase = 5600.0;
-				VolumetricHighTop = 7300.0;
-				VolumetricHighDensity = 0.0017;
-				VolumetricHighCoverage = 0.58;
-				VolumetricHighScale = 22000.0;
-				VolumetricHighOpacity = 0.82;
-				break;
-			case CloudPreset.Storm:
-				VolumetricCloudCoverage = 0.70;
-				VolumetricCloudDensity = 0.018;
-				VolumetricCloudBase = 900.0;
-				VolumetricCloudTop = 6000.0;
-				VolumetricCloudWeatherScale = 16000.0;
-				VolumetricHighLayer = true;
-				VolumetricHighBase = 7400.0;
-				VolumetricHighTop = 9800.0;
-				VolumetricHighDensity = 0.0025;
-				VolumetricHighCoverage = 0.62;
-				VolumetricHighScale = 17000.0;
-				VolumetricHighOpacity = 0.90;
-				break;
-		}
-	}
 
 		/// <summary>Applies a coarse Milky Way look without moving the band's position.</summary>
 		public void ApplyMilkyWayPreset()

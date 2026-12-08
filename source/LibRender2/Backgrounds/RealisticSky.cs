@@ -88,6 +88,14 @@ namespace LibRender2.Backgrounds
 			int[] viewportBefore = new int[4];
 			GL.GetInteger(GetPName.Viewport, viewportBefore);
 			cloudPass.Render(volumetric);
+			// On the first frame after switching to 3D, cloudPass.Ready becomes true only
+			// inside Render. The UBO was uploaded before that, so uVolCamera.w is still zero
+			// and the prepass writes an empty target while the dome samples the 2D deck.
+			// Re-upload once when readiness changes so the first volumetric frame is real.
+			if (volumetric && cloudPass.Ready && paramData[131] < 0.5)
+			{
+				UpdateAtmosphere();
+			}
 			GL.GetInteger(GetPName.FramebufferBinding, out int framebufferCloud);
 			int[] viewportCloud = new int[4];
 			GL.GetInteger(GetPName.Viewport, viewportCloud);
@@ -327,19 +335,22 @@ namespace LibRender2.Backgrounds
 			// same absolute Y space as Camera.AbsolutePosition, so add the track elevation
 			// here. Without it a 200 m base on an elevated route appeared at 700 m.
 			double routeElevation = renderer.CameraTrackFollower?.WorldPosition.Y ?? 0.0;
-			float lowBase = (float)renderer.currentOptions.VolumetricCloudBase;
+			float lowBase = (float)renderer.currentOptions.CloudAltitude;
 			float lowTop = (float)renderer.currentOptions.VolumetricCloudTop;
 			paramData[112] = lowBase + (float)routeElevation;
 			paramData[113] = lowTop + (float)routeElevation;
 			paramData[114] = (float)renderer.currentOptions.VolumetricCloudDensity;
-			paramData[115] = (float)renderer.currentOptions.VolumetricCloudWeatherScale;
+			paramData[115] = (float)renderer.currentOptions.CloudScale;
 			double windDirection = renderer.currentOptions.CloudDirection * System.Math.PI / 180.0;
 			float windSpeed = (float)renderer.currentOptions.CloudSpeed;
 			paramData[116] = (float)(System.Math.Cos(windDirection) * windSpeed);
 			paramData[117] = (float)(System.Math.Sin(windDirection) * windSpeed);
 			paramData[118] = (float)cloudClock;
 			paramData[119] = 0.0f;
-			paramData[120] = (float)renderer.currentOptions.VolumetricCloudCoverage;
+			// 2D coverage is sky area; the raymarch needs slab occupancy. The squared remap
+			// keeps one slider useful for both modes without stacking every preset into a wall.
+			double sharedCoverage = renderer.currentOptions.CloudCoverage;
+			paramData[120] = (float)(0.05 + 0.5 * sharedCoverage * sharedCoverage);
 			paramData[121] = (float)renderer.currentOptions.CloudOpacity;
 			paramData[122] = renderer.currentOptions.VolumetricViewSteps;
 			paramData[123] = renderer.currentOptions.VolumetricLightSteps;
@@ -360,9 +371,9 @@ namespace LibRender2.Backgrounds
 			// high slab, so both layers occupy the same height range and no distinct far
 			// clouds can form. Work in track-relative heights, then add the same route
 			// elevation used by the low slab.
-			float highBase = (float)renderer.currentOptions.VolumetricHighBase;
+			float highBase = (float)renderer.currentOptions.Cloud2Altitude;
 			float highTop = (float)renderer.currentOptions.VolumetricHighTop;
-			if (renderer.currentOptions.VolumetricHighLayer && highBase <= lowTop + 100.0f)
+			if (renderer.currentOptions.CloudSecondLayer && highBase <= lowTop + 100.0f)
 			{
 				highBase = System.Math.Min(lowTop + 400.0f, 19000.0f);
 				highTop = System.Math.Max(highTop, highBase + 800.0f);
@@ -373,17 +384,17 @@ namespace LibRender2.Backgrounds
 			}
 			paramData[136] = highBase + (float)routeElevation;
 			paramData[137] = highTop + (float)routeElevation;
-			paramData[138] = renderer.currentOptions.VolumetricHighLayer
+			paramData[138] = renderer.currentOptions.CloudSecondLayer
 				? (float)renderer.currentOptions.VolumetricHighDensity
 				: 0.0f;
-			paramData[139] = (float)renderer.currentOptions.VolumetricHighCoverage;
-			paramData[140] = (float)renderer.currentOptions.VolumetricHighScale;
+			paramData[139] = (float)renderer.currentOptions.Cloud2Coverage;
+			paramData[140] = (float)renderer.currentOptions.Cloud2Scale;
 			// Push the weather type toward the tall/anvil profile. The stratus profile
 			// tapers to zero by 55% height and erased the high slab entirely. At a 12-24 km
 			// tile the tall profile still reads as a sheet because the vertical feature is
 			// several times the slab thickness.
 			paramData[141] = 0.5f;
-			paramData[142] = (float)renderer.currentOptions.VolumetricHighOpacity;
+			paramData[142] = (float)renderer.currentOptions.Cloud2Opacity;
 			// A biased threshold is needed: the high slab's stratus profile tops out well
 			// below 1, so the low slab's 1 - coverage test erases it entirely.
 			paramData[143] = 0.25f;
@@ -492,6 +503,12 @@ namespace LibRender2.Backgrounds
 				renderer.lastVAO = vao;
 			}
 			GL.DrawArrays(PrimitiveType.TriangleStrip, 0, 4);
+			// TextureBinder uses glBindTextureUnit on 4.5+, which bypasses the renderer's
+			// LastBoundTexture cache. The dome's raw binds and the half-res target allocation
+			// can leave unit 0 holding a black cloud/history target. Clear the cache again so
+			// the first scene face actually binds its material texture instead of sampling
+			// that black target.
+			renderer.LastBoundTexture = null;
 
 			GL.DepthMask(true);
 			GL.Enable(EnableCap.DepthTest);

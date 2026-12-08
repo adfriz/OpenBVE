@@ -211,11 +211,10 @@ float LightTransmittance(vec3 position, vec3 sunDir)
 /// Marches one height slab with its own step budget. Each slab gets its own near/far
 /// interval, so the ray never spends samples crossing the empty gap between decks.
 void MarchSlab(float tNear, float tFar, int count, bool high,
-	vec3 camera, vec3 dir, vec3 sunDir, vec3 sunTint, vec3 moonDir,
-	float phase, float night, vec4 pattern,
-	inout float transmittance, inout vec3 scattering)
+	vec3 camera, vec3 dir, vec3 sunDir, vec3 directScale, vec3 moonTerm,
+	vec4 pattern, inout float transmittance, inout vec3 scattering)
 {
-	if (count <= 0 || tFar <= tNear || transmittance < 0.02)
+	if (count <= 0 || tFar <= tNear || transmittance < 0.01)
 	{
 		return;
 	}
@@ -229,46 +228,64 @@ void MarchSlab(float tNear, float tFar, int count, bool high,
 	float jitter = fract(pattern.g + float(uFramePhase) * 0.25);
 	float slabBase = high ? uVolHighShape.x : uVolShape.x;
 	float slabTop = high ? uVolHighShape.y : uVolShape.y;
+	bool sunContributes = dot(directScale, vec3(1.0)) > 0.02;
+
+	// Trapezoidal integration. d1 is reused as the next d0, so this removes the
+	// rectangle-rule terracing without adding a texture fetch per step. One pow
+	// seeds the geometric sequence; the rest of the traversal is multiplies.
+	float t = min(t0 * pow(ratio, jitter), marchEnd);
+	float prevLength = max(t * (ratio - 1.0), 1.0);
+	vec3 prevPos = camera + dir * t;
+	float prevFade = marchEnd > 11000.0 ? 1.0 - smoothstep(11000.0, marchEnd, t) : 1.0;
+	float prevDensity = (high
+		? HighDensity(prevPos, prevLength, true)
+		: LowDensity(prevPos, prevLength, true)) * prevFade;
 
 	for (int i = 0; i < MAX_STEPS; i++)
 	{
-		if (i >= count)
+		if (i >= count || t >= marchEnd)
 		{
 			break;
 		}
-		float t = t0 * pow(ratio, float(i) + jitter);
-		if (t > marchEnd)
+		float nextT = min(t * ratio, marchEnd);
+		float stepLength = max(nextT - t, 0.0);
+		if (stepLength <= 0.0)
 		{
 			break;
 		}
-		float stepLength = t * (ratio - 1.0);
-		vec3 samplePos = camera + dir * t;
-		float fade = marchEnd > 11000.0 ? 1.0 - smoothstep(11000.0, marchEnd, t) : 1.0;
-		float density = high
-			? HighDensity(samplePos, stepLength, true)
-			: LowDensity(samplePos, stepLength, true);
-		density *= fade;
+		vec3 nextPos = camera + dir * nextT;
+		float nextFade = marchEnd > 11000.0 ? 1.0 - smoothstep(11000.0, marchEnd, nextT) : 1.0;
+		float nextDensity = (high
+			? HighDensity(nextPos, stepLength, true)
+			: LowDensity(nextPos, stepLength, true)) * nextFade;
+		float density = 0.5 * (prevDensity + nextDensity);
+		vec3 samplePos = camera + dir * (t + 0.5 * stepLength);
+		prevDensity = nextDensity;
+		t = nextT;
 		if (density <= 0.0)
 		{
 			continue;
 		}
 
 		float sigma = density * stepLength;
-		float light = sigma > 0.01 ? LightTransmittance(samplePos, sunDir) : 1.0;
-		float powder = 2.0 * exp(-sigma) * (1.0 - exp(-2.0 * sigma));
-		light *= mix(1.0, powder, uCloudsSun.x);
+		float light = 1.0;
+		// A cone march is three extra density fetches. Thin samples and night rays get
+		// nothing from it, so skip both cases instead of paying for a near-unity result.
+		if (sunContributes && sigma > 0.04)
+		{
+			light = LightTransmittance(samplePos, sunDir);
+			float powder = 2.0 * exp(-sigma) * (1.0 - exp(-2.0 * sigma));
+			light *= mix(1.0, powder, uCloudsSun.x);
+		}
 
 		float height = Saturate((samplePos.y - slabBase) / max(slabTop - slabBase, 1.0));
 		vec3 ambient = mix(vec3(0.42, 0.50, 0.62), vec3(0.72, 0.76, 0.82), height) * (0.28 * uVolLook.y);
-		vec3 direct = sunTint * light * phase * mix(1.0, 0.05, night);
-		vec3 moon = vec3(0.55, 0.62, 0.78) * uCloudsCamera.w * 0.02 *
-			Saturate(dot(dir, moonDir)) * uMoonParams.w;
-		vec3 luminance = direct + ambient + moon;
+		vec3 luminance = directScale * light + ambient + moonTerm;
 
 		float nextTransmittance = exp(-min(sigma, 12.0));
 		scattering += transmittance * (1.0 - nextTransmittance) * luminance;
 		transmittance *= nextTransmittance;
-		if (transmittance < 0.02)
+		if (transmittance < 0.01)
 		{
 			break;
 		}
@@ -370,9 +387,14 @@ void main()
 	// next to ambient.
 	float phase = min(max(HenyeyGreenstein(cosTheta, 0.60),
 	                      HenyeyGreenstein(cosTheta, 0.95) * uVolLook.x * 6.0) * 4.0 * 3.14159265, 4.0);
+	// Scattering phase, sun tint, day/night fade and moon light are constant for the
+	// whole ray. Computing them once here keeps them out of the per-sample loop.
+	vec3 directScale = sunTint * phase * mix(1.0, 0.05, night);
+	vec3 moonTerm = vec3(0.55, 0.62, 0.78) * uCloudsCamera.w * 0.02 *
+		Saturate(dot(dir, moonDir)) * uMoonParams.w;
 
-	MarchSlab(lowNear, lowFar, lowSteps, false, camera, dir, sunDir, sunTint, moonDir, phase, night, pattern, transmittance, scattering);
-	MarchSlab(highNear, highFar, highSteps, true, camera, dir, sunDir, sunTint, moonDir, phase, night, pattern, transmittance, scattering);
+	MarchSlab(lowNear, lowFar, lowSteps, false, camera, dir, sunDir, directScale, moonTerm, pattern, transmittance, scattering);
+	MarchSlab(highNear, highFar, highSteps, true, camera, dir, sunDir, directScale, moonTerm, pattern, transmittance, scattering);
 
 	float opticalAlpha = 1.0 - transmittance;
 	float alpha = Saturate(opticalAlpha * uVolParams.y);

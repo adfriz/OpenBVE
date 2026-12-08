@@ -950,23 +950,10 @@ namespace LibRender2.Menu
 					field.OnChanged((s, v) => apply(v));
 					return field;
 				}
-				GLScrubField volCoverageField = Volumetric("3D coverage", (float)CurrentOptions.VolumetricCloudCoverage, (float)defaults.VolumetricCloudCoverage, 0f, 1f, 0.01f, "0.00", v => CurrentOptions.VolumetricCloudCoverage = v);
-				GLScrubField volDensityField = Volumetric("3D density", (float)CurrentOptions.VolumetricCloudDensity, (float)defaults.VolumetricCloudDensity, 0f, 0.02f, 0.0005f, "0.0000", v => CurrentOptions.VolumetricCloudDensity = v);
-				GLScrubField volBaseField = Volumetric("3D cloud base", (float)CurrentOptions.VolumetricCloudBase, (float)defaults.VolumetricCloudBase, 200f, 10000f, 50f, "0 m", v => CurrentOptions.VolumetricCloudBase = v);
-				GLScrubField volTopField = Volumetric("3D cloud top", (float)CurrentOptions.VolumetricCloudTop, (float)defaults.VolumetricCloudTop, 400f, 14000f, 50f, "0 m", v => CurrentOptions.VolumetricCloudTop = v);
-				GLScrubField volStepsField = Volumetric("3D view steps", CurrentOptions.VolumetricViewSteps, defaults.VolumetricViewSteps, 8f, 96f, 1f, "0", v => CurrentOptions.VolumetricViewSteps = (int)(v + 0.5f));
-				GLScrubField volLightStepsField = Volumetric("3D light steps", CurrentOptions.VolumetricLightSteps, defaults.VolumetricLightSteps, 2f, 10f, 1f, "0", v => CurrentOptions.VolumetricLightSteps = (int)(v + 0.5f));
-				GLScrubField volSilverField = Volumetric("3D silver lining", (float)CurrentOptions.VolumetricSilver, (float)defaults.VolumetricSilver, 0f, 1f, 0.01f, "0.00", v => CurrentOptions.VolumetricSilver = v);
-				GLScrubField volAmbientField = Volumetric("3D ambient tint", (float)CurrentOptions.VolumetricAmbientTint, (float)defaults.VolumetricAmbientTint, 0f, 2f, 0.01f, "0.00", v => CurrentOptions.VolumetricAmbientTint = v);
-				GLBoolField volHighLayerField = form.AddBool("3D high layer", CurrentOptions.VolumetricHighLayer);
-				volHighLayerField.WithReset(defaults.VolumetricHighLayer);
-				volHighLayerField.OnChanged((s, v) => CurrentOptions.VolumetricHighLayer = v);
-				GLScrubField volHighBaseField = Volumetric("3D high base", (float)CurrentOptions.VolumetricHighBase, (float)defaults.VolumetricHighBase, 500f, 16000f, 50f, "0 m", v => CurrentOptions.VolumetricHighBase = v);
-				GLScrubField volHighTopField = Volumetric("3D high top", (float)CurrentOptions.VolumetricHighTop, (float)defaults.VolumetricHighTop, 600f, 20000f, 50f, "0 m", v => CurrentOptions.VolumetricHighTop = v);
-				GLScrubField volHighDensityField = Volumetric("3D high density", (float)CurrentOptions.VolumetricHighDensity, (float)defaults.VolumetricHighDensity, 0f, 0.005f, 0.00005f, "0.00000", v => CurrentOptions.VolumetricHighDensity = v);
-				GLScrubField volHighCoverageField = Volumetric("3D high coverage", (float)CurrentOptions.VolumetricHighCoverage, (float)defaults.VolumetricHighCoverage, 0f, 1f, 0.01f, "0.00", v => CurrentOptions.VolumetricHighCoverage = v);
-				GLScrubField volHighScaleField = Volumetric("3D high scale", (float)CurrentOptions.VolumetricHighScale, (float)defaults.VolumetricHighScale, 1000f, 60000f, 500f, "0 m", v => CurrentOptions.VolumetricHighScale = v);
-				GLScrubField volHighOpacityField = Volumetric("3D high opacity", (float)CurrentOptions.VolumetricHighOpacity, (float)defaults.VolumetricHighOpacity, 0f, 1f, 0.01f, "0.00", v => CurrentOptions.VolumetricHighOpacity = v);
+				GLScrubField volStepsField = Volumetric("Ray steps", CurrentOptions.VolumetricViewSteps, defaults.VolumetricViewSteps, 8f, 96f, 1f, "0", v => CurrentOptions.VolumetricViewSteps = (int)(v + 0.5f));
+				GLScrubField volLightStepsField = Volumetric("Light steps", CurrentOptions.VolumetricLightSteps, defaults.VolumetricLightSteps, 2f, 10f, 1f, "0", v => CurrentOptions.VolumetricLightSteps = (int)(v + 0.5f));
+				GLScrubField volSilverField = Volumetric("Silver lining", (float)CurrentOptions.VolumetricSilver, (float)defaults.VolumetricSilver, 0f, 1f, 0.01f, "0.00", v => CurrentOptions.VolumetricSilver = v);
+				GLScrubField volAmbientField = Volumetric("Ambient tint", (float)CurrentOptions.VolumetricAmbientTint, (float)defaults.VolumetricAmbientTint, 0f, 2f, 0.01f, "0.00", v => CurrentOptions.VolumetricAmbientTint = v);
 				GLBoolField cloudCirrusField = form.AddBool("Cirrus layer", CurrentOptions.CloudCirrus);
 				cloudCirrusField.WithReset(defaults.CloudCirrus);
 				cloudCirrusField.OnChanged((s, v) => CurrentOptions.CloudCirrus = v);
@@ -978,14 +965,6 @@ namespace LibRender2.Menu
 				void SyncCloudControls()
 				{
 					cloudCoverageField.Value = (float)CurrentOptions.CloudCoverage;
-					volCoverageField.Value = (float)CurrentOptions.VolumetricCloudCoverage;
-					volHighLayerField.Value = CurrentOptions.VolumetricHighLayer;
-					volHighBaseField.Value = (float)CurrentOptions.VolumetricHighBase;
-					volHighTopField.Value = (float)CurrentOptions.VolumetricHighTop;
-					volHighDensityField.Value = (float)CurrentOptions.VolumetricHighDensity;
-					volHighCoverageField.Value = (float)CurrentOptions.VolumetricHighCoverage;
-					volHighScaleField.Value = (float)CurrentOptions.VolumetricHighScale;
-					volHighOpacityField.Value = (float)CurrentOptions.VolumetricHighOpacity;
 					cloudOpacityField.Value = (float)CurrentOptions.CloudOpacity;
 					cloudBrightnessField.Value = (float)CurrentOptions.CloudBrightness;
 					cloudAltitudeField.Value = (float)CurrentOptions.CloudAltitude;
@@ -1006,14 +985,6 @@ namespace LibRender2.Menu
 					// The reset icons refresh on the change signal, which a direct assignment
 					// does not raise, so nudge them explicitly.
 					cloudCoverageField.RefreshReset();
-					volCoverageField.RefreshReset();
-					volHighLayerField.RefreshReset();
-					volHighBaseField.RefreshReset();
-					volHighTopField.RefreshReset();
-					volHighDensityField.RefreshReset();
-					volHighCoverageField.RefreshReset();
-					volHighScaleField.RefreshReset();
-					volHighOpacityField.RefreshReset();
 					cloudOpacityField.RefreshReset();
 					cloudBrightnessField.RefreshReset();
 					cloudAltitudeField.RefreshReset();
@@ -1053,12 +1024,13 @@ namespace LibRender2.Menu
 				cloudCoverageField.OnChanged((s, v) =>
 				{
 					CurrentOptions.CloudCoverage = v;
-					CurrentOptions.VolumetricCloudCoverage = v;
+					CurrentOptions.SyncVolumetricFromShared();
 					MarkCloudCustom();
 				});
 				cloudOpacityField.OnChanged((s, v) =>
 				{
 					CurrentOptions.CloudOpacity = v;
+					CurrentOptions.SyncVolumetricFromShared();
 					MarkCloudCustom();
 				});
 				cloudBrightnessField.OnChanged((s, v) =>
@@ -1069,11 +1041,13 @@ namespace LibRender2.Menu
 				cloudAltitudeField.OnChanged((s, v) =>
 				{
 					CurrentOptions.CloudAltitude = v;
+					CurrentOptions.SyncVolumetricFromShared();
 					MarkCloudCustom();
 				});
 				cloudScaleField.OnChanged((s, v) =>
 				{
 					CurrentOptions.CloudScale = v;
+					CurrentOptions.SyncVolumetricFromShared();
 					MarkCloudCustom();
 				});
 				cloudSoftnessField.OnChanged((s, v) =>
@@ -1084,6 +1058,7 @@ namespace LibRender2.Menu
 				cloudThicknessField.OnChanged((s, v) =>
 				{
 					CurrentOptions.CloudThickness = v;
+					CurrentOptions.SyncVolumetricFromShared();
 					MarkCloudCustom();
 				});
 				cloudSunShadowField.OnChanged((s, v) =>
@@ -1094,11 +1069,13 @@ namespace LibRender2.Menu
 				cloudSpeedField.OnChanged((s, v) =>
 				{
 					CurrentOptions.CloudSpeed = v;
+					CurrentOptions.SyncVolumetricFromShared();
 					MarkCloudCustom();
 				});
 				cloudDirectionField.OnChanged((s, v) =>
 				{
 					CurrentOptions.CloudDirection = v;
+					CurrentOptions.SyncVolumetricFromShared();
 					MarkCloudCustom();
 				});
 				cloudFadeField.OnChanged((s, v) =>
@@ -1109,26 +1086,31 @@ namespace LibRender2.Menu
 				cloudHighLayerField.OnChanged((s, v) =>
 				{
 					CurrentOptions.CloudSecondLayer = v;
+					CurrentOptions.SyncVolumetricFromShared();
 					MarkCloudCustom();
 				});
 				cloud2AltitudeField.OnChanged((s, v) =>
 				{
 					CurrentOptions.Cloud2Altitude = v;
+					CurrentOptions.SyncVolumetricFromShared();
 					MarkCloudCustom();
 				});
 				cloud2ScaleField.OnChanged((s, v) =>
 				{
 					CurrentOptions.Cloud2Scale = v;
+					CurrentOptions.SyncVolumetricFromShared();
 					MarkCloudCustom();
 				});
 				cloud2CoverageField.OnChanged((s, v) =>
 				{
 					CurrentOptions.Cloud2Coverage = v;
+					CurrentOptions.SyncVolumetricFromShared();
 					MarkCloudCustom();
 				});
 				cloud2OpacityField.OnChanged((s, v) =>
 				{
 					CurrentOptions.Cloud2Opacity = v;
+					CurrentOptions.SyncVolumetricFromShared();
 					MarkCloudCustom();
 				});
 				cloud2SpeedField.OnChanged((s, v) =>

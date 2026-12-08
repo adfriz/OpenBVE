@@ -52,6 +52,7 @@ namespace LibRender2.Backgrounds
 		private bool attempted;
 		private bool setupComplete;
 		private bool samplerDiagnosticsDone;
+		private bool cloudTargetDiagnosticsDone;
 		private bool unavailable;
 		private bool disposed;
 		private int linkWaitFrames;
@@ -467,6 +468,38 @@ namespace LibRender2.Backgrounds
 			// that has never been rendered to.
 			Uniform(uHistoryValid, TemporalEnabled && historyValid && warmupFrames >= 2 ? 1.0f : 0.0f);
 			quad.Draw();
+			// Wait until the prepass has written a few real frames. The first frame after
+			// switching to 3D can still see uVolCamera.w == 0 and correctly writes zero.
+			if (!cloudTargetDiagnosticsDone && warmupFrames >= 3)
+			{
+				cloudTargetDiagnosticsDone = true;
+				var centre = new byte[4];
+				var upper = new byte[4];
+				GL.ReadPixels(width / 2, height / 2, 1, 1,
+					PixelFormat.Rgba, PixelType.UnsignedByte, centre);
+				GL.ReadPixels(width / 2, height - Math.Max(height / 4, 1), 1, 1,
+					PixelFormat.Rgba, PixelType.UnsignedByte, upper);
+				Log(string.Format("target diag: tex={0} centre={1},{2},{3},{4} upper={5},{6},{7},{8}; " +
+					"mode={9} cov={10:0.####} op={11:0.####} den={12:0.######} base={13:0.#} top={14:0.#} tile={15:0.#} steps={16}; " +
+					"high={17} hbase={18:0.#} htop={19:0.#} hden={20:0.######} hcov={21:0.####} htile={22:0.#}",
+					history[write].ColorTexture,
+					centre[0], centre[1], centre[2], centre[3],
+					upper[0], upper[1], upper[2], upper[3],
+					renderer.currentOptions.CloudMode,
+					renderer.currentOptions.CloudCoverage,
+					renderer.currentOptions.CloudOpacity,
+					renderer.currentOptions.VolumetricCloudDensity,
+					renderer.currentOptions.CloudAltitude,
+					renderer.currentOptions.VolumetricCloudTop,
+					renderer.currentOptions.CloudScale,
+					renderer.currentOptions.VolumetricViewSteps,
+					renderer.currentOptions.CloudSecondLayer,
+					renderer.currentOptions.Cloud2Altitude,
+					renderer.currentOptions.VolumetricHighTop,
+					renderer.currentOptions.VolumetricHighDensity,
+					renderer.currentOptions.Cloud2Coverage,
+					renderer.currentOptions.Cloud2Scale));
+			}
 			// FullScreenTriangle binds its own VAO without going through the renderer's
 			// cache. Leaving the cache pointing at the sky dome's VAO made DrawDome skip
 			// its bind and draw four vertices from this empty VAO: zero-area triangles,

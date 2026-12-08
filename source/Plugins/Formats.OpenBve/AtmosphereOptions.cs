@@ -346,6 +346,9 @@ namespace Formats.OpenBve
 			options.VolumetricHighCoverage = Clamp(options.VolumetricHighCoverage, 0.0, 1.0, 0.20);
 			options.VolumetricHighScale = Clamp(options.VolumetricHighScale, 1000.0, 60000.0, 24000.0);
 			options.VolumetricHighOpacity = Clamp(options.VolumetricHighOpacity, 0.0, 1.0, 0.50);
+			// Legacy volumetric lanes are derived from the shared sliders now. Loading an
+			// old config must not resurrect separate 2D and 3D values.
+			options.SyncVolumetricFromShared();
 			options.CloudCirrusOpacity = Clamp(options.CloudCirrusOpacity, 0.0, 1.0, 0.22);
 		}
 
