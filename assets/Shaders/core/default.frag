@@ -157,8 +157,8 @@ layout(std140) uniform uSkyParams
 	vec4 uVolLook; // silver, ambient tint, anisotropy, unused
 	vec4 uVolCamera; // camera x, camera y, camera z, volumetric enabled
 	vec4 uCirrus; // cirrus enabled, scale, speed, direction
-	vec4 uVolReserved0; // inverse viewport width, inverse viewport height, unused, unused
-	vec4 uVolReserved1;
+	vec4 uVolHighShape; // base height, top height, density, coverage
+	vec4 uVolHighLook; // weather scale, type bias, opacity, coverage bias
 };
 
 // Shared exponential height-fog integral. Kept inline in every pass that uses it so a

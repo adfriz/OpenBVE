@@ -958,6 +958,15 @@ namespace LibRender2.Menu
 				GLScrubField volLightStepsField = Volumetric("3D light steps", CurrentOptions.VolumetricLightSteps, defaults.VolumetricLightSteps, 2f, 10f, 1f, "0", v => CurrentOptions.VolumetricLightSteps = (int)(v + 0.5f));
 				GLScrubField volSilverField = Volumetric("3D silver lining", (float)CurrentOptions.VolumetricSilver, (float)defaults.VolumetricSilver, 0f, 1f, 0.01f, "0.00", v => CurrentOptions.VolumetricSilver = v);
 				GLScrubField volAmbientField = Volumetric("3D ambient tint", (float)CurrentOptions.VolumetricAmbientTint, (float)defaults.VolumetricAmbientTint, 0f, 2f, 0.01f, "0.00", v => CurrentOptions.VolumetricAmbientTint = v);
+				GLBoolField volHighLayerField = form.AddBool("3D high layer", CurrentOptions.VolumetricHighLayer);
+				volHighLayerField.WithReset(defaults.VolumetricHighLayer);
+				volHighLayerField.OnChanged((s, v) => CurrentOptions.VolumetricHighLayer = v);
+				GLScrubField volHighBaseField = Volumetric("3D high base", (float)CurrentOptions.VolumetricHighBase, (float)defaults.VolumetricHighBase, 500f, 16000f, 50f, "0 m", v => CurrentOptions.VolumetricHighBase = v);
+				GLScrubField volHighTopField = Volumetric("3D high top", (float)CurrentOptions.VolumetricHighTop, (float)defaults.VolumetricHighTop, 600f, 20000f, 50f, "0 m", v => CurrentOptions.VolumetricHighTop = v);
+				GLScrubField volHighDensityField = Volumetric("3D high density", (float)CurrentOptions.VolumetricHighDensity, (float)defaults.VolumetricHighDensity, 0f, 0.005f, 0.00005f, "0.00000", v => CurrentOptions.VolumetricHighDensity = v);
+				GLScrubField volHighCoverageField = Volumetric("3D high coverage", (float)CurrentOptions.VolumetricHighCoverage, (float)defaults.VolumetricHighCoverage, 0f, 1f, 0.01f, "0.00", v => CurrentOptions.VolumetricHighCoverage = v);
+				GLScrubField volHighScaleField = Volumetric("3D high scale", (float)CurrentOptions.VolumetricHighScale, (float)defaults.VolumetricHighScale, 1000f, 60000f, 500f, "0 m", v => CurrentOptions.VolumetricHighScale = v);
+				GLScrubField volHighOpacityField = Volumetric("3D high opacity", (float)CurrentOptions.VolumetricHighOpacity, (float)defaults.VolumetricHighOpacity, 0f, 1f, 0.01f, "0.00", v => CurrentOptions.VolumetricHighOpacity = v);
 				GLBoolField cloudCirrusField = form.AddBool("Cirrus layer", CurrentOptions.CloudCirrus);
 				cloudCirrusField.WithReset(defaults.CloudCirrus);
 				cloudCirrusField.OnChanged((s, v) => CurrentOptions.CloudCirrus = v);
@@ -970,6 +979,13 @@ namespace LibRender2.Menu
 				{
 					cloudCoverageField.Value = (float)CurrentOptions.CloudCoverage;
 					volCoverageField.Value = (float)CurrentOptions.VolumetricCloudCoverage;
+					volHighLayerField.Value = CurrentOptions.VolumetricHighLayer;
+					volHighBaseField.Value = (float)CurrentOptions.VolumetricHighBase;
+					volHighTopField.Value = (float)CurrentOptions.VolumetricHighTop;
+					volHighDensityField.Value = (float)CurrentOptions.VolumetricHighDensity;
+					volHighCoverageField.Value = (float)CurrentOptions.VolumetricHighCoverage;
+					volHighScaleField.Value = (float)CurrentOptions.VolumetricHighScale;
+					volHighOpacityField.Value = (float)CurrentOptions.VolumetricHighOpacity;
 					cloudOpacityField.Value = (float)CurrentOptions.CloudOpacity;
 					cloudBrightnessField.Value = (float)CurrentOptions.CloudBrightness;
 					cloudAltitudeField.Value = (float)CurrentOptions.CloudAltitude;
@@ -991,6 +1007,13 @@ namespace LibRender2.Menu
 					// does not raise, so nudge them explicitly.
 					cloudCoverageField.RefreshReset();
 					volCoverageField.RefreshReset();
+					volHighLayerField.RefreshReset();
+					volHighBaseField.RefreshReset();
+					volHighTopField.RefreshReset();
+					volHighDensityField.RefreshReset();
+					volHighCoverageField.RefreshReset();
+					volHighScaleField.RefreshReset();
+					volHighOpacityField.RefreshReset();
 					cloudOpacityField.RefreshReset();
 					cloudBrightnessField.RefreshReset();
 					cloudAltitudeField.RefreshReset();

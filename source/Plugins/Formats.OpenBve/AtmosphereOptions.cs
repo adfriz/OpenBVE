@@ -88,6 +88,13 @@ namespace Formats.OpenBve
 			builder.AppendLine("volumetriclightsteps = " + options.VolumetricLightSteps.ToString(culture));
 			builder.AppendLine("volumetricsilver = " + options.VolumetricSilver.ToString(culture));
 			builder.AppendLine("volumetricambienttint = " + options.VolumetricAmbientTint.ToString(culture));
+			builder.AppendLine("volumetrichighlayer = " + (options.VolumetricHighLayer ? "true" : "false"));
+			builder.AppendLine("volumetrichighbase = " + options.VolumetricHighBase.ToString(culture));
+			builder.AppendLine("volumetrichightop = " + options.VolumetricHighTop.ToString(culture));
+			builder.AppendLine("volumetrichighdensity = " + options.VolumetricHighDensity.ToString(culture));
+			builder.AppendLine("volumetrichighcoverage = " + options.VolumetricHighCoverage.ToString(culture));
+			builder.AppendLine("volumetrichighscale = " + options.VolumetricHighScale.ToString(culture));
+			builder.AppendLine("volumetrichighopacity = " + options.VolumetricHighOpacity.ToString(culture));
 			builder.AppendLine("cloudcirrus = " + (options.CloudCirrus ? "true" : "false"));
 			builder.AppendLine("cloudcirrusopacity = " + options.CloudCirrusOpacity.ToString(culture));
 		}
@@ -202,6 +209,16 @@ namespace Formats.OpenBve
 			block.TryGetValue(OptionsKey.VolumetricLightSteps, ref options.VolumetricLightSteps, NumberRange.Any);
 			block.TryGetValue(OptionsKey.VolumetricSilver, ref options.VolumetricSilver, NumberRange.Any);
 			block.TryGetValue(OptionsKey.VolumetricAmbientTint, ref options.VolumetricAmbientTint, NumberRange.Any);
+			if (block.GetValue(OptionsKey.VolumetricHighLayer, out bool volumetricHighLayer))
+			{
+				options.VolumetricHighLayer = volumetricHighLayer;
+			}
+			block.TryGetValue(OptionsKey.VolumetricHighBase, ref options.VolumetricHighBase, NumberRange.Any);
+			block.TryGetValue(OptionsKey.VolumetricHighTop, ref options.VolumetricHighTop, NumberRange.Any);
+			block.TryGetValue(OptionsKey.VolumetricHighDensity, ref options.VolumetricHighDensity, NumberRange.Any);
+			block.TryGetValue(OptionsKey.VolumetricHighCoverage, ref options.VolumetricHighCoverage, NumberRange.Any);
+			block.TryGetValue(OptionsKey.VolumetricHighScale, ref options.VolumetricHighScale, NumberRange.Any);
+			block.TryGetValue(OptionsKey.VolumetricHighOpacity, ref options.VolumetricHighOpacity, NumberRange.Any);
 			if (block.GetValue(OptionsKey.CloudCirrus, out bool cloudCirrus))
 			{
 				options.CloudCirrus = cloudCirrus;
@@ -319,6 +336,16 @@ namespace Formats.OpenBve
 			options.VolumetricLightSteps = (int)Clamp(options.VolumetricLightSteps, 1.0, 8.0, 3.0);
 			options.VolumetricSilver = Clamp(options.VolumetricSilver, 0.0, 1.0, 0.40);
 			options.VolumetricAmbientTint = Clamp(options.VolumetricAmbientTint, 0.0, 2.0, 0.85);
+			options.VolumetricHighBase = Clamp(options.VolumetricHighBase, 500.0, 16000.0, 8000.0);
+			options.VolumetricHighTop = Clamp(options.VolumetricHighTop, 600.0, 20000.0, 9000.0);
+			if (options.VolumetricHighTop <= options.VolumetricHighBase + 100.0)
+			{
+				options.VolumetricHighTop = options.VolumetricHighBase + 100.0;
+			}
+			options.VolumetricHighDensity = Clamp(options.VolumetricHighDensity, 0.0, 0.005, 0.0004);
+			options.VolumetricHighCoverage = Clamp(options.VolumetricHighCoverage, 0.0, 1.0, 0.20);
+			options.VolumetricHighScale = Clamp(options.VolumetricHighScale, 1000.0, 60000.0, 24000.0);
+			options.VolumetricHighOpacity = Clamp(options.VolumetricHighOpacity, 0.0, 1.0, 0.50);
 			options.CloudCirrusOpacity = Clamp(options.CloudCirrusOpacity, 0.0, 1.0, 0.22);
 		}
 

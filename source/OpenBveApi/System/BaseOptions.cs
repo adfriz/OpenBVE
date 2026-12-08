@@ -315,10 +315,9 @@ namespace OpenBveApi
 		/// that read as individual cumulus. It also makes the vertical tile 2.5 km, matching
 		/// the slab, so the volume is crossed once vertically and cannot repeat.</summary>
 		public double VolumetricCloudWeatherScale = 12000.0;
-		/// <summary>View-ray steps of the raymarch. The pass refreshes one quarter of its
-		/// pixels per frame and reprojects the rest, so the effective cost is a quarter of
-		/// this. 48 gives a 500 m sample spacing at the far edge of a 16 km march, which is
-		/// what the 875 m noise features need; 24 smeared them into horizontal streaks.</summary>
+		/// <summary>View-ray steps of the raymarch. Temporal accumulation is off because its
+		/// reprojection boundary left a hard-edged patch in the sky, so this is the full cost.
+		/// 48 gives a 500 m sample spacing at the far edge of a 16 km march.</summary>
 		public int VolumetricViewSteps = 48;
 		/// <summary>Cone samples toward the sun for self-shadowing. Each one is a full
 		/// density fetch, so this is the second largest frame-time knob.</summary>
@@ -331,6 +330,21 @@ namespace OpenBveApi
 		public bool CloudCirrus = true;
 		/// <summary>Opacity of the shared cirrus deck.</summary>
 		public double CloudCirrusOpacity = 0.22;
+		/// <summary>Add a second volumetric slab above the main cumulus deck. Presets use this
+		/// for altostratus and anvil remnants; Custom leaves it off.</summary>
+		public bool VolumetricHighLayer = false;
+		/// <summary>Base of the high volumetric slab, in metres.</summary>
+		public double VolumetricHighBase = 8000.0;
+		/// <summary>Top of the high volumetric slab, in metres.</summary>
+		public double VolumetricHighTop = 9000.0;
+		/// <summary>Extinction per metre in the high slab.</summary>
+		public double VolumetricHighDensity = 0.0004;
+		/// <summary>Fraction of the high slab that survives the weather threshold.</summary>
+		public double VolumetricHighCoverage = 0.20;
+		/// <summary>Weather and noise tile of the high slab. Larger tiles read as sheets.</summary>
+		public double VolumetricHighScale = 24000.0;
+		/// <summary>Opacity multiplier of the high slab.</summary>
+		public double VolumetricHighOpacity = 0.50;
 
 		/// <summary>Writes every cloud look parameter for the selected preset. Does nothing for Custom.</summary>
 		public void ApplyCloudPreset()
@@ -407,42 +421,82 @@ namespace OpenBveApi
 				CloudSecondLayer = false;
 				break;
 		}
-		// Coverage is shared with the 2D deck so a preset changes both looks together.
 		// The 3D chain reads coverage as the fraction of the slab volume that survives the
-		// threshold, and a deck seen at a grazing angle stacks those cells on top of each
-		// other. Measured in the offline simulator: 30% occupancy is already an unbroken
-		// blanket, 10-15% is separated cumulus with blue between. The 2D path reads the
-		// same number as sky coverage, so the two cannot share a scale. Squared and scaled
-		// here rather than in the shader to keep the 2D look exactly as it was.
-		VolumetricCloudCoverage = 0.05 + 0.5 * CloudCoverage * CloudCoverage;
-		// The volumetric deck needs its own density and slab height. Reusing the 2D
-		// coverage alone left every preset looking like the same grey sheet.
+		// threshold. A grazing ray stacks those cells, so 30% occupancy is already a blanket
+		// while 10-15% reads as separated cumulus. The old squared mapping from the 2D
+		// coverage gave every preset almost the same occupancy. Each preset now sets its own
+		// 3D values, with a second, thinner slab for the high cloud story.
 		switch (CloudPreset)
 		{
 			case CloudPreset.Clear:
-				VolumetricCloudDensity = 0.002;
-				VolumetricCloudBase = 1800.0;
-				VolumetricCloudTop = 3200.0;
+				VolumetricCloudCoverage = 0.055;
+				VolumetricCloudDensity = 0.0016;
+				VolumetricCloudBase = 1900.0;
+				VolumetricCloudTop = 3100.0;
+				VolumetricCloudWeatherScale = 15000.0;
+				VolumetricHighLayer = true;
+				VolumetricHighBase = 8500.0;
+				VolumetricHighTop = 9400.0;
+				VolumetricHighDensity = 0.00035;
+				VolumetricHighCoverage = 0.16;
+				VolumetricHighScale = 30000.0;
+				VolumetricHighOpacity = 0.35;
 				break;
 			case CloudPreset.Scattered:
-				VolumetricCloudDensity = 0.004;
+				VolumetricCloudCoverage = 0.10;
+				VolumetricCloudDensity = 0.0035;
 				VolumetricCloudBase = 1700.0;
-				VolumetricCloudTop = 3600.0;
+				VolumetricCloudTop = 3700.0;
+				VolumetricCloudWeatherScale = 13000.0;
+				VolumetricHighLayer = true;
+				VolumetricHighBase = 8200.0;
+				VolumetricHighTop = 9200.0;
+				VolumetricHighDensity = 0.00055;
+				VolumetricHighCoverage = 0.24;
+				VolumetricHighScale = 26000.0;
+				VolumetricHighOpacity = 0.48;
 				break;
 			case CloudPreset.Broken:
-				VolumetricCloudDensity = 0.007;
-				VolumetricCloudBase = 1500.0;
-				VolumetricCloudTop = 4200.0;
+				VolumetricCloudCoverage = 0.17;
+				VolumetricCloudDensity = 0.0065;
+				VolumetricCloudBase = 1400.0;
+				VolumetricCloudTop = 4400.0;
+				VolumetricCloudWeatherScale = 12000.0;
+				VolumetricHighLayer = true;
+				VolumetricHighBase = 6800.0;
+				VolumetricHighTop = 8000.0;
+				VolumetricHighDensity = 0.0010;
+				VolumetricHighCoverage = 0.34;
+				VolumetricHighScale = 19000.0;
+				VolumetricHighOpacity = 0.65;
 				break;
 			case CloudPreset.Overcast:
-				VolumetricCloudDensity = 0.012;
-				VolumetricCloudBase = 1300.0;
-				VolumetricCloudTop = 4500.0;
+				VolumetricCloudCoverage = 0.52;
+				VolumetricCloudDensity = 0.010;
+				VolumetricCloudBase = 1200.0;
+				VolumetricCloudTop = 3900.0;
+				VolumetricCloudWeatherScale = 18000.0;
+				VolumetricHighLayer = true;
+				VolumetricHighBase = 5600.0;
+				VolumetricHighTop = 7300.0;
+				VolumetricHighDensity = 0.0017;
+				VolumetricHighCoverage = 0.58;
+				VolumetricHighScale = 22000.0;
+				VolumetricHighOpacity = 0.82;
 				break;
 			case CloudPreset.Storm:
+				VolumetricCloudCoverage = 0.70;
 				VolumetricCloudDensity = 0.018;
-				VolumetricCloudBase = 1000.0;
-				VolumetricCloudTop = 5000.0;
+				VolumetricCloudBase = 900.0;
+				VolumetricCloudTop = 6000.0;
+				VolumetricCloudWeatherScale = 16000.0;
+				VolumetricHighLayer = true;
+				VolumetricHighBase = 7400.0;
+				VolumetricHighTop = 9800.0;
+				VolumetricHighDensity = 0.0025;
+				VolumetricHighCoverage = 0.62;
+				VolumetricHighScale = 17000.0;
+				VolumetricHighOpacity = 0.90;
 				break;
 		}
 	}

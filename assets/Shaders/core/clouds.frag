@@ -46,8 +46,8 @@ layout(std140) uniform uSkyParams
 	vec4 uVolLook; // silver, ambient tint, anisotropy, unused
 	vec4 uVolCamera; // camera x, camera y, camera z, volumetric enabled
 	vec4 uCirrus; // cirrus enabled, scale, speed, direction
-	vec4 uVolReserved0;
-	vec4 uVolReserved1;
+	vec4 uVolHighShape; // base height, top height, density, coverage
+	vec4 uVolHighLook; // weather scale, type bias, opacity, coverage bias
 };
 
 const int MAX_STEPS = 96;
@@ -111,14 +111,17 @@ float ShapeLod(float stepLength, float tile)
 	return clamp(log2(max(stepLength / texel, 1.0)) - 1.0, 0.0, 3.0);
 }
 
-/// One density evaluation: one 3D fetch and one 2D fetch. The detail volume is no longer
-/// sampled per step; erosion comes from the shape volume's own Worley octaves, which is
-/// the same information at a scale the march can actually resolve.
-float SampleDensity(vec3 position, float stepLength, bool erode)
+/// One density evaluation: one 3D fetch and one 2D fetch. The same field drives both
+/// slabs; the high slab gets a larger tile, a taller vertical profile and lower extinction,
+/// which turns the same Perlin-Worley volume into sheet-like altocumulus instead of more
+/// puffy cumulus. Erosion still comes from the shape volume's own Worley octaves.
+float SampleDensity(vec3 position, float stepLength, bool erode,
+	float baseHeight, float topHeight, float densityScale, float coverageInput,
+	float tile, float typeBias, float coverageBias)
 {
-	float tile = max(uVolShape.w, 500.0);
-	float span = max(uVolShape.y - uVolShape.x, 1.0);
-	float height = Saturate((position.y - uVolShape.x) / span);
+	tile = max(tile, 500.0);
+	float span = max(topHeight - baseHeight, 1.0);
+	float height = Saturate((position.y - baseHeight) / span);
 	vec3 wind = vec3(uVolWind.x, 0.0, uVolWind.y) * uVolWind.z;
 
 	float lod = ShapeLod(stepLength, tile);
@@ -127,45 +130,58 @@ float SampleDensity(vec3 position, float stepLength, bool erode)
 	// rather than replacing it, so coverage breaks up spatially instead of uniformly.
 	vec2 weatherUv = (position.xz + wind.xz * 0.02) / (tile * 2.0);
 	vec3 weather = textureLod(uWeather, weatherUv, lod).rgb;
-	float coverage = Saturate(uVolParams.x * (0.60 + 0.80 * weather.r));
-	float profile = HeightProfile(height, weather.b);
+	float coverage = Saturate(coverageInput * (0.60 + 0.80 * weather.r) + coverageBias);
+	float profile = HeightProfile(height, Saturate(weather.b + typeBias));
 
-	// Vertical shear. The horizontal sample position used to depend only on x and z, so
-	// every vertical wrap of the volume returned the *same* horizontal cross section and
-	// the identical cloud pattern reappeared one vertical tile higher: stacked slices.
-	// At the default 12 km tile the vertical tile is 2520 m against a 2500 m slab, so the
-	// wrap is gone anyway; a small shear keeps the field from aligning with the lattice
-	// and reads as wind shear.
-	float vertical = (position.y - uVolShape.x) / (tile * VerticalStretch);
+	// Vertical shear stops the volume from repeating the same horizontal cross section
+	// at each vertical wrap and reads as wind shear. A larger tile stretches the vertical
+	// feature size, which is what makes the high slab flat.
+	float vertical = (position.y - baseHeight) / (tile * VerticalStretch);
 	vec3 shapeUv = vec3(
 		(position.x + wind.x) / tile + vertical * 0.08,
 		vertical,
 		(position.z + wind.z) / tile + vertical * 0.05);
 	vec4 shape = textureLod(uShape, shapeUv, lod);
 
-	// Coverage remap. The threshold sits at 1 - coverage over a field that is stretched
-	// to 0..1 by percentile, so the slider's value is the fraction of the volume that
-	// survives instead of an arbitrary offset that leaves 70% of it occupied.
 	float macro = shape.r * profile;
 	float density = Saturate((macro - (1.0 - coverage)) / max(coverage, 0.02));
 
 	if (erode && density > 0.0)
 	{
-		// 8-cell octave: 437 m features. The 16-cell octave is 219 m, which a march step
-		// of 200-800 m cannot resolve, so it only added speckle.
 		float oneMinus = 1.0 - Saturate(macro);
 		density = Saturate(density - shape.b * oneMinus * oneMinus * oneMinus * 0.35);
 	}
 
 	float viewDistance = length(position - uVolCamera.xyz);
-	return density * exp(-viewDistance / 40000.0) * max(uVolShape.z, 0.0);
+	return density * exp(-viewDistance / 40000.0) * max(densityScale, 0.0);
 }
 
-/// Cheap variant for the sun cone: no erosion, and the caller has already established
-/// that this sample is inside a cloud, so the extra work buys nothing.
+float LowDensity(vec3 position, float stepLength, bool erode)
+{
+	if (uVolShape.z <= 0.0 || position.y < uVolShape.x || position.y > uVolShape.y)
+	{
+		return 0.0;
+	}
+	return SampleDensity(position, stepLength, erode,
+		uVolShape.x, uVolShape.y, uVolShape.z, uVolParams.x, uVolShape.w, 0.0, 0.0);
+}
+
+float HighDensity(vec3 position, float stepLength, bool erode)
+{
+	if (uVolHighShape.z <= 0.0 || uVolHighLook.z <= 0.0 ||
+		position.y < uVolHighShape.x || position.y > uVolHighShape.y)
+	{
+		return 0.0;
+	}
+	return SampleDensity(position, stepLength, erode,
+		uVolHighShape.x, uVolHighShape.y, uVolHighShape.z * uVolHighLook.z,
+		uVolHighShape.w, uVolHighLook.x, uVolHighLook.y, uVolHighLook.w);
+}
+
+/// Cheap variant for the sun cone: no erosion.
 float SampleDensityCheap(vec3 position, float stepLength)
 {
-	return SampleDensity(position, stepLength, false);
+	return LowDensity(position, stepLength, false) + HighDensity(position, stepLength, false);
 }
 
 float LightTransmittance(vec3 position, vec3 sunDir)
@@ -190,6 +206,73 @@ float LightTransmittance(vec3 position, vec3 sunDir)
 		}
 	}
 	return exp(-min(opticalDepth, 12.0));
+}
+
+/// Marches one height slab with its own step budget. Each slab gets its own near/far
+/// interval, so the ray never spends samples crossing the empty gap between decks.
+void MarchSlab(float tNear, float tFar, int count, bool high,
+	vec3 camera, vec3 dir, vec3 sunDir, vec3 sunTint, vec3 moonDir,
+	float phase, float night, vec4 pattern,
+	inout float transmittance, inout vec3 scattering)
+{
+	if (count <= 0 || tFar <= tNear || transmittance < 0.02)
+	{
+		return;
+	}
+	float marchEnd = min(tFar, 16000.0);
+	float t0 = max(tNear, 50.0);
+	if (t0 >= marchEnd)
+	{
+		return;
+	}
+	float ratio = pow(marchEnd / t0, 1.0 / float(count));
+	float jitter = fract(pattern.g + float(uFramePhase) * 0.25);
+	float slabBase = high ? uVolHighShape.x : uVolShape.x;
+	float slabTop = high ? uVolHighShape.y : uVolShape.y;
+
+	for (int i = 0; i < MAX_STEPS; i++)
+	{
+		if (i >= count)
+		{
+			break;
+		}
+		float t = t0 * pow(ratio, float(i) + jitter);
+		if (t > marchEnd)
+		{
+			break;
+		}
+		float stepLength = t * (ratio - 1.0);
+		vec3 samplePos = camera + dir * t;
+		float fade = marchEnd > 11000.0 ? 1.0 - smoothstep(11000.0, marchEnd, t) : 1.0;
+		float density = high
+			? HighDensity(samplePos, stepLength, true)
+			: LowDensity(samplePos, stepLength, true);
+		density *= fade;
+		if (density <= 0.0)
+		{
+			continue;
+		}
+
+		float sigma = density * stepLength;
+		float light = sigma > 0.01 ? LightTransmittance(samplePos, sunDir) : 1.0;
+		float powder = 2.0 * exp(-sigma) * (1.0 - exp(-2.0 * sigma));
+		light *= mix(1.0, powder, uCloudsSun.x);
+
+		float height = Saturate((samplePos.y - slabBase) / max(slabTop - slabBase, 1.0));
+		vec3 ambient = mix(vec3(0.42, 0.50, 0.62), vec3(0.72, 0.76, 0.82), height) * (0.28 * uVolLook.y);
+		vec3 direct = sunTint * light * phase * mix(1.0, 0.05, night);
+		vec3 moon = vec3(0.55, 0.62, 0.78) * uCloudsCamera.w * 0.02 *
+			Saturate(dot(dir, moonDir)) * uMoonParams.w;
+		vec3 luminance = direct + ambient + moon;
+
+		float nextTransmittance = exp(-min(sigma, 12.0));
+		scattering += transmittance * (1.0 - nextTransmittance) * luminance;
+		transmittance *= nextTransmittance;
+		if (transmittance < 0.02)
+		{
+			break;
+		}
+	}
 }
 
 vec2 Reproject(vec3 dir)
@@ -232,19 +315,28 @@ void main()
 		}
 	}
 
-	float baseHeight = uVolShape.x;
-	float topHeight = uVolShape.y;
 	if (dir.y <= 0.0)
 	{
 		fragColor = vec4(0.0);
 		return;
 	}
-	// Infinite slab in XZ, not a shell or a box. The distance fade hides the far edge.
-	float baseDistance = (baseHeight - camera.y) / dir.y;
-	float topDistance = (topHeight - camera.y) / dir.y;
-	float tNear = max(baseDistance, 0.0);
-	float tFar = min(topDistance, 60000.0);
-	if (tFar <= tNear)
+	// Infinite slabs in XZ. March each slab with its own budget: one combined interval
+	// spent nearly every sample crossing the empty gap and left the high deck with one
+	// or two samples at the far end. The low slab is nearer, so accumulate it first and
+	// let its remaining transmittance attenuate the high slab.
+	float lowNear = (uVolShape.x - camera.y) / dir.y;
+	float lowFar = (uVolShape.y - camera.y) / dir.y;
+	bool hasLow = lowFar > 0.0;
+	bool hasHigh = uVolHighShape.z > 0.0 && uVolHighLook.z > 0.0;
+	float highNear = 1e9;
+	float highFar = 0.0;
+	if (hasHigh)
+	{
+		highNear = (uVolHighShape.x - camera.y) / dir.y;
+		highFar = (uVolHighShape.y - camera.y) / dir.y;
+		hasHigh = highFar > 0.0;
+	}
+	if (!hasLow && !hasHigh)
 	{
 		fragColor = vec4(0.0);
 		return;
@@ -257,14 +349,18 @@ void main()
 	float night = 1.0 - smoothstep(uNightTuning.z, uNightTuning.y, sunDir.y);
 
 	int steps = clamp(int(uVolParams.z + 0.5), 8, MAX_STEPS);
-	// Geometric stepping in log space over exactly [t0, marchEnd]. The previous version
-	// multiplied the step by 1.13 per iteration and stopped when it ran out of steps, so
-	// the last samples were 1.5 km apart against 875 m noise features: the far deck was
-	// undersampled along the ray and smeared into horizontal streaks.
-	float marchEnd = min(tFar, 16000.0);
-	float t0 = max(tNear, 50.0);
-	float ratio = pow(max(marchEnd, t0 + 1.0) / t0, 1.0 / float(steps));
-	float jitter = fract(pattern.g + float(uFramePhase) * 0.25);
+	int lowSteps = steps;
+	int highSteps = 0;
+	if (hasLow && hasHigh)
+	{
+		highSteps = max(6, steps / 2);
+		lowSteps = steps - highSteps;
+	}
+	else if (hasHigh)
+	{
+		highSteps = steps;
+		lowSteps = 0;
+	}
 
 	float transmittance = 1.0;
 	vec3 scattering = vec3(0.0);
@@ -275,53 +371,8 @@ void main()
 	float phase = min(max(HenyeyGreenstein(cosTheta, 0.60),
 	                      HenyeyGreenstein(cosTheta, 0.95) * uVolLook.x * 6.0) * 4.0 * 3.14159265, 4.0);
 
-	for (int i = 0; i < MAX_STEPS; i++)
-	{
-		if (i >= steps)
-		{
-			break;
-		}
-		float t = t0 * pow(ratio, float(i) + jitter);
-		float stepLength = t * (ratio - 1.0);
-		if (t > marchEnd)
-		{
-			break;
-		}
-		vec3 samplePos = camera + dir * t;
-		// Dissolve the far deck into haze. The fade start has to stay far out, otherwise
-		// the deck stops well above the horizon and leaves a dead band of empty sky
-		// between the cloud and the skyline.
-		float fade = marchEnd > 11000.0 ? 1.0 - smoothstep(11000.0, marchEnd, t) : 1.0;
-		float density = SampleDensity(samplePos, stepLength, true) * fade;
-		if (density > 0.0)
-		{
-			float sigma = density * stepLength;
-			// A thin sample cannot occlude the sun, so the light march would only
-			// return 1.0 at the cost of several texture fetches.
-			float light = sigma > 0.01 ? LightTransmittance(samplePos, sunDir) : 1.0;
-			float powder = 2.0 * exp(-sigma) * (1.0 - exp(-2.0 * sigma));
-			light *= mix(1.0, powder, uCloudsSun.x);
-
-			float height = Saturate((samplePos.y - baseHeight) / max(topHeight - baseHeight, 1.0));
-			// Ambient stays well under the sun term. At 0.48-0.76 it was twice the direct
-			// term, so every sample came out the same brightness and the deck read as flat
-			// white paint with no lit tops and no shaded undersides. Matched to the offline
-			// simulator, which is where the shading was tuned.
-			vec3 ambient = mix(vec3(0.42, 0.50, 0.62), vec3(0.72, 0.76, 0.82), height) * (0.28 * uVolLook.y);
-			vec3 direct = sunTint * light * phase * mix(1.0, 0.05, night);
-			vec3 moon = vec3(0.55, 0.62, 0.78) * uCloudsCamera.w * 0.02 *
-				Saturate(dot(dir, moonDir)) * uMoonParams.w;
-			vec3 luminance = direct + ambient + moon;
-
-			float nextTransmittance = exp(-min(sigma, 12.0));
-			scattering += transmittance * (1.0 - nextTransmittance) * luminance;
-			transmittance *= nextTransmittance;
-			if (transmittance < 0.02)
-			{
-				break;
-			}
-		}
-	}
+	MarchSlab(lowNear, lowFar, lowSteps, false, camera, dir, sunDir, sunTint, moonDir, phase, night, pattern, transmittance, scattering);
+	MarchSlab(highNear, highFar, highSteps, true, camera, dir, sunDir, sunTint, moonDir, phase, night, pattern, transmittance, scattering);
 
 	float opticalAlpha = 1.0 - transmittance;
 	float alpha = Saturate(opticalAlpha * uVolParams.y);

@@ -472,6 +472,12 @@ namespace LibRender2.Backgrounds
 			// its bind and draw four vertices from this empty VAO: zero-area triangles,
 			// no sky at all, and the window showed nothing but the clear colour.
 			renderer.lastVAO = -1;
+			// RenderTarget.Allocate() binds texture 0 with raw GL calls, and the renderer's
+			// LastBoundTexture cache does not see it. If the cache still names the previous
+			// mesh texture, DrawFaceInstanced skips the real bind and every face samples an
+			// empty unit 0, so the world disappears while the sky and clouds still draw.
+			// Other offscreen passes already invalidate this cache for the same reason.
+			renderer.LastBoundTexture = null;
 
 			GL.DepthMask(true);
 			GL.Enable(EnableCap.DepthTest);

@@ -323,8 +323,14 @@ namespace LibRender2.Backgrounds
 			// valid texture. Otherwise sky.frag would sample unit 11 as black with alpha 1,
 			// wipe the sky and multiply the sun disc by zero.
 			bool volumetric = renderer.currentOptions.CloudMode == OpenBveApi.CloudMode.Volumetric && cloudPass.Ready;
-			paramData[112] = (float)renderer.currentOptions.VolumetricCloudBase;
-			paramData[113] = (float)renderer.currentOptions.VolumetricCloudTop;
+			// Cloud sliders are heights above the current track. The raymarch works in the
+			// same absolute Y space as Camera.AbsolutePosition, so add the track elevation
+			// here. Without it a 200 m base on an elevated route appeared at 700 m.
+			double routeElevation = renderer.CameraTrackFollower?.WorldPosition.Y ?? 0.0;
+			float lowBase = (float)renderer.currentOptions.VolumetricCloudBase;
+			float lowTop = (float)renderer.currentOptions.VolumetricCloudTop;
+			paramData[112] = lowBase + (float)routeElevation;
+			paramData[113] = lowTop + (float)routeElevation;
 			paramData[114] = (float)renderer.currentOptions.VolumetricCloudDensity;
 			paramData[115] = (float)renderer.currentOptions.VolumetricCloudWeatherScale;
 			double windDirection = renderer.currentOptions.CloudDirection * System.Math.PI / 180.0;
@@ -350,8 +356,37 @@ namespace LibRender2.Backgrounds
 			paramData[134] = (float)renderer.currentOptions.Cloud2Speed;
 			paramData[135] = (float)(renderer.currentOptions.Cloud2Direction * System.Math.PI / 180.0);
 			float Inverse(int extent) => extent > 0 ? 1.0f / extent : 0.0f;
-			paramData[136] = Inverse(renderer.Screen.Width);
-			paramData[137] = Inverse(renderer.Screen.Height);
+			// Keep the high deck above the low deck. Raising the low top can swallow the
+			// high slab, so both layers occupy the same height range and no distinct far
+			// clouds can form. Work in track-relative heights, then add the same route
+			// elevation used by the low slab.
+			float highBase = (float)renderer.currentOptions.VolumetricHighBase;
+			float highTop = (float)renderer.currentOptions.VolumetricHighTop;
+			if (renderer.currentOptions.VolumetricHighLayer && highBase <= lowTop + 100.0f)
+			{
+				highBase = System.Math.Min(lowTop + 400.0f, 19000.0f);
+				highTop = System.Math.Max(highTop, highBase + 800.0f);
+			}
+			if (highTop <= highBase)
+			{
+				highTop = highBase + 800.0f;
+			}
+			paramData[136] = highBase + (float)routeElevation;
+			paramData[137] = highTop + (float)routeElevation;
+			paramData[138] = renderer.currentOptions.VolumetricHighLayer
+				? (float)renderer.currentOptions.VolumetricHighDensity
+				: 0.0f;
+			paramData[139] = (float)renderer.currentOptions.VolumetricHighCoverage;
+			paramData[140] = (float)renderer.currentOptions.VolumetricHighScale;
+			// Push the weather type toward the tall/anvil profile. The stratus profile
+			// tapers to zero by 55% height and erased the high slab entirely. At a 12-24 km
+			// tile the tall profile still reads as a sheet because the vertical feature is
+			// several times the slab thickness.
+			paramData[141] = 0.5f;
+			paramData[142] = (float)renderer.currentOptions.VolumetricHighOpacity;
+			// A biased threshold is needed: the high slab's stratus profile tops out well
+			// below 1, so the low slab's 1 - coverage test erases it entirely.
+			paramData[143] = 0.25f;
 			EnsureToneMapLut();
 			paramData[41] = toneLutValid ? 1.0f : 0.0f;
 			uniforms.Upload(paramData);
