@@ -52,6 +52,15 @@ layout(std140) uniform uSkyParams
 
 const int MAX_STEPS = 96;
 const int MAX_LIGHT_STEPS = 8;
+// A 16 km cap cut the cloud deck off several degrees above the horizon: at a 2000 m
+// base and a 5 degree view ray the slab entry is already 20 km away. Keep the march
+// budget but let it reach the far slab, with a broad fade so there is no hard edge.
+const float MAX_MARCH_DISTANCE = 80000.0;
+const float FAR_FADE_START = 35000.0;
+// 0.5 / Earth radius in metres. A straight tangent ray is higher above the curved
+// ground than its renderer Y suggests; adding this keeps far slabs dipping toward
+// the horizon instead of floating above it.
+const float EARTH_CURVATURE = 7.848e-8;
 
 /// Vertical extent of one noise feature as a fraction of the horizontal tile. The slab
 /// is 2.5 km thick against a 3.5-4 km horizontal tile, so an isotropic mapping crosses
@@ -111,6 +120,12 @@ float ShapeLod(float stepLength, float tile)
 	return clamp(log2(max(stepLength / texel, 1.0)) - 1.0, 0.0, 3.0);
 }
 
+float CurvedAltitude(vec3 position)
+{
+	vec2 horizontal = position.xz - uVolCamera.xz;
+	return position.y + dot(horizontal, horizontal) * EARTH_CURVATURE;
+}
+
 /// One density evaluation: one 3D fetch and one 2D fetch. The same field drives both
 /// slabs; the high slab gets a larger tile, a taller vertical profile and lower extinction,
 /// which turns the same Perlin-Worley volume into sheet-like altocumulus instead of more
@@ -121,7 +136,8 @@ float SampleDensity(vec3 position, float stepLength, bool erode,
 {
 	tile = max(tile, 500.0);
 	float span = max(topHeight - baseHeight, 1.0);
-	float height = Saturate((position.y - baseHeight) / span);
+	float altitude = CurvedAltitude(position);
+	float height = Saturate((altitude - baseHeight) / span);
 	vec3 wind = vec3(uVolWind.x, 0.0, uVolWind.y) * uVolWind.z;
 
 	float lod = ShapeLod(stepLength, tile);
@@ -136,7 +152,7 @@ float SampleDensity(vec3 position, float stepLength, bool erode,
 	// Vertical shear stops the volume from repeating the same horizontal cross section
 	// at each vertical wrap and reads as wind shear. A larger tile stretches the vertical
 	// feature size, which is what makes the high slab flat.
-	float vertical = (position.y - baseHeight) / (tile * VerticalStretch);
+	float vertical = (altitude - baseHeight) / (tile * VerticalStretch);
 	vec3 shapeUv = vec3(
 		(position.x + wind.x) / tile + vertical * 0.08,
 		vertical,
@@ -145,20 +161,27 @@ float SampleDensity(vec3 position, float stepLength, bool erode,
 
 	float macro = shape.r * profile;
 	float density = Saturate((macro - (1.0 - coverage)) / max(coverage, 0.02));
+	float viewDistance = length(position - uVolCamera.xyz);
 
+	// Far detail is smaller than a pixel. Fade erosion out instead of popping it off,
+	// which keeps distant edges soft and removes a little ALU from every horizon ray.
 	if (erode && density > 0.0)
 	{
-		float oneMinus = 1.0 - Saturate(macro);
-		density = Saturate(density - shape.b * oneMinus * oneMinus * oneMinus * 0.35);
+		float erodeWeight = 1.0 - smoothstep(6000.0, 14000.0, viewDistance);
+		if (erodeWeight > 0.0)
+		{
+			float oneMinus = 1.0 - Saturate(macro);
+			density = Saturate(density - shape.b * oneMinus * oneMinus * oneMinus * 0.35 * erodeWeight);
+		}
 	}
 
-	float viewDistance = length(position - uVolCamera.xyz);
-	return density * exp(-viewDistance / 40000.0) * max(densityScale, 0.0);
+	return density * exp(-viewDistance / 70000.0) * max(densityScale, 0.0);
 }
 
 float LowDensity(vec3 position, float stepLength, bool erode)
 {
-	if (uVolShape.z <= 0.0 || position.y < uVolShape.x || position.y > uVolShape.y)
+	float altitude = CurvedAltitude(position);
+	if (uVolShape.z <= 0.0 || altitude < uVolShape.x || altitude > uVolShape.y)
 	{
 		return 0.0;
 	}
@@ -168,8 +191,9 @@ float LowDensity(vec3 position, float stepLength, bool erode)
 
 float HighDensity(vec3 position, float stepLength, bool erode)
 {
+	float altitude = CurvedAltitude(position);
 	if (uVolHighShape.z <= 0.0 || uVolHighLook.z <= 0.0 ||
-		position.y < uVolHighShape.x || position.y > uVolHighShape.y)
+		altitude < uVolHighShape.x || altitude > uVolHighShape.y)
 	{
 		return 0.0;
 	}
@@ -218,7 +242,7 @@ void MarchSlab(float tNear, float tFar, int count, bool high,
 	{
 		return;
 	}
-	float marchEnd = min(tFar, 16000.0);
+	float marchEnd = min(tFar, MAX_MARCH_DISTANCE);
 	float t0 = max(tNear, 50.0);
 	if (t0 >= marchEnd)
 	{
@@ -226,6 +250,10 @@ void MarchSlab(float tNear, float tFar, int count, bool high,
 	}
 	float ratio = pow(marchEnd / t0, 1.0 / float(count));
 	float jitter = fract(pattern.g + float(uFramePhase) * 0.25);
+	// Temporal accumulation is disabled, so a full-step blue-noise offset turns step
+	// phase into visible salt-and-pepper on thin wisps. Keep the dither for ring
+	// suppression but limit it to a quarter of a geometric step.
+	float jitterPhase = 0.5 + (jitter - 0.5) * 0.25;
 	float slabBase = high ? uVolHighShape.x : uVolShape.x;
 	float slabTop = high ? uVolHighShape.y : uVolShape.y;
 	bool sunContributes = dot(directScale, vec3(1.0)) > 0.02;
@@ -233,10 +261,10 @@ void MarchSlab(float tNear, float tFar, int count, bool high,
 	// Trapezoidal integration. d1 is reused as the next d0, so this removes the
 	// rectangle-rule terracing without adding a texture fetch per step. One pow
 	// seeds the geometric sequence; the rest of the traversal is multiplies.
-	float t = min(t0 * pow(ratio, jitter), marchEnd);
+	float t = min(t0 * pow(ratio, jitterPhase), marchEnd);
 	float prevLength = max(t * (ratio - 1.0), 1.0);
 	vec3 prevPos = camera + dir * t;
-	float prevFade = marchEnd > 11000.0 ? 1.0 - smoothstep(11000.0, marchEnd, t) : 1.0;
+	float prevFade = marchEnd > FAR_FADE_START ? 1.0 - smoothstep(FAR_FADE_START, marchEnd, t) : 1.0;
 	float prevDensity = (high
 		? HighDensity(prevPos, prevLength, true)
 		: LowDensity(prevPos, prevLength, true)) * prevFade;
@@ -254,12 +282,13 @@ void MarchSlab(float tNear, float tFar, int count, bool high,
 			break;
 		}
 		vec3 nextPos = camera + dir * nextT;
-		float nextFade = marchEnd > 11000.0 ? 1.0 - smoothstep(11000.0, marchEnd, nextT) : 1.0;
+		float nextFade = marchEnd > FAR_FADE_START ? 1.0 - smoothstep(FAR_FADE_START, marchEnd, nextT) : 1.0;
 		float nextDensity = (high
 			? HighDensity(nextPos, stepLength, true)
 			: LowDensity(nextPos, stepLength, true)) * nextFade;
 		float density = 0.5 * (prevDensity + nextDensity);
-		vec3 samplePos = camera + dir * (t + 0.5 * stepLength);
+		float midDistance = t + 0.5 * stepLength;
+		vec3 samplePos = camera + dir * midDistance;
 		prevDensity = nextDensity;
 		t = nextT;
 		if (density <= 0.0)
@@ -268,17 +297,21 @@ void MarchSlab(float tNear, float tFar, int count, bool high,
 		}
 
 		float sigma = density * stepLength;
+		float height = Saturate((CurvedAltitude(samplePos) - slabBase) / max(slabTop - slabBase, 1.0));
 		float light = 1.0;
-		// A cone march is three extra density fetches. Thin samples and night rays get
-		// nothing from it, so skip both cases instead of paying for a near-unity result.
-		if (sunContributes && sigma > 0.04)
+		// A cone march is three extra density fetches. Thin samples, night rays and far
+		// horizon rays get nothing from it at pixel scale, so use a height gradient there.
+		if (sunContributes && sigma > 0.04 && midDistance < 18000.0)
 		{
 			light = LightTransmittance(samplePos, sunDir);
 			float powder = 2.0 * exp(-sigma) * (1.0 - exp(-2.0 * sigma));
 			light *= mix(1.0, powder, uCloudsSun.x);
 		}
+		else if (sunContributes && midDistance >= 18000.0)
+		{
+			light = mix(0.55, 1.0, height);
+		}
 
-		float height = Saturate((samplePos.y - slabBase) / max(slabTop - slabBase, 1.0));
 		vec3 ambient = mix(vec3(0.42, 0.50, 0.62), vec3(0.72, 0.76, 0.82), height) * (0.28 * uVolLook.y);
 		vec3 luminance = directScale * light + ambient + moonTerm;
 

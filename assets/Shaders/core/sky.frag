@@ -550,17 +550,28 @@ vec4 VolumetricClouds()
 	// ran 0..2 and clamped everything past the halfway point onto the last texel row and
 	// column, which showed up as a hard vertical seam down the middle of the screen.
 	vec2 uv = clamp(vCloudUv, vec2(0.0), vec2(1.0));
-	// The prepass is half resolution. A five-tap cross hides the blocky half-res
-	// silhouette and the per-step aliasing without a separate blur pass.
-	vec2 texel = 1.0 / vec2(cloudSize);
-	vec4 cloud = texture(uVolCloudResult, uv) * 0.40;
-	cloud += texture(uVolCloudResult, uv + vec2(texel.x, 0.0)) * 0.15;
-	cloud += texture(uVolCloudResult, uv - vec2(texel.x, 0.0)) * 0.15;
-	cloud += texture(uVolCloudResult, uv + vec2(0.0, texel.y)) * 0.15;
-	cloud += texture(uVolCloudResult, uv - vec2(0.0, texel.y)) * 0.15;
+	// The prepass is half resolution. A fixed cross filter smoothed blocky edges but
+	// left per-step stipple on thin wisps. An alpha-guided 3x3 keeps neighbours with
+	// similar opacity, so it removes single-pixel speckle without blurring silhouettes.
+	ivec2 p = clamp(ivec2(uv * vec2(cloudSize)), ivec2(0), cloudSize - 1);
+	vec4 centre = texelFetch(uVolCloudResult, p, 0);
+	vec4 sum = centre * 4.0;
+	float weightSum = 4.0;
+	for (int y = -1; y <= 1; y++)
+	{
+		for (int x = -1; x <= 1; x++)
+		{
+			if (x == 0 && y == 0) continue;
+			vec4 sampleCloud = texelFetch(uVolCloudResult, p + ivec2(x, y), 0);
+			float alphaDiff = abs(centre.a - sampleCloud.a);
+			float weight = exp(-alphaDiff * 12.0) * ((x == 0 || y == 0) ? 2.0 : 1.0);
+			sum += sampleCloud * weight;
+			weightSum += weight;
+		}
+	}
 	// The prepass now uses a finite, camera-centred box with edge falloff, so no
 	// additional screen-space fade is needed here.
-	return cloud;
+	return sum / weightSum;
 }
 
 /// A thin, fast cirrus deck projected on the sky plane. Shared by both cloud modes so
