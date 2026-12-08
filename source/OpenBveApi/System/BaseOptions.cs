@@ -301,19 +301,28 @@ namespace OpenBveApi
 		// Volumetric cloud deck. Every value is off or neutral by default; the 2D path stays
 		// the existing behaviour until the user selects CloudMode.Volumetric.
 		/// <summary>Fraction of the 3D noise volume that survives the weather threshold.</summary>
-		public double VolumetricCloudCoverage = 0.50;
-		/// <summary>Extinction per metre at full density.</summary>
-		public double VolumetricCloudDensity = 0.040;
+		public double VolumetricCloudCoverage = 0.12;
+		/// <summary>Extinction per metre at full density. Values around 0.004 give a
+		/// broken deck and 0.018 a storm; the offline simulator swept this range.</summary>
+		public double VolumetricCloudDensity = 0.007;
 		/// <summary>Height of the bottom of the cloud slab, in metres.</summary>
 		public double VolumetricCloudBase = 1500.0;
 		/// <summary>Height of the top of the cloud slab, in metres.</summary>
 		public double VolumetricCloudTop = 4000.0;
-		/// <summary>World size of one weather-map tile, in metres.</summary>
-		public double VolumetricCloudWeatherScale = 4000.0;
-		/// <summary>View-ray steps of the half-res raymarch.</summary>
+		/// <summary>World size of one weather-map tile, in metres. This also sets the size of
+		/// one noise cell, because the shape volume is sampled at the same scale. 6 km gives
+		/// 1.5 km cells, which read as mush at 2-10 km viewing distance; 12 km gives 3 km cells
+		/// that read as individual cumulus. It also makes the vertical tile 2.5 km, matching
+		/// the slab, so the volume is crossed once vertically and cannot repeat.</summary>
+		public double VolumetricCloudWeatherScale = 12000.0;
+		/// <summary>View-ray steps of the raymarch. The pass refreshes one quarter of its
+		/// pixels per frame and reprojects the rest, so the effective cost is a quarter of
+		/// this. 48 gives a 500 m sample spacing at the far edge of a 16 km march, which is
+		/// what the 875 m noise features need; 24 smeared them into horizontal streaks.</summary>
 		public int VolumetricViewSteps = 48;
-		/// <summary>Cone samples toward the sun for self-shadowing.</summary>
-		public int VolumetricLightSteps = 6;
+		/// <summary>Cone samples toward the sun for self-shadowing. Each one is a full
+		/// density fetch, so this is the second largest frame-time knob.</summary>
+		public int VolumetricLightSteps = 3;
 		/// <summary>Strength of the silver-lining phase lobe.</summary>
 		public double VolumetricSilver = 0.40;
 		/// <summary>Desaturation of cloud ambient. Prevents blue clouds at night.</summary>
@@ -399,7 +408,43 @@ namespace OpenBveApi
 				break;
 		}
 		// Coverage is shared with the 2D deck so a preset changes both looks together.
-		VolumetricCloudCoverage = CloudCoverage;
+		// The 3D chain reads coverage as the fraction of the slab volume that survives the
+		// threshold, and a deck seen at a grazing angle stacks those cells on top of each
+		// other. Measured in the offline simulator: 30% occupancy is already an unbroken
+		// blanket, 10-15% is separated cumulus with blue between. The 2D path reads the
+		// same number as sky coverage, so the two cannot share a scale. Squared and scaled
+		// here rather than in the shader to keep the 2D look exactly as it was.
+		VolumetricCloudCoverage = 0.05 + 0.5 * CloudCoverage * CloudCoverage;
+		// The volumetric deck needs its own density and slab height. Reusing the 2D
+		// coverage alone left every preset looking like the same grey sheet.
+		switch (CloudPreset)
+		{
+			case CloudPreset.Clear:
+				VolumetricCloudDensity = 0.002;
+				VolumetricCloudBase = 1800.0;
+				VolumetricCloudTop = 3200.0;
+				break;
+			case CloudPreset.Scattered:
+				VolumetricCloudDensity = 0.004;
+				VolumetricCloudBase = 1700.0;
+				VolumetricCloudTop = 3600.0;
+				break;
+			case CloudPreset.Broken:
+				VolumetricCloudDensity = 0.007;
+				VolumetricCloudBase = 1500.0;
+				VolumetricCloudTop = 4200.0;
+				break;
+			case CloudPreset.Overcast:
+				VolumetricCloudDensity = 0.012;
+				VolumetricCloudBase = 1300.0;
+				VolumetricCloudTop = 4500.0;
+				break;
+			case CloudPreset.Storm:
+				VolumetricCloudDensity = 0.018;
+				VolumetricCloudBase = 1000.0;
+				VolumetricCloudTop = 5000.0;
+				break;
+		}
 	}
 
 		/// <summary>Applies a coarse Milky Way look without moving the band's position.</summary>

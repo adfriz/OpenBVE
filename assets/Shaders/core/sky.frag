@@ -2,6 +2,7 @@
 precision highp float;
 
 in vec3 vDirection;
+in vec2 vCloudUv;
 out vec4 fragColor;
 
 uniform sampler2DArray uSkyLut;
@@ -539,9 +540,24 @@ vec4 Clouds2D(vec3 dir, vec3 sunDir, float night)
 /// so gl_FragCoord is the only lookup needed; inverse viewport size rides in the UBO.
 vec4 VolumetricClouds()
 {
-	if (uVolCamera.w < 0.5 || uVolReserved0.x <= 0.0) return vec4(0.0);
-	vec2 uv = clamp(gl_FragCoord.xy * uVolReserved0.xy, vec2(0.0), vec2(1.0));
-	vec4 cloud = texture(uVolCloudResult, uv);
+	if (uVolCamera.w < 0.5) return vec4(0.0);
+	// Read the actual target size. The old inverse-viewport uniform could be zero on
+	// startup or after a resize, which silently disabled the whole volumetric path.
+	ivec2 cloudSize = textureSize(uVolCloudResult, 0);
+	if (cloudSize.x <= 0 || cloudSize.y <= 0) return vec4(0.0);
+	// The quad coordinate is resolution independent, so it stays correct whatever size
+	// the scene target happens to be. Dividing gl_FragCoord by the buffer size instead
+	// ran 0..2 and clamped everything past the halfway point onto the last texel row and
+	// column, which showed up as a hard vertical seam down the middle of the screen.
+	vec2 uv = clamp(vCloudUv, vec2(0.0), vec2(1.0));
+	// The prepass is half resolution. A five-tap cross hides the blocky half-res
+	// silhouette and the per-step aliasing without a separate blur pass.
+	vec2 texel = 1.0 / vec2(cloudSize);
+	vec4 cloud = texture(uVolCloudResult, uv) * 0.40;
+	cloud += texture(uVolCloudResult, uv + vec2(texel.x, 0.0)) * 0.15;
+	cloud += texture(uVolCloudResult, uv - vec2(texel.x, 0.0)) * 0.15;
+	cloud += texture(uVolCloudResult, uv + vec2(0.0, texel.y)) * 0.15;
+	cloud += texture(uVolCloudResult, uv - vec2(0.0, texel.y)) * 0.15;
 	// The prepass now uses a finite, camera-centred box with edge falloff, so no
 	// additional screen-space fade is needed here.
 	return cloud;

@@ -15,13 +15,22 @@ namespace LibRender2.Backgrounds
 	/// </summary>
 	internal sealed class CloudPass : IDisposable
 	{
-		private const int ShapeUnit = 8;
-		private const int DetailUnit = 9;
-		private const int WeatherUnit = 10;
-		private const int BlueUnit = 11;
-		private const int HistoryUnit = 12;
+		// Temporal accumulation was re-enabled to cut the cost of the 48-step march, but
+		// reprojection only accepts historyUv inside [0,1]. That test draws a hard-edged
+		// rectangle in screen space; inside it the shader copies the previous frame,
+		// outside it raymarches. With camera motion the two halves disagree and show up
+		// as the floating cloud patches exactly where the old glyphs were.
+		// Correctness wins here: refresh every pixel every frame. uFramePhase is pinned
+		// to zero so the blue-noise jitter stays fixed per pixel and does not shimmer.
+		private const bool TemporalEnabled = false;
+
+		private const int ShapeUnit = 0;
+		private const int DetailUnit = 1;
+		private const int WeatherUnit = 2;
+		private const int BlueUnit = 3;
+		private const int HistoryUnit = 4;
 		/// <summary>Texture unit sky.frag samples once the prepass is complete.</summary>
-		internal const int ResultUnit = 11;
+		internal const int ResultUnit = 5;
 
 		private enum Noise
 		{
@@ -38,14 +47,15 @@ namespace LibRender2.Backgrounds
 		private FullScreenTriangle quad;
 		private Matrix4D prevViewProj = Matrix4D.Identity;
 		private OpenBveApi.Math.Vector3 prevCamera;
-		private bool compositorTargets;
 		private bool historyValid;
 		private bool lastEnabled;
 		private bool attempted;
 		private bool setupComplete;
+		private bool samplerDiagnosticsDone;
 		private bool unavailable;
 		private bool disposed;
 		private int linkWaitFrames;
+		private int warmupFrames;
 		private int current;
 		private int width;
 		private int height;
@@ -56,8 +66,6 @@ namespace LibRender2.Backgrounds
 		private int uFramePhase;
 		private int uHistoryValid;
 		private int uInvResolution;
-		private int uBoundsMin;
-		private int uBoundsMax;
 
 		internal CloudPass(BaseRenderer renderer) => this.renderer = renderer;
 
@@ -78,6 +86,7 @@ namespace LibRender2.Backgrounds
 			historyValid = false;
 			framePhase = 0;
 			linkWaitFrames = 0;
+			warmupFrames = 0;
 		}
 
 		/// <summary>Starts texture upload and shader compilation early, without blocking on a link.</summary>
@@ -137,13 +146,15 @@ namespace LibRender2.Backgrounds
 			uFramePhase = GL.GetUniformLocation(shader.Handle, "uFramePhase");
 			uHistoryValid = GL.GetUniformLocation(shader.Handle, "uHistoryValid");
 			uInvResolution = GL.GetUniformLocation(shader.Handle, "uInvResolution");
-			uBoundsMin = GL.GetUniformLocation(shader.Handle, "uBoundsMin");
-			uBoundsMax = GL.GetUniformLocation(shader.Handle, "uBoundsMax");
-			Uniform(GL.GetUniformLocation(shader.Handle, "uShape"), ShapeUnit);
-			Uniform(GL.GetUniformLocation(shader.Handle, "uDetail"), DetailUnit);
-			Uniform(GL.GetUniformLocation(shader.Handle, "uWeather"), WeatherUnit);
-			Uniform(GL.GetUniformLocation(shader.Handle, "uBlue"), BlueUnit);
-			Uniform(uHistory, HistoryUnit);
+			// Samplers are integer uniforms. The old Uniform() helper only had a float
+			// overload, so these calls became glProgramUniform1f on sampler uniforms and
+			// were rejected with INVALID_OPERATION. Every sampler stayed at its default
+			// unit 0 and read the UI font atlas through the gaps in the cloud slices.
+			GL.ProgramUniform1(shader.Handle, GL.GetUniformLocation(shader.Handle, "uShape"), ShapeUnit);
+			GL.ProgramUniform1(shader.Handle, GL.GetUniformLocation(shader.Handle, "uDetail"), DetailUnit);
+			GL.ProgramUniform1(shader.Handle, GL.GetUniformLocation(shader.Handle, "uWeather"), WeatherUnit);
+			GL.ProgramUniform1(shader.Handle, GL.GetUniformLocation(shader.Handle, "uBlue"), BlueUnit);
+			GL.ProgramUniform1(shader.Handle, uHistory, HistoryUnit);
 			setupComplete = true;
 			Log("Volumetric prepass linked.");
 		}
@@ -243,44 +254,87 @@ namespace LibRender2.Backgrounds
 
 		private void ReleaseHistory(int index)
 		{
-			RenderTarget target = history[index];
-			if (target == null) return;
-			if (compositorTargets) renderer.Compositor?.ReleaseTarget(target);
-			else target.Dispose();
+			history[index]?.Dispose();
 			history[index] = null;
 		}
 
+		/// <summary>Actual size of the cloud buffer, for the sky diagnostics line.</summary>
+		internal int TargetWidth => width;
+
+		/// <summary>Actual size of the cloud buffer, for the sky diagnostics line.</summary>
+		internal int TargetHeight => height;
+
+		private int SceneWidth() => renderer.Upscaler != null && renderer.Upscaler.Active
+			? renderer.Upscaler.SceneWidth
+			: renderer.Screen.Width;
+
+		private int SceneHeight() => renderer.Upscaler != null && renderer.Upscaler.Active
+			? renderer.Upscaler.SceneHeight
+			: renderer.Screen.Height;
+
 		private void EnsureTargets()
 		{
-			// Match Compositor.Scaled's rounding, otherwise an odd window size recreates
-			// both history targets every frame.
-			int wantedWidth = Math.Max(1, (int)Math.Round(renderer.Screen.Width * 0.5));
-			int wantedHeight = Math.Max(1, (int)Math.Round(renderer.Screen.Height * 0.5));
+			// Size from the surface the sky is actually drawn to. The diagnostics line
+			// proved that is the window (viewport 1920x1002), not the upscaler's scene
+			// target (1478x772). Sizing from the scene gave a 739x386 buffer stretched
+			// over 1920 pixels, which is the blockiness. Half of the window is a clean
+			// 2x upscale, which is what the five-tap filter is designed for.
+			int sceneWidth = Math.Max(renderer.Screen.Width, SceneWidth());
+			int sceneHeight = Math.Max(renderer.Screen.Height, SceneHeight());
+			int wantedWidth = Math.Max(1, (int)Math.Round(sceneWidth * 0.5));
+			int wantedHeight = Math.Max(1, (int)Math.Round(sceneHeight * 0.5));
 			if (history[0] != null && width == wantedWidth && height == wantedHeight) return;
 
 			ReleaseHistory(0);
 			ReleaseHistory(1);
 			width = wantedWidth;
 			height = wantedHeight;
-			compositorTargets = renderer.Compositor != null && renderer.Compositor.Available;
-
-			RenderTarget Create() => compositorTargets
-				? renderer.Compositor.CreateTarget(0.5f, 0.5f, RenderTargetFormat.Hdr)
-				: new RenderTarget(width, height, false, RenderTargetFormat.Hdr);
+			// Never size this through the compositor. While the spatial upscaler is active
+			// the compositor is bypassed, so its width and height still describe the window
+			// rather than the scene, and CreateTarget handed back a buffer of the wrong size.
+			// The previous code then adopted that size and compared it against the wanted
+			// size on the next frame, which never matched, so both targets were released and
+			// reallocated every single frame.
 			for (int i = 0; i < history.Length; i++)
 			{
-				history[i] = Create();
+				history[i] = new RenderTarget(width, height, false, RenderTargetFormat.Hdr);
 			}
-
-			// The compositor may size targets from its own render resolution. Trust the
-			// target, not the requested scale, or the viewport will not cover the buffer.
-			if (history[0] != null)
-			{
-				width = history[0].Width;
-				height = history[0].Height;
-			}
+			ClearHistory();
 			current = 0;
 			Reset();
+			Log(string.Format("Cloud target {0}x{1}, scene {2}x{3}.", width, height, sceneWidth, sceneHeight));
+		}
+
+		/// <summary>
+		/// A freshly allocated target holds whatever was in that GPU memory. Nothing reads it
+		/// before it has been written, but "written" is one quarter of the pixels per frame, so
+		/// the first frames of temporal accumulation sampled garbage. On this machine the pool
+		/// still held a font atlas, which is why a rectangle of glyphs appeared in the sky.
+		/// </summary>
+		private void ClearHistory()
+		{
+			int previousFramebuffer;
+			GL.GetInteger(GetPName.FramebufferBinding, out previousFramebuffer);
+			int[] previousViewport = new int[4];
+			GL.GetInteger(GetPName.Viewport, previousViewport);
+			float[] previousClear = new float[4];
+			GL.GetFloat(GetPName.ColorClearValue, previousClear);
+			GL.ClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+			for (int i = 0; i < history.Length; i++)
+			{
+				if (history[i] == null) continue;
+				GL.BindFramebuffer(FramebufferTarget.Framebuffer, history[i].Framebuffer);
+				GL.Viewport(0, 0, width, height);
+				GL.Clear(ClearBufferMask.ColorBufferBit);
+			}
+			GL.ClearColor(previousClear[0], previousClear[1], previousClear[2], previousClear[3]);
+			// The viewport has to come back. This runs from EnsureTargets, which is called
+			// before Render captures the "previous" viewport, so leaving it at the half
+			// resolution target size made Render save and restore that size for the rest of
+			// the frame and every frame after it: the whole scene drew into the bottom left
+			// quadrant of the window.
+			GL.Viewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
+			GL.BindFramebuffer(FramebufferTarget.Framebuffer, previousFramebuffer);
 		}
 
 		private static Matrix4 ToFloat(Matrix4D value) => new Matrix4(
@@ -351,26 +405,19 @@ namespace LibRender2.Backgrounds
 				shader = null;
 				return;
 			}
-			EnsureTargets();
-
-			// SebLague-style finite container. It follows the camera in XZ so the cloud
-			// field keeps parallax without the infinite-slab polygon edges.
-			const float halfExtent = 16000.0f;
-			OpenBveApi.Math.Vector3 cameraPosition = renderer.Camera.AbsolutePosition;
-			float cameraX = (float)cameraPosition.X;
-			float cameraZ = -(float)cameraPosition.Z;
-			float baseHeight = (float)renderer.currentOptions.VolumetricCloudBase;
-			float topHeight = (float)renderer.currentOptions.VolumetricCloudTop;
-			GL.ProgramUniform3(shader.Handle, uBoundsMin,
-				cameraX - halfExtent, baseHeight, cameraZ - halfExtent);
-			GL.ProgramUniform3(shader.Handle, uBoundsMax,
-				cameraX + halfExtent, topHeight, cameraZ + halfExtent);
-			Uniform(uInvResolution, 1.0f / width, 1.0f / height);
-
-			int write = 1 - current;
+			// Capture the incoming state before anything else runs. EnsureTargets can clear
+			// and resize targets, which touches the framebuffer binding and the viewport, and
+			// capturing afterwards would save the state this pass left behind rather than the
+			// state the caller expects back.
 			GL.GetInteger(GetPName.FramebufferBinding, out var previousFramebuffer);
 			var previousViewport = new int[4];
 			GL.GetInteger(GetPName.Viewport, previousViewport);
+
+			EnsureTargets();
+
+			Uniform(uInvResolution, 1.0f / width, 1.0f / height);
+
+			int write = 1 - current;
 
 			GL.BindFramebuffer(FramebufferTarget.Framebuffer, history[write].Framebuffer);
 			GL.Viewport(0, 0, width, height);
@@ -387,12 +434,44 @@ namespace LibRender2.Backgrounds
 			TextureBinder.Bind(HistoryUnit, history[current].ColorTexture);
 			TextureBinder.ResetActiveUnit();
 
+			if (!samplerDiagnosticsDone)
+			{
+				samplerDiagnosticsDone = true;
+				GL.GetUniform(shader.Handle, GL.GetUniformLocation(shader.Handle, "uShape"), out int shapeUnit);
+				GL.GetUniform(shader.Handle, GL.GetUniformLocation(shader.Handle, "uDetail"), out int detailUnit);
+				GL.GetUniform(shader.Handle, GL.GetUniformLocation(shader.Handle, "uWeather"), out int weatherUnit);
+				GL.GetUniform(shader.Handle, GL.GetUniformLocation(shader.Handle, "uBlue"), out int blueUnit);
+				GL.GetUniform(shader.Handle, uHistory, out int historyUnitValue);
+				int[] bound2D = new int[6];
+				for (int unit = 0; unit < bound2D.Length; unit++)
+				{
+					GL.ActiveTexture((TextureUnit)((int)TextureUnit.Texture0 + unit));
+					GL.GetInteger(GetPName.TextureBinding2D, out bound2D[unit]);
+				}
+				TextureBinder.ResetActiveUnit();
+				Log(string.Format("samplers shape={0} detail={1} weather={2} blue={3} history={4}; " +
+					"bound2D 0={5} 1={6} 2={7} 3={8} 4={9} 5={10}; noise {11},{12},{13},{14}; history {15},{16}",
+					shapeUnit, detailUnit, weatherUnit, blueUnit, historyUnitValue,
+					bound2D[0], bound2D[1], bound2D[2], bound2D[3], bound2D[4], bound2D[5],
+					noiseTextures[0], noiseTextures[1], noiseTextures[2], noiseTextures[3],
+					history[0]?.ColorTexture ?? 0, history[1]?.ColorTexture ?? 0));
+			}
+
 			Matrix4 previous = ToFloat(prevViewProj);
 			if (uPrevViewProj != -1) GL.ProgramUniformMatrix4(shader.Handle, uPrevViewProj, false, ref previous);
 			if (uPrevCamera != -1) GL.ProgramUniform3(shader.Handle, uPrevCamera, prevCamera.X, prevCamera.Y, prevCamera.Z);
-			Uniform(uFramePhase, framePhase);
-			Uniform(uHistoryValid, historyValid ? 1.0f : 0.0f);
+			Uniform(uFramePhase, TemporalEnabled ? framePhase : 0);
+			// Do not reproject until the buffer has been written through once. While this is
+			// zero every pixel refreshes, so one frame fills the whole target; the extra frame
+			// is a margin. Without it the first frames of temporal accumulation read memory
+			// that has never been rendered to.
+			Uniform(uHistoryValid, TemporalEnabled && historyValid && warmupFrames >= 2 ? 1.0f : 0.0f);
 			quad.Draw();
+			// FullScreenTriangle binds its own VAO without going through the renderer's
+			// cache. Leaving the cache pointing at the sky dome's VAO made DrawDome skip
+			// its bind and draw four vertices from this empty VAO: zero-area triangles,
+			// no sky at all, and the window showed nothing but the clear colour.
+			renderer.lastVAO = -1;
 
 			GL.DepthMask(true);
 			GL.Enable(EnableCap.DepthTest);
@@ -405,6 +484,10 @@ namespace LibRender2.Backgrounds
 			current = write;
 			framePhase = (framePhase + 1) & 3;
 			historyValid = true;
+			if (warmupFrames < 2)
+			{
+				warmupFrames++;
+			}
 			prevViewProj = renderer.CurrentProjectionMatrix * renderer.CurrentViewMatrix;
 			prevCamera = renderer.Camera.AbsolutePosition;
 		}

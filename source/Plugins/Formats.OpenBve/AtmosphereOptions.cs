@@ -303,17 +303,20 @@ namespace Formats.OpenBve
 			options.Cloud2Opacity = Clamp(options.Cloud2Opacity, 0.0, 1.0, 0.55);
 			options.Cloud2Speed = Clamp(options.Cloud2Speed, 0.0, 200.0, 30.0);
 			options.Cloud2Direction = Clamp(options.Cloud2Direction, -180.0, 180.0, 70.0);
-			options.VolumetricCloudCoverage = Clamp(options.VolumetricCloudCoverage, 0.0, 1.0, 0.50);
-			options.VolumetricCloudDensity = Clamp(options.VolumetricCloudDensity, 0.0, 0.2, 0.040);
+			options.VolumetricCloudCoverage = Clamp(options.VolumetricCloudCoverage, 0.0, 1.0, 0.12);
+			// The density unit changed to extinction per metre when the march was rewritten.
+			// A config saved before that still carries the old 0.04, which is a solid white
+			// wall under the new scale, so the upper bound is the tuned storm value.
+			options.VolumetricCloudDensity = Clamp(options.VolumetricCloudDensity, 0.0, 0.020, 0.007);
 			options.VolumetricCloudBase = Clamp(options.VolumetricCloudBase, 200.0, 10000.0, 1500.0);
 			options.VolumetricCloudTop = Clamp(options.VolumetricCloudTop, 400.0, 14000.0, 4000.0);
 			if (options.VolumetricCloudTop <= options.VolumetricCloudBase + 100.0)
 			{
 				options.VolumetricCloudTop = options.VolumetricCloudBase + 100.0;
 			}
-			options.VolumetricCloudWeatherScale = Clamp(options.VolumetricCloudWeatherScale, 500.0, 30000.0, 4000.0);
+			options.VolumetricCloudWeatherScale = Clamp(options.VolumetricCloudWeatherScale, 500.0, 30000.0, 12000.0);
 			options.VolumetricViewSteps = (int)Clamp(options.VolumetricViewSteps, 8.0, 96.0, 48.0);
-			options.VolumetricLightSteps = (int)Clamp(options.VolumetricLightSteps, 2.0, 10.0, 6.0);
+			options.VolumetricLightSteps = (int)Clamp(options.VolumetricLightSteps, 1.0, 8.0, 3.0);
 			options.VolumetricSilver = Clamp(options.VolumetricSilver, 0.0, 1.0, 0.40);
 			options.VolumetricAmbientTint = Clamp(options.VolumetricAmbientTint, 0.0, 2.0, 0.85);
 			options.CloudCirrusOpacity = Clamp(options.CloudCirrusOpacity, 0.0, 1.0, 0.22);

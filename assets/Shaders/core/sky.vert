@@ -3,6 +3,10 @@ precision highp float;
 
 in vec2 iPosition;
 out vec3 vDirection;
+// Exact 0..1 quad coordinate. Sampling the half-resolution cloud buffer from
+// gl_FragCoord divided by a size uniform was wrong in every configuration where the
+// scene and the window differ, and clamped half the screen onto the last texel column.
+out vec2 vCloudUv;
 
 // One UBO upload per frame replaces many glUniform calls (AZDO style).
 layout(std140) uniform uSkyParams
@@ -45,5 +49,6 @@ void main()
 	vec4 viewRay = inverse(uProjection) * vec4(iPosition, 1.0, 1.0);
 	vec3 dirView = normalize(viewRay.xyz / viewRay.w);
 	vDirection = normalize((inverse(uView) * vec4(dirView, 0.0)).xyz);
+	vCloudUv = iPosition * 0.5 + 0.5;
 	gl_Position = vec4(iPosition, 1.0, 1.0);
 }

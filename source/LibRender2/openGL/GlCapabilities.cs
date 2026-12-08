@@ -224,7 +224,10 @@ namespace LibRender2
 
 		private static void QueryLimits(GlCapabilities result)
 		{
-			result.MaxTextureUnits = SafeInt(GetPName.MaxTextureUnits);
+			// MaxTextureUnits is GL_MAX_TEXTURE_UNITS, the legacy fixed-function limit.
+			// Shader samplers are bounded by GL_MAX_TEXTURE_IMAGE_UNITS instead; the old
+			// query reported 8 and sent three previous investigations down the wrong path.
+			result.MaxTextureUnits = SafeInt(GetPName.MaxTextureImageUnits);
 			result.MaxCombinedTextureUnits = SafeInt(GetPName.MaxCombinedTextureImageUnits);
 			result.MaxVertexTextureUnits = SafeInt(GetPName.MaxVertexTextureImageUnits);
 			result.MaxDrawBuffers = SafeInt(GetPName.MaxDrawBuffers);

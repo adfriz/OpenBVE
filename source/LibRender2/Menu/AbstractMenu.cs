@@ -951,7 +951,7 @@ namespace LibRender2.Menu
 					return field;
 				}
 				GLScrubField volCoverageField = Volumetric("3D coverage", (float)CurrentOptions.VolumetricCloudCoverage, (float)defaults.VolumetricCloudCoverage, 0f, 1f, 0.01f, "0.00", v => CurrentOptions.VolumetricCloudCoverage = v);
-				GLScrubField volDensityField = Volumetric("3D density", (float)CurrentOptions.VolumetricCloudDensity, (float)defaults.VolumetricCloudDensity, 0f, 0.2f, 0.002f, "0.000", v => CurrentOptions.VolumetricCloudDensity = v);
+				GLScrubField volDensityField = Volumetric("3D density", (float)CurrentOptions.VolumetricCloudDensity, (float)defaults.VolumetricCloudDensity, 0f, 0.02f, 0.0005f, "0.0000", v => CurrentOptions.VolumetricCloudDensity = v);
 				GLScrubField volBaseField = Volumetric("3D cloud base", (float)CurrentOptions.VolumetricCloudBase, (float)defaults.VolumetricCloudBase, 200f, 10000f, 50f, "0 m", v => CurrentOptions.VolumetricCloudBase = v);
 				GLScrubField volTopField = Volumetric("3D cloud top", (float)CurrentOptions.VolumetricCloudTop, (float)defaults.VolumetricCloudTop, 400f, 14000f, 50f, "0 m", v => CurrentOptions.VolumetricCloudTop = v);
 				GLScrubField volStepsField = Volumetric("3D view steps", CurrentOptions.VolumetricViewSteps, defaults.VolumetricViewSteps, 8f, 96f, 1f, "0", v => CurrentOptions.VolumetricViewSteps = (int)(v + 0.5f));

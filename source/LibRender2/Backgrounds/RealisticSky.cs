@@ -83,8 +83,61 @@ namespace LibRender2.Backgrounds
 			{
 				return;
 			}
-			cloudPass.Render(renderer.currentOptions.CloudMode == OpenBveApi.CloudMode.Volumetric);
+			bool volumetric = renderer.currentOptions.CloudMode == OpenBveApi.CloudMode.Volumetric;
+			GL.GetInteger(GetPName.FramebufferBinding, out int framebufferBefore);
+			int[] viewportBefore = new int[4];
+			GL.GetInteger(GetPName.Viewport, viewportBefore);
+			cloudPass.Render(volumetric);
+			GL.GetInteger(GetPName.FramebufferBinding, out int framebufferCloud);
+			int[] viewportCloud = new int[4];
+			GL.GetInteger(GetPName.Viewport, viewportCloud);
 			DrawDome();
+			// One-shot evidence line. "Grey screen" has three very different causes and
+			// guessing between them has already cost several builds: the dome drawing
+			// into the wrong framebuffer, the dome not drawing at all, and the dome
+			// drawing a constant. The readback separates them in a single run.
+			if (volumetric && !skyDiagnosticsDone)
+			{
+				skyDiagnosticsDone = true;
+				GL.GetInteger(GetPName.FramebufferBinding, out int framebufferAfter);
+				var centre = new byte[4];
+				GL.ReadPixels(
+					System.Math.Max(viewportBefore[2] / 2, 0), System.Math.Max(viewportBefore[3] / 2, 0), 1, 1,
+					OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, centre);
+				renderer.fileSystem?.AppendToLogFile(string.Format(
+					"[Sky] diag: fbo {0}->{1}->{2}, viewport {3}x{4}->{5}x{6}, cloud {7}x{8}, ready={9}, tex={10}, centre={11},{12},{13},{14}",
+					framebufferBefore, framebufferCloud, framebufferAfter,
+					viewportBefore[2], viewportBefore[3], viewportCloud[2], viewportCloud[3],
+					cloudPass.TargetWidth, cloudPass.TargetHeight, cloudPass.Ready, cloudPass.ResultTexture,
+					centre[0], centre[1], centre[2], centre[3]));
+			}
+		}
+
+		private bool skyDiagnosticsDone;
+		private bool skySamplerDiagnosticsDone;
+
+		/// <summary>
+		/// Samplers are program state, not shader-object state. Setting them once during
+		/// construction silently fails if another program was current, and a post pass can
+		/// leave the cached "active" flag stale. Push them every draw with the program
+		/// explicitly named so neither failure mode can leak the UI font atlas into the sky.
+		/// </summary>
+		private void SetSamplerUniforms()
+		{
+			if (shader == null) return;
+			GL.ProgramUniform1(shader.Handle, uLut, SkyLutUnit);
+			GL.ProgramUniform1(shader.Handle, uToneMapLut, 7);
+			GL.ProgramUniform1(shader.Handle, uMoonTexture, MoonTextureUnit);
+			GL.ProgramUniform1(shader.Handle, uGalaxyTexture, GalaxyTextureUnit);
+			GL.ProgramUniform1(shader.Handle, uCloudTexture, CloudTextureUnit);
+			GL.ProgramUniform1(shader.Handle, uVolCloudResult, CloudPass.ResultUnit);
+		}
+
+		private static int BoundTexture(int unit, GetPName binding)
+		{
+			GL.ActiveTexture((TextureUnit)((int)TextureUnit.Texture0 + unit));
+			GL.GetInteger(binding, out int result);
+			return result;
 		}
 
 		/// <summary>
@@ -319,6 +372,32 @@ namespace LibRender2.Backgrounds
 			return true;
 		}
 
+		/// <summary>One transparent texel, bound wherever a real texture is unavailable.</summary>
+		private int fallbackTexture;
+
+		/// <summary>One transparent texel, bound wherever a real texture is unavailable.</summary>
+		private int FallbackTexture
+		{
+			get
+			{
+				if (fallbackTexture != 0)
+				{
+					return fallbackTexture;
+				}
+				fallbackTexture = GL.GenTexture();
+				GL.BindTexture(TextureTarget.Texture2D, fallbackTexture);
+				byte[] zero = new byte[4];
+				GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, 1, 1, 0,
+					PixelFormat.Rgba, PixelType.UnsignedByte, zero);
+				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
+				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
+				TextureBinder.ResetActiveUnit();
+				return fallbackTexture;
+			}
+		}
+
 		/// <summary>Draws the dome. Only reached when the sky option is on.</summary>
 		private void DrawDome()
 		{
@@ -331,23 +410,47 @@ namespace LibRender2.Backgrounds
 			GL.Disable(EnableCap.CullFace);
 			GL.DepthMask(false);
 
-			// CloudPass reuses unit 12 for its history texture. Restore the 2D cloud
-			// noise before the dome draws, otherwise switching back from volumetric to
-			// 2D mode samples the history target and the 2D deck disappears.
-			if (cloudTexture != 0)
-			{
-				TextureBinder.Bind(CloudTextureUnit, cloudTexture);
-				TextureBinder.ResetActiveUnit();
-			}
-
-			if (uVolCloudResult != -1 &&
-			    renderer.currentOptions.CloudMode == OpenBveApi.CloudMode.Volumetric &&
-			    cloudPass.Ready)
-			{
-				TextureBinder.Bind(CloudPass.ResultUnit, cloudPass.ResultTexture);
-				TextureBinder.ResetActiveUnit();
-			}
+			// Bind every sampler the dome reads, every frame. A unit left untouched is not
+			// empty: it still holds whatever the previous draw left there, and the UI's last
+			// draw is text with a font atlas. That is where the two glyph patches came from,
+			// one in the sky dome and one showing through gaps in the volumetric slices.
+			TextureBinder.Bind(CloudTextureUnit, cloudTexture != 0 ? cloudTexture : FallbackTexture);
+			TextureBinder.Bind(CloudPass.ResultUnit,
+				cloudPass.Ready && renderer.currentOptions.CloudMode == OpenBveApi.CloudMode.Volumetric
+					? cloudPass.ResultTexture
+					: FallbackTexture);
+			TextureBinder.Bind(GalaxyTextureUnit, galaxyTexture);
+			TextureBinder.Bind(MoonTextureUnit, moonTexture);
+			TextureBinder.Bind(7, toneMapTexture);
+			TextureBinder.Bind(SkyLutUnit, texture);
+			TextureBinder.ResetActiveUnit();
+			// Force the program cache: post passes bind programs directly and can leave
+			// IsActive stale, which makes Activate() a no-op on the wrong program.
+			shader.IsActive = false;
 			shader.Activate();
+			SetSamplerUniforms();
+			if (!skySamplerDiagnosticsDone)
+			{
+				skySamplerDiagnosticsDone = true;
+				GL.GetUniform(shader.Handle, uLut, out int lutUnit);
+				GL.GetUniform(shader.Handle, uCloudTexture, out int cloudUnit);
+				GL.GetUniform(shader.Handle, uVolCloudResult, out int resultUnit);
+				GL.GetUniform(shader.Handle, uMoonTexture, out int moonUnit);
+				GL.GetUniform(shader.Handle, uGalaxyTexture, out int galaxyUnit);
+				GL.GetUniform(shader.Handle, uToneMapLut, out int toneUnit);
+				GL.GetInteger(GetPName.CurrentProgram, out int currentProgram);
+				renderer.fileSystem?.AppendToLogFile(string.Format(
+					"[Sky] samplers: prog {0}/{1}, lut {2}, cloud {3}, result {4}, moon {5}, galaxy {6}, tone {7}; " +
+					"bound 2D u0={8} u5={9} u12={10} u13={11} u14={12}, 3D u7={13}, array u15={14}",
+					currentProgram, shader.Handle, lutUnit, cloudUnit, resultUnit, moonUnit, galaxyUnit, toneUnit,
+					BoundTexture(0, GetPName.TextureBinding2D), BoundTexture(5, GetPName.TextureBinding2D),
+					BoundTexture(CloudTextureUnit, GetPName.TextureBinding2D),
+					BoundTexture(GalaxyTextureUnit, GetPName.TextureBinding2D),
+					BoundTexture(MoonTextureUnit, GetPName.TextureBinding2D),
+					BoundTexture(7, GetPName.TextureBinding3D),
+					BoundTexture(SkyLutUnit, GetPName.TextureBinding2DArray)));
+				TextureBinder.ResetActiveUnit();
+			}
 			if (renderer.lastVAO != vao)
 			{
 				GL.BindVertexArray(vao);
@@ -388,14 +491,9 @@ namespace LibRender2.Backgrounds
 				uGalaxyTexture = GL.GetUniformLocation(shader.Handle, "uGalaxyTexture");
 				uCloudTexture = GL.GetUniformLocation(shader.Handle, "uCloudTexture");
 				uVolCloudResult = GL.GetUniformLocation(shader.Handle, "uVolCloudResult");
-				GL.Uniform1(uToneMapLut, 7);
-				GL.Uniform1(uMoonTexture, MoonTextureUnit);
-				GL.Uniform1(uGalaxyTexture, GalaxyTextureUnit);
-				GL.Uniform1(uCloudTexture, CloudTextureUnit);
-				GL.Uniform1(uVolCloudResult, CloudPass.ResultUnit);
+				SetSamplerUniforms();
 				int block = GL.GetUniformBlockIndex(shader.Handle, "uSkyParams");
 				if (block >= 0) GL.UniformBlockBinding(shader.Handle, block, SkyBindingPoint);
-				GL.Uniform1(uLut, SkyLutUnit);
 				// One 192-byte upload per frame. Fence rotation in the persistent path is
 				// meant for many uploads per frame; here it only adds a ClientWaitSync
 				// stall every third frame. Plain BufferSubData is cheaper and is also the
@@ -450,6 +548,9 @@ namespace LibRender2.Backgrounds
 							PixelFormat.Bgra, PixelType.UnsignedByte, pixels);
 						GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
 						TextureBinder.ResetActiveUnit();
+						renderer.fileSystem?.AppendToLogFile(string.Format(
+							"[Sky] Loaded {0} ({1}x{2}) as texture {3}.",
+							Path.GetFileName(path), bitmap.Width, bitmap.Height, moonTexture));
 						paramData[81] = 1.0f;
 					}
 					finally
@@ -494,6 +595,9 @@ namespace LibRender2.Backgrounds
 							PixelFormat.Bgra, PixelType.UnsignedByte, pixels);
 						GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
 						TextureBinder.ResetActiveUnit();
+						renderer.fileSystem?.AppendToLogFile(string.Format(
+							"[Sky] Loaded {0} ({1}x{2}) as texture {3}.",
+							Path.GetFileName(path), bitmap.Width, bitmap.Height, galaxyTexture));
 					}
 					finally
 					{
@@ -515,7 +619,12 @@ namespace LibRender2.Backgrounds
 				string folder = renderer.fileSystem?.GetDataFolder("Environments");
 				if (string.IsNullOrEmpty(folder)) return;
 				string path = Path.Combine(folder, "cloud-noise-256.png");
-				if (!File.Exists(path)) return;
+				if (!File.Exists(path))
+				{
+					renderer.fileSystem?.AppendToLogFile("[Sky] Cloud noise not found at " + path +
+						"; the 2D deck and the cirrus layer will draw nothing.");
+					return;
+				}
 				using (System.Drawing.Bitmap bitmap = new System.Drawing.Bitmap(path))
 				{
 					bitmap.RotateFlip(System.Drawing.RotateFlipType.RotateNoneFlipY);
@@ -538,6 +647,9 @@ namespace LibRender2.Backgrounds
 							PixelFormat.Bgra, PixelType.UnsignedByte, pixels);
 						GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
 						TextureBinder.ResetActiveUnit();
+						renderer.fileSystem?.AppendToLogFile(string.Format(
+							"[Sky] Loaded {0} ({1}x{2}) as texture {3}.",
+							Path.GetFileName(path), bitmap.Width, bitmap.Height, cloudTexture));
 					}
 					finally
 					{
@@ -775,11 +887,13 @@ namespace LibRender2.Backgrounds
 			if (moonTexture != 0) GL.DeleteTexture(moonTexture);
 			if (galaxyTexture != 0) GL.DeleteTexture(galaxyTexture);
 			if (cloudTexture != 0) GL.DeleteTexture(cloudTexture);
+			if (fallbackTexture != 0) GL.DeleteTexture(fallbackTexture);
 			if (toneMapTexture != 0) GL.DeleteTexture(toneMapTexture);
 			if (vbo != 0) GL.DeleteBuffer(vbo);
 			if (vao != 0) GL.DeleteVertexArray(vao);
 			shader?.Dispose();
 			texture = moonTexture = galaxyTexture = cloudTexture = toneMapTexture = vbo = vao = 0;
+			fallbackTexture = 0;
 			shader = null;
 		}
 	}
