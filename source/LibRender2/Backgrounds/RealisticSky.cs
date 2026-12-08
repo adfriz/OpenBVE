@@ -87,6 +87,9 @@ namespace LibRender2.Backgrounds
 			GL.GetInteger(GetPName.FramebufferBinding, out int framebufferBefore);
 			int[] viewportBefore = new int[4];
 			GL.GetInteger(GetPName.Viewport, viewportBefore);
+			bool scissorBefore = GL.IsEnabled(EnableCap.ScissorTest);
+			int[] scissorBeforeBox = new int[4];
+			if (scissorBefore) GL.GetInteger(GetPName.ScissorBox, scissorBeforeBox);
 			cloudPass.Render(volumetric);
 			// On the first frame after switching to 3D, cloudPass.Ready becomes true only
 			// inside Render. The UBO was uploaded before that, so uVolCamera.w is still zero
@@ -119,9 +122,51 @@ namespace LibRender2.Backgrounds
 					cloudPass.TargetWidth, cloudPass.TargetHeight, cloudPass.Ready, cloudPass.ResultTexture,
 					centre[0], centre[1], centre[2], centre[3]));
 			}
+			// Final invariant. Every subsystem in this path already restores its own
+			// state, but a missed viewport or scissor change leaves an axis-aligned
+			// black rectangle that is very hard to attribute later. Verify and repair
+			// here, and log once if it ever happens again.
+			int[] viewportAfter = new int[4];
+			GL.GetInteger(GetPName.Viewport, viewportAfter);
+			bool scissorAfter = GL.IsEnabled(EnableCap.ScissorTest);
+			int[] scissorAfterBox = new int[4];
+			if (scissorAfter) GL.GetInteger(GetPName.ScissorBox, scissorAfterBox);
+			bool viewportMismatch = !SameInt4(viewportBefore, viewportAfter);
+			bool scissorMismatch = scissorAfter != scissorBefore ||
+				(scissorBefore && !SameInt4(scissorBeforeBox, scissorAfterBox));
+			if (viewportMismatch || scissorMismatch)
+			{
+				GL.Viewport(viewportBefore[0], viewportBefore[1], viewportBefore[2], viewportBefore[3]);
+				if (scissorBefore)
+				{
+					GL.Enable(EnableCap.ScissorTest);
+					GL.Scissor(scissorBeforeBox[0], scissorBeforeBox[1], scissorBeforeBox[2], scissorBeforeBox[3]);
+				}
+				else
+				{
+					GL.Disable(EnableCap.ScissorTest);
+				}
+				if (!renderStateDiagnosticsDone)
+				{
+					renderStateDiagnosticsDone = true;
+					renderer.fileSystem?.AppendToLogFile(string.Format(
+						"[Sky] state repaired: viewport {0},{1},{2},{3} -> {4},{5},{6},{7}; " +
+						"scissor {8} {9},{10},{11},{12} -> {13} {14},{15},{16},{17}",
+						viewportBefore[0], viewportBefore[1], viewportBefore[2], viewportBefore[3],
+						viewportAfter[0], viewportAfter[1], viewportAfter[2], viewportAfter[3],
+						scissorBefore, scissorBeforeBox[0], scissorBeforeBox[1], scissorBeforeBox[2], scissorBeforeBox[3],
+						scissorAfter, scissorAfterBox[0], scissorAfterBox[1], scissorAfterBox[2], scissorAfterBox[3]));
+				}
+			}
 		}
 
 		private bool skyDiagnosticsDone;
+		private bool renderStateDiagnosticsDone;
+
+		private static bool SameInt4(int[] a, int[] b)
+		{
+			return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
+		}
 		private bool skySamplerDiagnosticsDone;
 
 		/// <summary>
@@ -395,9 +440,10 @@ namespace LibRender2.Backgrounds
 			// several times the slab thickness.
 			paramData[141] = 0.5f;
 			paramData[142] = (float)renderer.currentOptions.Cloud2Opacity;
-			// A biased threshold is needed: the high slab's stratus profile tops out well
-			// below 1, so the low slab's 1 - coverage test erases it entirely.
-			paramData[143] = 0.25f;
+			// A small bias keeps the high slab alive where its profile is thin, but the
+			// wetness-driven coverage now supplies most of the threshold. The old 0.25
+			// constant filled the whole sky and read as a uniform sheet.
+			paramData[143] = 0.08f;
 			EnsureToneMapLut();
 			paramData[41] = toneLutValid ? 1.0f : 0.0f;
 			uniforms.Upload(paramData);

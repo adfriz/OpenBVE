@@ -419,7 +419,7 @@ vec4 CloudLayer(vec3 dir, float altitude, float scale, float coverage, float opa
 	float fade = 1.0;
 	if (uCloudsSun.z > 0.0)
 	{
-		fade = 1.0 - smoothstep(uCloudsSun.z * 0.55, uCloudsSun.z, planeDistance);
+		fade = 1.0 - smoothstep(uCloudsSun.z * 0.75, uCloudsSun.z * 1.25, planeDistance);
 		if (fade <= 0.0) return vec4(0.0);
 	}
 
@@ -431,6 +431,9 @@ vec4 CloudLayer(vec3 dir, float altitude, float scale, float coverage, float opa
 
 	vec2 wind = vec2(cos(direction), sin(direction)) * speed * uCloudsSun.w;
 	float invScale = 1.0 / max(scale, 100.0);
+	// Do not wrap this UV. The octave lookup below uses 2.91x, so wrapping the base
+	// coordinate still produces a discontinuity at every tile edge. Long-route float
+	// precision is less visible than the seams, so keep the original continuous UV.
 	vec2 uv = (hit + wind) * invScale;
 
 	// One fetch supplies the height and the mid-frequency deck. The G channel is a

@@ -320,6 +320,11 @@ namespace LibRender2.Backgrounds
 			GL.GetInteger(GetPName.Viewport, previousViewport);
 			float[] previousClear = new float[4];
 			GL.GetFloat(GetPName.ColorClearValue, previousClear);
+			// A scissor left over from a UI panel would clear only part of a history
+			// target. The unwritten pixels stay black and later appear as hard-edged
+			// rectangles in the composited sky, so always clear the full target.
+			bool scissorWasEnabled = GL.IsEnabled(EnableCap.ScissorTest);
+			if (scissorWasEnabled) GL.Disable(EnableCap.ScissorTest);
 			GL.ClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 			for (int i = 0; i < history.Length; i++)
 			{
@@ -329,6 +334,7 @@ namespace LibRender2.Backgrounds
 				GL.Clear(ClearBufferMask.ColorBufferBit);
 			}
 			GL.ClearColor(previousClear[0], previousClear[1], previousClear[2], previousClear[3]);
+			if (scissorWasEnabled) GL.Enable(EnableCap.ScissorTest);
 			// The viewport has to come back. This runs from EnsureTargets, which is called
 			// before Render captures the "previous" viewport, so leaving it at the half
 			// resolution target size made Render save and restore that size for the rest of
@@ -413,6 +419,9 @@ namespace LibRender2.Backgrounds
 			GL.GetInteger(GetPName.FramebufferBinding, out var previousFramebuffer);
 			var previousViewport = new int[4];
 			GL.GetInteger(GetPName.Viewport, previousViewport);
+			bool previousScissor = GL.IsEnabled(EnableCap.ScissorTest);
+			var previousScissorBox = new int[4];
+			if (previousScissor) GL.GetInteger(GetPName.ScissorBox, previousScissorBox);
 
 			EnsureTargets();
 
@@ -420,6 +429,10 @@ namespace LibRender2.Backgrounds
 
 			int write = 1 - current;
 
+			// The cloud target is full-screen in its own FBO. A scissor from an unrelated
+			// UI pass would write only part of it, leaving hard black rectangles in the
+			// sky when the dome samples the result.
+			if (previousScissor) GL.Disable(EnableCap.ScissorTest);
 			GL.BindFramebuffer(FramebufferTarget.Framebuffer, history[write].Framebuffer);
 			GL.Viewport(0, 0, width, height);
 			GL.Disable(EnableCap.DepthTest);
@@ -517,6 +530,11 @@ namespace LibRender2.Backgrounds
 			GL.Enable(EnableCap.CullFace);
 			GL.BindFramebuffer(FramebufferTarget.Framebuffer, previousFramebuffer);
 			GL.Viewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
+			if (previousScissor)
+			{
+				GL.Enable(EnableCap.ScissorTest);
+				GL.Scissor(previousScissorBox[0], previousScissorBox[1], previousScissorBox[2], previousScissorBox[3]);
+			}
 			renderer.RestoreBlendFunc();
 			renderer.DefaultShader?.Activate();
 

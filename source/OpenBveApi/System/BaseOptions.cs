@@ -318,7 +318,7 @@ namespace OpenBveApi
 		/// <summary>View-ray steps of the raymarch. Temporal accumulation is off because its
 		/// reprojection boundary left a hard-edged patch in the sky, so this is the full cost.
 		/// 48 gives a 500 m sample spacing at the far edge of a 16 km march.</summary>
-		public int VolumetricViewSteps = 48;
+		public int VolumetricViewSteps = 32;
 		/// <summary>Cone samples toward the sun for self-shadowing. Each one is a full
 		/// density fetch, so this is the second largest frame-time knob.</summary>
 		public int VolumetricLightSteps = 3;

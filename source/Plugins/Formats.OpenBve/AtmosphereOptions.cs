@@ -332,7 +332,7 @@ namespace Formats.OpenBve
 				options.VolumetricCloudTop = options.VolumetricCloudBase + 100.0;
 			}
 			options.VolumetricCloudWeatherScale = Clamp(options.VolumetricCloudWeatherScale, 500.0, 30000.0, 12000.0);
-			options.VolumetricViewSteps = (int)Clamp(options.VolumetricViewSteps, 8.0, 96.0, 48.0);
+			options.VolumetricViewSteps = (int)Clamp(options.VolumetricViewSteps, 8.0, 96.0, 32.0);
 			options.VolumetricLightSteps = (int)Clamp(options.VolumetricLightSteps, 1.0, 8.0, 3.0);
 			options.VolumetricSilver = Clamp(options.VolumetricSilver, 0.0, 1.0, 0.40);
 			options.VolumetricAmbientTint = Clamp(options.VolumetricAmbientTint, 0.0, 2.0, 0.85);

@@ -132,22 +132,36 @@ float CurvedAltitude(vec3 position)
 /// puffy cumulus. Erosion still comes from the shape volume's own Worley octaves.
 float SampleDensity(vec3 position, float stepLength, bool erode,
 	float baseHeight, float topHeight, float densityScale, float coverageInput,
-	float tile, float typeBias, float coverageBias)
+	float tile, float typeBias, float coverageBias, float weatherSelect)
 {
 	tile = max(tile, 500.0);
 	float span = max(topHeight - baseHeight, 1.0);
 	float altitude = CurvedAltitude(position);
-	float height = Saturate((altitude - baseHeight) / span);
 	vec3 wind = vec3(uVolWind.x, 0.0, uVolWind.y) * uVolWind.z;
 
 	float lod = ShapeLod(stepLength, tile);
 
 	// Weather LUT: R coverage, G wetness, B cloud type. The slider scales the map
 	// rather than replacing it, so coverage breaks up spatially instead of uniformly.
-	vec2 weatherUv = (position.xz + wind.xz * 0.02) / (tile * 2.0);
+	// The weather map is a macro field, not another copy of the shape tile. A 10 km
+	// span repeated eight times across the 80 km march and made cloud banks recur.
+	// 45 km or larger covers the visible dome and keeps fronts large and non-periodic.
+	float weatherSpan = max(tile * 3.0, 45000.0);
+	vec2 weatherUv = (position.xz + wind.xz * 0.02) / weatherSpan;
 	vec3 weather = textureLod(uWeather, weatherUv, lod).rgb;
-	float coverage = Saturate(coverageInput * (0.60 + 0.80 * weather.r) + coverageBias);
+	// Vary the top height within the slab. A fixed span gives every region the same
+	// flat ceiling; weather G makes some banks shallow and others tall, with no fetch.
+	float localSpan = span * mix(0.60, 1.0, weather.g);
+	float height = Saturate((altitude - baseHeight) / max(localSpan, 1.0));
+	// Coverage must be strongly weather-driven. A narrow 0.60-1.40 spread left the
+	// whole slab near the same occupancy, so the volume read as a uniform sprinkle.
+	// Squaring the selected channel opens real clear regions and clustered decks.
+	// The high slab uses wetness (G) instead of coverage (R), so its gaps do not line
+	// up with the low slab's gaps.
+	float weatherCoverage = mix(weather.r, weather.g, weatherSelect);
+	float coverage = Saturate(coverageInput * (0.15 + 1.70 * weatherCoverage * weatherCoverage) + coverageBias);
 	float profile = HeightProfile(height, Saturate(weather.b + typeBias));
+	float viewDistance = length(position - uVolCamera.xyz);
 
 	// Vertical shear stops the volume from repeating the same horizontal cross section
 	// at each vertical wrap and reads as wind shear. A larger tile stretches the vertical
@@ -157,11 +171,28 @@ float SampleDensity(vec3 position, float stepLength, bool erode,
 		(position.x + wind.x) / tile + vertical * 0.08,
 		vertical,
 		(position.z + wind.z) / tile + vertical * 0.05);
+	// Domain warp is strongest at the cloud base, where SunshineClouds2 puts its curl,
+	// and fades toward the top so silhouettes stay rounded instead of shredded. It also
+	// grows with view distance to stop the baked volume from repeating at long range.
+	// Weather G/B are already fetched; the long-period phase breaks the weather map's
+	// own repeat without another texture fetch.
+	float warp = smoothstep(6000.0, 26000.0, viewDistance)
+		* mix(1.0, 0.35, height) * 0.85;
+	// The analytic phase costs two transcendentals per sample. Near samples do not
+	// need it, so keep them on the cheap weather-only path and spend it only where
+	// the baked volume would otherwise repeat at distance.
+	if (warp > 0.001)
+	{
+		vec2 farPhase = position.xz / (tile * 13.0);
+		vec2 farWarp = vec2(
+			sin(farPhase.x * 6.2831853 + farPhase.y * 2.3999632),
+			cos(farPhase.y * 6.2831853 - farPhase.x * 1.6180340));
+		shapeUv.xz += warp * ((weather.gb - 0.5) * 0.45 + farWarp * 0.45);
+	}
 	vec4 shape = textureLod(uShape, shapeUv, lod);
 
 	float macro = shape.r * profile;
 	float density = Saturate((macro - (1.0 - coverage)) / max(coverage, 0.02));
-	float viewDistance = length(position - uVolCamera.xyz);
 
 	// Far detail is smaller than a pixel. Fade erosion out instead of popping it off,
 	// which keeps distant edges soft and removes a little ALU from every horizon ray.
@@ -186,7 +217,7 @@ float LowDensity(vec3 position, float stepLength, bool erode)
 		return 0.0;
 	}
 	return SampleDensity(position, stepLength, erode,
-		uVolShape.x, uVolShape.y, uVolShape.z, uVolParams.x, uVolShape.w, 0.0, 0.0);
+		uVolShape.x, uVolShape.y, uVolShape.z, uVolParams.x, uVolShape.w, 0.0, 0.0, 0.0);
 }
 
 float HighDensity(vec3 position, float stepLength, bool erode)
@@ -199,7 +230,7 @@ float HighDensity(vec3 position, float stepLength, bool erode)
 	}
 	return SampleDensity(position, stepLength, erode,
 		uVolHighShape.x, uVolHighShape.y, uVolHighShape.z * uVolHighLook.z,
-		uVolHighShape.w, uVolHighLook.x, uVolHighLook.y, uVolHighLook.w);
+		uVolHighShape.w, uVolHighLook.x, uVolHighLook.y, uVolHighLook.w, 1.0);
 }
 
 /// Cheap variant for the sun cone: no erosion.
@@ -298,21 +329,26 @@ void MarchSlab(float tNear, float tFar, int count, bool high,
 
 		float sigma = density * stepLength;
 		float height = Saturate((CurvedAltitude(samplePos) - slabBase) / max(slabTop - slabBase, 1.0));
-		float light = 1.0;
-		// A cone march is three extra density fetches. Thin samples, night rays and far
-		// horizon rays get nothing from it at pixel scale, so use a height gradient there.
-		if (sunContributes && sigma > 0.04 && midDistance < 18000.0)
+		// Samples that skip the sun cone still need a base-to-top gradient. Giving them
+		// full light was the main reason undersides read as a flat grey sheet: the base
+		// was as bright as the lit top even when no cone march ran.
+		float light = sunContributes ? mix(0.30, 1.0, height) : 1.0;
+		if (sunContributes && sigma > 0.10 && height > 0.05 && midDistance < 14000.0)
 		{
 			light = LightTransmittance(samplePos, sunDir);
 			float powder = 2.0 * exp(-sigma) * (1.0 - exp(-2.0 * sigma));
 			light *= mix(1.0, powder, uCloudsSun.x);
 		}
-		else if (sunContributes && midDistance >= 18000.0)
+		else if (sunContributes && midDistance >= 14000.0)
 		{
-			light = mix(0.55, 1.0, height);
+			light = mix(0.35, 1.0, height);
 		}
 
-		vec3 ambient = mix(vec3(0.42, 0.50, 0.62), vec3(0.72, 0.76, 0.82), height) * (0.28 * uVolLook.y);
+		// Strong vertical ambient gradient. The old range only spanned about 0.12 to
+		// 0.20, which lifted cloud bases almost to the brightness of their tops. Bases
+		// now sit in blue-grey shadow while tops keep a bright rim.
+		vec3 ambient = mix(vec3(0.16, 0.22, 0.34), vec3(0.82, 0.86, 0.92), pow(height, 0.7))
+			* (0.30 * uVolLook.y);
 		vec3 luminance = directScale * light + ambient + moonTerm;
 
 		float nextTransmittance = exp(-min(sigma, 12.0));
