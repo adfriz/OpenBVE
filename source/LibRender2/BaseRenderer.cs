@@ -491,6 +491,7 @@ namespace LibRender2
 				Capabilities.MaxComputeWorkGroupInvocations + " compute invocations/group, " +
 				Capabilities.MaxDrawBuffers + " draw buffers");
 			TextureBinder.Configure(Capabilities);
+			AbstractShader.ConfigureParallelCompile(Capabilities);
 			BufferSupport.Configure(Capabilities);
 			GlCore.UseLegacyClipControl(Capabilities);
 
@@ -692,6 +693,9 @@ namespace LibRender2
 		/// <summary>Binds the compositor's offscreen target. Call before drawing the scene.</summary>
 		public void BeginFrame()
 		{
+			// Poll shaders compiling in the background instead of blocking when they are
+			// first used. Deferred programs simply skip their draw until LinkReady is true.
+			AbstractShader.FlushPendingLinks();
 			Compositor?.BeginFrame(Screen.Width, Screen.Height);
 		}
 

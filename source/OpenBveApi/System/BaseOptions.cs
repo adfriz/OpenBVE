@@ -23,7 +23,9 @@ namespace OpenBveApi
 		/// <summary>No clouds.</summary>
 		Off,
 		/// <summary>Panning two-dimensional layer projected onto a virtual plane at the cloud altitude.</summary>
-		Clouds2D
+		Clouds2D,
+		/// <summary>Half-res raymarched 3D cloud deck with a shared cirrus layer.</summary>
+		Volumetric
 	}
 
 	/// <summary>Coarse cloud looks. A preset writes every look parameter; editing a slider afterwards switches back to Custom.</summary>
@@ -296,6 +298,31 @@ namespace OpenBveApi
 		/// <summary>Drift direction of the high layer, in degrees.</summary>
 		public double Cloud2Direction = 70.0;
 
+		// Volumetric cloud deck. Every value is off or neutral by default; the 2D path stays
+		// the existing behaviour until the user selects CloudMode.Volumetric.
+		/// <summary>Fraction of the 3D noise volume that survives the weather threshold.</summary>
+		public double VolumetricCloudCoverage = 0.50;
+		/// <summary>Extinction per metre at full density.</summary>
+		public double VolumetricCloudDensity = 0.040;
+		/// <summary>Height of the bottom of the cloud slab, in metres.</summary>
+		public double VolumetricCloudBase = 1500.0;
+		/// <summary>Height of the top of the cloud slab, in metres.</summary>
+		public double VolumetricCloudTop = 4000.0;
+		/// <summary>World size of one weather-map tile, in metres.</summary>
+		public double VolumetricCloudWeatherScale = 4000.0;
+		/// <summary>View-ray steps of the half-res raymarch.</summary>
+		public int VolumetricViewSteps = 48;
+		/// <summary>Cone samples toward the sun for self-shadowing.</summary>
+		public int VolumetricLightSteps = 6;
+		/// <summary>Strength of the silver-lining phase lobe.</summary>
+		public double VolumetricSilver = 0.40;
+		/// <summary>Desaturation of cloud ambient. Prevents blue clouds at night.</summary>
+		public double VolumetricAmbientTint = 0.85;
+		/// <summary>Add a thin cirrus deck above either cloud mode.</summary>
+		public bool CloudCirrus = true;
+		/// <summary>Opacity of the shared cirrus deck.</summary>
+		public double CloudCirrusOpacity = 0.22;
+
 		/// <summary>Writes every cloud look parameter for the selected preset. Does nothing for Custom.</summary>
 		public void ApplyCloudPreset()
 		{
@@ -365,13 +392,15 @@ namespace OpenBveApi
 					CloudThickness = 1400.0;
 					CloudBrightness = 0.38;
 					CloudSunShadow = 0.22;
-					CloudAltitude = 1200.0;
-					CloudScale = 15000.0;
-					CloudSpeed = 40.0;
-					CloudSecondLayer = false;
-					break;
-			}
+				CloudAltitude = 1200.0;
+				CloudScale = 15000.0;
+				CloudSpeed = 40.0;
+				CloudSecondLayer = false;
+				break;
 		}
+		// Coverage is shared with the 2D deck so a preset changes both looks together.
+		VolumetricCloudCoverage = CloudCoverage;
+	}
 
 		/// <summary>Applies a coarse Milky Way look without moving the band's position.</summary>
 		public void ApplyMilkyWayPreset()

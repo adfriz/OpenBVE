@@ -71,7 +71,7 @@ namespace LibRender2.Shaders
 		/// <param name="vertexShaderName">file path and name to vertex shader source</param>
 		/// <param name="fragmentShaderName">file path and name to fragment shader source</param>
 		/// <param name="isFromStream"></param>
-		public Shader(BaseRenderer Renderer, string vertexShaderName, string fragmentShaderName, bool isFromStream = false, bool useDetectedGlslVersion = true) : base(Renderer, vertexShaderName, fragmentShaderName, isFromStream, true, useDetectedGlslVersion)
+		public Shader(BaseRenderer Renderer, string vertexShaderName, string fragmentShaderName, bool isFromStream = false, bool useDetectedGlslVersion = true, bool deferLink = false) : base(Renderer, vertexShaderName, fragmentShaderName, isFromStream, true, useDetectedGlslVersion, deferLink)
 		{
 			uShadowEnabledLocation = GL.GetUniformLocation(Handle, "uShadowEnabled");
 			uShadowStrengthLocation = GL.GetUniformLocation(Handle, "uShadowStrength");

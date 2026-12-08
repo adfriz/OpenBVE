@@ -58,6 +58,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Backgrounds\Background.cs" />
+    <Compile Include="Backgrounds\CloudNoise.cs" />
+    <Compile Include="Backgrounds\CloudPass.cs" />
     <Compile Include="Backgrounds\RealisticSky.cs" />
     <Compile Include="Backgrounds\SkyScattering.cs" />
     <Compile Include="BaseRenderer.cs" />
@@ -273,6 +275,18 @@
     <!-- Explicit so a missing baked LUT fails the build instead of silently vanishing. -->
     <EmbeddedResource Include="..\..\assets\Shaders\data\sky_lut.bin">
       <LogicalName>LibRender2.sky_lut.bin</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\Shaders\data\cloud_shape.bin">
+      <LogicalName>LibRender2.cloud_shape.bin</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\Shaders\data\cloud_detail.bin">
+      <LogicalName>LibRender2.cloud_detail.bin</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\Shaders\data\cloud_weather.bin">
+      <LogicalName>LibRender2.cloud_weather.bin</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\Shaders\data\cloud_blue.bin">
+      <LogicalName>LibRender2.cloud_blue.bin</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>

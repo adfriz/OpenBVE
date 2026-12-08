@@ -25,6 +25,7 @@
 using LibRender2.Fogs;
 using OpenTK.Graphics.OpenGL;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -34,6 +35,14 @@ namespace LibRender2.Shaders
 {
 	public class AbstractShader : IDisposable
 	{
+		// GL_COMPLETION_STATUS_ARB from GL_ARB_parallel_shader_compile. A raw value avoids
+		// depending on the OpenTK enum name across versions.
+		private const int CompletionStatusArb = 0x91B1;
+		private static bool parallelCompile;
+		private static readonly List<AbstractShader> pendingLinks = new List<AbstractShader>();
+		private bool linkChecked;
+		private string linkError;
+
 		/// <summary>The OpenGL handle to the complete shader</summary>
 		internal readonly int Handle;
 		/// <summary>The OpenGL handle to the vertex shader component</summary>
@@ -44,7 +53,7 @@ namespace LibRender2.Shaders
 		internal readonly BaseRenderer Renderer;
 
 		internal bool IsActive;
-		public AbstractShader(BaseRenderer renderer, string vertexShaderName, string fragmentShaderName, bool isFromStream, bool fragColor, bool useGlsl430 = false)
+		public AbstractShader(BaseRenderer renderer, string vertexShaderName, string fragmentShaderName, bool isFromStream, bool fragColor, bool useGlsl430 = false, bool deferLink = false)
 		{
 			Handle = GL.CreateProgram();
 			Renderer = renderer;
@@ -88,11 +97,92 @@ namespace LibRender2.Shaders
 			}
 			GL.LinkProgram(Handle);
 
-			GL.GetProgram(Handle, GetProgramParameterName.LinkStatus, out int success);
+			if (deferLink && parallelCompile)
+			{
+				// Driver compiles in the background. The first frame that needs this shader
+				// waits on FlushPendingLinks instead of stalling the constructor here.
+				lock (pendingLinks)
+				{
+					pendingLinks.Add(this);
+				}
+			}
+			else
+			{
+				CheckLink(true);
+			}
+		}
+
+		/// <summary>Enables non-blocking link checks when the driver supports them.</summary>
+		internal static void ConfigureParallelCompile(GlCapabilities capabilities)
+		{
+			parallelCompile = capabilities != null && capabilities.SupportsParallelShaderCompile;
+		}
+
+		/// <summary>True once a deferred program has finished linking successfully.</summary>
+		internal bool LinkReady => linkChecked && linkError == null;
+
+		/// <summary>Blocks only if the program has not finished linking yet.</summary>
+		internal void EnsureLinked()
+		{
+			// A forced check owns the link result now. Removing it stops FlushPendingLinks
+			// from touching the same program again after this call.
+			lock (pendingLinks)
+			{
+				pendingLinks.Remove(this);
+			}
+			if (!linkChecked)
+			{
+				CheckLink(true);
+			}
+			else if (linkError != null)
+			{
+				throw new Exception(linkError);
+			}
+		}
+
+		/// <summary>Polls deferred programs. Called once per frame before drawing.</summary>
+		internal static void FlushPendingLinks()
+		{
+			if (pendingLinks.Count == 0)
+			{
+				return;
+			}
+			lock (pendingLinks)
+			{
+				for (int i = pendingLinks.Count - 1; i >= 0; i--)
+				{
+					AbstractShader shader = pendingLinks[i];
+					GL.GetProgram(shader.Handle, (GetProgramParameterName)CompletionStatusArb, out var complete);
+					if (complete == 0)
+					{
+						continue;
+					}
+					pendingLinks.RemoveAt(i);
+					shader.CheckLink(false);
+				}
+			}
+		}
+
+		private void CheckLink(bool throwOnError)
+		{
+			if (linkChecked)
+			{
+				if (throwOnError && linkError != null)
+				{
+					throw new Exception(linkError);
+				}
+				return;
+			}
+			GL.GetProgram(Handle, GetProgramParameterName.LinkStatus, out var success);
 			if (success == 0)
 			{
-				string infoLog = GL.GetProgramInfoLog(Handle);
-				throw new Exception($"Shader Link error: {infoLog}");
+				linkError = "Shader Link error: " + GL.GetProgramInfoLog(Handle);
+				Renderer?.fileSystem?.AppendToLogFile("[Shader] " + linkError);
+			}
+			linkChecked = true;
+			if (throwOnError && linkError != null)
+			{
+				throw new Exception(linkError);
 			}
 		}
 
@@ -299,6 +389,10 @@ namespace LibRender2.Shaders
 		{
 			if (!disposed)
 			{
+				lock (pendingLinks)
+				{
+					pendingLinks.Remove(this);
+				}
 				GL.DeleteProgram(Handle);
 				GC.SuppressFinalize(this);
 				disposed = true;

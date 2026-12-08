@@ -8,7 +8,7 @@ namespace Formats.OpenBve
 	public static class AtmosphereOptions
 	{
 		/// <summary>Bumped when a saved value has to be rewritten once. See the migration in Load.</summary>
-		private const int AtmosphereRevision = 3;
+		private const int AtmosphereRevision = 4;
 
 		public static void Save(StringBuilder builder, BaseOptions options, CultureInfo culture)
 		{
@@ -79,6 +79,17 @@ namespace Formats.OpenBve
 			builder.AppendLine("cloud2opacity = " + options.Cloud2Opacity.ToString(culture));
 			builder.AppendLine("cloud2speed = " + options.Cloud2Speed.ToString(culture));
 			builder.AppendLine("cloud2direction = " + options.Cloud2Direction.ToString(culture));
+			builder.AppendLine("volumetriccloudcoverage = " + options.VolumetricCloudCoverage.ToString(culture));
+			builder.AppendLine("volumetricclouddensity = " + options.VolumetricCloudDensity.ToString(culture));
+			builder.AppendLine("volumetriccloudbase = " + options.VolumetricCloudBase.ToString(culture));
+			builder.AppendLine("volumetriccloudtop = " + options.VolumetricCloudTop.ToString(culture));
+			builder.AppendLine("volumetriccloudweatherscale = " + options.VolumetricCloudWeatherScale.ToString(culture));
+			builder.AppendLine("volumetricviewsteps = " + options.VolumetricViewSteps.ToString(culture));
+			builder.AppendLine("volumetriclightsteps = " + options.VolumetricLightSteps.ToString(culture));
+			builder.AppendLine("volumetricsilver = " + options.VolumetricSilver.ToString(culture));
+			builder.AppendLine("volumetricambienttint = " + options.VolumetricAmbientTint.ToString(culture));
+			builder.AppendLine("cloudcirrus = " + (options.CloudCirrus ? "true" : "false"));
+			builder.AppendLine("cloudcirrusopacity = " + options.CloudCirrusOpacity.ToString(culture));
 		}
 
 		public static void Load<T1>(Block<T1, OptionsKey> block, BaseOptions options) where T1 : struct, System.Enum
@@ -151,7 +162,7 @@ namespace Formats.OpenBve
 				// Clamp to the defined members: a file from a newer build must not leave the
 				// renderer on a mode this build cannot draw.
 				options.CloudMode = (CloudMode)System.Math.Max(0,
-					System.Math.Min((int)CloudMode.Clouds2D, cloudMode));
+					System.Math.Min((int)CloudMode.Volumetric, cloudMode));
 			}
 			// Preset first, then the explicit sliders below can still override it. A file
 			// that stored Custom skips this and keeps whatever the sliders say.
@@ -182,6 +193,20 @@ namespace Formats.OpenBve
 			block.TryGetValue(OptionsKey.Cloud2Opacity, ref options.Cloud2Opacity, NumberRange.Any);
 			block.TryGetValue(OptionsKey.Cloud2Speed, ref options.Cloud2Speed, NumberRange.Any);
 			block.TryGetValue(OptionsKey.Cloud2Direction, ref options.Cloud2Direction, NumberRange.Any);
+			block.TryGetValue(OptionsKey.VolumetricCloudCoverage, ref options.VolumetricCloudCoverage, NumberRange.Any);
+			block.TryGetValue(OptionsKey.VolumetricCloudDensity, ref options.VolumetricCloudDensity, NumberRange.Any);
+			block.TryGetValue(OptionsKey.VolumetricCloudBase, ref options.VolumetricCloudBase, NumberRange.Any);
+			block.TryGetValue(OptionsKey.VolumetricCloudTop, ref options.VolumetricCloudTop, NumberRange.Any);
+			block.TryGetValue(OptionsKey.VolumetricCloudWeatherScale, ref options.VolumetricCloudWeatherScale, NumberRange.Any);
+			block.TryGetValue(OptionsKey.VolumetricViewSteps, ref options.VolumetricViewSteps, NumberRange.Any);
+			block.TryGetValue(OptionsKey.VolumetricLightSteps, ref options.VolumetricLightSteps, NumberRange.Any);
+			block.TryGetValue(OptionsKey.VolumetricSilver, ref options.VolumetricSilver, NumberRange.Any);
+			block.TryGetValue(OptionsKey.VolumetricAmbientTint, ref options.VolumetricAmbientTint, NumberRange.Any);
+			if (block.GetValue(OptionsKey.CloudCirrus, out bool cloudCirrus))
+			{
+				options.CloudCirrus = cloudCirrus;
+			}
+			block.TryGetValue(OptionsKey.CloudCirrusOpacity, ref options.CloudCirrusOpacity, NumberRange.Any);
 
 			options.SunDiscDiameter = Clamp(options.SunDiscDiameter, 0.05, 5.0, 0.5357);
 			options.SunDiscBrightness = Clamp(options.SunDiscBrightness, 0.0, 3.0, 1.0);
@@ -278,6 +303,20 @@ namespace Formats.OpenBve
 			options.Cloud2Opacity = Clamp(options.Cloud2Opacity, 0.0, 1.0, 0.55);
 			options.Cloud2Speed = Clamp(options.Cloud2Speed, 0.0, 200.0, 30.0);
 			options.Cloud2Direction = Clamp(options.Cloud2Direction, -180.0, 180.0, 70.0);
+			options.VolumetricCloudCoverage = Clamp(options.VolumetricCloudCoverage, 0.0, 1.0, 0.50);
+			options.VolumetricCloudDensity = Clamp(options.VolumetricCloudDensity, 0.0, 0.2, 0.040);
+			options.VolumetricCloudBase = Clamp(options.VolumetricCloudBase, 200.0, 10000.0, 1500.0);
+			options.VolumetricCloudTop = Clamp(options.VolumetricCloudTop, 400.0, 14000.0, 4000.0);
+			if (options.VolumetricCloudTop <= options.VolumetricCloudBase + 100.0)
+			{
+				options.VolumetricCloudTop = options.VolumetricCloudBase + 100.0;
+			}
+			options.VolumetricCloudWeatherScale = Clamp(options.VolumetricCloudWeatherScale, 500.0, 30000.0, 4000.0);
+			options.VolumetricViewSteps = (int)Clamp(options.VolumetricViewSteps, 8.0, 96.0, 48.0);
+			options.VolumetricLightSteps = (int)Clamp(options.VolumetricLightSteps, 2.0, 10.0, 6.0);
+			options.VolumetricSilver = Clamp(options.VolumetricSilver, 0.0, 1.0, 0.40);
+			options.VolumetricAmbientTint = Clamp(options.VolumetricAmbientTint, 0.0, 2.0, 0.85);
+			options.CloudCirrusOpacity = Clamp(options.CloudCirrusOpacity, 0.0, 1.0, 0.22);
 		}
 
 		private static double Clamp(double value, double min, double max, double fallback)

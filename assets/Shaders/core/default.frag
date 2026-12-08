@@ -151,6 +151,14 @@ layout(std140) uniform uSkyParams
 	vec4 uCloudsCamera; // camera x and z in renderer space, parallax thickness, moonlight
 	vec4 uCloudsSecond; // high layer enabled, altitude, scale, coverage
 	vec4 uCloudsThird; // high layer opacity, speed, direction, unused
+	vec4 uVolShape; // base height, top height, density, weather tile size
+	vec4 uVolWind; // wind x, wind z, elapsed seconds, unused
+	vec4 uVolParams; // coverage, opacity, view steps, light steps
+	vec4 uVolLook; // silver, ambient tint, anisotropy, unused
+	vec4 uVolCamera; // camera x, camera y, camera z, volumetric enabled
+	vec4 uCirrus; // cirrus enabled, scale, speed, direction
+	vec4 uVolReserved0; // inverse viewport width, inverse viewport height, unused, unused
+	vec4 uVolReserved1;
 };
 
 // Shared exponential height-fog integral. Kept inline in every pass that uses it so a

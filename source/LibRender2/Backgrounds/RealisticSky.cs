@@ -33,14 +33,16 @@ namespace LibRender2.Backgrounds
 		private const int MoonTextureUnit = 14;
 		private const int GalaxyTextureUnit = 13;
 		private const int CloudTextureUnit = 12;
-		private const int UniformFloats = 112; // std140: 2 mat4 + 20 vec4
+		private const int UniformFloats = 144; // std140: 2 mat4 + 28 vec4
 		private PersistentUniformBuffer uniforms;
 		private readonly float[] paramData = new float[UniformFloats];
+		private readonly CloudPass cloudPass;
 		private int uLut;
 		private int uToneMapLut;
 		private int uMoonTexture;
 		private int uGalaxyTexture;
 		private int uCloudTexture;
+		private int uVolCloudResult;
 		private int moonTexture;
 		private int galaxyTexture;
 		private int cloudTexture;
@@ -68,6 +70,10 @@ namespace LibRender2.Backgrounds
 		internal RealisticSky(BaseRenderer renderer)
 		{
 			this.renderer = renderer;
+			cloudPass = new CloudPass(renderer);
+			// Upload noise and start the cloud shader link now. On 4.3+ the driver compiles
+			// it across frames while the user is still in 2D/off mode.
+			cloudPass.Prepare();
 		}
 
 		/// <summary>Draws the sky if the option is enabled. Called at the start of background rendering.</summary>
@@ -77,6 +83,7 @@ namespace LibRender2.Backgrounds
 			{
 				return;
 			}
+			cloudPass.Render(renderer.currentOptions.CloudMode == OpenBveApi.CloudMode.Volumetric);
 			DrawDome();
 		}
 
@@ -121,7 +128,7 @@ namespace LibRender2.Backgrounds
 			if (renderer.currentOptions.UseSkyAmbientLight)
 			{
 				SkyScattering.GetSkyAmbient(slice0, slice1, sliceBlend,
-					out byte ambientR, out byte ambientG, out byte ambientB,
+					out var ambientR, out var ambientG, out var ambientB,
 					(float)renderer.currentOptions.SkyAmbientLevel,
 					(float)renderer.currentOptions.SkyAmbientTint,
 					(float)renderer.currentOptions.SkyAmbientShoulder);
@@ -257,6 +264,41 @@ namespace LibRender2.Backgrounds
 			paramData[109] = (float)renderer.currentOptions.Cloud2Speed;
 			paramData[110] = (float)(renderer.currentOptions.Cloud2Direction * System.Math.PI / 180.0);
 			paramData[111] = 0.0f;
+			// Volumetric deck. The prepass and the sky dome share these lanes through the
+			// same UBO, so a slider change takes effect on the very next frame.
+			// Only advertise the volumetric deck when the prepass can actually supply a
+			// valid texture. Otherwise sky.frag would sample unit 11 as black with alpha 1,
+			// wipe the sky and multiply the sun disc by zero.
+			bool volumetric = renderer.currentOptions.CloudMode == OpenBveApi.CloudMode.Volumetric && cloudPass.Ready;
+			paramData[112] = (float)renderer.currentOptions.VolumetricCloudBase;
+			paramData[113] = (float)renderer.currentOptions.VolumetricCloudTop;
+			paramData[114] = (float)renderer.currentOptions.VolumetricCloudDensity;
+			paramData[115] = (float)renderer.currentOptions.VolumetricCloudWeatherScale;
+			double windDirection = renderer.currentOptions.CloudDirection * System.Math.PI / 180.0;
+			float windSpeed = (float)renderer.currentOptions.CloudSpeed;
+			paramData[116] = (float)(System.Math.Cos(windDirection) * windSpeed);
+			paramData[117] = (float)(System.Math.Sin(windDirection) * windSpeed);
+			paramData[118] = (float)cloudClock;
+			paramData[119] = 0.0f;
+			paramData[120] = (float)renderer.currentOptions.VolumetricCloudCoverage;
+			paramData[121] = (float)renderer.currentOptions.CloudOpacity;
+			paramData[122] = renderer.currentOptions.VolumetricViewSteps;
+			paramData[123] = renderer.currentOptions.VolumetricLightSteps;
+			paramData[124] = (float)renderer.currentOptions.VolumetricSilver;
+			paramData[125] = (float)renderer.currentOptions.VolumetricAmbientTint;
+			paramData[126] = 0.30f;
+			paramData[127] = (float)renderer.currentOptions.CloudCirrusOpacity;
+			paramData[128] = (float)renderer.Camera.AbsolutePosition.X;
+			paramData[129] = (float)renderer.Camera.AbsolutePosition.Y;
+			paramData[130] = (float)-renderer.Camera.AbsolutePosition.Z;
+			paramData[131] = volumetric ? 1.0f : 0.0f;
+			paramData[132] = renderer.currentOptions.CloudCirrus ? 1.0f : 0.0f;
+			paramData[133] = (float)renderer.currentOptions.Cloud2Scale;
+			paramData[134] = (float)renderer.currentOptions.Cloud2Speed;
+			paramData[135] = (float)(renderer.currentOptions.Cloud2Direction * System.Math.PI / 180.0);
+			float Inverse(int extent) => extent > 0 ? 1.0f / extent : 0.0f;
+			paramData[136] = Inverse(renderer.Screen.Width);
+			paramData[137] = Inverse(renderer.Screen.Height);
 			EnsureToneMapLut();
 			paramData[41] = toneLutValid ? 1.0f : 0.0f;
 			uniforms.Upload(paramData);
@@ -289,6 +331,22 @@ namespace LibRender2.Backgrounds
 			GL.Disable(EnableCap.CullFace);
 			GL.DepthMask(false);
 
+			// CloudPass reuses unit 12 for its history texture. Restore the 2D cloud
+			// noise before the dome draws, otherwise switching back from volumetric to
+			// 2D mode samples the history target and the 2D deck disappears.
+			if (cloudTexture != 0)
+			{
+				TextureBinder.Bind(CloudTextureUnit, cloudTexture);
+				TextureBinder.ResetActiveUnit();
+			}
+
+			if (uVolCloudResult != -1 &&
+			    renderer.currentOptions.CloudMode == OpenBveApi.CloudMode.Volumetric &&
+			    cloudPass.Ready)
+			{
+				TextureBinder.Bind(CloudPass.ResultUnit, cloudPass.ResultTexture);
+				TextureBinder.ResetActiveUnit();
+			}
 			shader.Activate();
 			if (renderer.lastVAO != vao)
 			{
@@ -329,10 +387,12 @@ namespace LibRender2.Backgrounds
 				uMoonTexture = GL.GetUniformLocation(shader.Handle, "uMoonTexture");
 				uGalaxyTexture = GL.GetUniformLocation(shader.Handle, "uGalaxyTexture");
 				uCloudTexture = GL.GetUniformLocation(shader.Handle, "uCloudTexture");
+				uVolCloudResult = GL.GetUniformLocation(shader.Handle, "uVolCloudResult");
 				GL.Uniform1(uToneMapLut, 7);
 				GL.Uniform1(uMoonTexture, MoonTextureUnit);
 				GL.Uniform1(uGalaxyTexture, GalaxyTextureUnit);
 				GL.Uniform1(uCloudTexture, CloudTextureUnit);
+				GL.Uniform1(uVolCloudResult, CloudPass.ResultUnit);
 				int block = GL.GetUniformBlockIndex(shader.Handle, "uSkyParams");
 				if (block >= 0) GL.UniformBlockBinding(shader.Handle, block, SkyBindingPoint);
 				GL.Uniform1(uLut, SkyLutUnit);
@@ -708,6 +768,7 @@ namespace LibRender2.Backgrounds
 
 		public void Dispose()
 		{
+			cloudPass?.Dispose();
 			uniforms?.Dispose();
 			uniforms = null;
 			if (texture != 0) GL.DeleteTexture(texture);

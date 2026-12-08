@@ -899,8 +899,8 @@ namespace LibRender2.Menu
 					CurrentOptions.CloudPreset, CloudPreset.Custom);
 				cloudPresetField.WithReset(defaults.CloudPreset);
 				GLEnumField<CloudMode> cloudModeField = form.AddEnum("Cloud mode",
-					new[] { CloudMode.Off, CloudMode.Clouds2D },
-					new[] { "Off", "2D dynamic" },
+					new[] { CloudMode.Off, CloudMode.Clouds2D, CloudMode.Volumetric },
+					new[] { "Off", "2D dynamic", "3D volumetric" },
 					CurrentOptions.CloudMode, CloudMode.Off);
 				cloudModeField.WithReset(defaults.CloudMode);
 				cloudModeField.OnChanged((s, v) =>
@@ -943,6 +943,25 @@ namespace LibRender2.Menu
 				cloud2SpeedField.WithReset((float)defaults.Cloud2Speed);
 				GLScrubField cloud2DirectionField = form.AddScrub("High drift direction", (float)CurrentOptions.Cloud2Direction, -180f, 180f, 1f, "0°");
 				cloud2DirectionField.WithReset((float)defaults.Cloud2Direction);
+				GLScrubField Volumetric(string label, float value, float fallback, float min, float max, float step, string format, System.Action<float> apply)
+				{
+					var field = form.AddScrub(label, value, min, max, step, format);
+					field.WithReset(fallback);
+					field.OnChanged((s, v) => apply(v));
+					return field;
+				}
+				GLScrubField volCoverageField = Volumetric("3D coverage", (float)CurrentOptions.VolumetricCloudCoverage, (float)defaults.VolumetricCloudCoverage, 0f, 1f, 0.01f, "0.00", v => CurrentOptions.VolumetricCloudCoverage = v);
+				GLScrubField volDensityField = Volumetric("3D density", (float)CurrentOptions.VolumetricCloudDensity, (float)defaults.VolumetricCloudDensity, 0f, 0.2f, 0.002f, "0.000", v => CurrentOptions.VolumetricCloudDensity = v);
+				GLScrubField volBaseField = Volumetric("3D cloud base", (float)CurrentOptions.VolumetricCloudBase, (float)defaults.VolumetricCloudBase, 200f, 10000f, 50f, "0 m", v => CurrentOptions.VolumetricCloudBase = v);
+				GLScrubField volTopField = Volumetric("3D cloud top", (float)CurrentOptions.VolumetricCloudTop, (float)defaults.VolumetricCloudTop, 400f, 14000f, 50f, "0 m", v => CurrentOptions.VolumetricCloudTop = v);
+				GLScrubField volStepsField = Volumetric("3D view steps", CurrentOptions.VolumetricViewSteps, defaults.VolumetricViewSteps, 8f, 96f, 1f, "0", v => CurrentOptions.VolumetricViewSteps = (int)(v + 0.5f));
+				GLScrubField volLightStepsField = Volumetric("3D light steps", CurrentOptions.VolumetricLightSteps, defaults.VolumetricLightSteps, 2f, 10f, 1f, "0", v => CurrentOptions.VolumetricLightSteps = (int)(v + 0.5f));
+				GLScrubField volSilverField = Volumetric("3D silver lining", (float)CurrentOptions.VolumetricSilver, (float)defaults.VolumetricSilver, 0f, 1f, 0.01f, "0.00", v => CurrentOptions.VolumetricSilver = v);
+				GLScrubField volAmbientField = Volumetric("3D ambient tint", (float)CurrentOptions.VolumetricAmbientTint, (float)defaults.VolumetricAmbientTint, 0f, 2f, 0.01f, "0.00", v => CurrentOptions.VolumetricAmbientTint = v);
+				GLBoolField cloudCirrusField = form.AddBool("Cirrus layer", CurrentOptions.CloudCirrus);
+				cloudCirrusField.WithReset(defaults.CloudCirrus);
+				cloudCirrusField.OnChanged((s, v) => CurrentOptions.CloudCirrus = v);
+				GLScrubField cloudCirrusOpacityField = Volumetric("Cirrus opacity", (float)CurrentOptions.CloudCirrusOpacity, (float)defaults.CloudCirrusOpacity, 0f, 1f, 0.01f, "0.00", v => CurrentOptions.CloudCirrusOpacity = v);
 
 				// A preset writes the options, then pushes every value back into its control.
 				// Assigning a control's value directly does not raise its change event, so this
@@ -950,6 +969,7 @@ namespace LibRender2.Menu
 				void SyncCloudControls()
 				{
 					cloudCoverageField.Value = (float)CurrentOptions.CloudCoverage;
+					volCoverageField.Value = (float)CurrentOptions.VolumetricCloudCoverage;
 					cloudOpacityField.Value = (float)CurrentOptions.CloudOpacity;
 					cloudBrightnessField.Value = (float)CurrentOptions.CloudBrightness;
 					cloudAltitudeField.Value = (float)CurrentOptions.CloudAltitude;
@@ -970,6 +990,7 @@ namespace LibRender2.Menu
 					// The reset icons refresh on the change signal, which a direct assignment
 					// does not raise, so nudge them explicitly.
 					cloudCoverageField.RefreshReset();
+					volCoverageField.RefreshReset();
 					cloudOpacityField.RefreshReset();
 					cloudBrightnessField.RefreshReset();
 					cloudAltitudeField.RefreshReset();
@@ -1009,6 +1030,7 @@ namespace LibRender2.Menu
 				cloudCoverageField.OnChanged((s, v) =>
 				{
 					CurrentOptions.CloudCoverage = v;
+					CurrentOptions.VolumetricCloudCoverage = v;
 					MarkCloudCustom();
 				});
 				cloudOpacityField.OnChanged((s, v) =>

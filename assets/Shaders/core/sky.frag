@@ -9,6 +9,7 @@ uniform sampler3D uToneMapLut;
 uniform sampler2D uMoonTexture; // equirectangular lunar albedo, unit 14
 uniform sampler2D uGalaxyTexture; // downscaled NASA Milky Way panorama, unit 13
 uniform sampler2D uCloudTexture; // seamless RGBA cloud noise, unit 12
+uniform sampler2D uVolCloudResult; // half-res volumetric cloud buffer, unit 11
 
 // Shared with the post pass: the same LUT shaper and the same sRGB encode, so the
 // self tone map path cannot drift away from the compositor's.
@@ -38,6 +39,14 @@ layout(std140) uniform uSkyParams
 	vec4 uCloudsCamera; // camera x and z in renderer space, parallax thickness, moonlight
 	vec4 uCloudsSecond; // high layer enabled, altitude, scale, coverage
 	vec4 uCloudsThird; // high layer opacity, speed, direction, unused
+	vec4 uVolShape; // base height, top height, density, weather tile size
+	vec4 uVolWind; // wind x, wind z, elapsed seconds, unused
+	vec4 uVolParams; // coverage, opacity, view steps, light steps
+	vec4 uVolLook; // silver, ambient tint, anisotropy, unused
+	vec4 uVolCamera; // camera x, camera y, camera z, volumetric enabled
+	vec4 uCirrus; // cirrus enabled, scale, speed, direction
+	vec4 uVolReserved0; // inverse viewport width, inverse viewport height, unused, unused
+	vec4 uVolReserved1;
 };
 
 // Shared exponential height-fog integral. Kept inline in every pass that uses it so a
@@ -526,6 +535,38 @@ vec4 Clouds2D(vec3 dir, vec3 sunDir, float night)
 	return low + high * (1.0 - low.a);
 }
 
+/// Samples the half-resolution prepass. The buffer is written in renderer screen space,
+/// so gl_FragCoord is the only lookup needed; inverse viewport size rides in the UBO.
+vec4 VolumetricClouds()
+{
+	if (uVolCamera.w < 0.5 || uVolReserved0.x <= 0.0) return vec4(0.0);
+	vec2 uv = clamp(gl_FragCoord.xy * uVolReserved0.xy, vec2(0.0), vec2(1.0));
+	vec4 cloud = texture(uVolCloudResult, uv);
+	// The prepass now uses a finite, camera-centred box with edge falloff, so no
+	// additional screen-space fade is needed here.
+	return cloud;
+}
+
+/// A thin, fast cirrus deck projected on the sky plane. Shared by both cloud modes so
+/// switching between 2D and volumetric cumulus does not remove the high haze.
+vec4 CirrusLayer(vec3 dir, vec3 sunDir, float night)
+{
+	if (uCirrus.x < 0.5 || dir.y <= 0.02) return vec4(0.0);
+	vec2 coords = dir.xz / dir.y;
+	vec2 drift = vec2(cos(uCirrus.w), sin(uCirrus.w)) * uCirrus.z * uCloudsSun.w * 0.00005;
+	vec2 uv = coords / max(uCirrus.y, 100.0) + drift;
+	float base = texture(uCloudTexture, uv).r;
+	float detail = texture(uCloudTexture, uv * 2.37 + vec2(0.31, 0.67)).r;
+	float streak = smoothstep(0.58, 0.82, base * 0.72 + detail * 0.28);
+	float fade = smoothstep(0.02, 0.16, dir.y) * (1.0 - smoothstep(0.65, 1.0, dir.y));
+	float alpha = streak * fade * max(uVolLook.w, 0.0);
+	if (alpha <= 0.0) return vec4(0.0);
+	vec3 colour = mix(vec3(0.58, 0.64, 0.74), vec3(0.95, 0.94, 0.90), base);
+	colour *= 0.45 + 0.55 * max(dot(dir, sunDir), 0.0);
+	colour *= mix(1.0, 0.28, night);
+	return vec4(colour * alpha, alpha);
+}
+
 void main()
 {
 	vec3 dir = normalize(vDirection);
@@ -596,7 +637,9 @@ void main()
 
 	// Cloud layer. Composited before the height fog so the fog sits in front of the
 	// clouds, which is the physical order: fog is between the camera and the layer.
-	vec4 clouds = Clouds2D(dir, sunDir, night);
+	vec4 clouds = uVolCamera.w > 0.5 ? VolumetricClouds() : Clouds2D(dir, sunDir, night);
+	vec4 cirrus = CirrusLayer(dir, sunDir, night);
+	clouds = clouds + cirrus * (1.0 - clouds.a);
 	// The sun disc is drawn after everything, but it is at infinity and therefore behind
 	// the deck. Keep the transmittance so it can be occluded below.
 	float cloudTransmittance = 1.0 - clouds.a;

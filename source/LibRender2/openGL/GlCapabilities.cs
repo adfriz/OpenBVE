@@ -84,6 +84,8 @@ namespace LibRender2
 		public bool SupportsIndirectParameters { get { return IsAtLeast(4, 6) || HasExtension("GL_ARB_indirect_parameters"); } }
 		public bool SupportsShaderDrawParameters { get { return IsAtLeast(4, 6) || HasExtension("GL_ARB_shader_draw_parameters"); } }
 		public bool SupportsDebugOutput { get { return IsAtLeast(4, 3) || HasExtension("GL_ARB_debug_output"); } }
+		/// <summary>GL_ARB_parallel_shader_compile, core from 4.3. Lets link checks be polled instead of blocking.</summary>
+		public bool SupportsParallelShaderCompile { get { return IsAtLeast(4, 3) || HasExtension("GL_ARB_parallel_shader_compile"); } }
 		public bool SupportsSpirv { get { return IsAtLeast(4, 6) || HasExtension("GL_ARB_gl_spirv"); } }
 
 		private GlCapabilities(int major, int minor, string versionString, string glslVersion)
@@ -149,6 +151,7 @@ namespace LibRender2
 			if (SupportsClipControl) features.Add("clip-control");
 			if (SupportsTextureBarrier) features.Add("texture-barrier");
 			if (SupportsDebugOutput) features.Add("debug-output");
+			if (SupportsParallelShaderCompile) features.Add("parallel-compile");
 			return features.Count == 0 ? "baseline" : string.Join(", ", features.ToArray());
 		}
 
