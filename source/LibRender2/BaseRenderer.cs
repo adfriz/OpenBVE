@@ -526,9 +526,9 @@ namespace LibRender2
 				DefaultShader.Deactivate();
 				dummyVao = new VertexArrayObject();
 			}
-			catch
+			catch (Exception ex)
 			{
-				currentHost.AddMessage(MessageType.Error, false, "Initializing the default shaders failed.");
+				currentHost.AddMessage(MessageType.Error, false, "Initializing the default shaders failed: " + ex.Message);
 				GL.GetError();
 				try
 				{

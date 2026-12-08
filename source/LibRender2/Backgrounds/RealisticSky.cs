@@ -145,7 +145,10 @@ namespace LibRender2.Backgrounds
 			paramData[36] = slice0;
 			paramData[37] = slice1;
 			paramData[38] = sliceBlend;
-			paramData[39] = 0.0f;
+			// Height fog needs the camera height above the fog origin. Without it, the
+			// sky pass clips downward rays at the origin instead of at the camera, so a
+			// terrain pixel and a sky pixel along the same ray receive different fog.
+			paramData[39] = (float)(renderer.Camera.AbsolutePosition.Y - renderer.currentOptions.FogOriginHeight);
 			// SDR has no compositor tone map, so the sky display-encodes itself.
 			// Internal HDR leaves the radiance linear for the compositor pass.
 			paramData[40] = (int)renderer.currentOptions.ToneMapOperator;

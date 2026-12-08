@@ -8,7 +8,7 @@ namespace Formats.OpenBve
 	public static class AtmosphereOptions
 	{
 		/// <summary>Bumped when a saved value has to be rewritten once. See the migration in Load.</summary>
-		private const int AtmosphereRevision = 2;
+		private const int AtmosphereRevision = 3;
 
 		public static void Save(StringBuilder builder, BaseOptions options, CultureInfo culture)
 		{
@@ -185,7 +185,7 @@ namespace Formats.OpenBve
 
 			options.SunDiscDiameter = Clamp(options.SunDiscDiameter, 0.05, 5.0, 0.5357);
 			options.SunDiscBrightness = Clamp(options.SunDiscBrightness, 0.0, 3.0, 1.0);
-			options.SkyAmbientLevel = Clamp(options.SkyAmbientLevel, 0.0, 600.0, 260.0);
+			options.SkyAmbientLevel = Clamp(options.SkyAmbientLevel, 0.0, 600.0, 340.0);
 			options.SkyAmbientTint = Clamp(options.SkyAmbientTint, 0.0, 1.0, 0.2);
 			options.SkyAmbientShoulder = Clamp(options.SkyAmbientShoulder, 0.0, 2.0, 0.8);
 			options.HemisphereSkyGain = Clamp(options.HemisphereSkyGain, 0.0, 3.0, 1.6);
@@ -222,11 +222,17 @@ namespace Formats.OpenBve
 			{
 				revision = storedRevision;
 			}
-			if (revision < AtmosphereRevision)
+			if (revision < 2)
 			{
 				options.HemisphereAmbient = false;
 				options.AtmosphericFog = false;
 				options.AerialPerspective = false;
+			}
+			if (revision < 3)
+			{
+				// Calibrated against the multiple-scattering bake: 340 gives about 100 ambient
+				// at noon, instead of the old 260 which produced roughly 78.
+				options.SkyAmbientLevel = 340.0;
 			}
 			options.SunLimbDarkening = Clamp(options.SunLimbDarkening, 0.0, 1.0, 0.6);
 			options.NightFadeStart = Clamp(options.NightFadeStart, -30.0, 0.0, -6.0);

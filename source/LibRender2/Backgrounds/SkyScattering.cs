@@ -549,8 +549,17 @@ namespace LibRender2.Backgrounds
 			if (groundLength > 0.0) rayLength = Math.Min(rayLength, groundLength);
 			if (rayLength <= 0.0) return result;
 
-			double segmentLength = rayLength / ScatterSteps;
-			Vec3 segment = dir * segmentLength;
+			// Non-uniform samples on the view ray. Density falls off exponentially, so equal
+			// distances waste most of the steps in the empty upper atmosphere. Placing the
+			// i'th sample at ((i+0.5)/N)^p of the ray concentrates them near the observer,
+			// where the scattering actually happens. Sky++ uses an exponent of 1+8*(1-h/H)
+			// with 64 march steps; with our 16 baked steps that would put almost every sample
+			// in the first few metres, so the extra term is capped at 3 (p <= 4 at ground).
+			// This runs only while baking the LUT, never per frame.
+			double originHeight = Math.Max(0.0, origin.Norm() - EarthRadius);
+			double heightFraction = Math.Min(1.0, originHeight / (AtmosphereRadius - EarthRadius));
+			double distribution = 1.0 + 3.0 * (1.0 - heightFraction);
+
 			double mu = Vec3.Dot(dir, sunDir);
 			double phaseR = 3.0 / (16.0 * Math.PI) * (1.0 + mu * mu);
 			double mieG = 0.8; // Bruneton 2017 demo default; tighter than the old 0.76.
@@ -559,18 +568,26 @@ namespace LibRender2.Backgrounds
 				(1.0 + mu * mu) / Math.Pow(1.0 + g2 - 2.0 * mieG * mu, 1.5);
 
 			double odR = 0.0, odM = 0.0, odO = 0.0;
-			Vec3 p = origin + segment * 0.5;
+			double previousT = 0.0;
+			Vec3 p = origin;
 
 			for (int i = 0; i < ScatterSteps; i++)
 			{
+				// Midpoint of the warped interval, so every one of the 16 samples carries
+				// a real step rather than collapsing onto the camera at i = 0.
+				double t = Math.Pow((i + 0.5) / ScatterSteps, distribution) * rayLength;
+				double stepLength = t - previousT;
+				previousT = t;
+				p = origin + dir * t;
+
 				double height = Math.Max(0.0, p.Norm() - EarthRadius);
 				double densR = Math.Exp(-height / RayleighScale);
 				double densM = Math.Exp(-height / MieScale);
 				double densO = Math.Max(0.0, 1.0 - Math.Abs(height - 25000.0) / 15000.0);
 
-				odR += segmentLength * densR;
-				odM += segmentLength * densM;
-				odO += segmentLength * densO;
+				odR += stepLength * densR;
+				odM += stepLength * densM;
+				odO += stepLength * densO;
 
 				if (!HitsEarth(p, sunDir))
 				{
@@ -593,13 +610,12 @@ namespace LibRender2.Backgrounds
 						// removes a large part of the twilight and low-sun sky.
 						double single = densR * RayleighCoefficients[c] * phaseR +
 							densM * MieScattering * phaseM;
-						double scatter = segmentLength *
+						double scatter = stepLength *
 							(viewAttenuation * sunAttenuation * single + viewAttenuation * sigma * psiChannel);
 						result[c] += scatter * SunIntensity;
 					}
 				}
 
-				p += segment;
 			}
 
 			return result;

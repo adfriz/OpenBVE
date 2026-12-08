@@ -674,7 +674,9 @@ namespace LibRender2.Shaders
 		public void SetAerialPerspective(bool enabled, Vector3 cameraPosition)
 		{
 			if (UniformLayout.AerialEnabled >= 0) GL.ProgramUniform1(Handle, UniformLayout.AerialEnabled, enabled ? 1 : 0);
-			if (enabled && UniformLayout.AerialCameraPos >= 0)
+			// Height fog uses the same camera origin even when aerial perspective is off,
+			// so this must be uploaded unconditionally.
+			if (UniformLayout.AerialCameraPos >= 0)
 			{
 				GL.ProgramUniform3(Handle, UniformLayout.AerialCameraPos,
 					(float)cameraPosition.X, (float)cameraPosition.Y, (float)cameraPosition.Z);

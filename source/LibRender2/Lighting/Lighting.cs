@@ -88,8 +88,8 @@ namespace LibRender2.Lightings
 
 		/// <summary>
 		/// Ambient light actually used for rendering. When the sky-light option is on,
-		/// the sky colour replaces the route's ambient colour; if no realistic sky is
-		/// available, the current diffuse (sun/sky) colour is used instead.
+		/// the sky colour replaces the route's ambient colour; until the atmosphere LUT
+		/// has produced one, the current diffuse (sun/sky) colour is used instead.
 		/// </summary>
 		public Color24 AmbientColor
 		{
@@ -99,7 +99,12 @@ namespace LibRender2.Lightings
 				{
 					return OptionAmbientColor;
 				}
-				if (!renderer.currentOptions.RealisticSky || !SkyAmbientValid)
+				// The atmosphere LUT is uploaded whether or not the dome is drawn, so the
+				// sky ambient is just as valid with a route background. Gating this on
+				// RealisticSky made "Sky light as ambient" fall back to the route's diffuse
+				// colour -- which on modern routes is nearly black -- whenever the dome was
+				// switched off.
+				if (!SkyAmbientValid)
 				{
 					return OptionDiffuseColor;
 				}

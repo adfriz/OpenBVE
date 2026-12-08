@@ -132,10 +132,10 @@ layout(std140) uniform uSkyParams
 	mat4 uProjection;
 	mat4 uView;
 	vec4 uSunDir;
-	vec4 uSlices;
+	vec4 uSlices; // slice0, slice1, blend, camera height above fog origin
 	vec4 uToneMap;
 	vec4 uSunTransmittance;
-	vec4 uHeightFog; // density, scale height, camera height, start distance
+	vec4 uHeightFog; // density, scale height, fog origin height, start distance
 	vec4 uHeightFogSun; // glow exponent, glow strength, inscatter contribution, enabled
 	vec4 uSkyTuning; // night sky, stars, sun disc brightness, unused
 	vec4 uHemisphereTuning; // sky gain, ground gain, bias, enabled
@@ -152,6 +152,56 @@ layout(std140) uniform uSkyParams
 	vec4 uCloudsSecond; // high layer enabled, altitude, scale, coverage
 	vec4 uCloudsThird; // high layer opacity, speed, direction, unused
 };
+
+// Shared exponential height-fog integral. Kept inline in every pass that uses it so a
+// missing embedded include cannot silently kill shader initialization. uHeightFog.z is the
+// fog origin height; the camera height above that origin is carried in uSlices.w.
+const float HEIGHT_FOG_MAX_RAY_LENGTH = 20000.0;
+
+float HeightFogOpticalDepth(vec3 dir, float distance)
+{
+	float start = min(uHeightFog.w, distance);
+	float rayLength = max(distance - start, 0.0);
+	if (rayLength <= 0.0)
+	{
+		return 0.0;
+	}
+
+	float skyHeight = max(uSlices.w, 0.0);
+	float scaleHeight = max(uHeightFog.y, 1.0);
+	if (dir.y < -1e-4)
+	{
+		rayLength = min(rayLength, skyHeight / -dir.y);
+	}
+	if (rayLength <= 0.0)
+	{
+		return 0.0;
+	}
+
+	float density = max(uHeightFog.x, 0.0) * exp(-skyHeight / scaleHeight);
+	if (abs(dir.y) < 1e-4)
+	{
+		return density * rayLength;
+	}
+
+	float falloff = dir.y / scaleHeight;
+	return max(density * (1.0 - exp(-falloff * rayLength)) / falloff, 0.0);
+}
+
+float HeightFogFactor(vec3 dir, float distance)
+{
+	return 1.0 - exp(-min(HeightFogOpticalDepth(dir, distance), 20.0));
+}
+
+float HeightFogSkyRayLength(vec3 dir)
+{
+	if (dir.y < -1e-4)
+	{
+		return min(HEIGHT_FOG_MAX_RAY_LENGTH, max(uSlices.w, 0.0) / -dir.y);
+	}
+	return HEIGHT_FOG_MAX_RAY_LENGTH;
+}
+
 uniform int uAerialEnabled;
 uniform vec3 uAerialCameraPos;
 uniform sampler2DArray uAerialSkyLut;
@@ -612,29 +662,6 @@ float AirMass(float distance, float sinElevation, float height, float scaleHeigh
 	return surface * scaleHeight * (1.0 - exp(-rise / scaleHeight)) / sinElevation;
 }
 
-/// Transmittance from camera to fragment. The 100 m origin matches the bake; ozone is left
-/// out because its layer sits above the rays a train camera normally sees.
-/// Optical depth of an exponential height fog layer. Density falls off with world height;
-/// downward rays stop at the nominal ground plane instead of integrating through it.
-float HeightFogOpticalDepth(vec3 dir, float distance)
-{
-	float start = min(uHeightFog.w, distance);
-	float t = max(distance - start, 0.0);
-	if (t <= 0.0) return 0.0;
-	if (dir.y < -1e-4)
-	{
-		t = min(t, max(uHeightFog.z, 0.0) / -dir.y);
-	}
-	float density = max(uHeightFog.x, 0.0) * exp(-max(uHeightFog.z, 0.0) / max(uHeightFog.y, 1.0));
-	if (abs(dir.y) < 1e-4)
-	{
-		return density * t;
-	}
-	float optical = density * uHeightFog.y / dir.y *
-		(1.0 - exp(-dir.y * t / max(uHeightFog.y, 1.0)));
-	return max(optical, 0.0);
-}
-
 /// Fog inscattering: the sky atmosphere lights the fog at the horizon, and the sun adds a
 /// smooth forward-scatter lobe. This is the useful part of UE's atmospheric fog support.
 /// Sun visibility for height fog inscattering, matching sky.frag.
@@ -673,6 +700,8 @@ vec3 HeightFogInscatter(vec3 dir)
 	return sky * uHeightFogSun.z + sunTint * glow;
 }
 
+/// Transmittance from camera to fragment. The 100 m origin matches the bake; ozone is left
+/// out because its layer sits above the rays a train camera normally sees.
 vec3 AerialTransmittance(vec3 dir, float distance)
 {
 	float sinElevation = abs(dir.y);
@@ -804,14 +833,16 @@ void main(void)
 	}
 
 	// Exponential height fog is applied under the atmosphere, so distant geometry and the
-	// empty sky meet at the same colour instead of meeting at a hard horizon line.
-	if (uAerialEnabled != 0 && uHeightFogSun.w > 0.5)
+	// empty sky meet at the same colour instead of meeting at a hard horizon line. It is
+	// independent of aerial perspective; gating it on uAerialEnabled left geometry unfogged
+	// whenever aerial was off. The shared integral uses the same camera height and ground
+	// clipping as the sky pass, so the two fog factors agree along the horizon ray.
+	if (uHeightFogSun.w > 0.5)
 	{
 		vec3 fogOffset = vWorldPos - uAerialCameraPos;
 		float fogDistance = length(fogOffset);
 		vec3 fogDir = fogOffset / max(fogDistance, 1e-4);
-		float fogDepth = HeightFogOpticalDepth(fogDir, fogDistance);
-		float fogFactorH = 1.0 - exp(-fogDepth);
+		float fogFactorH = HeightFogFactor(fogDir, fogDistance);
 		finalColor.rgb = mix(finalColor.rgb, HeightFogInscatter(fogDir), fogFactorH);
 	}
 

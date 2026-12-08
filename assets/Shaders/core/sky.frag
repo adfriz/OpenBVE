@@ -19,10 +19,10 @@ layout(std140) uniform uSkyParams
 	mat4 uProjection;
 	mat4 uView;
 	vec4 uSunDir;  // xyz direction, w angular diameter
-	vec4 uSlices;  // slice0, slice1, blend, unused
+	vec4 uSlices;  // slice0, slice1, blend, camera height above fog origin
 	vec4 uToneMap; // operator, baked LUT available, selfToneMap flag, exposure
 	vec4 uSunTransmittance; // rgb extinction toward the sun, w unused
-	vec4 uHeightFog; // density, scale height, camera height, start distance
+	vec4 uHeightFog; // density, scale height, fog origin height, start distance
 	vec4 uHeightFogSun; // glow exponent, glow strength, inscatter contribution, enabled
 	vec4 uSkyTuning; // night sky, stars, sun disc brightness, unused
 	vec4 uHemisphereTuning; // sky gain, ground gain, bias, enabled
@@ -39,6 +39,55 @@ layout(std140) uniform uSkyParams
 	vec4 uCloudsSecond; // high layer enabled, altitude, scale, coverage
 	vec4 uCloudsThird; // high layer opacity, speed, direction, unused
 };
+
+// Shared exponential height-fog integral. Kept inline in every pass that uses it so a
+// missing embedded include cannot silently kill shader initialization. uHeightFog.z is the
+// fog origin height; the camera height above that origin is carried in uSlices.w.
+const float HEIGHT_FOG_MAX_RAY_LENGTH = 20000.0;
+
+float HeightFogOpticalDepth(vec3 dir, float distance)
+{
+	float start = min(uHeightFog.w, distance);
+	float rayLength = max(distance - start, 0.0);
+	if (rayLength <= 0.0)
+	{
+		return 0.0;
+	}
+
+	float skyHeight = max(uSlices.w, 0.0);
+	float scaleHeight = max(uHeightFog.y, 1.0);
+	if (dir.y < -1e-4)
+	{
+		rayLength = min(rayLength, skyHeight / -dir.y);
+	}
+	if (rayLength <= 0.0)
+	{
+		return 0.0;
+	}
+
+	float density = max(uHeightFog.x, 0.0) * exp(-skyHeight / scaleHeight);
+	if (abs(dir.y) < 1e-4)
+	{
+		return density * rayLength;
+	}
+
+	float falloff = dir.y / scaleHeight;
+	return max(density * (1.0 - exp(-falloff * rayLength)) / falloff, 0.0);
+}
+
+float HeightFogFactor(vec3 dir, float distance)
+{
+	return 1.0 - exp(-min(HeightFogOpticalDepth(dir, distance), 20.0));
+}
+
+float HeightFogSkyRayLength(vec3 dir)
+{
+	if (dir.y < -1e-4)
+	{
+		return min(HEIGHT_FOG_MAX_RAY_LENGTH, max(uSlices.w, 0.0) / -dir.y);
+	}
+	return HEIGHT_FOG_MAX_RAY_LENGTH;
+}
 
 const float PI = 3.14159265358979323846;
 const float HALF_PI = 1.57079632679489661923;
@@ -108,8 +157,12 @@ vec2 StarProjection(vec3 dir)
 
 vec3 MilkyWayBand(vec3 dir)
 {
-	// Flat-band projection. The earlier atan/asin mapping pinched at the pole and
-	// stretched dark lanes into rays. Orthographic coordinates have no singularity.
+	// The survey is a full-sky equirectangular map, not a band strip: its galactic plane
+	// is a great circle tilted about 63 degrees, so sampling it with the old orthographic
+	// flat-band coordinates cut that arch with horizontal scan lines and painted the same
+	// band several times over. Rotate into the survey's own frame first, then convert to
+	// longitude/latitude. The only singularity is at the galactic poles, well outside the
+	// band and faded out by bandFade.
 	float poleElevation = uNightAtmosphere.z;
 	float poleAzimuth = uNightAtmosphere.y;
 	vec3 pole = vec3(cos(poleElevation) * cos(poleAzimuth), sin(poleElevation),
@@ -117,10 +170,22 @@ vec3 MilkyWayBand(vec3 dir)
 
 	vec3 upReference = abs(pole.z) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
 	vec3 along = normalize(cross(pole, upReference));
-	float across = dot(dir, pole);
-	float bandWidth = max(uNightAtmosphere.w, 0.1);
-	vec2 uv = vec2(dot(dir, along) * 0.5 + 0.5,
-		0.5 - clamp(across / (2.0 * bandWidth), -0.5, 0.5));
+	vec3 acrossAxis = normalize(cross(pole, along));
+	float alongCoord = dot(dir, along);
+	float acrossCoord = dot(dir, acrossAxis);
+	float heightCoord = dot(dir, pole);
+
+	// North galactic pole in the survey frame: RA 192.86 deg, Dec +27.13 deg, with the
+	// survey's longitude running opposite to RA (lon = 360 - RA).
+	const vec3 SurveyPole = vec3(-0.8677, 0.4560, 0.1981);
+	vec3 surveyRef = abs(SurveyPole.z) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
+	vec3 surveyAlong = normalize(cross(SurveyPole, surveyRef));
+	vec3 surveyAcross = normalize(cross(SurveyPole, surveyAlong));
+	vec3 surveyDir = normalize(surveyAlong * alongCoord + surveyAcross * acrossCoord +
+		SurveyPole * heightCoord);
+	float longitude = atan(surveyDir.z, surveyDir.x);
+	float latitude = asin(clamp(surveyDir.y, -1.0, 1.0));
+	vec2 uv = vec2(longitude / (2.0 * PI) + 0.5, 0.5 - latitude / PI);
 
 	// Force a blurrier mip level so small survey details stay smooth.
 	vec3 galaxy = textureLod(uGalaxyTexture, uv, 1.5).rgb;
@@ -129,7 +194,9 @@ vec3 MilkyWayBand(vec3 dir)
 	// The survey has strong colour contrast; real night vision reads mostly neutral.
 	float luminance = dot(galaxy, vec3(0.2126, 0.7152, 0.0722));
 	galaxy = mix(vec3(luminance), galaxy, 0.40);
-	return galaxy * vec3(1.02, 0.98, 1.06) * 4.00;
+	float bandWidth = max(uNightAtmosphere.w, 0.1);
+	float bandFade = 1.0 - smoothstep(0.0, bandWidth * 0.5, abs(heightCoord));
+	return galaxy * vec3(1.02, 0.98, 1.06) * 4.00 * bandFade;
 }
 
 float MoonNoise(vec2 p)
@@ -152,10 +219,23 @@ vec3 MoonDisc(vec3 dir, vec3 moonDir, vec2 tangent, float radius)
 	vec2 uv = vec2(dot(dir, right), dot(dir, localUp)) / max(radius, 1e-5);
 	float r2 = dot(uv, uv);
 	float limb = sqrt(max(0.0, 1.0 - r2));
-	// phase 0 is full, phase 1 is new; the terminator crosses the disc linearly.
-	float phase = clamp(uMoonParams.y, 0.0, 1.0);
-	float terminator = 2.0 * phase - 1.0;
-	float lit = smoothstep(terminator - 0.08, terminator + 0.08, uv.x);
+	// Phase 0 is full, 1 is new. The terminator is the projected great circle where
+	// dot(surfaceNormal, lightDirection) = 0. For a light direction in the x-z plane
+	// that gives x = -cot(phaseAngle) * z, so it is an ellipse except at first quarter,
+	// where it becomes the familiar straight line. The old linear x = 2*phase - 1
+	// put a ruler-straight edge through every phase, which looked like a hard cut.
+	float phaseAngle = clamp(uMoonParams.y, 0.0, 1.0) * PI;
+	float cotAngle = cos(phaseAngle) / max(sin(phaseAngle), 1e-3);
+	cotAngle = clamp(cotAngle, -8.0, 8.0);
+	float terminator = -cotAngle * limb;
+	// Small lunar-relief roughness breaks up the edge. Wider at the limb keeps the
+	// terminator from becoming a knife edge where the sphere curves away.
+	float roughness = (MoonNoise(uv * 18.0 + vec2(5.0, 13.0)) - 0.5) * 0.035;
+	float terminatorWidth = 0.075 + 0.025 * (1.0 - limb);
+	float lit = smoothstep(terminator - terminatorWidth + roughness,
+		terminator + terminatorWidth + roughness, uv.x);
+	// A trace of earthshine keeps the unlit limb from reading as a hard black cutout.
+	lit = mix(0.015, 1.0, lit);
 
 	vec3 surface;
 	if (uNightExtra.y > 0.5)
@@ -177,7 +257,7 @@ vec3 MoonDisc(vec3 dir, vec3 moonDir, vec2 tangent, float radius)
 	return surface * mix(0.35, 1.0, limb) * lit;
 }
 
-vec3 SampleSkyLut(vec3 dir, vec3 sunDir)
+vec3 SampleSkyLutRaw(vec3 dir, vec3 sunDir)
 {
 	float elevation = asin(clamp(dir.y, -1.0, 1.0));
 	float azimuth = atan(dir.z, dir.x) - atan(sunDir.z, sunDir.x);
@@ -192,25 +272,23 @@ vec3 SampleSkyLut(vec3 dir, vec3 sunDir)
 		uSlices.z);
 }
 
-/// Height fog for the sky pass. The inscattering colour is the atmosphere at the horizon,
-/// which is what UE's atmospheric-fog support does: the fog is lit by the sky, so a view ray
-/// and the terrain below it converge instead of meeting at a hard line.
-float HeightFogOpticalDepth(vec3 dir, float distance)
+vec3 SampleSkyLut(vec3 dir, vec3 sunDir)
 {
-	float start = min(uHeightFog.w, distance);
-	float t = max(distance - start, 0.0);
-	if (dir.y < -1e-4)
+	vec3 sky = SampleSkyLutRaw(dir, sunDir);
+	float elevation = asin(clamp(dir.y, -1.0, 1.0));
+	if (elevation >= 0.0)
 	{
-		t = min(t, max(uHeightFog.z, 0.0) / -dir.y);
+		return sky;
 	}
-	float density = max(uHeightFog.x, 0.0) * exp(-max(uHeightFog.z, 0.0) / max(uHeightFog.y, 1.0));
-	if (abs(dir.y) < 1e-4)
-	{
-		return density * t;
-	}
-	float optical = density * uHeightFog.y / dir.y *
-		(1.0 - exp(-dir.y * t / max(uHeightFog.y, 1.0)));
-	return max(optical, 0.0);
+	// The bake clips downward rays at the ground. An observer 100 m up sees the path
+	// length fall from about 28 km at -0.2 degrees to 10 km at -0.55 degrees, so the
+	// stored radiance jumps over a fraction of a degree and reads as a hard seam when
+	// no terrain covers it. Blend only the first two degrees below the horizon back
+	// toward the horizon colour; deeper down the sky stays dark and lets the terrain
+	// own the frame.
+	float fade = smoothstep(-0.035, 0.0, elevation);
+	vec3 horizonDir = normalize(vec3(dir.x, 0.002, dir.z));
+	return mix(sky, SampleSkyLutRaw(horizonDir, sunDir), fade * 0.8);
 }
 
 /// Daylight contribution to height fog. UE keeps the fog at night, but the sun-driven
@@ -527,26 +605,30 @@ void main()
 		radiance = radiance * cloudTransmittance + clouds.rgb;
 	}
 
-	// Height fog. For upward rays integrate a long path; for downward rays stop at the
-	// nominal ground. Same lighting as the geometry pass, so the horizon boundary dissolves.
+	// Height fog. The shared integral clips downward rays at the same ground plane that
+	// terrain uses and caps upward rays at a finite range. A sky pixel and a terrain pixel
+	// looking along the same direction therefore receive the same fog opacity, which makes
+	// the horizon dissolve instead of becoming a flat grey band with a hard lower edge.
 	if (uHeightFogSun.w > 0.5)
 	{
-		float fogDistance = dir.y < -1e-4
-			? max(uHeightFog.z, 0.0) / -dir.y
-			: 20000.0;
-		float fogDepth = HeightFogOpticalDepth(dir, fogDistance);
-		float fogFactor = 1.0 - exp(-fogDepth);
+		float fogFactor = HeightFogFactor(dir, HeightFogSkyRayLength(dir));
 		radiance = mix(radiance, HeightFogInscatter(dir, sunDir), fogFactor);
 	}
 
-	// Sun disc: half a degree is too small to survive baking into the LUT.
+	// Sun disc: half a degree is too small to survive baking into the LUT. The rim is
+	// feathered over +/-10% of the radius instead of being a hard cut; that keeps the
+	// edge from crawling when the disc is only a few pixels across.
 	if (sunAngle > 0.0)
 	{
+		float discRadius = sunAngle * 0.5;
+		float innerRadius = discRadius * 0.9;
+		float outerRadius = discRadius * 1.1;
 		float a = 2.0 * atan(length(dir - sunDir), length(dir + sunDir));
-		if (a < sunAngle * 0.5)
+		if (a < outerRadius)
 		{
-			float f = a / (sunAngle * 0.5);
+			float f = clamp(a / discRadius, 0.0, 1.0);
 			float limb = 1.0 - clamp(uNightTuning.x, 0.0, 1.0) * (1.0 - sqrt(max(0.0, 1.0 - f * f)));
+			float discEdge = 1.0 - smoothstep(innerRadius, outerRadius, a);
 			// The disc takes the atmosphere's extinction: at low sun angles almost all of the
 			// green and blue is removed, which is what makes a setting sun red. There is no
 			// auto exposure here, so the transmittance is normalised to unit luminance - the
@@ -560,7 +642,7 @@ void main()
 			// fall through the epsilon in the normalisation above and come out white.
 			float aboveHorizon = smoothstep(-0.004, 0.008, dir.y);
 			float sunVisible = smoothstep(-0.005, 0.02, sunDir.y);
-			radiance += vec3(1.0, 0.98, 0.94) * limb * sunTint * aboveHorizon * sunVisible *
+			radiance += vec3(1.0, 0.98, 0.94) * limb * discEdge * sunTint * aboveHorizon * sunVisible *
 				uSkyTuning.z * cloudTransmittance;
 		}
 	}

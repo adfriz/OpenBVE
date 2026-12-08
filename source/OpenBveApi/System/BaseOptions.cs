@@ -166,7 +166,7 @@ namespace OpenBveApi
 		/// <summary>Brightness multiplier for the sun disc.</summary>
 		public double SunDiscBrightness = 1.0;
 		/// <summary>Scale from average upper-hemisphere sky radiance to the ambient colour.</summary>
-		public double SkyAmbientLevel = 260.0;
+		public double SkyAmbientLevel = 340.0;
 		/// <summary>Fraction of sky hue kept in the ambient colour; 0 is neutral, 1 is full sky blue.</summary>
 		public double SkyAmbientTint = 0.2;
 		/// <summary>Strength of the high-sun ambient compression; 0 disables it.</summary>
