@@ -81,21 +81,22 @@ namespace OpenBveApi.Interface {
         public static void ListLanguages(ComboBox comboboxLanguages)
 		{
 			blockComboBox = true;
+			comboboxLanguages.DataSource = null;
             comboboxLanguages.Items.Clear();
 
-            comboboxLanguages.DataSource = new BindingSource(AvailableNewLanguages, null);
-            comboboxLanguages.DisplayMember = "Value";
-            comboboxLanguages.ValueMember = "Key";
-            //Load all available languages
-	        int idx = -1;
-			for (int i = 0; i < AvailableNewLanguages.Count; i++)
+            // Add the display names directly: binding the dictionary with
+            // DisplayMember = "Value" shows the language codes instead.
+            // The selected language is resolved by index in SelectedLanguage.
+            int idx = -1;
+			int i = 0;
+			foreach (KeyValuePair<string, NewLanguage> kvp in AvailableNewLanguages)
 			{
-				string key = AvailableNewLanguages.ElementAt(i).Key;
-				if (key == CurrentLanguageCode)
+				comboboxLanguages.Items.Add(string.IsNullOrEmpty(kvp.Value.Name) ? kvp.Key : kvp.Value.Name);
+				if (kvp.Key == CurrentLanguageCode)
 				{
 					idx = i;
-					break;
 				}
+				i++;
 			}
 
 			if (idx != -1)
@@ -104,6 +105,17 @@ namespace OpenBveApi.Interface {
 			}
 
 			blockComboBox = false;
+		}
+
+		private static bool GetSelectedLanguage(ComboBox comboboxLanguages, out KeyValuePair<string, NewLanguage> kvp)
+		{
+			kvp = default(KeyValuePair<string, NewLanguage>);
+			if (comboboxLanguages.SelectedIndex < 0 || comboboxLanguages.SelectedIndex >= AvailableNewLanguages.Count)
+			{
+				return false;
+			}
+			kvp = AvailableNewLanguages.ElementAt(comboboxLanguages.SelectedIndex);
+			return true;
 		}
 
 		private static bool blockComboBox = false;
@@ -117,18 +129,20 @@ namespace OpenBveApi.Interface {
 		public static bool SelectedLanguage(string flagFolder, ref string currentLanguageCodeArgument, ComboBox comboboxLanguages, out string languageImage)
 		{
 			languageImage = Path.CombineFile(flagFolder, "unknown.png");
-			if (comboboxLanguages.SelectedIndex == -1)
+			if (!GetSelectedLanguage(comboboxLanguages, out KeyValuePair<string, NewLanguage> kvp))
 			{
 				return false;
 			}
-			KeyValuePair<string, NewLanguage> kvp = (KeyValuePair<string, NewLanguage>)comboboxLanguages.SelectedItem;
 			if (!blockComboBox)
 			{
 				CurrentLanguageCode = kvp.Value.Code;
 				currentLanguageCodeArgument = kvp.Value.Code;
 			}
 			
-			languageImage = Path.CombineFile(flagFolder, kvp.Value.Flag);
+			if (!string.IsNullOrEmpty(kvp.Value.Flag))
+			{
+				languageImage = Path.CombineFile(flagFolder, kvp.Value.Flag);
+			}
 			if (!File.Exists(languageImage)) 
 			{
 				languageImage = Path.CombineFile(flagFolder, "unknown.png");
@@ -141,11 +155,10 @@ namespace OpenBveApi.Interface {
 		/// <param name="comboboxLanguages">A reference to the combobox used to select the UI language</param>
 		/// <returns>True if the language was found and selected successfully</returns>
         public static bool SelectedLanguage(ref string currentLanguageCodeArgument, ComboBox comboboxLanguages) {
-			if (comboboxLanguages.SelectedIndex == -1)
+			if (!GetSelectedLanguage(comboboxLanguages, out KeyValuePair<string, NewLanguage> kvp))
 			{
 				return false;
 			}
-			KeyValuePair<string, NewLanguage> kvp = (KeyValuePair<string, NewLanguage>)comboboxLanguages.SelectedItem;
 			if (!blockComboBox)
 			{
 				CurrentLanguageCode = kvp.Value.Code;

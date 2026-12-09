@@ -2414,7 +2414,7 @@ namespace OpenBve {
             this.groupboxSimulation.Controls.Add(this.checkboxCollisions);
             this.groupboxSimulation.Controls.Add(this.checkboxToppling);
             this.groupboxSimulation.ForeColor = System.Drawing.Color.Black;
-            this.groupboxSimulation.Location = new System.Drawing.Point(330, 521);
+            this.groupboxSimulation.Location = new System.Drawing.Point(330, 559);
             this.groupboxSimulation.Name = "groupboxSimulation";
             this.groupboxSimulation.Size = new System.Drawing.Size(321, 80);
             this.groupboxSimulation.TabIndex = 11;
@@ -3469,9 +3469,9 @@ namespace OpenBve {
             this.groupBoxObjectParser.Controls.Add(this.labelXparser);
             this.groupBoxObjectParser.Controls.Add(this.comboBoxXparser);
             this.groupBoxObjectParser.ForeColor = System.Drawing.Color.Black;
-            this.groupBoxObjectParser.Location = new System.Drawing.Point(330, 401);
+            this.groupBoxObjectParser.Location = new System.Drawing.Point(330, 467);
             this.groupBoxObjectParser.Name = "groupBoxObjectParser";
-            this.groupBoxObjectParser.Size = new System.Drawing.Size(321, 110);
+            this.groupBoxObjectParser.Size = new System.Drawing.Size(321, 82);
             this.groupBoxObjectParser.TabIndex = 23;
             this.groupBoxObjectParser.TabStop = false;
             this.groupBoxObjectParser.Text = "Object Parser";
