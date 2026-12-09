@@ -206,7 +206,7 @@ namespace ObjectViewer {
 	        
 	        // --- load language ---
 	        string folder = FileSystem.GetDataFolder("Languages");
-	        Translations.LoadLanguageFiles(folder);
+	        Translations.LoadLanguageFiles(folder, Interface.CurrentOptions?.LanguageCode);
 	        folder = FileSystem.GetDataFolder("Cursors");
 	        LibRender2.AvailableCursors.LoadCursorImages(Renderer, folder);
 			GameMenu.Instance = new GameMenu();
