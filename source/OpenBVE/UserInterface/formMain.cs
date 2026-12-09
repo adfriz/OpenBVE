@@ -2403,6 +2403,7 @@ namespace OpenBve {
 
 		private void tabControlRouteDetails_SelectedIndexChanged(object sender, EventArgs e)
 		{
+			UpdateRouteIllustrations();
 			if (Program.CurrentHost.MonoRuntime) {
 				// MONO issue on some systems means that the map may not draw initially, so force redraw
 				pictureboxRouteMap.Invalidate();
