@@ -57,6 +57,7 @@ namespace RouteViewer
 		internal Options()
 		{
 			VerticalSynchronization = true;
+			EnableBveTsHacks = true;
 			FPSLimit = 0;
 			ObjectOptimizationMode = ObjectOptimizationMode.Low;
 			ViewingDistance = 600;
