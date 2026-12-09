@@ -147,6 +147,8 @@
     <Compile Include="GLUI\GLSpacer.cs" />
     <Compile Include="GLUI\GLAnchorRoot.cs" />
     <Compile Include="GLUI\GLSidebarPanel.cs" />
+    <Compile Include="GLUI\GLNavigationSidebar.cs" />
+    <Compile Include="GLUI\GLBrowserSection.cs" />
     <Compile Include="GLUI\GLPanelContainer.cs" />
     <Compile Include="GLUI\GLFlowContainer.cs" />
     <Compile Include="GLUI\GLAspectRatioContainer.cs" />

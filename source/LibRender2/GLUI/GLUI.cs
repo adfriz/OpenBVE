@@ -266,6 +266,18 @@ namespace LibRender2.Primitives
 			return panel;
 		}
 
+		/// <summary>Vertical navigation sidebar: logo, toggle items, expanding spacer, version, links and close button.</summary>
+		public static GLNavigationSidebar NavigationSidebar(BaseRenderer renderer, float width, float height)
+		{
+			return new GLNavigationSidebar(renderer) {Size = new Vector2(width, height)};
+		}
+
+		/// <summary>Browser section: header, tab bar, path dropdown and icon list, with an optional details column.</summary>
+		public static GLBrowserSection BrowserSection(BaseRenderer renderer, float width, float height)
+		{
+			return new GLBrowserSection(renderer) {Size = new Vector2(width, height)};
+		}
+
 		/// <summary>Full-screen root whose children can be anchored with GLUI.Anchor.</summary>
 		public static GLAnchorRoot Root(BaseRenderer renderer)
 		{

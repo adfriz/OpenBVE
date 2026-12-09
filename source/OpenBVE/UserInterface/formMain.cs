@@ -30,6 +30,8 @@ namespace OpenBve {
 		{
 			InitializeComponent();
 			toolTip = new ToolTip(components);
+			Load += GlSidebarOnLoad;
+			Load += GlStartPageOnLoad;
 		}
 
 		public sealed override string Text
