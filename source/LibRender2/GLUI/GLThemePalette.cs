@@ -22,6 +22,14 @@ namespace LibRender2.Primitives
 		public Color128 ControlBorder;
 		/// <summary>Alternating background tint for spreadsheet-style rows. Rendered with its own alpha.</summary>
 		public Color128 RowStripe;
+		/// <summary>Filled section header bar (for example the launcher Route/Train bars).</summary>
+		public Color128 SectionBar;
+		/// <summary>Text drawn on <see cref="SectionBar"/>.</summary>
+		public Color128 SectionBarText;
+		/// <summary>Raised card surface (browser cards, details panels) over the panel background.</summary>
+		public Color128 CardBackground;
+		/// <summary>Card surface on hover/selection.</summary>
+		public Color128 CardHover;
 		public Color128 Text;
 		public Color128 DimmedText;
 		public Color128 DisabledColor;
@@ -84,6 +92,10 @@ namespace LibRender2.Primitives
 			ControlHover = new Color128(0.22f, 0.22f, 0.26f, 1f),
 			ControlBorder = new Color128(0.25f, 0.25f, 0.25f, 1f),
 			RowStripe = new Color128(1f, 1f, 1f, 0.05f),
+			SectionBar = new Color128(0.451f, 0.600f, 0.702f, 1f),
+			SectionBarText = Color128.White,
+			CardBackground = new Color128(0.15f, 0.15f, 0.15f, 1f),
+			CardHover = new Color128(0.22f, 0.22f, 0.22f, 1f),
 			Text = Color128.White,
 			DimmedText = new Color128(0.45f, 0.45f, 0.45f, 1f),
 			DisabledColor = new Color128(0.20f, 0.20f, 0.20f, 1f),
@@ -130,6 +142,10 @@ namespace LibRender2.Primitives
 			ControlHover = new Color128(0.21f, 0.19f, 0.17f, 1f),
 			ControlBorder = new Color128(0.27f, 0.25f, 0.22f, 1f),
 			RowStripe = new Color128(1f, 0.94f, 0.86f, 0.055f),
+			SectionBar = new Color128(0.72f, 0.55f, 0.36f, 1f),
+			SectionBarText = Color128.White,
+			CardBackground = new Color128(0.13f, 0.12f, 0.11f, 1f),
+			CardHover = new Color128(0.21f, 0.19f, 0.17f, 1f),
 			Text = new Color128(0.94f, 0.93f, 0.91f, 1f),
 			DimmedText = new Color128(0.47f, 0.45f, 0.42f, 1f),
 			DisabledColor = new Color128(0.19f, 0.18f, 0.17f, 1f),
@@ -178,6 +194,10 @@ namespace LibRender2.Primitives
 			ControlBorder = new Color128(0.68f, 0.71f, 0.74f, 1f),
 			// Dark stripes stay visible over the light panel background
 			RowStripe = new Color128(0.08f, 0.11f, 0.15f, 0.055f),
+			SectionBar = new Color128(0.18f, 0.42f, 0.62f, 1f),
+			SectionBarText = Color128.White,
+			CardBackground = new Color128(1f, 1f, 1f, 1f),
+			CardHover = new Color128(0.86f, 0.88f, 0.90f, 1f),
 			Text = new Color128(0.10f, 0.12f, 0.14f, 1f),
 			DimmedText = new Color128(0.40f, 0.43f, 0.46f, 1f),
 			DisabledColor = new Color128(0.62f, 0.65f, 0.68f, 1f),

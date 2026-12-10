@@ -576,6 +576,42 @@ namespace LibRender2.Primitives
 			return new GLIconListBox(renderer) { Size = new Vector2(width, height), FocusMode = GLFocusMode.All };
 		}
 
+		/// <summary>Card grid list: thumbnail, badge, title and detail lines per entry.</summary>
+		public static GLCardListBox CardList(BaseRenderer renderer, float width, float height)
+		{
+			return new GLCardListBox(renderer) { Size = new Vector2(width, height), FocusMode = GLFocusMode.All };
+		}
+
+		/// <summary>Composed start-page toolbar: sort/view dropdowns, counts and refresh.</summary>
+		public static GLStartToolbar StartToolbar(BaseRenderer renderer, float width)
+		{
+			return new GLStartToolbar(renderer) { Size = new Vector2(width, 26) };
+		}
+
+		/// <summary>Composed route-details panel: tabs, variant, image, description, export and settings.</summary>
+		public static GLRouteDetailsPanel RouteDetails(BaseRenderer renderer)
+		{
+			return new GLRouteDetailsPanel(renderer);
+		}
+
+		/// <summary>Composed train-details panel: tabs, selected-train row, image/description and settings.</summary>
+		public static GLTrainDetailsPanel TrainDetails(BaseRenderer renderer)
+		{
+			return new GLTrainDetailsPanel(renderer);
+		}
+
+		/// <summary>Composed start-page footer: mode dropdown and Start button.</summary>
+		public static GLStartFooter StartFooter(BaseRenderer renderer, float width)
+		{
+			return new GLStartFooter(renderer) { Size = new Vector2(width, 34) };
+		}
+
+		/// <summary>Plain texture rectangle (for example a preview image).</summary>
+		public static GLTextureRect TextureRect(BaseRenderer renderer, float width, float height)
+		{
+			return new GLTextureRect(renderer) { Size = new Vector2(width, height) };
+		}
+
 		public static GLDialog Dialog(BaseRenderer renderer, float width, float height)
 		{
 			return new GLDialog(renderer) { Size = new Vector2(width, height) };

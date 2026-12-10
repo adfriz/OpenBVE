@@ -26,16 +26,32 @@ using Vector2 = OpenBveApi.Math.Vector2;
 
 namespace OpenBve {
 	internal partial class formMain {
-		// GLUI start page: native GLUI implementation (no WinForms mirroring).
-		// Browsing, preview loading (RouteInterface.LoadRoutePreview), map/gradient
-		// generation and Start handling all live here; the WinForms start page
-		// controls are only shown again if GL initialization fails.
+		// GLUI start page: native GLUI implementation (no WinForms mirroring, no
+		// WinForms fallback). Browsing, preview loading
+		// (RouteInterface.LoadRoutePreview), map/gradient generation and Start
+		// handling all live here; strings come from Translations directly, initial
+		// folders from options, and the legacy WinForms start controls are removed
+		// from panelStart at setup.
 		private OpenTK.GLControl glStartControl;
 		private NewRenderer glStartRenderer;
-		private GLPanel glStartRoot;
-		private GLLabel glStartHeader;
+		private GLPanelContainer glStartRoot;
+		// Composed GLUI prefabs (LibRender2/GLUI): toolbar, route/train details, footer.
+		// The gl* control fields below are aliases to the components' child controls.
+		private GLStartToolbar glToolbar;
+		private GLRouteDetailsPanel glRouteDetails;
+		private GLTrainDetailsPanel glTrainDetails;
+		private GLStartFooter glFooter;
+		private GLLabel glSortLabel;
+		private GLDropdown glSortDropdown;
+		private GLLabel glViewLabel;
+		private GLDropdown glViewDropdown;
+		private GLLabel glCountsLabel;
+		private GLButton glRefreshButton;
 		private GLBrowserSection glRouteSection;
 		private GLBrowserSection glTrainSection;
+		private GLLabel glRouteScenarioLabel;
+		private GLLabel glTrainSelectedLabel;
+		private GLButton glTrainDefaultButton;
 		private GLTabButton[] glRouteDetailTabButtons;
 		private GLHBoxContainer glRouteDetailTabRow;
 		private GLTextureRect glRouteDetailImage;
@@ -57,7 +73,7 @@ namespace OpenBve {
 		private GLButton glRouteEncodingBig5;
 		private GLButton glRouteEncodingShiftJis;
 		private GLLabel glRouteEncodingPreview;
-		private GLPanel glTrainDetailsPanel;
+		private GLTrainDetailsPanel glTrainDetailsPanel;
 		private GLHBoxContainer glTrainDetailTabRow;
 		private GLTabButton[] glTrainDetailTabButtons;
 		private GLTextureRect glTrainImage;
@@ -75,7 +91,6 @@ namespace OpenBve {
 		private GLLabel glModeLabel;
 		private GLDropdown glModeDropdown;
 		private GLButton glStartButton;
-		private System.Windows.Forms.Control[] glWinFormsStartControls;
 		private bool glStartReady;
 		private bool glStartFailed;
 
@@ -107,7 +122,6 @@ namespace OpenBve {
 		private bool glPendingDrawGradient;
 		private readonly List<Bitmap> glStartBitmaps = new List<Bitmap>();
 		private readonly Dictionary<Image, Texture> glStartIconCache = new Dictionary<Image, Texture>();
-		private readonly Dictionary<GLTextureRect, Size> glStartImageSizes = new Dictionary<GLTextureRect, Size>();
 		private readonly Dictionary<GLTextureRect, Image> glStartRectImages = new Dictionary<GLTextureRect, Image>();
 
 		private sealed class GLRoutePreview {
@@ -125,7 +139,18 @@ namespace OpenBve {
 			internal string Text;
 			internal string Tag;
 			internal Image Icon;
+			internal string Badge;
+			internal Color128? BadgeColor;
+			internal string[] Lines;
+			internal bool IsFolder => string.IsNullOrEmpty(Tag) || Directory.Exists(Tag);
 		}
+
+		private int glSortMode;
+		private int glViewMode;
+		private string glAppliedRouteSearch = string.Empty;
+		private string glAppliedTrainSearch = string.Empty;
+		private readonly List<GLEntry> glRouteShownEntries = new List<GLEntry>();
+		private readonly List<GLEntry> glTrainShownEntries = new List<GLEntry>();
 
 		private void GlStartPageOnLoad(object sender, EventArgs e) {
 			SetupGLStartPage();
@@ -133,7 +158,6 @@ namespace OpenBve {
 
 		private void SetupGLStartPage() {
 			try {
-				glWinFormsStartControls = panelStart.Controls.Cast<System.Windows.Forms.Control>().ToArray();
 				glStartRenderer = new NewRenderer(Program.CurrentHost, Interface.CurrentOptions, Program.FileSystem);
 				glStartRenderer.Screen.Width = panelStart.Width;
 				glStartRenderer.Screen.Height = panelStart.Height;
@@ -151,6 +175,7 @@ namespace OpenBve {
 				int ScaleY(int y) => (int)(y * glStartRenderer.ScaleFactor.Y);
 				glStartControl.MouseDown += (s, e) => {
 					if (e.Button == MouseButtons.Left && glStartReady) {
+						glStartControl.Focus();
 						glStartRoot.MouseDown(ScaleX(e.X), ScaleY(e.Y));
 						glStartControl.Invalidate();
 					}
@@ -173,12 +198,34 @@ namespace OpenBve {
 						glStartControl.Invalidate();
 					}
 				};
+				// Keyboard forwarding (search boxes, list navigation): WinForms host -> GLUI focused control.
+				glStartControl.TabStop = false;
+				glStartControl.PreviewKeyDown += (s, e) => {
+					if (!glStartReady) return;
+					if (e.KeyCode == Keys.Tab) {
+						if (e.Shift) glStartRoot.MoveFocusPrevious();
+						else glStartRoot.MoveFocusNext();
+						e.IsInputKey = true;
+						glStartControl.Invalidate();
+					}
+				};
+				glStartControl.KeyDown += (s, e) => {
+					if (!glStartReady || e.KeyCode == Keys.Tab) return;
+					OpenTK.Input.Key? key = WinFormsKeyToOpenTK(e.KeyCode);
+					if (key != null) {
+						GLControl.FocusedControl?.KeyDown(key.Value);
+						glStartControl.Invalidate();
+					}
+				};
 				glStartControl.Resize += (s, e) => glStartControl.Invalidate();
+				// GLUI-only start page: the legacy WinForms start controls are removed from
+				// the panel outright (not merely hidden), so there is no WinForms fallback
+				// to fall back to and no hidden-control state for the GL page to mirror.
+				for (int i = panelStart.Controls.Count - 1; i >= 0; i--) {
+					panelStart.Controls.RemoveAt(i);
+				}
 				panelStart.Controls.Add(glStartControl);
 				glStartControl.BringToFront();
-				foreach (System.Windows.Forms.Control c in glWinFormsStartControls) {
-					c.Visible = false;
-				}
 				Closed += GlStartOnClosed;
 			} catch (Exception ex) {
 				FailGLStartPage(ex);
@@ -194,6 +241,9 @@ namespace OpenBve {
 						new[] {typeof(OpenBveApi.Hosts.HostInterface), typeof(BaseRenderer)}, null);
 					Program.Renderer.TextureManager = (TextureManager)ctor.Invoke(new object[] {Program.CurrentHost, Program.Renderer});
 				}
+				// Renderer.Initialize registers textures, which needs the texture plugins loaded.
+				// (The deleted WinForms population chain used to load them as a side effect.)
+				EnsureGLPlugins();
 				glStartRenderer.Initialize();
 				BuildGLStartPage();
 				PopulateGLStartPage(initial: true);
@@ -207,23 +257,40 @@ namespace OpenBve {
 		private void BuildGLStartPage() {
 			BaseRenderer renderer = glStartRenderer;
 
-			glStartRoot = GLUI.Panel(renderer, panelStart.Width, panelStart.Height);
+			// Fully composed GLUI prefabs: root panel container (fills its child) ->
+			// vertical box stack of toolbar / route section / train row / footer.
+			// No manual coordinate layout in the host; each prefab lays out its interior.
+			glStartRoot = GLUI.PanelContainer(renderer, panelStart.Width, panelStart.Height, 10f);
 			glStartRoot.Location = new Vector2(0, 0);
 			glStartRoot.Size = new Vector2(panelStart.Width, panelStart.Height);
 			glStartRoot.CornerRadius = 0f;
-			glStartRoot.BackgroundColor = GLTheme.PanelBackground;
 
-			glStartHeader = GLUI.Label(renderer, labelStartTitle.Text);
-			glStartHeader.Font = renderer.Fonts.LargeFont;
-			glStartHeader.TextColor = GLTheme.Accent;
-			glStartRoot.Children.Add(glStartHeader);
+			GLVBoxContainer column = GLUI.Column(renderer, 10f);
+			glStartRoot.Children.Add(column);
+
+			glToolbar = GLUI.StartToolbar(renderer, panelStart.Width);
+			glToolbar.RefreshClicked += (s, e) => PopulateGLStartPage();
+			glSortLabel = glToolbar.SortLabel;
+			glSortDropdown = glToolbar.SortDropdown;
+			glViewLabel = glToolbar.ViewLabel;
+			glViewDropdown = glToolbar.ViewDropdown;
+			glCountsLabel = glToolbar.CountsLabel;
+			glRefreshButton = glToolbar.RefreshButton;
+			column.Children.Add(glToolbar);
+			GLUI.FillVertical(glToolbar);
 
 			glRouteSection = GLUI.BrowserSection(renderer, 400, 300);
 			glRouteSection.HasDetails = true;
 			glRouteSection.ListWidthRatio = 0.52f;
-			glRouteSection.HeaderText = labelRoute.Text;
+			glRouteSection.ShowHeaderBar = true;
+			glRouteSection.HeaderHeight = 30f;
+			glRouteSection.SearchVisible = true;
+			glRouteSection.UseCardList = true;
+			glRouteSection.SearchBox.OnTextChanged += (s, e) => RefreshGLRouteShown();
+			glRouteSection.SetTabs(new[] {GLStartText("start", "route_browse"), GLStartText("start", "route_recently"), GLStartText("packages", "list")});
+			glRouteSection.HeaderText = GLStartText("start", "route");
 			glRouteSection.ItemSelected += (s, index) => {
-				GLEntry entry = index >= 0 && index < glRouteEntries.Count ? glRouteEntries[index] : null;
+				GLEntry entry = index >= 0 && index < glRouteShownEntries.Count ? glRouteShownEntries[index] : null;
 				if (entry != null && !string.IsNullOrEmpty(entry.Tag) && File.Exists(entry.Tag)) {
 					SelectGLRoute(entry.Tag, userSelectedEncoding: false);
 				} else {
@@ -231,88 +298,70 @@ namespace OpenBve {
 				}
 			};
 			glRouteSection.ItemActivated += (s, index) => {
-				GLEntry entry = index >= 0 && index < glRouteEntries.Count ? glRouteEntries[index] : null;
+				GLEntry entry = index >= 0 && index < glRouteShownEntries.Count ? glRouteShownEntries[index] : null;
 				if (entry == null) return;
 				if (entry.Tag == null || entry.Tag.Length == 0 || Directory.Exists(entry.Tag)) {
 					NavigateGLRouteFolder(entry.Tag ?? string.Empty);
 				}
 			};
-			glStartRoot.Children.Add(glRouteSection);
+			GLUI.FillVertical(glRouteSection);
+			GLUI.ExpandVertical(glRouteSection, 56f);
+			glRouteSection.MinSize = new Vector2(0, 140);
+			column.Children.Add(glRouteSection);
 
-			GLPanel routeDetails = glRouteSection.DetailsContainer;
-			glRouteDetailTabRow = GLUI.Row(renderer, 4f);
-			glRouteDetailTabButtons = MakeTabButtons(glRouteDetailTabRow, TabTexts(tabcontrolRouteDetails), index => {
-				glRouteDetailTab = index;
-			});
-			routeDetails.Children.Add(glRouteDetailTabRow);
-
-			glRouteDetailImage = new GLTextureRect(renderer) {Size = new Vector2(200, 140)};
+			// Route details: composed prefab filling the BrowserSection details panel.
+			glRouteDetails = GLUI.RouteDetails(renderer);
+			glRouteSection.DetailsContainer.Children.Add(glRouteDetails);
+			glRouteDetails.SetTabs(new[] {GLStartText("start", "route_description"), GLStartText("start", "route_map"), GLStartText("start", "route_gradient"), GLStartText("start", "route_settings")});
+			glRouteDetails.DetailTabChanged += (s, index) => glRouteDetailTab = index;
+			glRouteDetails.ExportClicked += (s, e) => ShowGLEnlargedRouteImage(glRouteDetailTab == 2);
+			glRouteDetails.EncodingShortcutClicked += (s, codepage) => ApplyGLRouteEncodingIndex(FindEncodingCodepageIndex(codepage));
+			glRouteDetailTabRow = glRouteDetails.TabRow;
+			glRouteDetailTabButtons = glRouteDetails.TabButtons;
+			glRouteScenarioLabel = glRouteDetails.ScenarioLabel;
+			glVariantRow = glRouteDetails.VariantRow;
+			glVariantLabel = glRouteDetails.VariantLabel;
+			glVariantLabel.Text = GLStartText("start", "route_settings_variant");
+			glRouteVariantDropdown = glRouteDetails.VariantDropdown;
+			glRouteDetailImage = glRouteDetails.DetailImage;
+			glRouteDescription = glRouteDetails.Description;
+			glExportRow = glRouteDetails.ExportRow;
+			glRouteExportButton = glRouteDetails.ExportButton;
+			glRouteSettings = glRouteDetails.SettingsPanel;
+			glCompatRow = glRouteDetails.CompatRow;
+			glCompatLabel = glRouteDetails.CompatLabel;
+			glCompatDropdown = glRouteDetails.CompatDropdown;
+			glRouteEncodingRow = glRouteDetails.EncodingRow;
+			glRouteEncodingLabel = glRouteDetails.EncodingLabel;
+			glRouteEncodingDropdown = glRouteDetails.EncodingDropdown;
+			glRouteEncodingButtons = glRouteDetails.EncodingButtons;
+			glRouteEncodingLatin1 = glRouteDetails.EncodingLatin1Button;
+			glRouteEncodingBig5 = glRouteDetails.EncodingBig5Button;
+			glRouteEncodingShiftJis = glRouteDetails.EncodingShiftJisButton;
+			glRouteEncodingPreview = glRouteDetails.EncodingPreview;
 			glRouteDetailImage.OnClick += (s, e) => {
 				Bitmap bmp = glRouteDetailTab == 1 ? glRouteMapBitmap : glRouteDetailTab == 2 ? glRouteGradientBitmap : GetGLRectBitmap(glRouteDetailImage);
 				if (bmp != null) {
-					FormImage.ShowImageDialog(glRouteDetailTab == 1 || glRouteDetailTab == 2 ? bmp : bmp);
+					FormImage.ShowImageDialog(bmp);
 				}
 			};
-			routeDetails.Children.Add(glRouteDetailImage);
 
-			glRouteDescription = GLUI.RichTextLabel(renderer, 200, 100, string.Empty, bbCode: false);
-			routeDetails.Children.Add(glRouteDescription);
 
-			glVariantRow = GLUI.Row(renderer, 6f);
-			glVariantLabel = GLUI.Label(renderer, labelRouteVariant.Text);
-			glVariantRow.Children.Add(glVariantLabel);
-			glRouteVariantDropdown = new GLDropdown(renderer) {Size = new Vector2(180, 24)};
-			GLUI.ExpandHorizontal(glRouteVariantDropdown);
-			glVariantRow.Children.Add(glRouteVariantDropdown);
-			routeDetails.Children.Add(glVariantRow);
-
-			glExportRow = GLUI.Row(renderer, 6f);
-			GLSpacer exportSpacer = GLUI.Spacer(renderer, 10, 10);
-			GLUI.ExpandHorizontal(exportSpacer);
-			glExportRow.Children.Add(exportSpacer);
-			glRouteExportButton = GLUI.Button(renderer, buttonRouteMapExport.Text, (s, e) => ShowGLEnlargedRouteImage(glRouteDetailTab == 2));
-			glRouteExportButton.Size = new Vector2(90, 26);
-			glExportRow.Children.Add(glRouteExportButton);
-			routeDetails.Children.Add(glExportRow);
-
-			glRouteSettings = GLUI.Panel(renderer, 200, 100);
-			glRouteSettings.CornerRadius = 0f;
-			glRouteSettings.BackgroundColor = new Color128(0f, 0f, 0f, 0f);
-			routeDetails.Children.Add(glRouteSettings);
-
-			glCompatRow = GLUI.Row(renderer, 6f);
-			glCompatLabel = GLUI.Label(renderer, labelCompatibilitySignalSet.Text);
-			glCompatRow.Children.Add(glCompatLabel);
-			glCompatDropdown = new GLDropdown(renderer) {Size = new Vector2(180, 24)};
-			GLUI.ExpandHorizontal(glCompatDropdown);
-			glCompatRow.Children.Add(glCompatDropdown);
-			glRouteSettings.Children.Add(glCompatRow);
-
-			glRouteEncodingRow = GLUI.Row(renderer, 6f);
-			glRouteEncodingLabel = GLUI.Label(renderer, labelRouteEncoding.Text);
-			glRouteEncodingRow.Children.Add(glRouteEncodingLabel);
-			glRouteEncodingDropdown = new GLDropdown(renderer) {Size = new Vector2(180, 24)};
-			GLUI.ExpandHorizontal(glRouteEncodingDropdown);
-			glRouteEncodingRow.Children.Add(glRouteEncodingDropdown);
-			glRouteSettings.Children.Add(glRouteEncodingRow);
-
-			glRouteEncodingButtons = GLUI.Row(renderer, 6f);
-			glRouteEncodingLatin1 = MakeEncodingButton(glRouteEncodingButtons, buttonRouteEncodingLatin1, () => ApplyGLRouteEncodingIndex(FindEncodingCodepageIndex(1252)));
-			glRouteEncodingBig5 = MakeEncodingButton(glRouteEncodingButtons, buttonRouteEncodingBig5, () => ApplyGLRouteEncodingIndex(FindEncodingCodepageIndex(950)));
-			glRouteEncodingShiftJis = MakeEncodingButton(glRouteEncodingButtons, buttonRouteEncodingShiftJis, () => ApplyGLRouteEncodingIndex(FindEncodingCodepageIndex(932)));
-			glRouteSettings.Children.Add(glRouteEncodingButtons);
-
-			glRouteEncodingPreview = GLUI.Label(renderer, string.Empty);
-			glRouteSettings.Children.Add(glRouteEncodingPreview);
 
 			glTrainSection = GLUI.BrowserSection(renderer, 400, 200);
-			glTrainSection.HeaderText = labelTrain.Text;
+			glTrainSection.ShowHeaderBar = true;
+			glTrainSection.HeaderHeight = 30f;
+			glTrainSection.SearchVisible = true;
+			glTrainSection.UseCardList = true;
+			glTrainSection.SearchBox.OnTextChanged += (s, e) => RefreshGLTrainShown();
+			glTrainSection.SetTabs(new[] {GLStartText("start", "train_browse"), GLStartText("start", "train_recently"), GLStartText("start", "train_default"), GLStartText("packages", "list")});
+			glTrainSection.HeaderText = GLStartText("start", "train");
 			glTrainSection.ItemSelected += (s, index) => {
-				GLEntry entry = index >= 0 && index < glTrainEntries.Count ? glTrainEntries[index] : null;
+				GLEntry entry = index >= 0 && index < glTrainShownEntries.Count ? glTrainShownEntries[index] : null;
 				SelectGLTrainEntry(entry);
 			};
 			glTrainSection.ItemActivated += (s, index) => {
-				GLEntry entry = index >= 0 && index < glTrainEntries.Count ? glTrainEntries[index] : null;
+				GLEntry entry = index >= 0 && index < glTrainShownEntries.Count ? glTrainShownEntries[index] : null;
 				if (entry == null) return;
 				if (entry.Tag == null || entry.Tag.Length == 0) {
 					NavigateGLTrainFolder(entry.Tag ?? string.Empty);
@@ -324,101 +373,132 @@ namespace OpenBve {
 					}
 				}
 			};
-			glStartRoot.Children.Add(glTrainSection);
+			// Train row: BrowserSection + composed train-details prefab, side by side in a box.
+			GLHBoxContainer trainRow = GLUI.Row(renderer, 10f);
+			GLUI.FillVertical(trainRow);
+			GLUI.ExpandVertical(trainRow, 44f);
+			trainRow.MinSize = new Vector2(0, 120);
+			column.Children.Add(trainRow);
 
-			glTrainDetailsPanel = GLUI.Panel(renderer, 300, 200);
-			glTrainDetailsPanel.CornerRadius = 6f;
-			glStartRoot.Children.Add(glTrainDetailsPanel);
+			GLUI.ExpandHorizontal(glTrainSection, 62f);
+			glTrainSection.MinSize = new Vector2(280, 0);
+			GLUI.FillHorizontal(glTrainSection);
+			trainRow.Children.Add(glTrainSection);
 
-			glTrainDetailTabRow = GLUI.Row(renderer, 4f);
-			glTrainDetailTabButtons = MakeTabButtons(glTrainDetailTabRow, TabTexts(tabcontrolTrainDetails), index => {
-				glTrainDetailTab = index;
-			});
-			glTrainDetailsPanel.Children.Add(glTrainDetailTabRow);
-
-			glTrainImage = new GLTextureRect(renderer);
+			glTrainDetails = GLUI.TrainDetails(renderer);
+			glTrainDetailsPanel = glTrainDetails;
+			GLUI.ExpandHorizontal(glTrainDetails, 38f);
+			glTrainDetails.MinSize = new Vector2(240, 0);
+			GLUI.FillHorizontal(glTrainDetails);
+			trainRow.Children.Add(glTrainDetails);
+			glTrainDetails.SetTabs(new[] {GLStartText("start", "train_description"), GLStartText("start", "train_settings")});
+			glTrainDetails.DetailTabChanged += (s, index) => glTrainDetailTab = index;
+			glTrainDetails.EncodingShortcutClicked += (s, codepage) => ApplyGLTrainEncodingIndex(FindEncodingCodepageIndex(codepage));
+			glTrainDetailTabRow = glTrainDetails.TabRow;
+			glTrainDetailTabButtons = glTrainDetails.TabButtons;
+			glTrainSelectedLabel = glTrainDetails.SelectedLabel;
+			glTrainDefaultButton = glTrainDetails.DefaultButton;
+			glTrainDefaultButton.OnClick += (s, e) => {
+				glTrainDefault.Checked = true;
+				ShowGLDefaultTrain();
+			};
+			glTrainImage = glTrainDetails.DetailImage;
 			glTrainImage.OnClick += (s, e) => {
 				Bitmap bmp = GetGLRectBitmap(glTrainImage);
 				if (bmp != null) {
 					FormImage.ShowImageDialog(bmp);
 				}
 			};
-			glTrainDetailsPanel.Children.Add(glTrainImage);
-
-			glTrainDescription = GLUI.RichTextLabel(renderer, 150, 100, string.Empty, bbCode: false);
-			glTrainDetailsPanel.Children.Add(glTrainDescription);
-
-			glReverseConsistLabel = GLUI.Label(renderer, labelReverseConsist.Text);
-			glTrainDetailsPanel.Children.Add(glReverseConsistLabel);
-			glReverseConsist = GLUI.CheckBox(renderer, string.Empty, false);
-			glTrainDetailsPanel.Children.Add(glReverseConsist);
-
-			glTrainEncodingLabel = GLUI.Label(renderer, labelTrainEncoding.Text);
-			glTrainDetailsPanel.Children.Add(glTrainEncodingLabel);
-			glTrainEncodingDropdown = new GLDropdown(renderer) {Size = new Vector2(180, 24)};
-			glTrainDetailsPanel.Children.Add(glTrainEncodingDropdown);
-			glTrainEncodingButtons = GLUI.Row(renderer, 6f);
-			glTrainEncodingLatin1 = MakeEncodingButton(glTrainEncodingButtons, buttonTrainEncodingLatin1, () => ApplyGLTrainEncodingIndex(FindEncodingCodepageIndex(1252)));
-			glTrainEncodingBig5 = MakeEncodingButton(glTrainEncodingButtons, buttonTrainEncodingBig5, () => ApplyGLTrainEncodingIndex(FindEncodingCodepageIndex(950)));
-			glTrainEncodingShiftJis = MakeEncodingButton(glTrainEncodingButtons, buttonTrainEncodingShiftJis, () => ApplyGLTrainEncodingIndex(FindEncodingCodepageIndex(932)));
-			glTrainDetailsPanel.Children.Add(glTrainEncodingButtons);
-			glTrainEncodingPreview = GLUI.Label(renderer, string.Empty);
-			glTrainDetailsPanel.Children.Add(glTrainEncodingPreview);
-
-			glTrainDefault = GLUI.CheckBox(renderer, checkboxTrainDefault.Text, checkboxTrainDefault.Checked);
+			glTrainDescription = glTrainDetails.Description;
+			glReverseConsistLabel = glTrainDetails.ReverseLabel;
+			glReverseConsist = glTrainDetails.ReverseCheckBox;
+			glTrainEncodingLabel = glTrainDetails.EncodingLabel;
+			glTrainEncodingDropdown = glTrainDetails.EncodingDropdown;
+			glTrainEncodingButtons = glTrainDetails.EncodingButtons;
+			glTrainEncodingLatin1 = glTrainDetails.EncodingLatin1Button;
+			glTrainEncodingBig5 = glTrainDetails.EncodingBig5Button;
+			glTrainEncodingShiftJis = glTrainDetails.EncodingShiftJisButton;
+			glTrainEncodingPreview = glTrainDetails.EncodingPreview;
+			glTrainDefault = glTrainDetails.DefaultCheckBox;
+			glTrainDefault.Text = GLStartText("start", "train_usedefault");
 			glTrainDefault.OnCheckedChanged += (s, e) => {
 				if (glTrainDefault.Checked) {
 					ShowGLDefaultTrain();
 				}
 			};
-			glStartRoot.Children.Add(glTrainDefault);
 
-			glModeLabel = GLUI.Label(renderer, labelMode.Text);
-			glStartRoot.Children.Add(glModeLabel);
+			// Footer prefab: mode dropdown + Start button.
+			glFooter = GLUI.StartFooter(renderer, panelStart.Width);
+			glModeLabel = glFooter.ModeLabel;
+			glModeDropdown = glFooter.ModeDropdown;
+			glStartButton = glFooter.StartButton;
+			glStartButton.OnClick += (s, e) => StartGLGame();
+			column.Children.Add(glFooter);
+			GLUI.FillVertical(glFooter);
 
-			glModeDropdown = new GLDropdown(renderer) {Size = new Vector2(180, 24)};
-			glStartRoot.Children.Add(glModeDropdown);
-
-			glStartButton = GLUI.Button(renderer, buttonStart.Text, (s, e) => StartGLGame());
-			glStartRoot.Children.Add(glStartButton);
-
-			// Initial folders (seeded once from the WinForms initial values)
-			glRouteFolder = textboxRouteFolder.Text;
-			glTrainFolder = textboxTrainFolder.Text;
+			// Initial folders, seeded directly from options (same rule the WinForms page used)
+			glRouteFolder = Interface.CurrentOptions.RouteFolder.Length != 0 && Directory.Exists(Interface.CurrentOptions.RouteFolder)
+				? Interface.CurrentOptions.RouteFolder
+				: Program.FileSystem.InitialRouteFolder;
+			glTrainFolder = Interface.CurrentOptions.TrainFolder.Length != 0 && Directory.Exists(Interface.CurrentOptions.TrainFolder)
+				? Interface.CurrentOptions.TrainFolder
+				: Program.FileSystem.InitialTrainFolder;
 			glRoutePackageFolder = Program.FileSystem.RouteInstallationDirectory;
 			glTrainPackageFolder = Program.FileSystem.TrainInstallationDirectory;
+			ApplyGLViewMode();
 		}
 
-		private static string[] TabTexts(TabControl tabs) {
-			string[] labels = new string[tabs.TabCount];
-			for (int i = 0; i < labels.Length; i++) {
-				labels[i] = tabs.TabPages[i].Text;
+		private void ApplyGLViewMode() {
+			bool large = glViewMode == 0;
+			foreach (GLBrowserSection section in new[] {glRouteSection, glTrainSection}) {
+				if (section == null) continue;
+				section.CardList.PreferredCardWidth = large ? 270f : 185f;
+				section.CardList.CardHeight = large ? 84f : 66f;
+				section.CardList.ThumbnailWidth = large ? 60f : 44f;
 			}
-			return labels;
 		}
 
-		private GLTabButton[] MakeTabButtons(GLHBoxContainer row, string[] labels, Action<int> onSelect) {
-			GLTabButton[] buttons = new GLTabButton[labels.Length];
-			for (int i = 0; i < labels.Length; i++) {
-				int index = i;
-				GLTabButton button = GLUI.TabButton(glStartRenderer, labels[i], (s, e) => onSelect?.Invoke(index));
-				button.Size = new Vector2(80, 24);
-				GLUI.ExpandHorizontal(button);
-				button.MinSize = new Vector2(0, 24);
-				button.StretchRatio = Math.Max(1f, (float)glStartRenderer.Fonts.NormalFont.MeasureString(labels[i]).X);
-				row.Children.Add(button);
-				buttons[i] = button;
+		/// <summary>Maps the WinForms host key to the OpenTK key GLUI controls expect.</summary>
+		private static OpenTK.Input.Key? WinFormsKeyToOpenTK(Keys key) {
+			if (key >= Keys.A && key <= Keys.Z) return (OpenTK.Input.Key)((int)OpenTK.Input.Key.A + (int)(key - Keys.A));
+			if (key >= Keys.D0 && key <= Keys.D9) return (OpenTK.Input.Key)((int)OpenTK.Input.Key.Number0 + (int)(key - Keys.D0));
+			if (key >= Keys.NumPad0 && key <= Keys.NumPad9) return (OpenTK.Input.Key)((int)OpenTK.Input.Key.Keypad0 + (int)(key - Keys.NumPad0));
+			switch (key) {
+				case Keys.Back: return OpenTK.Input.Key.BackSpace;
+				case Keys.Delete: return OpenTK.Input.Key.Delete;
+				case Keys.Left: return OpenTK.Input.Key.Left;
+				case Keys.Right: return OpenTK.Input.Key.Right;
+				case Keys.Up: return OpenTK.Input.Key.Up;
+				case Keys.Down: return OpenTK.Input.Key.Down;
+				case Keys.Home: return OpenTK.Input.Key.Home;
+				case Keys.End: return OpenTK.Input.Key.End;
+				case Keys.PageUp: return OpenTK.Input.Key.PageUp;
+				case Keys.PageDown: return OpenTK.Input.Key.PageDown;
+				case Keys.Return: return OpenTK.Input.Key.Enter;
+				case Keys.Escape: return OpenTK.Input.Key.Escape;
+				case Keys.Space: return OpenTK.Input.Key.Space;
+				case Keys.OemMinus: return OpenTK.Input.Key.Minus;
+				case Keys.Oemplus: return OpenTK.Input.Key.Plus;
+				case Keys.OemPeriod: return OpenTK.Input.Key.Period;
+				case Keys.Oemcomma: return OpenTK.Input.Key.Comma;
+				case Keys.OemQuestion: return OpenTK.Input.Key.Slash;
+				case Keys.OemPipe: return OpenTK.Input.Key.BackSlash;
+				case Keys.OemSemicolon: return OpenTK.Input.Key.Semicolon;
+				case Keys.OemQuotes: return OpenTK.Input.Key.Quote;
+				case Keys.Divide: return OpenTK.Input.Key.KeypadDivide;
+				case Keys.Multiply: return OpenTK.Input.Key.KeypadMultiply;
+				case Keys.Add: return OpenTK.Input.Key.KeypadPlus;
+				case Keys.Subtract: return OpenTK.Input.Key.KeypadMinus;
+				case Keys.Decimal: return OpenTK.Input.Key.KeypadPeriod;
+				default: return null;
 			}
-			return buttons;
 		}
 
-		private GLButton MakeEncodingButton(GLHBoxContainer row, System.Windows.Forms.Button wfButton, Action onClick) {
-			GLButton button = GLUI.Button(glStartRenderer, wfButton.Text, (s, e) => onClick?.Invoke());
-			button.Size = new Vector2(110, 24);
-			button.TruncateText = true;
-			row.Children.Add(button);
-			return button;
+		/// <summary>Localised start-page string straight from the translation table (no WinForms label reads).</summary>
+		private static string GLStartText(params string[] keys) {
+			return Translations.GetInterfaceString(HostApplication.OpenBve, keys);
 		}
+
 
 		private Bitmap GetGLRectBitmap(GLTextureRect rect) {
 			return glStartRectImages.TryGetValue(rect, out Image img) ? img as Bitmap : null;
@@ -472,14 +552,115 @@ namespace OpenBve {
 			PopulateGLRouteList();
 			PopulateGLTrainList();
 			if (initial) {
-				// Auto-select the first route file, like the WinForms page does
-				for (int i = 0; i < glRouteEntries.Count; i++) {
-					if (!string.IsNullOrEmpty(glRouteEntries[i].Tag) && File.Exists(glRouteEntries[i].Tag)) {
-						glRouteSection.SelectedItemIndex = i;
-						break;
+				// Command-line preselection from Result, else auto-select the first route file.
+				bool preselected = false;
+				if (!string.IsNullOrEmpty(Result.RouteFile)) {
+					for (int i = 0; i < glRouteShownEntries.Count; i++) {
+						if (string.Equals(glRouteShownEntries[i].Tag, Result.RouteFile, StringComparison.OrdinalIgnoreCase)) {
+							glRouteSection.SelectedItemIndex = i;
+							preselected = true;
+							break;
+						}
+					}
+				}
+				if (!preselected) {
+					for (int i = 0; i < glRouteShownEntries.Count; i++) {
+						if (!string.IsNullOrEmpty(glRouteShownEntries[i].Tag) && File.Exists(glRouteShownEntries[i].Tag)) {
+							glRouteSection.SelectedItemIndex = i;
+							break;
+						}
+					}
+				}
+				if (!string.IsNullOrEmpty(Result.TrainFolder)) {
+					for (int i = 0; i < glTrainShownEntries.Count; i++) {
+						if (string.Equals(glTrainShownEntries[i].Tag, Result.TrainFolder, StringComparison.OrdinalIgnoreCase)) {
+							glTrainSection.SelectedItemIndex = i;
+							break;
+						}
 					}
 				}
 			}
+		}
+
+		private GLEntry MakeGLEntry(string text, string tag, Image icon, bool isRoute) {
+			GLEntry entry = new GLEntry {Text = text, Tag = tag, Icon = icon};
+			if (entry.IsFolder) {
+				if (text == "..") {
+					entry.Lines = new[] {"Parent folder"};
+				} else if (!string.IsNullOrEmpty(tag) && System.IO.Path.GetPathRoot(tag) == tag) {
+					entry.Lines = new[] {"Drive"};
+				} else if (!isRoute && !string.IsNullOrEmpty(tag) && IsGLTrainFolder(tag)) {
+					entry.Badge = "Train";
+					entry.Lines = new[] {"Train folder"};
+				} else {
+					entry.Lines = new[] {isRoute ? "Folder" : "Folder"};
+				}
+				return entry;
+			}
+			string parent = Path.GetFileName(Path.GetDirectoryName(tag));
+			entry.Lines = new[] {isRoute ? "Route file" : "Train file", parent};
+			string ext = System.IO.Path.GetExtension(tag)?.ToLowerInvariant();
+			if (isRoute) {
+				switch (ext) {
+					case ".txt": entry.Badge = "BVE5"; break;
+					case ".csv": entry.Badge = "OpenBVE"; break;
+					case ".rw": entry.Badge = "RW"; break;
+					case ".dat": entry.Badge = "BVE"; break;
+				}
+			} else if (ext == ".con") {
+				entry.Badge = "MSTS";
+				entry.Lines = new[] {"MSTS consist", parent};
+			}
+			return entry;
+		}
+
+		private void SortGLEntries(List<GLEntry> entries) {
+			List<GLEntry> folders = entries.Where(e => e.IsFolder).ToList();
+			List<GLEntry> files = entries.Where(e => !e.IsFolder).ToList();
+			files.Sort((a, b) => {
+				int c = string.Compare(glSortMode == 1 ? a.Tag : a.Text, glSortMode == 1 ? b.Tag : b.Text, StringComparison.OrdinalIgnoreCase);
+				return c != 0 ? c : string.Compare(a.Text, b.Text, StringComparison.OrdinalIgnoreCase);
+			});
+			entries.Clear();
+			entries.AddRange(folders);
+			entries.AddRange(files);
+		}
+
+		private static bool MatchesGLSearch(GLEntry entry, string query) {
+			if (string.IsNullOrWhiteSpace(query)) return true;
+			string haystack = entry.Text + " " + (entry.Tag ?? string.Empty) + " " + string.Join(" ", entry.Lines ?? Array.Empty<string>());
+			return haystack.IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase) >= 0;
+		}
+
+		private void RefreshGLRouteShown() {
+			string query = glRouteSection.SearchBox.Text;
+			glAppliedRouteSearch = query;
+			glRouteShownEntries.Clear();
+			foreach (GLEntry entry in glRouteEntries) {
+				if (MatchesGLSearch(entry, query)) glRouteShownEntries.Add(entry);
+			}
+			glRouteSection.SetCardItems(glRouteShownEntries
+				.Select(e => new GLCardListBox.Item(e.Text, GetGLIconTexture(e.Icon), e.Badge, e.BadgeColor, e.Lines)).ToList());
+			UpdateGLCounts();
+		}
+
+		private void RefreshGLTrainShown() {
+			string query = glTrainSection.SearchBox.Text;
+			glAppliedTrainSearch = query;
+			glTrainShownEntries.Clear();
+			foreach (GLEntry entry in glTrainEntries) {
+				if (MatchesGLSearch(entry, query)) glTrainShownEntries.Add(entry);
+			}
+			glTrainSection.SetCardItems(glTrainShownEntries
+				.Select(e => new GLCardListBox.Item(e.Text, GetGLIconTexture(e.Icon), e.Badge, e.BadgeColor, e.Lines)).ToList());
+			UpdateGLCounts();
+		}
+
+		private void UpdateGLCounts() {
+			if (glCountsLabel == null) return;
+			int routes = glRouteEntries.Count(e => !e.IsFolder);
+			int trains = glTrainEntries.Count(e => !e.IsFolder || e.Badge == "Train");
+			glCountsLabel.Text = routes + " routes \u2022 " + trains + " trains";
 		}
 
 		private void NavigateGLRouteFolder(string folder) {
@@ -487,6 +668,7 @@ namespace OpenBve {
 				glRoutePackageFolder = folder;
 			} else {
 				glRouteFolder = folder;
+				Interface.CurrentOptions.RouteFolder = folder ?? string.Empty;
 			}
 			PopulateGLRouteList();
 		}
@@ -496,16 +678,15 @@ namespace OpenBve {
 				glTrainPackageFolder = folder;
 			} else {
 				glTrainFolder = folder;
+				Interface.CurrentOptions.TrainFolder = folder ?? string.Empty;
 			}
 			PopulateGLTrainList();
 		}
 
 		private void PopulateGLRouteList() {
 			glRouteEntries = new List<GLEntry>();
-			List<GLIconListBox.Item> items = new List<GLIconListBox.Item>();
 			void Add(string text, string tag, Image icon) {
-				glRouteEntries.Add(new GLEntry {Text = text, Tag = tag, Icon = icon});
-				items.Add(new GLIconListBox.Item(text, GetGLIconTexture(icon)));
+				glRouteEntries.Add(MakeGLEntry(text, tag, icon, isRoute: true));
 			}
 			try {
 				if (glRouteSection.SelectedTab == 1) {
@@ -526,7 +707,8 @@ namespace OpenBve {
 			} catch {
 				// Ignore listing errors, like the WinForms page
 			}
-			glRouteSection.SetItems(items);
+			SortGLEntries(glRouteEntries);
+			RefreshGLRouteShown();
 			RefreshGLRoutePathDropdown();
 		}
 
@@ -623,10 +805,8 @@ namespace OpenBve {
 
 		private void PopulateGLTrainList() {
 			glTrainEntries = new List<GLEntry>();
-			List<GLIconListBox.Item> items = new List<GLIconListBox.Item>();
 			void Add(string text, string tag, Image icon) {
-				glTrainEntries.Add(new GLEntry {Text = text, Tag = tag, Icon = icon});
-				items.Add(new GLIconListBox.Item(text, GetGLIconTexture(icon)));
+				glTrainEntries.Add(MakeGLEntry(text, tag, icon, isRoute: false));
 			}
 			try {
 				if (glTrainSection.SelectedTab == 1) {
@@ -646,7 +826,8 @@ namespace OpenBve {
 			} catch {
 				// Ignore listing errors, like the WinForms page
 			}
-			glTrainSection.SetItems(items);
+			SortGLEntries(glTrainEntries);
+			RefreshGLTrainShown();
 			RefreshGLTrainPathDropdown();
 		}
 
@@ -773,7 +954,7 @@ namespace OpenBve {
 			glRouteGradientBitmap?.Dispose();
 			glRouteGradientBitmap = null;
 			glRouteDetailImage.Texture = null;
-			glStartImageSizes.Remove(glRouteDetailImage);
+			SetGLImageTextureSize(glRouteDetailImage, null);
 			glStartRectImages.Remove(glRouteDetailImage);
 			glRouteDescription.Text = string.Empty;
 			glVariantRow.IsVisible = false;
@@ -900,7 +1081,7 @@ namespace OpenBve {
 			glPendingRoute = null;
 			if (pending.Error != null) {
 				glRouteDescription.Text = pending.Error.Message;
-				SetGLRectImage(glRouteDetailImage, LoadImage(Program.FileSystem.GetDataFolder("Menu"), "route_error.png"));
+				SetGLRectImage(glRouteDetailImage, null);
 				glRouteFile = null;
 				glVariantRow.IsVisible = false;
 				return;
@@ -927,7 +1108,7 @@ namespace OpenBve {
 			glRouteVariantDropdown.Items.AddRange(variantItems);
 			glRouteVariantDropdown.SelectedIndex = Math.Min(variantItems.Count - 1, Math.Max(0, glRouteVariant + 1));
 			glVariantRow.IsVisible = variants.Length > 0 && glRouteDetailTab == 0;
-			glVariantLabel.Text = labelRouteVariant.Text;
+			glVariantLabel.Text = GLStartText("start", "route_settings_variant");
 
 			if (pending.Full) {
 				glRouteFullLoaded = true;
@@ -949,7 +1130,7 @@ namespace OpenBve {
 		private void SetGLRectImage(GLTextureRect rect, Image image) {
 			if (image == null) {
 				rect.Texture = null;
-				glStartImageSizes.Remove(rect);
+				SetGLImageTextureSize(rect, null);
 				glStartRectImages.Remove(rect);
 				return;
 			}
@@ -961,10 +1142,19 @@ namespace OpenBve {
 				Texture tex = glStartRenderer.TextureManager.RegisterTexture(bmp);
 				glStartRenderer.TextureManager.LoadTexture(ref tex, OpenGlTextureWrapMode.ClampClamp, 0, Interface.CurrentOptions.Interpolation, Interface.CurrentOptions.AnisotropicFilteringLevel);
 				rect.Texture = tex;
-				glStartImageSizes[rect] = new Size(Math.Max(1, bmp.Width), Math.Max(1, bmp.Height));
+				SetGLImageTextureSize(rect, new Vector2(Math.Max(1, bmp.Width), Math.Max(1, bmp.Height)));
 				glStartRectImages[rect] = bmp;
 			} catch {
 				rect.Texture = null;
+			}
+		}
+
+		/// <summary>Routes the texture pixel size to the owning details prefab for letterbox fitting.</summary>
+		private void SetGLImageTextureSize(GLTextureRect rect, Vector2? size) {
+			if (rect == glRouteDetailImage && glRouteDetails != null) {
+				glRouteDetails.ImageTextureSize = size;
+			} else if (rect == glTrainImage && glTrainDetails != null) {
+				glTrainDetails.ImageTextureSize = size;
 			}
 		}
 
@@ -1066,8 +1256,9 @@ namespace OpenBve {
 
 		private void ClearGLTrain() {
 			glTrainFile = null;
+			if (glTrainSelectedLabel != null) glTrainSelectedLabel.Text = "Selected train:";
 			glTrainImage.Texture = null;
-			glStartImageSizes.Remove(glTrainImage);
+			SetGLImageTextureSize(glTrainImage, null);
 			glStartRectImages.Remove(glTrainImage);
 			glTrainDescription.Text = string.Empty;
 			glTrainEncodingPreview.Text = string.Empty;
@@ -1101,6 +1292,10 @@ namespace OpenBve {
 					continue;
 				}
 				glTrainFile = trainFolder;
+				if (glTrainSelectedLabel != null) {
+					string trainName = Path.GetFileName(trainFolder.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
+					glTrainSelectedLabel.Text = "Selected train: " + (string.IsNullOrEmpty(trainName) ? trainFolder : trainName);
+				}
 				DetectGLTrainEncoding(trainFolder);
 				glTrainDescription.Text = WrapDescriptionText(plugin.Train.GetDescription(trainFolder, glTrainEncoding));
 				glTrainEncodingPreview.Text = glTrainDescription.Text;
@@ -1236,9 +1431,8 @@ namespace OpenBve {
 		// ===== per-frame application of native state =====
 
 		private void ApplyGLStartPageState() {
-			glStartHeader.Text = labelStartTitle.Text;
-			glRouteSection.HeaderText = labelRoute.Text;
-			glTrainSection.HeaderText = labelTrain.Text;
+			glRouteSection.HeaderText = GLStartText("start", "route");
+			glTrainSection.HeaderText = GLStartText("start", "train");
 
 			ApplyGLPendingRoute();
 			DrawGLRouteIllustrationIfPending();
@@ -1279,24 +1473,36 @@ namespace OpenBve {
 			}
 			bool trainDefaultVisible = glTrainSection.SelectedTab == 2;
 			glTrainDefault.IsVisible = trainDefaultVisible;
-			glTrainSection.List.IsVisible = !trainDefaultVisible;
+			glTrainSection.BodyListVisible = !trainDefaultVisible;
 
-			// Route detail tabs + variant
+			// Toolbar: sort / view mode, plus search text safety poll (typing also fires OnTextChanged)
+			if (glSortDropdown.SelectedIndex >= 0 && glSortDropdown.SelectedIndex != glSortMode) {
+				glSortMode = glSortDropdown.SelectedIndex;
+				PopulateGLRouteList();
+				PopulateGLTrainList();
+			}
+			if (glViewDropdown.SelectedIndex >= 0 && glViewDropdown.SelectedIndex != glViewMode) {
+				glViewMode = glViewDropdown.SelectedIndex;
+				ApplyGLViewMode();
+			}
+			if (glRouteSection.SearchBox.Text != glAppliedRouteSearch) {
+				RefreshGLRouteShown();
+			}
+			if (glTrainSection.SearchBox.Text != glAppliedTrainSearch) {
+				RefreshGLTrainShown();
+			}
+
+			// Route detail tabs + variant (block visibility is handled inside the prefab)
+			glRouteDetails.DetailTab = glRouteDetailTab;
 			for (int i = 0; i < glRouteDetailTabButtons.Length; i++) {
 				glRouteDetailTabButtons[i].Selected = i == glRouteDetailTab;
 			}
-			bool variantVisible = glRouteDetailTab == 0 && glRouteVariantDropdown.Items.Count > 1;
-			glVariantRow.IsVisible = variantVisible;
-			if (glRouteDetailTab == 0 && glRouteVariantDropdown.Items.Count > 1 && glRouteVariantDropdown.SelectedIndex != glRouteVariant + 1) {
+			if (glRouteDetails.ShowVariant && glRouteVariantDropdown.SelectedIndex != glRouteVariant + 1) {
 				glRouteVariant = glRouteVariantDropdown.SelectedIndex - 1;
 				if (glRouteFile != null) {
 					SelectGLRoute(glRouteFile, userSelectedEncoding: true);
 				}
 			}
-			glRouteDescription.IsVisible = glRouteDetailTab == 0;
-			glRouteDetailImage.IsVisible = glRouteDetailTab != 3;
-			glExportRow.IsVisible = glRouteDetailTab == 1 || glRouteDetailTab == 2;
-			glRouteSettings.IsVisible = glRouteDetailTab == 3;
 			if (glRouteDetailTab == 1 && glRouteMapBitmap != null) {
 				SetGLRectImage(glRouteDetailImage, glRouteMapBitmap);
 			} else if (glRouteDetailTab == 2 && glRouteGradientBitmap != null) {
@@ -1311,7 +1517,7 @@ namespace OpenBve {
 				Task.Run(() => LoadGLRoutePreviewGL(generation, file, encoding, variant, fullPreview: true));
 			}
 			if (glRouteDetailTab == 3) {
-				glCompatLabel.Text = labelCompatibilitySignalSet.Text;
+				glCompatLabel.Text = GLStartText("options", "compatibility_signals");
 				if (glCompatDropdown.Items.Count == 0) {
 					glCompatDropdown.Items.AddRange(compatibilitySignals.Keys.ToArray());
 				}
@@ -1321,31 +1527,23 @@ namespace OpenBve {
 						Interface.CurrentOptions.CurrentCompatibilitySignalSet = compatPath;
 					}
 				}
-				glRouteEncodingLabel.Text = labelRouteEncoding.Text;
-				glRouteEncodingButtons.IsVisible = panelRouteEncoding.Visible;
+				glRouteEncodingLabel.Text = GLStartText("start", "route_settings_encoding");
 				glRouteEncodingPreview.Text = glRouteDescription.Text;
 			}
 
-			// Train details tabs
+			// Train details tabs (block visibility is handled inside the prefab)
+			glTrainDetails.DetailTab = glTrainDetailTab;
 			for (int i = 0; i < glTrainDetailTabButtons.Length; i++) {
 				glTrainDetailTabButtons[i].Selected = i == glTrainDetailTab;
 			}
 			bool trainSettings = glTrainDetailTab == 1;
-			glTrainImage.IsVisible = !trainSettings;
-			glTrainDescription.IsVisible = !trainSettings;
-			glReverseConsistLabel.IsVisible = trainSettings;
-			glReverseConsist.IsVisible = trainSettings;
-			glTrainEncodingLabel.IsVisible = trainSettings;
-			glTrainEncodingDropdown.IsVisible = trainSettings;
-			glTrainEncodingButtons.IsVisible = trainSettings && panelTrainEncoding.Visible;
-			glTrainEncodingPreview.IsVisible = trainSettings;
 			if (trainSettings) {
-				glReverseConsistLabel.Text = labelReverseConsist.Text;
-				glTrainEncodingLabel.Text = labelTrainEncoding.Text;
+				glReverseConsistLabel.Text = GLStartText("start", "train_settings_reverseconsist");
+				glTrainEncodingLabel.Text = GLStartText("start", "train_settings_encoding");
 			}
 
 			// Encoding dropdown polls (in case of button clicks handled above, this keeps state)
-			glModeLabel.Text = labelMode.Text;
+			glModeLabel.Text = GLStartText("start", "start_mode");
 			if (glModeDropdown.Items.Count == 0) {
 				glModeDropdown.Items.AddRange(new[] {
 					Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"mode", "arcade"}),
@@ -1354,7 +1552,7 @@ namespace OpenBve {
 				});
 				glModeDropdown.SelectedIndex = Interface.CurrentOptions.GameMode == GameMode.Arcade ? 0 : Interface.CurrentOptions.GameMode == GameMode.Expert ? 2 : 1;
 			}
-			glStartButton.Text = buttonStart.Text;
+			glStartButton.Text = GLStartText("start", "start_start");
 			glStartButton.Enabled = glRouteFile != null && glTrainFile != null;
 
 			// Encoding dropdown picks made in GL
@@ -1386,137 +1584,6 @@ namespace OpenBve {
 				wrapped.Add(remaining);
 			}
 			return string.Join("\n", wrapped);
-		}
-
-		private void LayoutGLStartPage(int width, int height) {
-			const float pad = 12f;
-			glStartRoot.Size = new Vector2(width, height);
-			glStartHeader.Location = new Vector2(pad, 10);
-			glStartHeader.Size = new Vector2(width - pad * 2, 28);
-
-			float availTop = 48f;
-			float availHeight = Math.Max(0f, height - availTop - 48f);
-			float routeHeight = availHeight * 0.56f;
-			float trainTop = availTop + routeHeight + 10f;
-			float trainHeight = Math.Max(0f, availHeight - routeHeight - 10f);
-
-			glRouteSection.Location = new Vector2(pad, availTop);
-			glRouteSection.Size = new Vector2(width - pad * 2, routeHeight);
-			glRouteSection.PerformLayout();
-			LayoutGLRouteDetails();
-
-			float trainWidth = (width - pad * 2 - 10f) * 0.62f;
-			glTrainSection.Location = new Vector2(pad, trainTop);
-			glTrainSection.Size = new Vector2(trainWidth, trainHeight);
-			glTrainSection.PerformLayout();
-
-			float detailsX = pad + trainWidth + 10f;
-			float detailsWidth = Math.Max(0f, width - pad - detailsX);
-			glTrainDetailsPanel.Location = new Vector2(detailsX, trainTop);
-			glTrainDetailsPanel.Size = new Vector2(detailsWidth, trainHeight);
-			glTrainDetailTabRow.Location = new Vector2(detailsX + 8, trainTop + 8);
-			glTrainDetailTabRow.Size = new Vector2(Math.Max(0f, detailsWidth - 16), 24);
-			glTrainDetailTabRow.PerformLayout();
-
-			float innerY = trainTop + 40;
-			float trainImageWidth = detailsWidth * 0.45f;
-			glTrainImage.Location = new Vector2(detailsX + 8, innerY);
-			glTrainImage.Size = new Vector2(trainImageWidth, Math.Max(0f, trainHeight - 48));
-			glTrainDescription.Location = new Vector2(detailsX + 16 + trainImageWidth, innerY);
-			glTrainDescription.Size = new Vector2(Math.Max(0f, detailsWidth - trainImageWidth - 24), Math.Max(0f, trainHeight - 48));
-
-			glReverseConsistLabel.Location = new Vector2(detailsX + 8, innerY);
-			glReverseConsistLabel.Size = new Vector2(180, 20);
-			glReverseConsist.Location = new Vector2(detailsX + 196, innerY);
-			glReverseConsist.Size = new Vector2(20, 20);
-			glTrainEncodingLabel.Location = new Vector2(detailsX + 8, innerY + 28);
-			glTrainEncodingLabel.Size = new Vector2(140, 24);
-			glTrainEncodingDropdown.Location = new Vector2(detailsX + 156, innerY + 28);
-			glTrainEncodingDropdown.Size = new Vector2(180, 24);
-			glTrainEncodingButtons.Location = new Vector2(detailsX + 8, innerY + 60);
-			glTrainEncodingButtons.Size = new Vector2(Math.Max(0f, detailsWidth - 16), 24);
-			glTrainEncodingPreview.Location = new Vector2(detailsX + 8, innerY + 92);
-			glTrainEncodingPreview.Size = new Vector2(Math.Max(0f, detailsWidth - 16), 28);
-
-			glTrainDefault.Location = new Vector2(pad + 8, trainTop + 92);
-			glTrainDefault.Size = new Vector2(220, 20);
-
-			float bottomY = height - 40;
-			glModeLabel.Location = new Vector2(pad, bottomY + 2);
-			glModeLabel.Size = new Vector2(140, 24);
-			glModeDropdown.Location = new Vector2(pad + 148, bottomY);
-			glModeDropdown.Size = new Vector2(180, 24);
-			glStartButton.Location = new Vector2(width - pad - 120, bottomY - 2);
-			glStartButton.Size = new Vector2(120, 28);
-		}
-
-		private void LayoutGLRouteDetails() {
-			GLPanel details = glRouteSection.DetailsContainer;
-			float x = (float)details.Location.X;
-			float y = (float)details.Location.Y;
-			float w = (float)details.Size.X;
-			float h = (float)details.Size.Y;
-			bool variantVisible = glRouteDetailTab == 0 && glVariantRow.IsVisible;
-
-			glRouteDetailTabRow.Location = new Vector2(x, y);
-			glRouteDetailTabRow.Size = new Vector2(w, 24);
-			glRouteDetailTabRow.PerformLayout();
-
-			float cy = y + 30;
-			float imageHeight = variantVisible ? 118 : 140;
-			glRouteDetailImage.Location = new Vector2(x, cy);
-			glRouteDetailImage.Size = new Vector2(w, imageHeight);
-			cy += imageHeight + 6;
-
-			if (glRouteDetailTab == 0) {
-				float descHeight = Math.Max(0f, y + h - cy - (variantVisible ? 30 : 0));
-				glRouteDescription.Location = new Vector2(x, cy);
-				glRouteDescription.Size = new Vector2(w, descHeight);
-				cy += descHeight + 6;
-			}
-			if (variantVisible) {
-				glVariantRow.Location = new Vector2(x, cy);
-				glVariantRow.Size = new Vector2(w, 24);
-				glVariantRow.PerformLayout();
-				cy += 30;
-			}
-			if (glRouteDetailTab == 1 || glRouteDetailTab == 2) {
-				glExportRow.Location = new Vector2(x, cy);
-				glExportRow.Size = new Vector2(w, 26);
-				glExportRow.PerformLayout();
-			}
-			if (glRouteDetailTab == 3) {
-				glRouteSettings.Location = new Vector2(x, cy);
-				glRouteSettings.Size = new Vector2(w, Math.Max(0f, y + h - cy));
-				glCompatRow.Location = new Vector2(x, cy);
-				glCompatRow.Size = new Vector2(w, 24);
-				glCompatRow.PerformLayout();
-				glRouteEncodingRow.Location = new Vector2(x, cy + 30);
-				glRouteEncodingRow.Size = new Vector2(w, 24);
-				glRouteEncodingRow.PerformLayout();
-				glRouteEncodingButtons.Location = new Vector2(x, cy + 60);
-				glRouteEncodingButtons.Size = new Vector2(w, 24);
-				glRouteEncodingButtons.PerformLayout();
-				glRouteEncodingPreview.Location = new Vector2(x, cy + 90);
-				glRouteEncodingPreview.Size = new Vector2(w, 28);
-			}
-		}
-
-		// Letterbox-fit an image rect to its texture aspect (like PictureBox Zoom)
-		private void FitGLImage(GLTextureRect rect) {
-			if (rect.Texture == null || !glStartImageSizes.TryGetValue(rect, out Size texSize)) {
-				return;
-			}
-			double availW = rect.Size.X;
-			double availH = rect.Size.Y;
-			if (availW <= 0 || availH <= 0) {
-				return;
-			}
-			double scale = Math.Min(availW / texSize.Width, availH / texSize.Height);
-			double fitW = texSize.Width * scale;
-			double fitH = texSize.Height * scale;
-			rect.Location = new Vector2(rect.Location.X + (availW - fitW) / 2.0, rect.Location.Y + (availH - fitH) / 2.0);
-			rect.Size = new Vector2(fitW, fitH);
 		}
 
 		private void GlStartControlPaint(object sender, PaintEventArgs e) {
@@ -1552,9 +1619,7 @@ namespace OpenBve {
 
 				glStartRoot.Size = new Vector2(layoutWidth, layoutHeight);
 				ApplyGLStartPageState();
-				LayoutGLStartPage(layoutWidth, layoutHeight);
-				FitGLImage(glRouteDetailImage);
-				FitGLImage(glTrainImage);
+				// Layout is fully container/prefab-driven: Draw runs PerformLayout down the tree.
 				glStartRoot.Draw();
 
 				renderer.PopMatrix(MatrixMode.Modelview);
@@ -1572,17 +1637,20 @@ namespace OpenBve {
 			glStartFailed = true;
 			glStartReady = false;
 			try {
-				Program.FileSystem.AppendToLogFile("GL start page failed, using WinForms start page instead: " + ex);
+				Program.FileSystem.AppendToLogFile("GLUI start page failed: " + ex);
 			} catch {
 				// ignored
 			}
 			if (glStartControl != null) {
 				glStartControl.Visible = false;
 			}
-			if (glWinFormsStartControls != null) {
-				foreach (System.Windows.Forms.Control c in glWinFormsStartControls) {
-					c.Visible = true;
-				}
+			// No WinForms fallback: the start page is GLUI-only, so surface the failure
+			// instead of silently reviving the removed legacy controls.
+			try {
+				MessageBox.Show("The OpenGL start page could not be initialised, so no route or train can be selected.\n\n" + ex.Message,
+					"OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
+			} catch {
+				// ignored
 			}
 		}
 

@@ -15,18 +15,26 @@ namespace LibRender2.Primitives
 	public class GLBrowserSection : GLContainer
 	{
 		private readonly GLPanel backgroundPanel;
+		private readonly GLPanel headerBarPanel;
 		private readonly GLSectionHeader header;
+		private readonly GLSearchBox searchBox;
 		private readonly GLHBoxContainer tabRow;
 		private readonly List<GLTabButton> tabButtons = new List<GLTabButton>();
 		private readonly List<float> tabNaturalWidths = new List<float>();
 		private int selectedTab = -1;
 		private readonly GLDropdown pathDropdown;
 		private readonly GLIconListBox list;
+		private readonly GLCardListBox cardList;
 		private readonly GLPanel details;
 		private int lastClickIndex = -1;
 		private long lastClickTick;
 
-		public float CornerRadius = 6f;
+		private float? cornerRadius;
+		/// <summary>Section corner rounding from the theme palette unless set explicitly.</summary>
+		public float CornerRadius {
+			get => cornerRadius ?? GLTheme.PanelRadius;
+			set => cornerRadius = value;
+		}
 		public float Padding = 8f;
 		public float HeaderHeight = 20f;
 		public float TabHeight = 24f;
@@ -38,6 +46,23 @@ namespace LibRender2.Primitives
 
 		private Color128? panelColor;
 		public Color128 PanelColor { get => panelColor ?? GLTheme.PanelBackground; set => panelColor = value; }
+
+		/// <summary>
+		/// When true, the header is drawn as a filled bar (scenario-picker style)
+		/// instead of a plain section header with a rule. The bar colour comes from
+		/// <see cref="GLTheme.SectionBar"/> unless <see cref="HeaderBarColor"/> overrides it.
+		/// </summary>
+		public bool ShowHeaderBar { get; set; }
+		/// <summary>Optional header-bar colour override; null uses the theme's section bar colour.</summary>
+		public Color128? HeaderBarColor { get; set; }
+		/// <summary>Shows the search box at the right end of the header bar. Requires <see cref="ShowHeaderBar"/>.</summary>
+		public bool SearchVisible { get; set; }
+		/// <summary>Width of the header-bar search box.</summary>
+		public float SearchWidth = 190f;
+		/// <summary>Uses the card grid (<see cref="CardList"/>) instead of the plain icon list for the body.</summary>
+		public bool UseCardList { get; set; }
+		/// <summary>Whether the body list (icon or card) is shown at all.</summary>
+		public bool BodyListVisible = true;
 
 		/// <summary>Raised when the selected tab changes, with the new index.</summary>
 		public EventHandler<int> TabChanged;
@@ -57,7 +82,12 @@ namespace LibRender2.Primitives
 		public GLPanel DetailsContainer => details;
 
 		public GLIconListBox List => list;
+		public GLCardListBox CardList => cardList;
+		public GLSearchBox SearchBox => searchBox;
 		public GLDropdown PathDropdown => pathDropdown;
+
+		/// <summary>The list control currently shown in the body (card grid when <see cref="UseCardList"/>).</summary>
+		public GLControl ActiveList => UseCardList ? (GLControl)cardList : list;
 
 		public int SelectedTab {
 			get => selectedTab;
@@ -72,8 +102,11 @@ namespace LibRender2.Primitives
 		}
 
 		public int SelectedItemIndex {
-			get => list.SelectedIndex;
-			set => list.SelectedIndex = value;
+			get => UseCardList ? cardList.SelectedIndex : list.SelectedIndex;
+			set {
+				if (UseCardList) cardList.SelectedIndex = value;
+				else list.SelectedIndex = value;
+			}
 		}
 
 		public bool PathVisible {
@@ -89,8 +122,16 @@ namespace LibRender2.Primitives
 			backgroundPanel = GLUI.Panel(renderer, 400f, 300f);
 			Children.Add(backgroundPanel);
 
+			headerBarPanel = GLUI.Panel(renderer, 400f, 24f);
+			headerBarPanel.IsVisible = false;
+			Children.Add(headerBarPanel);
+
 			header = GLUI.Section(renderer, string.Empty);
 			Children.Add(header);
+
+			searchBox = GLUI.SearchBox(renderer, 190f);
+			searchBox.IsVisible = false;
+			Children.Add(searchBox);
 
 			tabRow = GLUI.Row(renderer, 4f);
 			Children.Add(tabRow);
@@ -101,6 +142,11 @@ namespace LibRender2.Primitives
 			list = GLUI.IconList(renderer, 300, 200);
 			list.OnSelectionChanged += (sender, e) => ItemSelected?.Invoke(this, list.SelectedIndex);
 			Children.Add(list);
+
+			cardList = GLUI.CardList(renderer, 300, 200);
+			cardList.IsVisible = false;
+			cardList.OnSelectionChanged += (sender, e) => ItemSelected?.Invoke(this, cardList.SelectedIndex);
+			Children.Add(cardList);
 
 			details = GLUI.Panel(renderer, 200f, 200f);
 			details.CornerRadius = 0f;
@@ -150,16 +196,27 @@ namespace LibRender2.Primitives
 			}
 		}
 
+		public void SetCardItems(IList<GLCardListBox.Item> items)
+		{
+			cardList.Clear();
+			if (items == null) return;
+			for (int i = 0; i < items.Count; i++) {
+				cardList.Items.Add(items[i]);
+			}
+		}
+
 		public override void MouseDown(int x, int y)
 		{
 			base.MouseDown(x, y);
 			// Double-click detection for list activation
-			if (list.IsVisible && list.HitTest(x, y) && list.SelectedIndex >= 0) {
+			GLControl active = ActiveList;
+			int activeIndex = UseCardList ? cardList.SelectedIndex : list.SelectedIndex;
+			if (active.IsVisible && active.HitTest(x, y) && activeIndex >= 0) {
 				long now = Environment.TickCount;
-				if (list.SelectedIndex == lastClickIndex && now - lastClickTick < 500) {
-					ItemActivated?.Invoke(this, list.SelectedIndex);
+				if (activeIndex == lastClickIndex && now - lastClickTick < 500) {
+					ItemActivated?.Invoke(this, activeIndex);
 				}
-				lastClickIndex = list.SelectedIndex;
+				lastClickIndex = activeIndex;
 				lastClickTick = now;
 			}
 		}
@@ -176,8 +233,28 @@ namespace LibRender2.Primitives
 			float x = (float)Location.X + Padding;
 			float y = (float)Location.Y + Padding;
 
-			header.Location = new Vector2(x, y);
-			header.Size = new Vector2(w, HeaderHeight);
+			bool barMode = ShowHeaderBar;
+			headerBarPanel.IsVisible = barMode;
+			searchBox.IsVisible = barMode && SearchVisible;
+			if (barMode) {
+				// The bar spans the list column only; the details column beside it keeps its own top area.
+				float barWidth = HasDetails ? (w - Spacing) * ListWidthRatio : w;
+				headerBarPanel.BackgroundColor = HeaderBarColor ?? GLTheme.SectionBar;
+				headerBarPanel.Location = new Vector2(x, y);
+				headerBarPanel.Size = new Vector2(barWidth, HeaderHeight);
+				header.TextColor = GLTheme.SectionBarText;
+				header.RuleColor = new Color128(0f, 0f, 0f, 0f);
+				float textWidth = barWidth - (searchBox.IsVisible ? SearchWidth + Spacing : 0f) - 20f;
+				header.Location = new Vector2(x + 10f, y + (HeaderHeight - GLTheme.RowHeight) * 0.5f);
+				header.Size = new Vector2(Math.Max(0f, textWidth), HeaderHeight);
+				if (searchBox.IsVisible) {
+					searchBox.Size = new Vector2(SearchWidth, Math.Min(24f, HeaderHeight - 4f));
+					searchBox.Location = new Vector2(x + barWidth - SearchWidth - 6f, y + (HeaderHeight - searchBox.Size.Y) * 0.5f);
+				}
+			} else {
+				header.Location = new Vector2(x, y);
+				header.Size = new Vector2(w, HeaderHeight);
+			}
 			y += HeaderHeight + Spacing;
 
 			if (tabButtons.Count > 0) {
@@ -203,16 +280,19 @@ namespace LibRender2.Primitives
 			}
 
 			float bodyHeight = Math.Max(0f, (float)Location.Y + (float)Size.Y - Padding - y);
+			list.IsVisible = BodyListVisible && !UseCardList;
+			cardList.IsVisible = BodyListVisible && UseCardList;
+			GLControl body = ActiveList;
 			if (HasDetails) {
 				float listWidth = (w - Spacing) * ListWidthRatio;
-				list.Location = new Vector2(x, y);
-				list.Size = new Vector2(listWidth, bodyHeight);
+				body.Location = new Vector2(x, y);
+				body.Size = new Vector2(listWidth, bodyHeight);
 				details.IsVisible = true;
 				details.Location = new Vector2(x + listWidth + Spacing, y);
 				details.Size = new Vector2(Math.Max(0f, w - listWidth - Spacing), bodyHeight);
 			} else {
-				list.Location = new Vector2(x, y);
-				list.Size = new Vector2(w, bodyHeight);
+				body.Location = new Vector2(x, y);
+				body.Size = new Vector2(w, bodyHeight);
 				details.IsVisible = false;
 			}
 

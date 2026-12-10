@@ -1,6 +1,7 @@
 using OpenBveApi.Math;
 using OpenBveApi.Colors;
 using System;
+using LibRender2.Text;
 using OpenBveApi.Graphics;
 
 namespace LibRender2.Primitives
@@ -8,9 +9,15 @@ namespace LibRender2.Primitives
         public class GLLinkButton : GLControl
         {
                 public string Text = "";
-                public Color128 NormalColor = new Color128(0.2f, 0.6f, 1f, 1f);
-                public Color128 HoverColor = new Color128(0.4f, 0.8f, 1f, 1f);
-                public Color128 PressColor = new Color128(0.15f, 0.5f, 0.85f, 1f);
+                /// <summary>Label font; null uses the theme normal font.</summary>
+                public OpenGlFont Font;
+                private Color128? normalColor;
+                private Color128? hoverColor;
+                private Color128? pressColor;
+                /// <summary>Link colours from the theme accent shades unless set explicitly.</summary>
+                public Color128 NormalColor { get => normalColor ?? GLTheme.Accent; set => normalColor = value; }
+                public Color128 HoverColor { get => hoverColor ?? GLTheme.AccentHover; set => hoverColor = value; }
+                public Color128 PressColor { get => pressColor ?? GLTheme.AccentPress; set => pressColor = value; }
 
                 public GLLinkButton(BaseRenderer renderer) : base(renderer)
                 {
@@ -30,8 +37,9 @@ namespace LibRender2.Primitives
                         {
                                 color = HoverColor;
                         }
-                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text, Location, TextAlignment.TopLeft, color);
-                        Vector2 textSize = Renderer.Fonts.NormalFont.MeasureString(Text);
+                        OpenGlFont font = Font ?? Renderer.Fonts.NormalFont;
+                        Renderer.OpenGlString.Draw(font, Text, Location, TextAlignment.TopLeft, color);
+                        Vector2 textSize = font.MeasureString(Text);
                         Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + textSize.Y), new Vector2(textSize.X, 1f), color);
                 }
 

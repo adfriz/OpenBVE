@@ -102,7 +102,7 @@ namespace LibRender2.Primitives
 
 			closeButton = GLUI.Button(renderer, "Close", (sender, e) => CloseClicked?.Invoke(this, EventArgs.Empty));
 			closeButton.TruncateText = true;
-			closeButton.CornerRadius = 4f;
+			closeButton.Font = renderer.Fonts.SmallFont;
 
 			ReorderContent();
 		}
@@ -123,7 +123,7 @@ namespace LibRender2.Primitives
 				}, toggleMode: true);
 				button.RadioMode = true;
 				button.TruncateText = true;
-				button.CornerRadius = 4f;
+				button.Font = Renderer.Fonts.SmallFont;
 				button.Size = new Vector2(144, ItemHeight);
 				navButtons.Add(button);
 			}
@@ -150,7 +150,7 @@ namespace LibRender2.Primitives
 			links.Clear();
 			for (int i = 0; i < labels.Length; i++) {
 				int index = i;
-				GLLinkButton link = new GLLinkButton(Renderer) {Text = labels[i] ?? string.Empty, Size = new Vector2(144, 18)};
+				GLLinkButton link = new GLLinkButton(Renderer) {Text = labels[i] ?? string.Empty, Size = new Vector2(144, 18), Font = Renderer.Fonts.SmallFont};
 				link.OnClick += (sender, e) => LinkClicked?.Invoke(this, index);
 				links.Add(link);
 			}

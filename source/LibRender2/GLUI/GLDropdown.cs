@@ -52,7 +52,7 @@ namespace LibRender2.Primitives
                         // Draw main box
                         Color128 boxBg = dimmed ? GLTheme.PanelBackground
                                 : Expanded ? GLTheme.ControlHover : BackgroundColor;
-                        Renderer.Rectangle.DrawRounded(null, Location, Size, 6f, boxBg);
+                        Renderer.Rectangle.DrawRounded(null, Location, Size, GLTheme.PanelRadius, boxBg);
                         // Draw border
                         Color128 border = dimmed ? GLTheme.ControlBorder : GLTheme.Accent;
                         Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X, 1.0), 4f, border);
@@ -144,9 +144,9 @@ namespace LibRender2.Primitives
                                 : new Vector2(Location.X, Location.Y + Size.Y);
 
                         // Draw overlay background
-                        Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), 4f, new Color128(0.1f, 0.1f, 0.1f, 0.95f));
+                        Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), GLTheme.PanelRadius, GLTheme.WithAlpha(GLTheme.ControlBackground, 0.95f));
                         // Draw overlay border
-                        Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), 4f, GLTheme.AccentPress);
+                        Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), GLTheme.PanelRadius, GLTheme.AccentPress);
 
                         for (int i = 0; i < Items.Count; i++)
                         {

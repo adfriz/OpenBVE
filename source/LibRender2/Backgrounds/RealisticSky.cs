@@ -553,7 +553,12 @@ namespace LibRender2.Backgrounds
 			// LastBoundTexture cache. The dome's raw binds and the half-res target allocation
 			// can leave unit 0 holding a black cloud/history target. Clear the cache again so
 			// the first scene face actually binds its material texture instead of sampling
-			// that black target.
+			// that black target. The legacy active unit must be put back on 0 for the same
+			// reason: scene/HUD texture binds are plain glBindTexture calls against it, and
+			// the sampler diagnostic above leaves it on the sky LUT unit (15) on the DSA path,
+			// which sent every face texture to unit 15 and left unit 0 sampling the dome's
+			// transparent fallback — alpha 0, so the alpha test discarded the whole scene.
+			GL.ActiveTexture(OpenTK.Graphics.OpenGL.TextureUnit.Texture0);
 			renderer.LastBoundTexture = null;
 
 			GL.DepthMask(true);

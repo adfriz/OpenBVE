@@ -30,6 +30,14 @@ namespace OpenBveApi.Hosts
 		/// </summary>
 		protected static int[] OrderedTexturePlugins(string path, ContentLoadingPlugin[] plugins)
 		{
+			// Plugins may not have been loaded yet (e.g. a renderer registering its
+			// built-in icons during initialisation). Treat that as "no plugins":
+			// callers loop over the returned order and then report the texture as
+			// unloadable, instead of crashing on a null array.
+			if (plugins == null || plugins.Length == 0)
+			{
+				return new int[0];
+			}
 			int[] order = new int[plugins.Length];
 			string preferred = null;
 			bool hasPreferred = path != null && TexturePluginNamespaces.TryGetValue(System.IO.Path.GetExtension(path), out preferred);
@@ -38,7 +46,7 @@ namespace OpenBveApi.Hosts
 			{
 				for (int i = 0; i < plugins.Length; i++)
 				{
-					if (plugins[i].Texture != null && string.Equals(plugins[i].Texture.GetType().Namespace, preferred, StringComparison.Ordinal))
+					if (plugins[i] != null && plugins[i].Texture != null && string.Equals(plugins[i].Texture.GetType().Namespace, preferred, StringComparison.Ordinal))
 					{
 						order[count++] = i;
 					}
@@ -46,10 +54,18 @@ namespace OpenBveApi.Hosts
 			}
 			for (int i = 0; i < plugins.Length; i++)
 			{
+				if (plugins[i] == null)
+				{
+					continue;
+				}
 				if (!hasPreferred || !string.Equals(plugins[i].Texture != null ? plugins[i].Texture.GetType().Namespace : null, preferred, StringComparison.Ordinal))
 				{
 					order[count++] = i;
 				}
+			}
+			if (count != order.Length)
+			{
+				Array.Resize(ref order, count);
 			}
 			return order;
 		}

@@ -176,6 +176,11 @@
     <Compile Include="GLUI\GLBackdropBlur.cs" />
     <Compile Include="GLUI\GLMessageLog.cs" />
     <Compile Include="GLUI\GLIconListBox.cs" />
+    <Compile Include="GLUI\GLCardListBox.cs" />
+    <Compile Include="GLUI\GLStartToolbar.cs" />
+    <Compile Include="GLUI\GLRouteDetailsPanel.cs" />
+    <Compile Include="GLUI\GLTrainDetailsPanel.cs" />
+    <Compile Include="GLUI\GLStartFooter.cs" />
     <Compile Include="GLUI\GLEditableComboBox.cs" />
     <Compile Include="GLUI\GLDirectoryBrowser.cs" />
     <Compile Include="GLUI\GLTextField.cs" />

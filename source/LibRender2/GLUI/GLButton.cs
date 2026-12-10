@@ -1,4 +1,5 @@
 using System;
+using LibRender2.Text;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
@@ -59,8 +60,16 @@ namespace LibRender2.Primitives
                 public float BorderThickness = 1f;
                 public bool Flat = false;
 
-                /// <summary>Corner rounding. Zero keeps the classic square look.</summary>
-                public float CornerRadius = 0f;
+                private float? cornerRadius;
+                /// <summary>Corner rounding from the theme palette (<see cref="GLTheme.PanelRadius"/>) unless set explicitly. Zero keeps the classic square look.</summary>
+                public float CornerRadius
+                {
+                        get => cornerRadius ?? GLTheme.PanelRadius;
+                        set => cornerRadius = value;
+                }
+
+                /// <summary>Label font; null uses the theme normal font. Narrow hosts (sidebars) set a smaller font to avoid truncation.</summary>
+                public OpenGlFont Font;
 
                 /// <summary>Multiplies the background alpha. 0 makes the background fully transparent.</summary>
                 public float BackgroundAlpha = 1f;
@@ -159,13 +168,14 @@ namespace LibRender2.Primitives
                                 if (BorderRight) Renderer.Rectangle.Draw(null, new Vector2(Location.X + Size.X - BorderThickness, Location.Y), new Vector2(BorderThickness, Size.Y), BorderColor);
                         }
 
+                        OpenGlFont font = Font ?? Renderer.Fonts.NormalFont;
                         string label = TruncateText
-                                ? GLTextUtils.Truncate(Renderer.Fonts.NormalFont, Text, (float)System.Math.Max(0.0, Size.X - TextPadding * 2f))
+                                ? GLTextUtils.Truncate(font, Text, (float)System.Math.Max(0.0, Size.X - TextPadding * 2f))
                                 : Text;
-                        Vector2 textSize = Renderer.Fonts.NormalFont.MeasureString(label);
+                        Vector2 textSize = font.MeasureString(label);
                         Vector2 textPos = new Vector2(Location.X + (Size.X - textSize.X) / 2.0, Location.Y + (Size.Y - textSize.Y) / 2.0);
                         Color128 labelColor = State == GLButtonState.Disabled ? GLTheme.DimmedText : TextColor;
-                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, label, textPos, TextAlignment.TopLeft, labelColor);
+                        Renderer.OpenGlString.Draw(font, label, textPos, TextAlignment.TopLeft, labelColor);
                         // Draw last so the ring is not covered by the button background
                         if (State != GLButtonState.Disabled) DrawFocusRing();
                 }

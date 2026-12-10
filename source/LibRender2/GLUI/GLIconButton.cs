@@ -26,8 +26,12 @@ namespace LibRender2.Primitives
 		}
 		/// <summary>Whether a subtle background is drawn behind the icon on hover/press</summary>
 		public bool DrawHoverBackground;
-		/// <summary>Corner radius of that hover background</summary>
-		public float CornerRadius = 5f;
+		private float? cornerRadius;
+		/// <summary>Corner radius of that hover background, from the theme palette unless set explicitly</summary>
+		public float CornerRadius {
+			get => cornerRadius ?? GLTheme.PanelRadius;
+			set => cornerRadius = value;
+		}
 		/// <summary>Size at which the artwork is drawn; the hit target keeps its own <see cref="GLControl.Size"/></summary>
 		public float IconSize = GLTheme.IconSize;
 		/// <summary>Optical nudge applied after centring, e.g. toward the point of a caret</summary>

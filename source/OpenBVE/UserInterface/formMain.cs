@@ -49,12 +49,6 @@ namespace OpenBve {
 				LaunchParameters result = mainDialog.Result;
 				//Dispose of the worker thread when closing the form
 				//If it's still running, it attempts to update a non-existent form and crashes nastily
-				mainDialog.DisposePreviewRouteThread();
-				if (!OpenTK.Configuration.RunningOnMacOS)
-				{
-					mainDialog.trainWatcher?.Dispose();
-					mainDialog.routeWatcher?.Dispose();
-				}
 				return result;
 			}
 		}
@@ -68,6 +62,34 @@ namespace OpenBve {
 		private Image GamepadImage;
 		private Image XboxImage;
 		private Image ZukiImage;
+
+		/// <summary>Sentinel sender passed to buttonClose_Click when starting the game (GLUI Start button).</summary>
+		private static readonly object StartGame = new object();
+
+		/// <summary>Compatibility signal-set name to file map, shared by the GLUI start page and Options.</summary>
+		private readonly Dictionary<string, string> compatibilitySignals = new Dictionary<string, string>();
+
+		private void LoadCompatibilitySignalSets()
+		{
+			string[] possibleFiles = Directory.GetFiles(Path.CombineDirectory(Program.FileSystem.GetDataFolder("Compatibility"), "Signals"), "*.xml");
+			for (int i = 0; i < possibleFiles.Length; i++)
+			{
+				XmlDocument currentXML = new XmlDocument();
+				try
+				{
+					currentXML.Load(possibleFiles[i]);
+					XmlNode node = currentXML.SelectSingleNode("/openBVE/CompatibilitySignals/SignalSetName");
+					if (node != null)
+					{
+						compatibilitySignals.Add(node.InnerText, possibleFiles[i]);
+					}
+				}
+				catch
+				{
+					//Ignored
+				}
+			}
+		}
 
 		// ====
 		// form
@@ -149,15 +171,6 @@ namespace OpenBve {
 			}
 			// icons and images
 			string MenuFolder = Program.FileSystem.GetDataFolder("Menu");
-			Image ParentIcon = LoadImage(MenuFolder, "icon_parent.png");
-			Image FolderIcon = LoadImage(MenuFolder, "icon_folder.png");
-			Image DiskIcon = LoadImage(MenuFolder, "icon_disk.png");
-			Image CsvRouteIcon = LoadImage(MenuFolder, "icon_route.png");
-			Image RwRouteIcon = LoadImage(MenuFolder, "icon_route_outdatedversion.png");
-			Image MechanikRouteIcon = LoadImage(MenuFolder, "icon_mechanik.png");
-			Image Bve5Icon = LoadImage(MenuFolder, "icon_bve5.png");
-			Image TrainIcon = LoadImage(MenuFolder, "icon_train.png");
-			Image MSTSIcon = LoadImage(MenuFolder, "icon_msts.png");
 			Image KeyboardIcon = LoadImage(MenuFolder, "icon_keyboard.png");
 			Image MouseIcon = LoadImage(MenuFolder, "icon_mouse.png");
 			Image JoystickIcon = LoadImage(MenuFolder, "icon_joystick.png");
@@ -169,122 +182,6 @@ namespace OpenBve {
 			ZukiImage = LoadImage(MenuFolder, "zuki.png");
 			Image Logo = LoadImage(MenuFolder, "logo.png");
 			if (Logo != null) pictureboxLogo.Image = Logo;
-			pictureboxRouteImage.ErrorImage = LoadImage(Program.FileSystem.GetDataFolder("Menu"),"error_route.png");
-			pictureboxTrainImage.ErrorImage = LoadImage(Program.FileSystem.GetDataFolder("Menu"), "error_train.png");
-			// route selection
-			listviewRouteFiles.SmallImageList = new ImageList { TransparentColor = Color.White };
-			listViewRoutePackages.SmallImageList = new ImageList { TransparentColor = Color.White };
-			if (ParentIcon != null) listviewRouteFiles.SmallImageList.Images.Add("parent", ParentIcon);
-			if (FolderIcon != null) listviewRouteFiles.SmallImageList.Images.Add("folder", FolderIcon);
-			if (CsvRouteIcon != null) listviewRouteFiles.SmallImageList.Images.Add("csvroute", CsvRouteIcon);
-			if (RwRouteIcon != null) listviewRouteFiles.SmallImageList.Images.Add("rwroute", RwRouteIcon);
-			if (MechanikRouteIcon != null) listviewRouteFiles.SmallImageList.Images.Add("mechanik", MechanikRouteIcon);
-			if (Bve5Icon != null) listviewRouteFiles.SmallImageList.Images.Add("bve5", Bve5Icon);
-			if (ParentIcon != null) listViewRoutePackages.SmallImageList.Images.Add("parent", ParentIcon);
-			if (FolderIcon != null) listViewRoutePackages.SmallImageList.Images.Add("folder", FolderIcon);
-			if (CsvRouteIcon != null) listViewRoutePackages.SmallImageList.Images.Add("csvroute", CsvRouteIcon);
-			if (RwRouteIcon != null) listViewRoutePackages.SmallImageList.Images.Add("rwroute", RwRouteIcon);
-			if (Bve5Icon != null) listViewRoutePackages.SmallImageList.Images.Add("bve5", Bve5Icon);
-			if (MechanikRouteIcon != null) listViewRoutePackages.SmallImageList.Images.Add("mechanik", MechanikRouteIcon);
-			if (DiskIcon != null) listviewRouteFiles.SmallImageList.Images.Add("disk", DiskIcon);
-			listviewRouteFiles.Columns.Clear();
-			listviewRouteFiles.Columns.Add("");
-			listViewRoutePackages.Columns.Clear();
-			listViewRoutePackages.Columns.Add("");
-			listviewRouteRecently.Items.Clear();
-			listviewRouteRecently.Columns.Add("");
-			listviewRouteRecently.SmallImageList = new ImageList { TransparentColor = Color.White };
-			if (CsvRouteIcon != null) listviewRouteRecently.SmallImageList.Images.Add("csvroute", CsvRouteIcon);
-			if (RwRouteIcon != null) listviewRouteRecently.SmallImageList.Images.Add("rwroute", RwRouteIcon);
-			if (Bve5Icon != null) listviewRouteRecently.SmallImageList.Images.Add("bve5", Bve5Icon);
-			if (MechanikRouteIcon != null) listviewRouteRecently.SmallImageList.Images.Add("mechanik", MechanikRouteIcon);
-			for (int i = 0; i < Interface.CurrentOptions.RecentlyUsedRoutes.Length; i++)
-			{
-				if (string.IsNullOrEmpty(Interface.CurrentOptions.RecentlyUsedRoutes[i])) continue;
-				string routeFileName = Path.GetFileName(Interface.CurrentOptions.RecentlyUsedRoutes[i]);
-				string routePath = Path.GetDirectoryName(Interface.CurrentOptions.RecentlyUsedRoutes[i]);
-				if (string.IsNullOrEmpty(routeFileName) || string.IsNullOrEmpty(routePath)) continue;
-				ListViewItem listItem = listviewRouteRecently.Items.Add(routeFileName);
-				string extension = System.IO.Path.GetExtension(Interface.CurrentOptions.RecentlyUsedRoutes[i]).ToLowerInvariant();
-				switch (extension)
-				{
-					case ".dat":
-						listItem.ImageKey = @"mechanik";
-						break;
-					case ".rw":
-						listItem.ImageKey = @"rwroute";
-						break;
-					case ".csv":
-						listItem.ImageKey = @"csvroute";
-						break;
-					case ".txt":
-						listItem.ImageKey = @"bve5";
-						break;
-				}
-
-				listItem.Tag = Interface.CurrentOptions.RecentlyUsedRoutes[i];
-				if (textboxRouteFolder.Items.Count == 0 || !textboxRouteFolder.Items.Contains(routePath))
-				{
-					textboxRouteFolder.Items.Add(routePath);
-				}
-
-			}
-			listviewRouteRecently.AutoResizeColumns(ColumnHeaderAutoResizeStyle.ColumnContent);
-			currentRoutePackageFolder = Program.FileSystem.RouteInstallationDirectory;
-			currentTrainPackageFolder = Program.FileSystem.TrainInstallationDirectory;
-			// train selection
-			listviewTrainFolders.SmallImageList = new ImageList { TransparentColor = Color.White };
-			listViewTrainPackages.SmallImageList = new ImageList { TransparentColor = Color.White };
-			if (ParentIcon != null) listviewTrainFolders.SmallImageList.Images.Add("parent", ParentIcon);
-			if (FolderIcon != null) listviewTrainFolders.SmallImageList.Images.Add("folder", FolderIcon);
-			if (TrainIcon != null) listviewTrainFolders.SmallImageList.Images.Add("train", TrainIcon);
-			if (MSTSIcon != null) listviewTrainFolders.SmallImageList.Images.Add("msts", MSTSIcon);
-			if (DiskIcon != null) listviewTrainFolders.SmallImageList.Images.Add("disk", DiskIcon);
-			if (ParentIcon != null) listViewTrainPackages.SmallImageList.Images.Add("parent", ParentIcon);
-			if (FolderIcon != null) listViewTrainPackages.SmallImageList.Images.Add("folder", FolderIcon);
-			if (TrainIcon != null) listViewTrainPackages.SmallImageList.Images.Add("train", TrainIcon);
-			listviewTrainFolders.Columns.Clear();
-			listviewTrainFolders.Columns.Add("");
-			listViewTrainPackages.Columns.Clear();
-			listViewTrainPackages.Columns.Add("");
-			listviewTrainRecently.Columns.Clear();
-			listviewTrainRecently.Columns.Add("");
-			listviewTrainRecently.SmallImageList = new ImageList { TransparentColor = Color.White };
-			if (TrainIcon != null) listviewTrainRecently.SmallImageList.Images.Add("train", TrainIcon);
-			if (MSTSIcon != null) listviewTrainRecently.SmallImageList.Images.Add("msts", MSTSIcon);
-			for (int i = 0; i < Interface.CurrentOptions.RecentlyUsedTrains.Length; i++)
-			{
-				if (string.IsNullOrEmpty(Interface.CurrentOptions.RecentlyUsedTrains[i])) continue;
-				string trainFileName = Path.GetFileName(Interface.CurrentOptions.RecentlyUsedTrains[i]);
-				string trainPath = Path.GetDirectoryName(Interface.CurrentOptions.RecentlyUsedTrains[i]);
-				if (!Directory.Exists(trainPath))
-				{
-					continue;
-				}
-				ListViewItem Item = listviewTrainRecently.Items.Add(trainFileName);
-				Item.ImageKey = trainFileName.EndsWith(".con", StringComparison.InvariantCultureIgnoreCase) ? @"msts" : @"train";
-				Item.Tag = Interface.CurrentOptions.RecentlyUsedTrains[i];
-				if (textboxTrainFolder.Items.Count == 0 || !textboxTrainFolder.Items.Contains(trainPath))
-				{
-					textboxTrainFolder.Items.Add(trainPath);
-				}
-			}
-			listviewTrainRecently.AutoResizeColumns(ColumnHeaderAutoResizeStyle.ColumnContent);
-			// text boxes
-			if (Interface.CurrentOptions.RouteFolder.Length != 0 && Directory.Exists(Interface.CurrentOptions.RouteFolder))
-			{
-				textboxRouteFolder.Text = Interface.CurrentOptions.RouteFolder;
-			}
-			else {
-				textboxRouteFolder.Text = Program.FileSystem.InitialRouteFolder;
-			}
-			if (Interface.CurrentOptions.TrainFolder.Length != 0 && Directory.Exists(Interface.CurrentOptions.TrainFolder))
-			{
-				textboxTrainFolder.Text = Interface.CurrentOptions.TrainFolder;
-			}
-			else {
-				textboxTrainFolder.Text = Program.FileSystem.InitialTrainFolder;
-			}
 			// encodings
 			{
 				System.Text.EncodingInfo[] Info = System.Text.Encoding.GetEncodings();
@@ -305,18 +202,7 @@ namespace OpenBve {
 					}
 				}
 				Array.Sort(EncodingDescriptions, EncodingCodepages, 1, Info.Length);
-				comboboxRouteEncoding.Items.Clear();
-				comboboxTrainEncoding.Items.Clear();
-				for (int i = 0; i < Info.Length + 1; i++)
-				{
-					comboboxRouteEncoding.Items.Add(EncodingDescriptions[i]);
-					comboboxTrainEncoding.Items.Add(EncodingDescriptions[i]);
-				}
 			}
-			// modes
-			comboboxMode.Items.Clear();
-			comboboxMode.Items.AddRange(new object[] { "", "", "" });
-			comboboxMode.SelectedIndex = Interface.CurrentOptions.GameMode == GameMode.Arcade ? 0 : Interface.CurrentOptions.GameMode == GameMode.Expert ? 2 : 1;
 			// review last game
 			{
 				if (Game.LogRouteName.Length == 0 | Game.LogTrainName.Length == 0)
@@ -568,18 +454,11 @@ namespace OpenBve {
 			checkboxCameraExteriorTransition.Checked = Interface.CurrentOptions.CameraExteriorTransition;
 			updownCameraTransitionSpeed.Value = (decimal)Interface.CurrentOptions.CameraTransitionSpeed;
 			ListInputDevicePlugins();
-			if (Program.CurrentHost.MonoRuntime)
-			{
-				//HACK: If we're running on Mono, manually select the tabpage at start. This avoids the 'grey tab' bug
-				tabcontrolRouteSelection.SelectedTab = tabpageRouteBrowse;
-				tabcontrolTrainSelection.SelectedTab = tabpageTrainBrowse;
-			}
 			// lists
 			ShowScoreLog(checkboxScorePenalties.Checked);
 			// result
 			Result.Start = false;
 
-			InitializePreviewRouteThread();
 			Manipulation.ProgressChanged += OnWorkerProgressChanged;
 			Manipulation.ProblemReport += OnWorkerReportsProblem;
 			updownTimeAccelerationFactor.ValueChanged += updownTimeAccelerationFactor_ValueChanged;
@@ -970,45 +849,6 @@ namespace OpenBve {
 			}
 			checkBoxInputDeviceEnable.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","input_device_plugin_switch"});
 			buttonInputDeviceConfig.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","input_device_plugin_config"});
-			/*
-			 * Localisation for strings in the game start pane
-			 */
-			labelStartTitle.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","title"});
-			labelRoute.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","route"});
-			groupboxRouteSelection.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","route_selection"});
-			tabpageRouteBrowse.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","route_browse"});
-			tabpageRouteRecently.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","route_recently"});
-			tabPageRoutePackages.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list"});
-			groupboxRouteDetails.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","route_details"});
-			tabpageRouteDescription.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","route_description"});
-			tabpageRouteMap.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","route_map"});
-			tabpageRouteGradient.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","route_gradient"});
-			tabpageRouteSettings.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","route_settings"});
-			labelRouteEncoding.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","route_settings_encoding"});
-			comboboxRouteEncoding.Items[0] = @"(UTF-8)";
-			labelRouteEncodingPreview.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","route_settings_encoding_preview"});
-			labelRouteVariant.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","route_settings_variant"});
-			labelTrain.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","train"});
-			groupboxTrainSelection.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","train_selection"});
-			tabpageTrainBrowse.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","train_browse"});
-			tabpageTrainRecently.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","train_recently"});
-			tabpageTrainDefault.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","train_default"});
-			tabPageTrainPackages.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list"});
-			checkboxTrainDefault.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","train_usedefault"});
-			groupboxTrainDetails.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","train_details"});
-			tabpageTrainDescription.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","train_description"});
-			tabpageTrainSettings.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","train_settings"});
-			labelTrainEncoding.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","train_settings_encoding"});
-			labelReverseConsist.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","train_settings_reverseconsist"});
-			comboboxTrainEncoding.Items[0] = @"(UTF-8)";
-			labelTrainEncodingPreview.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","train_settings_encoding_preview"});
-			labelStart.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","start"});
-			labelMode.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","start_mode"});
-			buttonStart.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start","start_start"});
-			comboboxMode.Items[0] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"mode","arcade"});
-			comboboxMode.Items[1] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"mode","normal"});
-			comboboxMode.Items[2] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"mode","expert"});
-			labelCompatibilitySignalSet.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","compatibility_signals"});
 			/*
 			 * Localisation for strings in the game review pane
 			 */
@@ -1432,7 +1272,9 @@ namespace OpenBve {
 				Interface.CurrentOptions.UpscalerSharpnessFsr = upscalerSharpnessValue;
 			}
 			Interface.CurrentOptions.UpscalerDenoise = checkboxUpscalerDenoise.Checked;
-			Interface.CurrentOptions.GameMode = (GameMode)comboboxMode.SelectedIndex;
+			Interface.CurrentOptions.GameMode = glStartReady && glModeDropdown != null && glModeDropdown.SelectedIndex >= 0
+				? (GameMode)glModeDropdown.SelectedIndex
+				: Interface.CurrentOptions.GameMode;
 			Interface.CurrentOptions.BlackBox = checkboxBlackBox.Checked;
 			Interface.CurrentOptions.LoadingSway = checkBoxLoadingSway.Checked;
 			Interface.CurrentOptions.UseJoysticks = checkboxJoysticksUsed.Checked;
@@ -1441,8 +1283,8 @@ namespace OpenBve {
 			Interface.CurrentOptions.SoundNumber = (int)Math.Round(updownSoundNumber.Value);
 			Interface.CurrentOptions.ShowWarningMessages = checkboxWarningMessages.Checked;
 			Interface.CurrentOptions.ShowErrorMessages = checkboxErrorMessages.Checked;
-			Interface.CurrentOptions.RouteFolder = textboxRouteFolder.Text;
-			Interface.CurrentOptions.TrainFolder = textboxTrainFolder.Text;
+			Interface.CurrentOptions.RouteFolder = glStartReady && glRouteFolder != null ? glRouteFolder : Interface.CurrentOptions.RouteFolder;
+			Interface.CurrentOptions.TrainFolder = glStartReady && glTrainFolder != null ? glTrainFolder : Interface.CurrentOptions.TrainFolder;
 			Interface.CurrentOptions.MainMenuWidth = WindowState == FormWindowState.Maximized ? -1 : Size.Width;
 			Interface.CurrentOptions.MainMenuHeight = WindowState == FormWindowState.Maximized ? -1 : Size.Height;
 			Interface.CurrentOptions.KioskMode = checkBoxEnableKiosk.Checked;
@@ -1606,28 +1448,10 @@ namespace OpenBve {
 				}
 			}
 			Program.Sounds.DeInitialize();
-			DisposePreviewRouteThread();
 			{
 				Program.CurrentHost.UnloadPlugins(out _);
 			}
 
-			if (routeWatcher != null)
-			{
-				routeWatcher.EnableRaisingEvents = false;
-			}
-
-			if (trainWatcher != null)
-			{
-				trainWatcher.EnableRaisingEvents = false;
-			}
-			
-			if (Program.CurrentHost.Platform != HostPlatform.AppleOSX && Program.CurrentHost.Platform != HostPlatform.FreeBSD)
-			{
-				// A FileSystemWatcher may crash when disposed as the game is closing (without launching a route) on these platforms
-				// This is a Mono issue
-				routeWatcher?.Dispose();
-				trainWatcher?.Dispose();
-			}
 			workerThread.Dispose();
 			// finish
 #if !DEBUG
@@ -1662,41 +1486,6 @@ namespace OpenBve {
 		{
 			try
 			{
-				int wt = panelStart.Width;
-				int ox = labelStart.Left;
-				int wa = (wt - 3 * ox) / 2;
-				int wb = (wt - 3 * ox) / 2;
-				groupboxRouteSelection.Width = wa;
-				groupboxRouteDetails.Left = 2 * ox + wa;
-				groupboxRouteDetails.Width = wb;
-				groupboxTrainSelection.Width = wa;
-				groupboxTrainDetails.Left = 2 * ox + wa;
-				groupboxTrainDetails.Width = wb;
-				int oy = (labelRoute.Top - labelStartTitleBackground.Height) / 2;
-				int ht = (labelStart.Top - labelRoute.Top - 4 * oy) / 2 - labelRoute.Height - oy;
-				groupboxRouteSelection.Height = ht;
-				groupboxRouteDetails.Height = ht;
-				labelTrain.Top = groupboxRouteSelection.Top + groupboxRouteSelection.Height + 2 * oy;
-				groupboxTrainSelection.Top = labelTrain.Top + labelTrain.Height + oy;
-				groupboxTrainDetails.Top = labelTrain.Top + labelTrain.Height + oy;
-				groupboxTrainSelection.Height = ht;
-				groupboxTrainDetails.Height = ht;
-				tabcontrolRouteSelection.Width = groupboxRouteSelection.Width - 2 * tabcontrolRouteSelection.Left;
-				tabcontrolRouteSelection.Height = groupboxRouteSelection.Height - 3 * tabcontrolRouteSelection.Top / 2;
-				tabcontrolRouteDetails.Width = groupboxRouteDetails.Width - 2 * tabcontrolRouteDetails.Left;
-				tabcontrolRouteDetails.Height = groupboxRouteDetails.Height - 3 * tabcontrolRouteDetails.Top / 2;
-				tabcontrolTrainSelection.Width = groupboxTrainSelection.Width - 2 * tabcontrolTrainSelection.Left;
-				tabcontrolTrainSelection.Height = groupboxTrainSelection.Height - 3 * tabcontrolTrainSelection.Top / 2;
-				tabcontrolTrainDetails.Width = groupboxTrainDetails.Width - 2 * tabcontrolTrainDetails.Left;
-				tabcontrolTrainDetails.Height = groupboxTrainDetails.Height - 3 * tabcontrolTrainDetails.Top / 2;
-			}
-			catch
-			{
-				// Ignored
-			}
-
-			try
-			{
 				int width = Math.Min((panelOptions.Width - 24) / 2, 420);
 				panelOptionsLeft.Width = width;
 				panelOptionsRight.Left = panelOptionsLeft.Left + width + 8;
@@ -1727,7 +1516,7 @@ namespace OpenBve {
 		{
 			if (radiobuttonStart.Checked)
 			{
-				listviewRouteFiles.Focus();
+				glStartControl?.Focus();
 			}
 			else if (radiobuttonReview.Checked)
 			{
@@ -1752,16 +1541,8 @@ namespace OpenBve {
 				}
 			}
 			radiobuttonStart.Focus();
-			// command line arguments
-			if (Result.TrainFolder != null)
-			{
-				if (checkboxTrainDefault.Checked) checkboxTrainDefault.Checked = false;
-				ShowTrain(false);
-			}
-			if (Result.RouteFile != null)
-			{
-				ShowRoute(false);
-			}
+			// command-line route/train preselection is handled by the GLUI start page
+			// (PopulateGLStartPage initial selection from Result).
 		}
 
 
@@ -1787,8 +1568,7 @@ namespace OpenBve {
 			pictureboxJoysticks.Visible = false;
 			UpdatePanelColor();
 			//Update the route/ train displays in case a package has been installed
-			textboxRouteFolder_TextChanged(this, EventArgs.Empty);
-			textboxTrainFolder_TextChanged(this, EventArgs.Empty);
+			if (glStartReady) PopulateGLStartPage();
 			
 		}
 		private void radiobuttonReview_CheckedChanged(object sender, EventArgs e)
@@ -1879,7 +1659,7 @@ namespace OpenBve {
 
 		private void UpdatePanelColor() {
 			if(panelStart.Visible) {
-				panelPanels.BackColor = labelStartTitle.BackColor;
+				panelPanels.BackColor = panelStart.BackColor;
 				radiobuttonStart.BackColor = Color.White;
 			} else {
 				radiobuttonStart.BackColor = Color.LightGray;
@@ -1931,7 +1711,6 @@ namespace OpenBve {
 		private void buttonClose_Click(object sender, EventArgs e)
 		{
 			currentlyClosing = true;
-			previewRouteResultQueue.CompleteAdding();
 			if (sender != null)
 			{
 				//Don't cause an infinite loop
@@ -2392,60 +2171,6 @@ namespace OpenBve {
 			{
 				f.ShowDialog();
 			}
-		}
-
-		private void checkBoxReverseConsist_CheckedChanged(object sender, EventArgs e)
-		{
-			Result.ReverseConsist = checkBoxReverseConsist.Checked;
-		}
-
-		private void comboBoxCompatibilitySignals_SelectedIndexChanged(object sender, EventArgs e)
-		{
-			Interface.CurrentOptions.CurrentCompatibilitySignalSet = compatibilitySignals[comboBoxCompatibilitySignals.GetItemText(comboBoxCompatibilitySignals.SelectedItem)]; //Cheat by using the name as the dictionary key!
-		}
-
-		private void tabControlRouteDetails_SelectedIndexChanged(object sender, EventArgs e)
-		{
-			UpdateRouteIllustrations();
-			if (Program.CurrentHost.MonoRuntime) {
-				// MONO issue on some systems means that the map may not draw initially, so force redraw
-				pictureboxRouteMap.Invalidate();
-				// HACK: On some mono systems, the preview would not appear if it's in the base resolution.
-				// If so, resize the image height by 1px
-				if(pictureboxRouteMap.Image != null) {
-					if (pictureboxRouteMap.Image.Size == pictureboxRouteMap.Size) {
-						pictureboxRouteMap.Height += 1;
-					}
-				}
-
-				if (pictureboxRouteGradient.Image != null) {
-					if (pictureboxRouteGradient.Image.Size == pictureboxRouteGradient.Size) {
-						pictureboxRouteGradient.Height += 1;
-					}
-				}
-			}
-		}
-		
-		private void ExportRouteImage(bool isMap)
-		{
-			// Export settings live in the enlarged view.
-			ShowEnlargedRouteImage(isMap);
-		}
-
-		private void toolStripExport_Click(object sender, EventArgs e)
-		{
-			Control sourceControl = ((ContextMenuStrip)((ToolStripItem)sender).Owner).SourceControl;
-			ExportRouteImage(sourceControl == pictureboxRouteMap);
-		}
-
-		private void buttonRouteMapExport_Click(object sender, EventArgs e)
-		{
-			ExportRouteImage(true);
-		}
-
-		private void buttonRouteGradientExport_Click(object sender, EventArgs e)
-		{
-			ExportRouteImage(false);
 		}
 
 		private void panelPackageInstall_DragEnter(object sender, DragEventArgs e)

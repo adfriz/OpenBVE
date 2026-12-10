@@ -5,8 +5,12 @@ namespace LibRender2.Primitives
 	/// <summary>A themed, reusable panel container with optional rounded corners and border.</summary>
 	public class GLPanel : GLContainer
 	{
-		/// <summary>Corner rounding. Zero keeps the classic square panel.</summary>
-		public float CornerRadius = 0f;
+		private float? cornerRadius;
+		/// <summary>Corner rounding from the theme palette (<see cref="GLTheme.PanelRadius"/>) unless set explicitly. Zero keeps the classic square panel.</summary>
+		public float CornerRadius {
+			get => cornerRadius ?? GLTheme.PanelRadius;
+			set => cornerRadius = value;
+		}
 
 		/// <summary>Border thickness. Zero disables the border.</summary>
 		public float BorderThickness = 0f;

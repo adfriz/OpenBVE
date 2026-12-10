@@ -58,15 +58,20 @@ namespace LibRender2
 		}
 
 		/// <summary>
-		/// Restores the legacy active-texture unit to 0 after a batch of binds. The DSA path never
-		/// changes it, so this is a no-op there.
+		/// Restores the legacy active-texture unit to 0 after a batch of binds.
 		/// </summary>
+		/// <remarks>
+		/// DSA binds (<c>glBindTextureUnit</c>) do not move the active unit, but legacy
+		/// <c>glActiveTexture</c>/<c>glBindTexture</c> callers mixed in with them do — diagnostic
+		/// read-backs, texture uploads and the per-face albedo binds all assume unit 0 is active.
+		/// Skipping the reset on the DSA path therefore left the active unit at whatever a
+		/// diagnostic loop last queried (15 for the sky dome), and every subsequent legacy bind
+		/// landed on that unit while the default shader sampled the fallback texture left on
+		/// unit 0, discarding the whole scene. Always reset; the call is a no-op when already 0.
+		/// </remarks>
 		public static void ResetActiveUnit()
 		{
-			if (!directStateAccess)
-			{
-				GL.ActiveTexture(TextureUnit.Texture0);
-			}
+			GL.ActiveTexture(TextureUnit.Texture0);
 		}
 
 		/// <summary>Sets a texture's compare mode without binding it on GL 4.5+.</summary>

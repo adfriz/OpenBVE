@@ -14,7 +14,12 @@ namespace LibRender2.Primitives
 		public string Text = "";
 		public bool Selected = false;
 
-		public float CornerRadius = 3f;
+		private float? cornerRadius;
+		/// <summary>Corner rounding from the theme palette unless set explicitly.</summary>
+		public float CornerRadius {
+			get => cornerRadius ?? GLTheme.PanelRadius;
+			set => cornerRadius = value;
+		}
 		public float BackgroundAlpha = 0.55f;
 		public float TextPadding = 4f;
 		public bool TruncateText = true;
