@@ -22,8 +22,8 @@ namespace OpenBve {
 		// GLUI review page: native GLUI implementation (no WinForms mirroring, no
 		// WinForms fallback), mirroring the GLUI start page hosting pattern.
 		// Conditions, rating and score-log values are read from the game log
-		// state populated by Interface.LoadLogs(); exports keep the native
-		// SaveFileDialog (dialogs are not page content).
+		// state populated by Interface.LoadLogs(); exports use the GL save
+		// picker (ShowGLSaveFilePicker).
 		private GLPageHost glReviewHost;
 		private OpenTK.GLControl glReviewControl => glReviewHost?.Control;
 		private NewRenderer glReviewRenderer => glReviewHost?.Renderer;
@@ -173,34 +173,30 @@ namespace OpenBve {
 		}
 
 		private void ExportGLScore() {
-			SaveFileDialog saveDialog = new SaveFileDialog {
-				OverwritePrompt = true,
-				Filter =
-					$"{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "textfiles"})}|*.txt|{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"})}|*.*"
-			};
-			if (saveDialog.ShowDialog() == DialogResult.OK) {
-				try {
-					Interface.ExportScore(saveDialog.FileName);
-				} catch (Exception ex) {
-					ShowGLMessageBox(ex.Message, Application.ProductName);
-				}
-			}
+			ShowGLSaveFilePicker(
+				Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "textfiles"}),
+				null, "*.txt", null, "txt", fileName => {
+					try {
+						Interface.ExportScore(fileName);
+					} catch (Exception ex) {
+						ShowGLMessageBox(ex.Message, Application.ProductName);
+					}
+				});
 		}
 
 		private void ExportGLBlackBox() {
-			SaveFileDialog saveDialog = new SaveFileDialog { OverwritePrompt = true };
-			if (glReviewPanel.BlackBoxFormatDropdown.SelectedIndex == 0) {
-				saveDialog.Filter = $"{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "csvfiles"})}|*.csv|{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"})}|*.*";
-			} else {
-				saveDialog.Filter = $"{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "textfiles"})}|*.txt|{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"})}|*.*";
-			}
-			if (saveDialog.ShowDialog() == DialogResult.OK) {
+			int formatIndex = glReviewPanel.BlackBoxFormatDropdown.SelectedIndex;
+			string filter = formatIndex == 0
+				? Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "csvfiles"})
+				: Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "textfiles"});
+			string extension = formatIndex == 0 ? "csv" : "txt";
+			ShowGLSaveFilePicker(filter, null, "*." + extension, null, extension, fileName => {
 				try {
-					Interface.ExportBlackBox(saveDialog.FileName, (Interface.BlackBoxFormat)glReviewPanel.BlackBoxFormatDropdown.SelectedIndex);
+					Interface.ExportBlackBox(fileName, (Interface.BlackBoxFormat)formatIndex);
 				} catch (Exception ex) {
 					ShowGLMessageBox(ex.Message, Application.ProductName);
 				}
-			}
+			});
 		}
 	}
 }

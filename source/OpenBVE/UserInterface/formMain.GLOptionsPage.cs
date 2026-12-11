@@ -256,12 +256,8 @@ namespace OpenBve {
 			panel.LoadingSwayCheck.OnCheckedChanged += (s, e) => { if (!glUpdatingOptions) Interface.CurrentOptions.LoadingSway = panel.LoadingSwayCheck.Checked; };
 		}
 
-		private static void BrowseGLDirectory(Action<string> onSelected) {
-			using (FolderBrowserDialog dialog = new FolderBrowserDialog()) {
-				if (dialog.ShowDialog() == DialogResult.OK) {
-					onSelected(dialog.SelectedPath);
-				}
-			}
+		private void BrowseGLDirectory(Action<string> onSelected) {
+			ShowGLFolderPicker(null, null, onSelected);
 		}
 
 		private void OnGLLanguageChanged() {

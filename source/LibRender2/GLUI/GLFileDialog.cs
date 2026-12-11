@@ -56,6 +56,9 @@ namespace LibRender2.Primitives
 
 		public GLFileDialogMode Mode { get; private set; }
 
+		/// <summary>The directory currently shown in the browser.</summary>
+		public string CurrentDirectory => browser.CurrentPath;
+
 		/// <summary>The filename field, exposed so a host can give it keyboard focus on open.</summary>
 		public GLTextField NameField => nameField;
 
@@ -90,9 +93,44 @@ namespace LibRender2.Primitives
 			IsVisible = false;
 			if (result == GLDialogResult.Ok)
 			{
-				FileName = Mode == GLFileDialogMode.SelectFolder ? (browser.CurrentPath ?? string.Empty) : nameField.Text;
+				if (Mode == GLFileDialogMode.SelectFolder)
+				{
+					FileName = browser.CurrentPath ?? string.Empty;
+				}
+				else
+				{
+					string entered = (nameField.Text ?? string.Empty).Trim();
+					if (entered.Length == 0)
+					{
+						FileName = browser.SelectedPath ?? string.Empty;
+					}
+					else if (System.IO.Path.IsPathRooted(entered))
+					{
+						FileName = entered;
+					}
+					else if (!string.IsNullOrEmpty(browser.CurrentPath))
+					{
+						FileName = Path.CombineFile(browser.CurrentPath, entered);
+					}
+					else
+					{
+						FileName = entered;
+					}
+				}
 			}
 			Result?.Invoke(this, new GLDialogResultEventArgs(result));
+		}
+
+		public override void KeyDown(OpenTK.Input.Key key)
+		{
+			if (!IsVisible) return;
+			if (key == OpenTK.Input.Key.Enter || key == OpenTK.Input.Key.KeypadEnter) {
+				Finish(GLDialogResult.Ok);
+			} else if (key == OpenTK.Input.Key.Escape) {
+				Finish(GLDialogResult.Cancel);
+			} else {
+				base.KeyDown(key);
+			}
 		}
 
 		public override void PerformLayout()

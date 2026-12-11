@@ -460,20 +460,17 @@ namespace OpenBve {
 		}
 
 		private void OnGLImportControls() {
-			OpenFileDialog dialog = new OpenFileDialog {
-				CheckFileExists = true,
-				Filter =
-					$"{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "controlsfiles"})}|*.controls|{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"})}|*.*"
-			};
-			if (dialog.ShowDialog() == DialogResult.OK) {
-				try {
-					Interface.LoadControls(dialog.FileName, out Interface.CurrentControls);
-					CancelGLGrab(restoreText: true);
-					RebuildGLControlsTable();
-				} catch (Exception ex) {
-					ShowGLMessageBox(ex.Message, Application.ProductName);
-				}
-			}
+			ShowGLOpenFilePicker(
+				Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "controlsfiles"}),
+				Program.FileSystem.GetDataFolder("Controls"), "*.controls", true, fileName => {
+					try {
+						Interface.LoadControls(fileName, out Interface.CurrentControls);
+						CancelGLGrab(restoreText: true);
+						RebuildGLControlsTable();
+					} catch (Exception ex) {
+						ShowGLMessageBox(ex.Message, Application.ProductName);
+					}
+				});
 		}
 
 		private void OnGLResetControls() {
@@ -487,18 +484,15 @@ namespace OpenBve {
 		}
 
 		private void OnGLExportControls() {
-			SaveFileDialog dialog = new SaveFileDialog {
-				OverwritePrompt = true,
-				Filter =
-					$"{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "controlsfiles"})}|*.controls|{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"})}|*.*"
-			};
-			if (dialog.ShowDialog() == DialogResult.OK) {
-				try {
-					Interface.SaveControls(dialog.FileName, Interface.CurrentControls);
-				} catch (Exception ex) {
-					ShowGLMessageBox(ex.Message, Application.ProductName);
-				}
-			}
+			ShowGLSaveFilePicker(
+				Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "controlsfiles"}),
+				Program.FileSystem.GetDataFolder("Controls"), "*.controls", null, "controls", fileName => {
+					try {
+						Interface.SaveControls(fileName, Interface.CurrentControls);
+					} catch (Exception ex) {
+						ShowGLMessageBox(ex.Message, Application.ProductName);
+					}
+				});
 		}
 
 		// ===== grab (keyboard + joystick assignment capture) =====

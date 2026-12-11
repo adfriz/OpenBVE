@@ -308,16 +308,12 @@ namespace OpenBve {
 
 		private void BrowseGLImageExport(GLImageViewerPanel panel) {
 			bool jpg = panel.IsJpegFormat;
-			using (SaveFileDialog dialog = new SaveFileDialog()) {
-				dialog.Title = @"Export Image";
-				dialog.InitialDirectory = System.IO.Path.GetDirectoryName(panel.PathText);
-				dialog.FileName = System.IO.Path.GetFileName(panel.PathText);
-				dialog.Filter = jpg ? "JPEG Image (*.jpg)|*.jpg" : "PNG Image (*.png)|*.png";
-				dialog.DefaultExt = jpg ? "jpg" : "png";
-				if (dialog.ShowDialog() == DialogResult.OK) {
-					panel.PathText = dialog.FileName;
-				}
-			}
+			ShowGLSaveFilePicker(@"Export Image",
+				System.IO.Path.GetDirectoryName(panel.PathText),
+				jpg ? "*.jpg" : "*.png",
+				System.IO.Path.GetFileName(panel.PathText),
+				jpg ? "jpg" : "png",
+				picked => panel.PathText = picked);
 		}
 
 		private void ExportGLImage(GLImageViewerPanel panel, GLImageExportEventArgs args, bool isMap) {
@@ -409,6 +405,90 @@ namespace OpenBve {
 			dialog.Show(title,
 				GLDialogText("packages", "list_minimum"), currentVersion,
 				GLDialogText("packages", "list_maximum"), currentVersion);
+			host.Invalidate();
+		}
+
+		// ===== file/folder pickers (GL replacement for the WinForms dialogs) =====
+
+		private string glLastPickerDirectory;
+
+		private static string ResolveGLPickerDirectory(string preferred) {
+			if (!string.IsNullOrEmpty(preferred) && Directory.Exists(preferred)) {
+				return preferred;
+			}
+			string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+			if (!string.IsNullOrEmpty(documents) && Directory.Exists(documents)) {
+				return documents;
+			}
+			string desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+			if (!string.IsNullOrEmpty(desktop) && Directory.Exists(desktop)) {
+				return desktop;
+			}
+			return preferred;
+		}
+
+		private void RememberGLPickerDirectory(string picked, GLFileDialogMode mode) {
+			glLastPickerDirectory = mode == GLFileDialogMode.SelectFolder
+				? picked
+				: System.IO.Path.GetDirectoryName(picked);
+		}
+
+		private void ShowGLOpenFilePicker(string title, string initialDirectory, string filter, bool requireExistingFile, Action<string> onPicked) {
+			ShowGLFilePicker(GLFileDialogMode.OpenFile, title, initialDirectory, filter, null, null, requireExistingFile, false, onPicked);
+		}
+
+		private void ShowGLSaveFilePicker(string title, string initialDirectory, string filter, string suggestedFileName, string defaultExtension, Action<string> onPicked) {
+			ShowGLFilePicker(GLFileDialogMode.SaveFile, title, initialDirectory, filter, suggestedFileName, defaultExtension, false, true, onPicked);
+		}
+
+		private void ShowGLFolderPicker(string title, string initialDirectory, Action<string> onPicked) {
+			ShowGLFilePicker(GLFileDialogMode.SelectFolder, title, initialDirectory, null, null, null, false, false, onPicked);
+		}
+
+		private void ShowGLFilePicker(GLFileDialogMode mode, string title, string initialDirectory, string filter, string suggestedFileName, string defaultExtension, bool requireExistingFile, bool promptOverwrite, Action<string> onPicked) {
+			GLPageHost host = CurrentGLHost();
+			if (host == null || !host.Ready) {
+				return;
+			}
+			if (string.IsNullOrEmpty(title)) {
+				title = mode == GLFileDialogMode.SaveFile ? "Save" : mode == GLFileDialogMode.SelectFolder ? "Select Folder" : "Open";
+			}
+			GLFileDialog dialog = new GLFileDialog(host.Renderer);
+			dialog.Result += (sender, e) => {
+				host.HideOverlay(dialog);
+				if (e.Result != GLDialogResult.Ok) {
+					return;
+				}
+				string picked = dialog.FileName;
+				if (string.IsNullOrEmpty(picked)) {
+					return;
+				}
+				if (mode == GLFileDialogMode.SaveFile && !string.IsNullOrEmpty(defaultExtension) && string.IsNullOrEmpty(System.IO.Path.GetExtension(picked))) {
+					picked = System.IO.Path.ChangeExtension(picked, defaultExtension);
+				}
+				if (mode == GLFileDialogMode.OpenFile && requireExistingFile && !File.Exists(picked)) {
+					ShowGLMessageBox(GLDialogText("errors", "filesystem_invalid") + Environment.NewLine + Environment.NewLine + picked, Application.ProductName);
+					return;
+				}
+				if (mode == GLFileDialogMode.SaveFile && promptOverwrite && File.Exists(picked)) {
+					string existing = picked;
+					ShowGLMessageBox($"{existing} already exists. Overwrite?", title, GLDialogButtons.YesNo, result => {
+						if (result == GLDialogResult.Yes) {
+							RememberGLPickerDirectory(existing, mode);
+							onPicked?.Invoke(existing);
+						}
+					});
+					return;
+				}
+				RememberGLPickerDirectory(picked, mode);
+				onPicked?.Invoke(picked);
+			};
+			host.ShowOverlay(dialog);
+			dialog.Show(ResolveGLPickerDirectory(initialDirectory ?? glLastPickerDirectory), title, mode, filter);
+			if (!string.IsNullOrEmpty(suggestedFileName)) {
+				dialog.NameField.Text = suggestedFileName;
+			}
+			GLControl.FocusedControl = dialog.NameField;
 			host.Invalidate();
 		}
 	}

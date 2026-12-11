@@ -42,7 +42,6 @@ namespace OpenBve {
 		private bool glPackagesReady => glPackagesHost != null && glPackagesHost.Ready;
 		private bool glUpdatingPackages;
 		private readonly Dictionary<GLTableView, bool> glTableColumnsSet = new Dictionary<GLTableView, bool>();
-		private OpenFileDialog openPackageFileDialog;
 		private string glPackageWebsite;
 
 		private PackageOperation currentOperation = PackageOperation.None;
@@ -128,8 +127,6 @@ namespace OpenBve {
 			glPackagesPanel = GLUI.PackagesPanel(renderer, panelPackages.Width, panelPackages.Height);
 			GLPackagesPanel panel = glPackagesPanel;
 			glPackagesRoot.Children.Add(panel);
-
-			openPackageFileDialog = new OpenFileDialog();
 
 			panel.PackagesTable.SelectionChanged += (s, e) => OnGLPackagesSelectionChanged();
 			panel.TypeDropdown.SelectionChanged += (s, e) => OnGLPackageTypeChanged();
@@ -499,14 +496,14 @@ namespace OpenBve {
 		}
 
 		private void OnGLSelectPackageClicked() {
-			if (openPackageFileDialog.ShowDialog() == DialogResult.OK) {
-				currentPackage = Manipulation.ReadPackage(openPackageFileDialog.FileName);
+			ShowGLOpenFilePicker(null, null, null, false, fileName => {
+				currentPackage = Manipulation.ReadPackage(fileName);
 				if (currentPackage != null) {
 					ShowPackageToInstall();
 				} else {
 					ShowGLMessageBox(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "install_invalid"}));
 				}
-			}
+			});
 		}
 
 		private void ShowPackageToInstall() {
@@ -558,14 +555,14 @@ namespace OpenBve {
 
 		private void OnGLPackageImageClicked() {
 			if (currentOperation != PackageOperation.Creating) return;
-			if (openPackageFileDialog.ShowDialog() == DialogResult.OK) {
-				ImageFile = openPackageFileDialog.FileName;
+			ShowGLOpenFilePicker(null, null, "*.png;*.jpg;*.jpeg;*.bmp;*.gif", false, fileName => {
+				ImageFile = fileName;
 				try {
 					glPackagesPanel.PackageImage.Texture = glPackagesHost.GetTexture(ImageExtensions.FromFile(ImageFile));
 				} catch {
 					ImageFile = null;
 				}
-			}
+			});
 		}
 
 		private void OnGLInstallNextClicked() {
@@ -1272,67 +1269,37 @@ namespace OpenBve {
 		}
 
 		private void OnGLAddPackageItemsClicked() {
-			GLPackagesPanel panel = glPackagesPanel;
-			if (!TryBrowseGLFolder(out string folderDisplay)) {
-				return;
-			}
-			string folder = Directory.GetParent(folderDisplay)?.ToString();
-			string[] files = Directory.GetFiles(folderDisplay, "*.*", SearchOption.AllDirectories);
-			if (files.Length == 0 || folder == null) {
-				return;
-			}
-			panel.FilesToPackageBox.Text += folderDisplay + Environment.NewLine;
-			List<PackageFile> tempList = new List<PackageFile>();
-			for (int i = 0; i < files.Length; i++) {
-				tempList.Add(new PackageFile {
-					absolutePath = files[i],
-					relativePath = files[i].Replace(folder, "")
-				});
-			}
-			if (filesToPackage == null) {
-				filesToPackage = new List<PackageFile>();
-			}
-			filesToPackage.AddRange(DatabaseFunctions.FindFileLocations(tempList));
-			glPackagesControl?.Invalidate();
-		}
-
-		/// <summary>Shows the platform folder picker (fancy dialog on Windows, plain browser elsewhere).</summary>
-		private bool TryBrowseGLFolder(out string folderDisplay) {
-			folderDisplay = null;
-			if (OpenTK.Configuration.RunningOnMacOS || OpenTK.Configuration.RunningOnLinux) {
-				// Mono doesn't like the fancy folder selector; use the plain browser there.
-				FolderBrowserDialog monoDialog = new FolderBrowserDialog();
-				monoDialog.RootFolder = Environment.SpecialFolder.MyComputer;
-				if (lastSelectedFolder != null) monoDialog.SelectedPath = lastSelectedFolder;
-				if (monoDialog.ShowDialog() != DialogResult.OK) {
-					return false;
+			ShowGLFolderPicker(null, lastSelectedFolder, folderDisplay => {
+				lastSelectedFolder = folderDisplay;
+				GLPackagesPanel panel = glPackagesPanel;
+				string folder = Directory.GetParent(folderDisplay)?.ToString();
+				string[] files = Directory.GetFiles(folderDisplay, "*.*", SearchOption.AllDirectories);
+				if (files.Length == 0 || folder == null) {
+					return;
 				}
-				folderDisplay = monoDialog.SelectedPath;
-			} else {
-				FolderSelectDialog dialog = new FolderSelectDialog();
-				if (lastSelectedFolder != null) dialog.InitialDirectory = lastSelectedFolder;
-				if (!dialog.Show(Handle)) {
-					return false;
+				panel.FilesToPackageBox.Text += folderDisplay + Environment.NewLine;
+				List<PackageFile> tempList = new List<PackageFile>();
+				for (int i = 0; i < files.Length; i++) {
+					tempList.Add(new PackageFile {
+						absolutePath = files[i],
+						relativePath = files[i].Replace(folder, "")
+					});
 				}
-				folderDisplay = dialog.FileName;
-			}
-			lastSelectedFolder = folderDisplay;
-			return true;
+				if (filesToPackage == null) {
+					filesToPackage = new List<PackageFile>();
+				}
+				filesToPackage.AddRange(DatabaseFunctions.FindFileLocations(tempList));
+				glPackagesControl?.Invalidate();
+			});
 		}
 
 		private void OnGLSaveFileNameClicked() {
-			SaveFileDialog saveDialog = new SaveFileDialog {
-				Title = GLPackagesText("packages", "creation_save"),
-				CheckPathExists = true,
-				DefaultExt = "zip",
-				Filter = @"ZIP files (*.zip)|*.zip|All files (*.*)|*.*",
-				FilterIndex = 2,
-				RestoreDirectory = true
-			};
-			if (saveDialog.ShowDialog() == DialogResult.OK) {
-				currentPackage.FileName = saveDialog.FileName;
-				glPackagesPanel.FileNameField.Text = saveDialog.FileName;
-			}
+			string existingName = string.IsNullOrEmpty(currentPackage?.FileName) ? null : System.IO.Path.GetFileName(currentPackage.FileName);
+			string initialDirectory = string.IsNullOrEmpty(currentPackage?.FileName) ? null : System.IO.Path.GetDirectoryName(currentPackage.FileName);
+			ShowGLSaveFilePicker(GLPackagesText("packages", "creation_save"), initialDirectory, "*.zip;*.*", existingName, "zip", fileName => {
+				currentPackage.FileName = fileName;
+				glPackagesPanel.FileNameField.Text = fileName;
+			});
 		}
 
 		private void ResetInstallerPanels() {
