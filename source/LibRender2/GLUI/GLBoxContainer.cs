@@ -28,12 +28,22 @@ namespace LibRender2.Primitives
                 ShrinkEnd
         }
 
+        /// <summary>How a box container aligns the whole child block on the main axis when no child expands (Godot BoxContainer.alignment).</summary>
+        public enum GLBoxAlignment
+        {
+                Begin,
+                Center,
+                End
+        }
+
         public class GLBoxContainer : GLContainer
         {
                 public BoxDirection Direction = BoxDirection.Vertical;
                 public float Spacing = 4f;
                 /// <summary>Padding applied to all sides of the container before laying out children</summary>
                 public float Padding = 0f;
+                /// <summary>Main-axis alignment of the child block when no expanding child absorbs the spare space.</summary>
+                public GLBoxAlignment Alignment = GLBoxAlignment.Begin;
 
                 /// <summary>Whether to draw a background (and hover/focus highlight) behind the children</summary>
                 public bool DrawBackground = false;
@@ -51,7 +61,55 @@ namespace LibRender2.Primitives
                         IsVisible = true;
                 }
 
-                /// <summary>Positions children along the container's layout direction and recurses into them</summary>
+                private static bool HasFlag(GLSizeFlags flags, GLSizeFlags flag) => (flags & flag) != 0;
+
+                private bool MainExpand(GLControl child)
+                {
+                        GLSizeFlags flags = Direction == BoxDirection.Horizontal ? child.SizeFlagsHorizontal : child.SizeFlagsVertical;
+                        return HasFlag(flags, GLSizeFlags.Expand);
+                }
+
+                /// <summary>Main-axis base size: the bound minimum size, or 0 for an expanding child without one (legacy MinSize base).</summary>
+                private double MainBase(GLControl child, bool expand)
+                {
+                        bool horizontal = Direction == BoxDirection.Horizontal;
+                        double bound = horizontal ? child.GetBoundMinimumSize().X : child.GetBoundMinimumSize().Y;
+                        if (expand) return bound;
+                        double own = horizontal ? child.Size.X : child.Size.Y;
+                        return System.Math.Max(own, bound);
+                }
+
+                /// <summary>Cross-axis minimum size used by GetMinimumSize(): bound minimum, falling back to the child's own size.</summary>
+                private double CrossMinimum(GLControl child)
+                {
+                        bool horizontal = Direction == BoxDirection.Horizontal;
+                        double bound = horizontal ? child.GetBoundMinimumSize().Y : child.GetBoundMinimumSize().X;
+                        if (bound > 0.0) return bound;
+                        return horizontal ? child.Size.Y : child.Size.X;
+                }
+
+                /// <summary>Godot BoxContainer minimum size: main axis sums child minimums (+spacing/padding), cross axis takes the largest child minimum.</summary>
+                public override Vector2 GetMinimumSize()
+                {
+                        bool horizontal = Direction == BoxDirection.Horizontal;
+                        double main = Padding * 2.0;
+                        double cross = Padding * 2.0;
+                        int visible = 0;
+                        for (int i = 0; i < Children.Count; i++)
+                        {
+                                GLControl child = Children[i];
+                                if (child == null || !child.IsVisible) continue;
+                                bool expand = MainExpand(child);
+                                double childMain = expand ? MainBase(child, true) : MainBase(child, false);
+                                main += childMain + (visible > 0 ? Spacing : 0.0);
+                                double childCross = CrossMinimum(child);
+                                if (childCross + Padding * 2.0 > cross) cross = childCross + Padding * 2.0;
+                                visible++;
+                        }
+                        return horizontal ? new Vector2((float)main, (float)cross) : new Vector2((float)cross, (float)main);
+                }
+
+                /// <summary>Positions children along the container's layout direction and recurses into them (Godot BoxContainer sort).</summary>
                 public override void PerformLayout()
                 {
                         bool horizontal = Direction == BoxDirection.Horizontal;
@@ -69,64 +127,98 @@ namespace LibRender2.Primitives
                         for (int i = 0; i < visible.Count; i++)
                         {
                                 GLControl child = visible[i];
-                                bool expand = horizontal ? child.SizeFlagHorizontal == GLSizeFlag.Expand : child.SizeFlagVertical == GLSizeFlag.Expand;
+                                bool expand = MainExpand(child);
                                 if (expand)
                                 {
                                         ratioTotal += System.Math.Max(0.0, child.StretchRatio);
-                                        fixedMain += horizontal ? child.MinSize.X : child.MinSize.Y;
+                                        fixedMain += MainBase(child, true);
                                 }
                                 else
                                 {
-                                        fixedMain += horizontal ? child.Size.X : child.Size.Y;
+                                        fixedMain += MainBase(child, false);
                                 }
                         }
                         double extra = innerMain - fixedMain;
 
                         double offset = Padding;
+                        if (extra > 0.0 && ratioTotal <= 0.0)
+                        {
+                                if (Alignment == GLBoxAlignment.Center) offset += extra * 0.5;
+                                else if (Alignment == GLBoxAlignment.End) offset += extra;
+                        }
+
                         for (int i = 0; i < visible.Count; i++)
                         {
                                 GLControl child = visible[i];
-                                bool expand = horizontal ? child.SizeFlagHorizontal == GLSizeFlag.Expand : child.SizeFlagVertical == GLSizeFlag.Expand;
-                                double main = expand ? (horizontal ? child.MinSize.X : child.MinSize.Y) : (horizontal ? child.Size.X : child.Size.Y);
+                                GLSizeFlags mainFlags = horizontal ? child.SizeFlagsHorizontal : child.SizeFlagsVertical;
+                                bool expand = HasFlag(mainFlags, GLSizeFlags.Expand);
+                                double baseMain = MainBase(child, expand);
+                                double allocation = baseMain;
                                 if (expand && ratioTotal > 0.0 && extra > 0.0)
                                 {
-                                        main += extra * System.Math.Max(0.0, child.StretchRatio) / ratioTotal;
+                                        allocation += extra * System.Math.Max(0.0, child.StretchRatio) / ratioTotal;
                                 }
-                                main = System.Math.Max(0.0, main);
+                                allocation = System.Math.Max(0.0, allocation);
 
-                                GLSizeFlag crossFlag = horizontal ? child.SizeFlagVertical : child.SizeFlagHorizontal;
-                                double cross = horizontal ? child.Size.Y : child.Size.X;
-                                double crossStart = Padding;
-                                if (crossFlag == GLSizeFlag.Fill)
+                                double main;
+                                double mainOffset = 0.0;
+                                if (!expand || HasFlag(mainFlags, GLSizeFlags.Fill))
                                 {
-                                        cross = innerCross;
+                                        main = allocation;
                                 }
                                 else
                                 {
-                                        switch (crossFlag)
-                                        {
-                                                case GLSizeFlag.ShrinkCenter:
-                                                        crossStart += (innerCross - cross) / 2.0;
-                                                        break;
-                                                case GLSizeFlag.ShrinkEnd:
-                                                        crossStart += innerCross - cross;
-                                                        break;
-                                        }
+                                        // Expand without Fill: the allocation grows but the rect keeps the base
+                                        // size, aligned by the shrink flags (Godot behaviour).
+                                        main = baseMain;
+                                        if (HasFlag(mainFlags, GLSizeFlags.ShrinkCenter)) mainOffset = (allocation - main) * 0.5;
+                                        else if (HasFlag(mainFlags, GLSizeFlags.ShrinkEnd)) mainOffset = allocation - main;
+                                }
+                                main = System.Math.Max(0.0, main);
+
+                                GLSizeFlags crossFlags = horizontal ? child.SizeFlagsVertical : child.SizeFlagsHorizontal;
+                                double crossBound = horizontal ? child.GetBoundMinimumSize().Y : child.GetBoundMinimumSize().X;
+                                double cross = horizontal ? child.Size.Y : child.Size.X;
+                                if (crossBound > cross) cross = crossBound;
+                                double crossStart = Padding;
+                                if (HasFlag(crossFlags, GLSizeFlags.Fill))
+                                {
+                                        cross = innerCross;
+                                }
+                                else if (HasFlag(crossFlags, GLSizeFlags.ShrinkCenter))
+                                {
+                                        crossStart += (innerCross - cross) * 0.5;
+                                }
+                                else if (HasFlag(crossFlags, GLSizeFlags.ShrinkEnd))
+                                {
+                                        crossStart += innerCross - cross;
                                 }
                                 cross = System.Math.Max(0.0, cross);
+                                if (crossStart < Padding) crossStart = Padding;
 
                                 if (horizontal)
                                 {
                                         child.Size = new Vector2(main, cross);
-                                        child.Location = new Vector2(Location.X + offset, Location.Y + crossStart);
+                                        child.Location = new Vector2(Location.X + offset + mainOffset, Location.Y + crossStart);
                                 }
                                 else
                                 {
                                         child.Size = new Vector2(cross, main);
-                                        child.Location = new Vector2(Location.X + crossStart, Location.Y + offset);
+                                        child.Location = new Vector2(Location.X + crossStart, Location.Y + offset + mainOffset);
                                 }
-                                offset += main + Spacing;
+                                offset += allocation + Spacing;
                                 child.PerformLayout();
+                        }
+                        ClearLayoutDirty();
+                }
+
+                /// <summary>Natural width from the box minimum size, falling back to the current size when no child defines one.</summary>
+                public override float DesiredWidth
+                {
+                        get
+                        {
+                                float w = (float)GetMinimumSize().X;
+                                return w > 0f ? w : (float)Size.X;
                         }
                 }
 
@@ -135,17 +227,8 @@ namespace LibRender2.Primitives
                 {
                         get
                         {
-                                double result = Padding * 2.0;
-                                bool horizontal = Direction == BoxDirection.Horizontal;
-                                int visible = 0;
-                                for (int i = 0; i < Children.Count; i++)
-                                {
-                                        if (!Children[i].IsVisible) continue;
-                                        float childH = Children[i].DesiredHeight;
-                                        result = horizontal ? System.Math.Max(result, Padding * 2.0 + childH) : result + childH + (visible > 0 ? Spacing : 0.0);
-                                        visible++;
-                                }
-                                return (float)result;
+                                float h = (float)GetMinimumSize().Y;
+                                return h > 0f ? h : (float)Size.Y;
                         }
                 }
 

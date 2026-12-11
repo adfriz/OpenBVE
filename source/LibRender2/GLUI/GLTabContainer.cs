@@ -59,15 +59,42 @@ namespace LibRender2.Primitives
                         ClipChildren = true;
                 }
 
+                /// <summary>Fired when the current tab changes (Godot tab_changed signal).</summary>
+                public EventHandler TabChanged;
+
                 public void AddTab(string title, GLControl content)
                 {
                         TabTitles.Add(title);
                         TabContents.Add(content);
-                        Children.Add(content);
+                        if (content != null) AddChild(content);
+                        QueueSort();
+                }
+
+                /// <summary>Godot TabContainer minimum size: largest tab content minimum plus the header height.</summary>
+                public override Vector2 GetMinimumSize()
+                {
+                        double width = 0.0, height = 0.0;
+                        for (int i = 0; i < TabContents.Count; i++)
+                        {
+                                GLControl content = TabContents[i];
+                                if (content == null) continue;
+                                Vector2 min = content.GetEffectiveMinimumSize();
+                                if (min.X > width) width = min.X;
+                                if (min.Y > height) height = min.Y;
+                        }
+                        float headerH = ShowTabHeader ? TabHeaderHeight + (ShowBackButton ? BackRowHeight + BackGap : 0f) : 0f;
+                        return new Vector2((float)width, (float)(height + headerH));
                 }
 
                 /// <summary>The content control for the currently selected tab, if any</summary>
                 public GLControl SelectedContent => SelectedTab >= 0 && SelectedTab < TabContents.Count ? TabContents[SelectedTab] : null;
+
+                /// <summary>Godot current_tab alias for SelectedTab.</summary>
+                public int CurrentTab
+                {
+                        get => SelectedTab;
+                        set => SelectTab(value);
+                }
 
                 private float HeaderY => (float)(Location.Y + (ShowBackButton ? BackRowHeight + BackGap : 0f));
                 private Vector2 ContentLocation => new Vector2(Location.X, HeaderY + TabHeaderHeight);
@@ -212,8 +239,11 @@ namespace LibRender2.Primitives
                 public void SelectTab(int index)
                 {
                         if (index < 0 || index >= TabTitles.Count) return;
+                        bool changed = SelectedTab != index;
                         SelectedTab = index;
+                        QueueSort();
                         PerformLayout();
+                        if (changed) TabChanged?.Invoke(this, EventArgs.Empty);
                 }
 
                 public override void MouseMove(int x, int y)

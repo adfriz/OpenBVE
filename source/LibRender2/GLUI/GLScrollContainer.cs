@@ -80,6 +80,24 @@ namespace LibRender2.Primitives
                         ClipChildren = true;
                 }
 
+                /// <summary>Minimum size of the scrollable content: widest child by total stacked height (single-child Godot usage is the common case).</summary>
+                public override Vector2 GetMinimumSize()
+                {
+                        double width = Padding * 2.0;
+                        double height = Padding * 2.0;
+                        int visible = 0;
+                        for (int i = 0; i < Children.Count; i++)
+                        {
+                                GLControl child = Children[i];
+                                if (child == null || !child.IsVisible) continue;
+                                Vector2 min = child.GetEffectiveMinimumSize();
+                                if (min.X + Padding * 2.0 > width) width = min.X + Padding * 2.0;
+                                height += min.Y + (visible > 0 ? Spacing : 0.0);
+                                visible++;
+                        }
+                        return new Vector2((float)width, (float)height);
+                }
+
                 /// <summary>The top of the scrollable viewport</summary>
                 public double ViewportTop => Location.Y + Padding;
                 /// <summary>The height of the scrollable viewport</summary>

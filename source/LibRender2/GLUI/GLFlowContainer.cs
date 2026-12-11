@@ -19,6 +19,27 @@ namespace LibRender2.Primitives
 			IsVisible = true;
 		}
 
+		/// <summary>Godot FlowContainer minimum size: the flow axis fits the largest child (everything wraps), the cross axis fits one line/column of children.</summary>
+		public override Vector2 GetMinimumSize()
+		{
+			bool horizontal = Direction == BoxDirection.Horizontal;
+			double main = Padding * 2.0;
+			double cross = Padding * 2.0;
+			bool any = false;
+			for (int i = 0; i < Children.Count; i++)
+			{
+				GLControl child = Children[i];
+				if (child == null || !child.IsVisible) continue;
+				Vector2 min = child.GetEffectiveMinimumSize();
+				double childMain = horizontal ? min.X : min.Y;
+				double childCross = horizontal ? min.Y : min.X;
+				if (childMain + Padding * 2.0 > main) main = childMain + Padding * 2.0;
+				cross += childCross + (any ? Spacing : 0.0);
+				any = true;
+			}
+			return horizontal ? new Vector2((float)main, (float)cross) : new Vector2((float)cross, (float)main);
+		}
+
 		public override void PerformLayout()
 		{
 			var visible = new List<GLControl>();
@@ -47,12 +68,18 @@ namespace LibRender2.Primitives
 			for (int i = 0; i < visible.Count; i++)
 			{
 				GLControl child = visible[i];
-				double ownMain = Direction == BoxDirection.Horizontal ? child.Size.X : child.Size.Y;
-				double ownCross = Direction == BoxDirection.Horizontal ? child.Size.Y : child.Size.X;
-				double baseMain = Direction == BoxDirection.Horizontal ? child.MinSize.X : child.MinSize.Y;
-				double baseCross = Direction == BoxDirection.Horizontal ? child.MinSize.Y : child.MinSize.X;
-				double mainSize = ownMain > 0.0 ? ownMain : baseMain;
-				double crossSize = ownCross > 0.0 ? ownCross : baseCross;
+				// Godot flow children take their minimum size; an explicitly set larger Size wins (legacy bridge).
+				Vector2 effMin = child.GetEffectiveMinimumSize();
+				double mainSize = Direction == BoxDirection.Horizontal ? System.Math.Max(child.Size.X, effMin.X) : System.Math.Max(child.Size.Y, effMin.Y);
+				double crossSize = Direction == BoxDirection.Horizontal ? System.Math.Max(child.Size.Y, effMin.Y) : System.Math.Max(child.Size.X, effMin.X);
+				if (Direction == BoxDirection.Horizontal)
+				{
+					child.Size = new Vector2((float)mainSize, (float)crossSize);
+				}
+				else
+				{
+					child.Size = new Vector2((float)crossSize, (float)mainSize);
+				}
 
 				if (main > mainStart && main + mainSize > mainLimit)
 				{
@@ -73,6 +100,7 @@ namespace LibRender2.Primitives
 				if (crossSize > lineCross) lineCross = crossSize;
 				child.PerformLayout();
 			}
+			ClearLayoutDirty();
 		}
 	}
 

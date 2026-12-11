@@ -40,6 +40,18 @@ namespace LibRender2.Primitives
 			Children.Add(Panel2);
 		}
 
+		/// <summary>Godot SplitContainer minimum size: pane minimums plus the divider on the split axis.</summary>
+		public override Vector2 GetMinimumSize()
+		{
+			Vector2 first = Panel1 != null ? Panel1.GetEffectiveMinimumSize() : new Vector2(0f, 0f);
+			Vector2 second = Panel2 != null ? Panel2.GetEffectiveMinimumSize() : new Vector2(0f, 0f);
+			if (Orientation == GLSplitOrientation.Vertical)
+			{
+				return new Vector2((float)(first.X + second.X + DividerThickness), (float)System.Math.Max(first.Y, second.Y));
+			}
+			return new Vector2((float)System.Math.Max(first.X, second.X), (float)(first.Y + second.Y + DividerThickness));
+		}
+
 		private float DividerExtent => Orientation == GLSplitOrientation.Vertical ? (float)Size.X : (float)Size.Y;
 
 		private float DividerOffset => (float)(DividerExtent * SplitPosition);
@@ -148,6 +160,24 @@ namespace LibRender2.Primitives
 			else if (key == Key.Right || key == Key.Down) SplitPosition = System.Math.Min(1.0, SplitPosition + step);
 			else return;
 			PerformLayout();
+		}
+	}
+
+	/// <summary>Horizontal split container: vertical divider, left and right panes (Godot HSplitContainer).</summary>
+	public class GLHSplitContainer : GLSplitContainer
+	{
+		public GLHSplitContainer(BaseRenderer renderer) : base(renderer)
+		{
+			Orientation = GLSplitOrientation.Vertical;
+		}
+	}
+
+	/// <summary>Vertical split container: horizontal divider, top and bottom panes (Godot VSplitContainer).</summary>
+	public class GLVSplitContainer : GLSplitContainer
+	{
+		public GLVSplitContainer(BaseRenderer renderer) : base(renderer)
+		{
+			Orientation = GLSplitOrientation.Horizontal;
 		}
 	}
 }

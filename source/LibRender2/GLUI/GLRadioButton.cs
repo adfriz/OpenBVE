@@ -25,6 +25,13 @@ namespace LibRender2.Primitives
 			All.Add(this);
 		}
 
+		/// <summary>Godot RadioButton minimum size: circle, gap and label text.</summary>
+		public override Vector2 GetMinimumSize()
+		{
+			if (Renderer == null) return new Vector2(CircleSize + 14f, CircleSize + 8f);
+			return new Vector2(CircleSize + 6f + (float)Renderer.Fonts.NormalFont.MeasureString(Text ?? string.Empty).X + 8f, CircleSize + 8f);
+		}
+
 		public void Select()
 		{
 			if (Checked) return;

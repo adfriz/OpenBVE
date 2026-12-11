@@ -50,6 +50,15 @@ namespace LibRender2.Primitives
                         BackgroundColor = new Color128(0.1f, 0.1f, 0.1f, 1f);
                 }
 
+                /// <summary>Godot minimum size: track plus label text wide, track tall.</summary>
+                public override Vector2 GetMinimumSize()
+                {
+                        float w = string.IsNullOrEmpty(Text) || Renderer == null
+                                ? TrackWidth + 8f
+                                : TrackWidth + 8f + (float)Renderer.Fonts.NormalFont.MeasureString(Text).X;
+                        return new Vector2(w, System.Math.Max(TrackHeight, 24.0));
+                }
+
                 /// <summary>The toggle needs its 36px right-aligned track, plus any label text</summary>
                 public override float DesiredWidth => string.IsNullOrEmpty(Text)
                         ? TrackWidth + 8f

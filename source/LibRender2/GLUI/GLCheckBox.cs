@@ -40,6 +40,13 @@ namespace LibRender2.Primitives
 			set => SetStyleColor(GLStyleKey.CheckBoxText, value);
 		}
 
+		/// <summary>Godot CheckBox minimum size: box, gap and label text (same metrics as AutoSize()).</summary>
+		public override Vector2 GetMinimumSize()
+		{
+			if (Renderer == null) return new Vector2(BoxSize + 14f, BoxSize + 8f);
+			return new Vector2(BoxSize + 6f + (float)Renderer.Fonts.NormalFont.MeasureString(Text ?? string.Empty).X + 8f, BoxSize + 8f);
+		}
+
 		/// <summary>Sets a width that fits the label without clipping.</summary>
 		public void AutoSize()
 		{

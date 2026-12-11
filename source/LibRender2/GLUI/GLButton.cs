@@ -112,6 +112,15 @@ namespace LibRender2.Primitives
                         Size = new Vector2(100, 28);
                 }
 
+                /// <summary>Godot Button minimum size: label text plus style padding (same metrics as AutoSize()).</summary>
+                public override Vector2 GetMinimumSize()
+                {
+                        if (Font == null && Renderer == null) return new Vector2(24.0, 28.0);
+                        OpenGlFont font = Font ?? Renderer.Fonts.NormalFont;
+                        Vector2 textSize = font.MeasureString(Text ?? string.Empty);
+                        return new Vector2((float)textSize.X + 24f, (float)System.Math.Max(28.0, textSize.Y + 12.0));
+                }
+
                 /// <summary>Sizes the button to fit its label (text width plus padding).</summary>
                 public void AutoSize()
                 {

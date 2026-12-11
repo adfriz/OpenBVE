@@ -62,6 +62,14 @@ namespace LibRender2.Primitives
                         Renderer.OpenGlString.Draw(Font, toDraw, new Vector2(Location.X, textY), Alignment, TextColor);
                 }
 
+                /// <summary>Godot Label minimum size: measured text (stable line height for empty text) plus padding.</summary>
+                public override Vector2 GetMinimumSize()
+                {
+                        if (Font == null) return new Vector2(0.0, 0.0);
+                        string sample = string.IsNullOrEmpty(Text) ? "Hg" : Text;
+                        return new Vector2(GLTextUtils.MeasureWidth(Font, Text) + 10f, GLTextUtils.MeasureHeight(Font, sample) + 2f);
+                }
+
                 /// <summary>Measures the text and updates Size to fit</summary>
                 public void AutoSize()
                 {

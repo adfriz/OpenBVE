@@ -116,6 +116,13 @@ namespace LibRender2.Primitives
 			return !string.IsNullOrEmpty(key) && colors.ContainsKey(key);
 		}
 
+		/// <summary>Removes a local colour entry (inherited entries still apply).</summary>
+		public GLStyle Remove(string key)
+		{
+			if (!string.IsNullOrEmpty(key)) colors.Remove(key);
+			return this;
+		}
+
 		public bool TryGet(string key, out Color128 color)
 		{
 			if (!string.IsNullOrEmpty(key) && colors.TryGetValue(key, out color)) return true;

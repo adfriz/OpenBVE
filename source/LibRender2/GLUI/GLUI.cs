@@ -19,20 +19,20 @@ namespace LibRender2.Primitives
 		public static GLVBoxContainer Column(BaseRenderer renderer, float spacing = 4f)
 			=> new GLVBoxContainer(renderer) { Spacing = spacing };
 
-		/// <summary>Lets a child of a horizontal box take a share of the spare width.</summary>
+		/// <summary>Lets a child of a horizontal box take a share of the spare width (Godot SIZE_EXPAND_FILL). Stamps the current size as custom minimum only when the control defines no minimum yet.</summary>
 		public static T ExpandHorizontal<T>(this T control, float ratio = 1f) where T : GLControl
 		{
-			if (control.MinSize.X <= 0.0) control.MinSize = new Vector2(control.Size.X, control.MinSize.Y);
-			control.SizeFlagHorizontal = GLSizeFlag.Expand;
+			if (control.GetCombinedMinimumSize().X <= 0.0) control.MinSize = new Vector2(control.Size.X, control.MinSize.Y);
+			control.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
 			control.StretchRatio = ratio;
 			return control;
 		}
 
-		/// <summary>Lets a child of a vertical box take a share of the spare height.</summary>
+		/// <summary>Lets a child of a vertical box take a share of the spare height (Godot SIZE_EXPAND_FILL).</summary>
 		public static T ExpandVertical<T>(this T control, float ratio = 1f) where T : GLControl
 		{
-			if (control.MinSize.Y <= 0.0) control.MinSize = new Vector2(control.MinSize.X, control.Size.Y);
-			control.SizeFlagVertical = GLSizeFlag.Expand;
+			if (control.GetCombinedMinimumSize().Y <= 0.0) control.MinSize = new Vector2(control.MinSize.X, control.Size.Y);
+			control.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			control.StretchRatio = ratio;
 			return control;
 		}
@@ -40,14 +40,14 @@ namespace LibRender2.Primitives
 		/// <summary>Makes a child of a horizontal box fill the available height.</summary>
 		public static T FillHorizontal<T>(this T control) where T : GLControl
 		{
-			control.SizeFlagVertical = GLSizeFlag.Fill;
+			control.SizeFlagsVertical = GLSizeFlags.Fill;
 			return control;
 		}
 
 		/// <summary>Makes a child of a vertical box fill the available width.</summary>
 		public static T FillVertical<T>(this T control) where T : GLControl
 		{
-			control.SizeFlagHorizontal = GLSizeFlag.Fill;
+			control.SizeFlagsHorizontal = GLSizeFlags.Fill;
 			return control;
 		}
 
@@ -307,17 +307,29 @@ namespace LibRender2.Primitives
 			return control;
 		}
 
-		/// <summary>Centres the control in its parent while keeping its current size.</summary>
+		/// <summary>Centres the control in its parent while keeping its current size (Godot Center preset).</summary>
 		public static T Center<T>(this T control) where T : GLControl
 		{
-			float halfWidth = (float)(control.Size.X * 0.5);
-			float halfHeight = (float)(control.Size.Y * 0.5);
-			control.SetAnchors(0.5f, 0.5f, 0.5f, 0.5f, -halfWidth, -halfHeight, halfWidth, halfHeight);
+			control.SetAnchorsAndOffsetsPreset(GLLayoutPreset.Center, GLLayoutPresetMode.KeepSize);
+			return control;
+		}
+
+		/// <summary>Applies a Godot layout preset (anchors + offsets) and returns the control.</summary>
+		public static T Preset<T>(this T control, GLLayoutPreset preset, GLLayoutPresetMode resizeMode = GLLayoutPresetMode.MinSize, float margin = 0f) where T : GLControl
+		{
+			control.SetAnchorsAndOffsetsPreset(preset, resizeMode, margin);
 			return control;
 		}
 
 		/// <summary>Sets both box-container size flags in one call.</summary>
 		public static T SizeFlags<T>(this T control, GLSizeFlag horizontal, GLSizeFlag vertical) where T : GLControl
+		{
+			control.SetSizeFlags(horizontal, vertical);
+			return control;
+		}
+
+		/// <summary>Sets both size flags in Godot bitfield form in one call.</summary>
+		public static T SizeFlags<T>(this T control, GLSizeFlags horizontal, GLSizeFlags vertical) where T : GLControl
 		{
 			control.SetSizeFlags(horizontal, vertical);
 			return control;

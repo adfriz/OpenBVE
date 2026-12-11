@@ -29,6 +29,13 @@ namespace LibRender2.Primitives
                         SetThemeBackground(() => GLTheme.ControlBackground);
                 }
 
+                /// <summary>Godot minimum size: value text plus the +/- buttons, one row tall.</summary>
+                public override Vector2 GetMinimumSize()
+                {
+                        if (Renderer == null) return new Vector2(120.0, 24.0);
+                        return new Vector2(DesiredWidth, 24.0);
+                }
+
                 /// <summary>Wide enough for the value text plus the +/- buttons</summary>
                 public override float DesiredWidth
                 {

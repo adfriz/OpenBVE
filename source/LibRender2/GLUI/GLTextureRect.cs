@@ -13,6 +13,12 @@ namespace LibRender2.Primitives
 			BackgroundColor = Color128.White;
 		}
 
+		/// <summary>Godot TextureRect minimum size: the texture size when a texture is set.</summary>
+		public override Vector2 GetMinimumSize()
+		{
+			return Texture != null ? new Vector2(Texture.Width, Texture.Height) : new Vector2(0.0, 0.0);
+		}
+
 		public override void Draw()
 		{
 			if (!IsVisible || Texture == null) return;

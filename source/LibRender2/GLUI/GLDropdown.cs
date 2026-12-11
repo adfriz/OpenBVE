@@ -21,6 +21,13 @@ namespace LibRender2.Primitives
                         SetThemeBackground(() => GLTheme.ControlBackground);
                 }
 
+                /// <summary>Godot minimum size: wide enough for the longest item plus the arrow, one row tall.</summary>
+                public override Vector2 GetMinimumSize()
+                {
+                        if (Renderer == null) return new Vector2(160.0, 24.0);
+                        return new Vector2(DesiredWidth, 24.0);
+                }
+
                 /// <summary>Wide enough for the longest item plus the arrow indicator</summary>
                 public override float DesiredWidth
                 {

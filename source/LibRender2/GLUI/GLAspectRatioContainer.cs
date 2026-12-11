@@ -23,11 +23,28 @@ namespace LibRender2.Primitives
 	{
 		public GLAspectMode Mode = GLAspectMode.Fill;
 		public float Padding = 0f;
+		/// <summary>Explicit width/height ratio (Godot AspectRatioContainer.ratio). Zero or negative means "derive from the child's minimum size".</summary>
+		public float Ratio = 0f;
 
 		public GLAspectRatioContainer(BaseRenderer renderer) : base(renderer)
 		{
 			IsVisible = true;
 			ClipChildren = true;
+		}
+
+		/// <summary>Godot AspectRatioContainer minimum size: the child minimum plus padding.</summary>
+		public override Vector2 GetMinimumSize()
+		{
+			for (int i = 0; i < Children.Count; i++)
+			{
+				GLControl child = Children[i];
+				if (child != null && child.IsVisible)
+				{
+					Vector2 min = child.GetEffectiveMinimumSize();
+					return new Vector2((float)(min.X + Padding * 2.0), (float)(min.Y + Padding * 2.0));
+				}
+			}
+			return new Vector2(Padding * 2f, Padding * 2f);
 		}
 
 		public override void PerformLayout()
@@ -45,9 +62,8 @@ namespace LibRender2.Primitives
 
 			double availW = System.Math.Max(0.0, Size.X - Padding * 2f);
 			double availH = System.Math.Max(0.0, Size.Y - Padding * 2f);
-			double sourceW = child.MinSize.X > 0.0 ? child.MinSize.X : child.Size.X;
-			double sourceH = child.MinSize.Y > 0.0 ? child.MinSize.Y : child.Size.Y;
-			double ratio = sourceH > 0.0 ? sourceW / sourceH : 1.0;
+			Vector2 effMin = child.GetEffectiveMinimumSize();
+			double ratio = Ratio > 0f ? Ratio : (effMin.Y > 0.0 ? effMin.X / effMin.Y : 1.0);
 			if (ratio <= 0.0) ratio = 1.0;
 
 			double width;
@@ -93,6 +109,7 @@ namespace LibRender2.Primitives
 				Location.X + Padding + (availW - child.Size.X) / 2.0,
 				Location.Y + Padding + (availH - child.Size.Y) / 2.0);
 			child.PerformLayout();
+			ClearLayoutDirty();
 		}
 	}
 }

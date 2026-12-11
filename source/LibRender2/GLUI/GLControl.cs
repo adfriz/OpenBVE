@@ -41,6 +41,73 @@ namespace LibRender2.Primitives
                 All
         }
 
+        /// <summary>A side of a control, matching Godot's Side enum (left, top, right, bottom).</summary>
+        public enum GLSide
+        {
+                Left,
+                Top,
+                Right,
+                Bottom
+        }
+
+        /// <summary>Which direction a control grows when its minimum size exceeds the anchored rect, matching Godot's GrowDirection.</summary>
+        public enum GLGrowDirection
+        {
+                /// <summary>Grow toward the begin (left/top): the end edge stays fixed.</summary>
+                Begin = 0,
+                /// <summary>Grow toward the end (right/bottom): the begin edge stays fixed.</summary>
+                End = 1,
+                /// <summary>Grow equally toward begin and end.</summary>
+                Both = 2
+        }
+
+        /// <summary>Godot LayoutPreset values (order matches Godot 4 Control.LayoutPreset).</summary>
+        public enum GLLayoutPreset
+        {
+                TopLeft,
+                TopRight,
+                BottomLeft,
+                BottomRight,
+                CenterLeft,
+                CenterTop,
+                CenterRight,
+                CenterBottom,
+                Center,
+                LeftWide,
+                TopWide,
+                RightWide,
+                BottomWide,
+                VCenterWide,
+                HCenterWide,
+                FullRect
+        }
+
+        /// <summary>Godot LayoutPresetMode values: how SetOffsetsPreset determines the control size.</summary>
+        public enum GLLayoutPresetMode
+        {
+                /// <summary>Use the combined minimum size.</summary>
+                MinSize = 0,
+                /// <summary>Keep the current width.</summary>
+                KeepWidth = 1,
+                /// <summary>Keep the current height.</summary>
+                KeepHeight = 2,
+                /// <summary>Keep the current size.</summary>
+                KeepSize = 3
+        }
+
+        /// <summary>Godot SizeFlags bitfield (values match Godot 4 Control.SizeFlags). Fill and Expand combine into ExpandFill.</summary>
+        [Flags]
+        public enum GLSizeFlags
+        {
+                None = 0,
+                ShrinkBegin = 0,
+                Fill = 1,
+                Expand = 2,
+                ShrinkCenter = 4,
+                ShrinkEnd = 8,
+                ExpandFill = Expand | Fill
+        }
+
         /// <summary>How a control handles mouse input, matching Godot's mouse_filter modes.</summary>
         public enum GLMouseFilter
         {
@@ -93,35 +160,325 @@ namespace LibRender2.Primitives
                 }
                 /// <summary>The texture for the control</summary>
                 public Texture Texture;
-                /// <summary>The stored location for the control</summary>
-                public Vector2 Location;
-                /// <summary>The stored size for the control</summary>
-                public Vector2 Size;
-                /// <summary>Minimum size. Box containers use this as the base for Expand children,
-                /// so repeated layout passes do not accumulate extra space.</summary>
-                public Vector2 MinSize;
-                /// <summary>Size flag used when this control is a child of a box container (main or cross axis).</summary>
-                public GLSizeFlag SizeFlagHorizontal = GLSizeFlag.None;
-                public GLSizeFlag SizeFlagVertical = GLSizeFlag.None;
-                /// <summary>Share of extra space this control takes when several siblings expand.</summary>
-                public float StretchRatio = 1f;
-                /// <summary>Sets the box-container size flags in one call.</summary>
+
+                private Vector2 location;
+                private Vector2 size;
+                private Vector2 customMinimumSize;
+                private Vector2 customMaximumSize = new Vector2(-1.0, -1.0);
+                private GLSizeFlag legacyFlagHorizontal = GLSizeFlag.None;
+                private GLSizeFlag legacyFlagVertical = GLSizeFlag.None;
+                private GLSizeFlags sizeFlagsHorizontal = GLSizeFlags.None;
+                private GLSizeFlags sizeFlagsVertical = GLSizeFlags.None;
+                private float stretchRatio = 1f;
+                private bool layoutDirty = true;
+                private bool mouseInside;
+
+                /// <summary>Emitted when the control's size changes (Godot resized signal).</summary>
+                public EventHandler Resized;
+                /// <summary>Emitted when visibility changes (Godot visibility_changed signal).</summary>
+                public EventHandler VisibilityChanged;
+                /// <summary>Emitted when the minimum size changes; ancestors re-sort (Godot minimum_size_changed signal).</summary>
+                public EventHandler MinimumSizeChanged;
+                /// <summary>Emitted when the maximum size changes (Godot maximum_size_changed signal).</summary>
+                public EventHandler MaximumSizeChanged;
+                /// <summary>Emitted when a size flag changes (Godot size_flags_changed signal).</summary>
+                public EventHandler SizeFlagsChanged;
+                /// <summary>Emitted when the pointer enters the control (Godot mouse_entered signal).</summary>
+                public EventHandler MouseEntered;
+                /// <summary>Emitted when the pointer leaves the control (Godot mouse_exited signal).</summary>
+                public EventHandler MouseExited;
+                /// <summary>Emitted when the control gains keyboard focus (Godot focus_entered signal).</summary>
+                public EventHandler FocusEntered;
+                /// <summary>Emitted when the control loses keyboard focus (Godot focus_exited signal).</summary>
+                public EventHandler FocusExited;
+
+                /// <summary>Whether layout must re-sort for this subtree (set by rect/min/flag/visibility changes, cleared by PerformLayout).</summary>
+                public bool IsLayoutDirty => layoutDirty;
+
+                /// <summary>
+                /// Top-left corner in layout (screen) coordinates. GLUI rects are absolute like
+                /// the host window that draws them; containers compute them from the parent rect.
+                /// Setting it syncs anchor offsets when anchors are in use, like Godot's position setter.
+                /// </summary>
+                public Vector2 Location
+                {
+                        get => location;
+                        set
+                        {
+                                if (location == value) return;
+                                location = value;
+                                SyncOffsetsFromRect();
+                                MarkLayoutDirty();
+                        }
+                }
+
+                /// <summary>Alias for <see cref="Location"/>, matching Godot's Control.position.</summary>
+                public Vector2 Position
+                {
+                        get => Location;
+                        set => Location = value;
+                }
+
+                /// <summary>
+                /// Current rect size. Setting it syncs anchor offsets when anchors are in use,
+                /// like Godot's size setter. Fires <see cref="Resized"/> on change.
+                /// </summary>
+                public Vector2 Size
+                {
+                        get => size;
+                        set
+                        {
+                                if (size == value) return;
+                                size = value;
+                                SyncOffsetsFromRect();
+                                MarkLayoutDirty();
+                                Resized?.Invoke(this, EventArgs.Empty);
+                        }
+                }
+
+                /// <summary>Godot custom_minimum_size. Combined with the intrinsic minimum from GetMinimumSize().</summary>
+                public Vector2 CustomMinimumSize
+                {
+                        get => customMinimumSize;
+                        set
+                        {
+                                if (customMinimumSize == value) return;
+                                customMinimumSize = value;
+                                MarkLayoutDirty();
+                                MinimumSizeChanged?.Invoke(this, EventArgs.Empty);
+                        }
+                }
+
+                /// <summary>
+                /// Legacy alias for <see cref="CustomMinimumSize"/> (the minimum size field used
+                /// before the Godot minimum-size API). Box containers historically used this as
+                /// the base size for Expand children so repeated layout passes do not accumulate.
+                /// </summary>
+                public Vector2 MinSize
+                {
+                        get => CustomMinimumSize;
+                        set => CustomMinimumSize = value;
+                }
+
+                /// <summary>Godot custom_maximum_size; a negative component means unlimited on that axis.</summary>
+                public Vector2 CustomMaximumSize
+                {
+                        get => customMaximumSize;
+                        set
+                        {
+                                if (customMaximumSize == value) return;
+                                customMaximumSize = value;
+                                MarkLayoutDirty();
+                                MaximumSizeChanged?.Invoke(this, EventArgs.Empty);
+                        }
+                }
+
+                /// <summary>Intrinsic minimum size, like Godot's _get_minimum_size(). Leaf controls override this (text size, style padding, texture size); containers override it from their children. The default is zero.</summary>
+                public virtual Vector2 GetMinimumSize() => new Vector2(0.0, 0.0);
+
+                /// <summary>Intrinsic maximum size, like Godot's _get_maximum_size(). A negative component means unlimited.</summary>
+                public virtual Vector2 GetMaximumSize() => new Vector2(-1.0, -1.0);
+
+                /// <summary>max(custom_minimum_size, _get_minimum_size()) per component, like Godot's get_combined_minimum_size().</summary>
+                public virtual Vector2 GetCombinedMinimumSize()
+                {
+                        Vector2 intrinsic = GetMinimumSize();
+                        return new Vector2(System.Math.Max(customMinimumSize.X, intrinsic.X), System.Math.Max(customMinimumSize.Y, intrinsic.Y));
+                }
+
+                /// <summary>Combined maximum size, like Godot's get_combined_maximum_size(): the tighter of custom and intrinsic per component, negative components unlimited.</summary>
+                public virtual Vector2 GetCombinedMaximumSize()
+                {
+                        Vector2 intrinsic = GetMaximumSize();
+                        return new Vector2(CombineMaximum(customMaximumSize.X, intrinsic.X), CombineMaximum(customMaximumSize.Y, intrinsic.Y));
+                }
+
+                private static double CombineMaximum(double a, double b)
+                {
+                        if (a < 0.0) return b;
+                        if (b < 0.0) return a;
+                        return System.Math.Min(a, b);
+                }
+
+                /// <summary>Combined minimum size clamped by the combined maximum size, like Godot's get_bound_minimum_size().</summary>
+                public Vector2 GetBoundMinimumSize()
+                {
+                        Vector2 min = GetCombinedMinimumSize();
+                        Vector2 max = GetCombinedMaximumSize();
+                        return new Vector2(max.X >= 0.0 ? System.Math.Min(min.X, max.X) : min.X,
+                                max.Y >= 0.0 ? System.Math.Min(min.Y, max.Y) : min.Y);
+                }
+
+                /// <summary>Minimum size containers allocate for this control: the combined minimum, falling back to the current Size on axes where no minimum is defined (legacy bridge for controls that only set Size).</summary>
+                public Vector2 GetEffectiveMinimumSize()
+                {
+                        Vector2 bound = GetBoundMinimumSize();
+                        return new Vector2(bound.X > 0.0 ? bound.X : size.X, bound.Y > 0.0 ? bound.Y : size.Y);
+                }
+
+                /// <summary>Marks this control and every ancestor layout-dirty, so the next sort re-runs (Godot propagates minimum-size changes up the container chain).</summary>
+                public void MarkLayoutDirty()
+                {
+                        layoutDirty = true;
+                        GLControl ancestor = Parent;
+                        while (ancestor != null)
+                        {
+                                ancestor.layoutDirty = true;
+                                ancestor = ancestor.Parent;
+                        }
+                }
+
+                /// <summary>Clears the layout-dirty flag; called by PerformLayout implementations after sorting.</summary>
+                protected void ClearLayoutDirty() => layoutDirty = false;
+
+                /// <summary>Recomputes the cached minimum size and notifies ancestors, like Godot's update_minimum_size(). Call after changing anything GetMinimumSize() depends on (text, items, children).</summary>
+                public void UpdateMinimumSize()
+                {
+                        MarkLayoutDirty();
+                        MinimumSizeChanged?.Invoke(this, EventArgs.Empty);
+                }
+
+                /// <summary>Sets the size to the combined minimum size, like Godot's reset_size().</summary>
+                public void ResetSize() => Size = GetCombinedMinimumSize();
+
+                private static GLSizeFlags LegacyToFlags(GLSizeFlag flag)
+                {
+                        switch (flag)
+                        {
+                                case GLSizeFlag.Fill: return GLSizeFlags.Fill;
+                                case GLSizeFlag.Expand: return GLSizeFlags.ExpandFill;
+                                case GLSizeFlag.ShrinkCenter: return GLSizeFlags.ShrinkCenter;
+                                case GLSizeFlag.ShrinkEnd: return GLSizeFlags.ShrinkEnd;
+                                default: return GLSizeFlags.None;
+                        }
+                }
+
+                private static GLSizeFlag FlagsToLegacy(GLSizeFlags flags)
+                {
+                        if ((flags & GLSizeFlags.ShrinkCenter) != 0) return GLSizeFlag.ShrinkCenter;
+                        if ((flags & GLSizeFlags.ShrinkEnd) != 0) return GLSizeFlag.ShrinkEnd;
+                        if ((flags & GLSizeFlags.Expand) != 0) return GLSizeFlag.Expand;
+                        if ((flags & GLSizeFlags.Fill) != 0) return GLSizeFlag.Fill;
+                        return GLSizeFlag.None;
+                }
+
+                private void NotifySizeFlagsChanged()
+                {
+                        MarkLayoutDirty();
+                        SizeFlagsChanged?.Invoke(this, EventArgs.Empty);
+                }
+
+                /// <summary>Legacy size flag (child of a box container). Setting it updates the Godot SizeFlagsHorizontal bitfield and vice versa.</summary>
+                public GLSizeFlag SizeFlagHorizontal
+                {
+                        get => legacyFlagHorizontal;
+                        set
+                        {
+                                if (legacyFlagHorizontal == value) return;
+                                legacyFlagHorizontal = value;
+                                sizeFlagsHorizontal = LegacyToFlags(value);
+                                NotifySizeFlagsChanged();
+                        }
+                }
+
+                /// <summary>Legacy size flag (child of a box container). Setting it updates the Godot SizeFlagsVertical bitfield and vice versa.</summary>
+                public GLSizeFlag SizeFlagVertical
+                {
+                        get => legacyFlagVertical;
+                        set
+                        {
+                                if (legacyFlagVertical == value) return;
+                                legacyFlagVertical = value;
+                                sizeFlagsVertical = LegacyToFlags(value);
+                                NotifySizeFlagsChanged();
+                        }
+                }
+
+                /// <summary>Godot size_flags_horizontal bitfield: Fill, Expand, ShrinkCenter, ShrinkEnd (ExpandFill = Expand|Fill).</summary>
+                public GLSizeFlags SizeFlagsHorizontal
+                {
+                        get => sizeFlagsHorizontal;
+                        set
+                        {
+                                if (sizeFlagsHorizontal == value) return;
+                                sizeFlagsHorizontal = value;
+                                legacyFlagHorizontal = FlagsToLegacy(value);
+                                NotifySizeFlagsChanged();
+                        }
+                }
+
+                /// <summary>Godot size_flags_vertical bitfield.</summary>
+                public GLSizeFlags SizeFlagsVertical
+                {
+                        get => sizeFlagsVertical;
+                        set
+                        {
+                                if (sizeFlagsVertical == value) return;
+                                sizeFlagsVertical = value;
+                                legacyFlagVertical = FlagsToLegacy(value);
+                                NotifySizeFlagsChanged();
+                        }
+                }
+
+                /// <summary>Share of extra space this control takes when several siblings expand (Godot size_flags_stretch_ratio).</summary>
+                public float StretchRatio
+                {
+                        get => stretchRatio;
+                        set
+                        {
+                                if (System.Math.Abs(stretchRatio - value) < 0.000001f) return;
+                                stretchRatio = value;
+                                MarkLayoutDirty();
+                        }
+                }
+
+                /// <summary>Godot size_flags_stretch_ratio alias.</summary>
+                public float SizeFlagsStretchRatio
+                {
+                        get => StretchRatio;
+                        set => StretchRatio = value;
+                }
+
+                /// <summary>Sets the size flags in Godot bitfield form in one call.</summary>
+                public GLControl SetSizeFlags(GLSizeFlags horizontal, GLSizeFlags vertical)
+                {
+                        SizeFlagsHorizontal = horizontal;
+                        SizeFlagsVertical = vertical;
+                        return this;
+                }
+
+                /// <summary>Sets the box-container size flags in one call (legacy enum form).</summary>
                 public GLControl SetSizeFlags(GLSizeFlag horizontal, GLSizeFlag vertical)
                 {
                         SizeFlagHorizontal = horizontal;
                         SizeFlagVertical = vertical;
                         return this;
                 }
-                /// <summary>The width this control needs to display its content without clipping</summary>
-                public virtual float DesiredWidth => (float)Size.X;
-                /// <summary>The height this control needs to display its content without clipping</summary>
-                public virtual float DesiredHeight => (float)Size.Y;
+
+                /// <summary>The width this control needs to display its content without clipping (effective minimum width).</summary>
+                public virtual float DesiredWidth => (float)GetEffectiveMinimumSize().X;
+                /// <summary>The height this control needs to display its content without clipping (effective minimum height).</summary>
+                public virtual float DesiredHeight => (float)GetEffectiveMinimumSize().Y;
                 /// <summary>Whether the control is currently selected by the mouse</summary>
                 public bool CurrentlySelected;
                 /// <summary>The event handler for the OnClick event</summary>
                 public EventHandler OnClick;
-                /// <summary>Whether the control is currently visible</summary>
-                public bool IsVisible;
+                private bool isVisible;
+
+                /// <summary>Whether the control is currently visible. Changing it re-sorts the parent container and fires VisibilityChanged.</summary>
+                public bool IsVisible
+                {
+                        get => isVisible;
+                        set
+                        {
+                                if (isVisible == value) return;
+                                isVisible = value;
+                                if (!value && mouseInside) SetMouseInside(false);
+                                MarkLayoutDirty();
+                                VisibilityChanged?.Invoke(this, EventArgs.Empty);
+                        }
+                }
+
                 /// <summary>Alias for <see cref="IsVisible"/>, matching Godot's Control.visible.</summary>
                 public bool Visible
                 {
@@ -194,17 +551,55 @@ namespace LibRender2.Primitives
 
                 /// <summary>Whether this control currently holds keyboard focus.</summary>
                 public bool HasFocus => ReferenceEquals(FocusedControl, this);
-                /// <summary>Makes this control the keyboard focus target.</summary>
+                /// <summary>Makes this control the keyboard focus target (Godot grab_focus()).</summary>
                 public GLControl GrabFocus()
                 {
                         if (!CanFocus) return this;
+                        if (ReferenceEquals(FocusedControl, this)) return this;
+                        GLControl previous = FocusedControl;
                         FocusedControl = this;
+                        KeyboardFocused = true;
+                        if (previous != null)
+                        {
+                                previous.KeyboardFocused = false;
+                                previous.FocusExited?.Invoke(previous, EventArgs.Empty);
+                        }
+                        FocusEntered?.Invoke(this, EventArgs.Empty);
                         return this;
                 }
-                /// <summary>Releases focus when this control owns it.</summary>
+                /// <summary>Releases focus when this control owns it (Godot release_focus()).</summary>
                 public void ReleaseFocus()
                 {
-                        if (ReferenceEquals(FocusedControl, this)) FocusedControl = null;
+                        if (!ReferenceEquals(FocusedControl, this)) return;
+                        FocusedControl = null;
+                        KeyboardFocused = false;
+                        FocusExited?.Invoke(this, EventArgs.Empty);
+                }
+
+                /// <summary>Updates hover-enter state and fires MouseEntered/MouseExited on transitions.</summary>
+                private void SetMouseInside(bool inside)
+                {
+                        if (mouseInside == inside) return;
+                        mouseInside = inside;
+                        if (inside) MouseEntered?.Invoke(this, EventArgs.Empty);
+                        else MouseExited?.Invoke(this, EventArgs.Empty);
+                }
+
+                /// <summary>Godot add_theme_color_override(): sets a style colour override on this control.</summary>
+                public GLControl AddThemeColorOverride(string name, Color128 color) => SetStyleColor(name, color);
+
+                /// <summary>Removes a theme colour override set with AddThemeColorOverride.</summary>
+                public GLControl RemoveThemeColorOverride(string name)
+                {
+                        if (Style != null) Style.Remove(name);
+                        return this;
+                }
+
+                /// <summary>Whether this control has a local theme colour override for the name.</summary>
+                public bool HasThemeColorOverride(string name)
+                {
+                        Color128 color;
+                        return Style != null && Style.TryGet(name, out color);
                 }
 
                 /// <summary>Returns a Godot-style path from the root to this control.</summary>
@@ -237,16 +632,109 @@ namespace LibRender2.Primitives
                 // Anchors are fractions of the parent bounds (0 = left/top, 1 = right/bottom);
                 // offsets are pixel margins measured from the corresponding anchor edge.
 
-                /// <summary>Whether this control's layout is driven by anchors.</summary>
+                /// <summary>
+                /// Whether this control's layout is driven by anchors. Godot always derives the
+                /// rect from anchors+offsets; GLUI keeps the opt-in form for compatibility with
+                /// code that places children by setting Location/Size directly (containers set the
+                /// rect themselves and ignore anchors, exactly like Godot children of a Container).
+                /// Preset helpers enable it. Once enabled, Location/Size setters keep offsets in sync.
+                /// </summary>
                 public bool UseAnchors;
-                public float AnchorLeft;
-                public float AnchorTop;
-                public float AnchorRight;
-                public float AnchorBottom;
-                public float OffsetLeft;
-                public float OffsetTop;
-                public float OffsetRight;
-                public float OffsetBottom;
+
+                private float anchorLeft;
+                private float anchorTop;
+                private float anchorRight;
+                private float anchorBottom;
+                private float offsetLeft;
+                private float offsetTop;
+                private float offsetRight;
+                private float offsetBottom;
+                private GLGrowDirection growHorizontal = GLGrowDirection.End;
+                private GLGrowDirection growVertical = GLGrowDirection.End;
+
+                /// <summary>Godot anchor_left: fraction of the parent width the left offset is measured from.</summary>
+                public float AnchorLeft
+                {
+                        get => anchorLeft;
+                        set { if (anchorLeft == value) return; anchorLeft = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                }
+
+                /// <summary>Godot anchor_top.</summary>
+                public float AnchorTop
+                {
+                        get => anchorTop;
+                        set { if (anchorTop == value) return; anchorTop = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                }
+
+                /// <summary>Godot anchor_right.</summary>
+                public float AnchorRight
+                {
+                        get => anchorRight;
+                        set { if (anchorRight == value) return; anchorRight = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                }
+
+                /// <summary>Godot anchor_bottom.</summary>
+                public float AnchorBottom
+                {
+                        get => anchorBottom;
+                        set { if (anchorBottom == value) return; anchorBottom = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                }
+
+                /// <summary>Godot offset_left: pixels from the left anchor point to the control's left edge (negative extends left of the anchor).</summary>
+                public float OffsetLeft
+                {
+                        get => offsetLeft;
+                        set { if (offsetLeft == value) return; offsetLeft = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                }
+
+                /// <summary>Godot offset_top.</summary>
+                public float OffsetTop
+                {
+                        get => offsetTop;
+                        set { if (offsetTop == value) return; offsetTop = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                }
+
+                /// <summary>Godot offset_right.</summary>
+                public float OffsetRight
+                {
+                        get => offsetRight;
+                        set { if (offsetRight == value) return; offsetRight = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                }
+
+                /// <summary>Godot offset_bottom.</summary>
+                public float OffsetBottom
+                {
+                        get => offsetBottom;
+                        set { if (offsetBottom == value) return; offsetBottom = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                }
+
+                /// <summary>Godot grow_horizontal.</summary>
+                public GLGrowDirection GrowHorizontal
+                {
+                        get => growHorizontal;
+                        set { if (growHorizontal == value) return; growHorizontal = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                }
+
+                /// <summary>Godot grow_vertical.</summary>
+                public GLGrowDirection GrowVertical
+                {
+                        get => growVertical;
+                        set { if (growVertical == value) return; growVertical = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                }
+
+                /// <summary>Top-left corner relative to the anchors (Godot get_begin()).</summary>
+                public Vector2 Begin
+                {
+                        get => Location;
+                        set => SetPosition(value);
+                }
+
+                /// <summary>Bottom-right corner relative to the anchors (Godot get_end()).</summary>
+                public Vector2 End
+                {
+                        get => new Vector2(location.X + size.X, location.Y + size.Y);
+                        set => SetSize(new Vector2(value.X - location.X, value.Y - location.Y));
+                }
 
                 /// <summary>Enables anchors with zero margins.</summary>
                 public void SetAnchors(float left, float top, float right, float bottom)
@@ -259,26 +747,315 @@ namespace LibRender2.Primitives
                         float marginLeft, float marginTop, float marginRight, float marginBottom)
                 {
                         UseAnchors = true;
-                        AnchorLeft = left;
-                        AnchorTop = top;
-                        AnchorRight = right;
-                        AnchorBottom = bottom;
-                        OffsetLeft = marginLeft;
-                        OffsetTop = marginTop;
-                        OffsetRight = marginRight;
-                        OffsetBottom = marginBottom;
+                        anchorLeft = left;
+                        anchorTop = top;
+                        anchorRight = right;
+                        anchorBottom = bottom;
+                        offsetLeft = marginLeft;
+                        offsetTop = marginTop;
+                        offsetRight = marginRight;
+                        offsetBottom = marginBottom;
+                        RefreshRectFromAnchors();
+                        MarkLayoutDirty();
                 }
 
-                /// <summary>Recomputes location and size from the given parent bounds.</summary>
+                /// <summary>Gets one anchor by side (Godot get_anchor()).</summary>
+                public float GetAnchor(GLSide side)
+                {
+                        switch (side)
+                        {
+                                case GLSide.Top: return anchorTop;
+                                case GLSide.Right: return anchorRight;
+                                case GLSide.Bottom: return anchorBottom;
+                                default: return anchorLeft;
+                        }
+                }
+
+                /// <summary>Gets one offset by side (Godot get_offset()).</summary>
+                public float GetOffset(GLSide side)
+                {
+                        switch (side)
+                        {
+                                case GLSide.Top: return offsetTop;
+                                case GLSide.Right: return offsetRight;
+                                case GLSide.Bottom: return offsetBottom;
+                                default: return offsetLeft;
+                        }
+                }
+
+                /// <summary>
+                /// Sets one anchor (Godot set_anchor()). With keepOffsets the offsets are kept and
+                /// the rect moves with the anchor; without it the offset is adjusted so the rect
+                /// stays where it is (requires a parent rect to recompute against).
+                /// </summary>
+                public void SetAnchor(GLSide side, float anchor, bool keepOffsets = true, bool pushOppositeAnchor = true)
+                {
+                        Vector2 parentLoc = Parent != null ? Parent.Location : new Vector2(0.0, 0.0);
+                        Vector2 parentSize = Parent != null ? Parent.Size : new Vector2(0.0, 0.0);
+                        double rectLeft = location.X, rectTop = location.Y;
+                        double rectRight = location.X + size.X, rectBottom = location.Y + size.Y;
+                        switch (side)
+                        {
+                                case GLSide.Left:
+                                        anchorLeft = anchor;
+                                        if (!keepOffsets) offsetLeft = (float)(rectLeft - (parentLoc.X + anchor * parentSize.X));
+                                        break;
+                                case GLSide.Top:
+                                        anchorTop = anchor;
+                                        if (!keepOffsets) offsetTop = (float)(rectTop - (parentLoc.Y + anchor * parentSize.Y));
+                                        break;
+                                case GLSide.Right:
+                                        anchorRight = anchor;
+                                        if (!keepOffsets) offsetRight = (float)(rectRight - (parentLoc.X + anchor * parentSize.X));
+                                        break;
+                                case GLSide.Bottom:
+                                        anchorBottom = anchor;
+                                        if (!keepOffsets) offsetBottom = (float)(rectBottom - (parentLoc.Y + anchor * parentSize.Y));
+                                        break;
+                        }
+                        UseAnchors = true;
+                        RefreshRectFromAnchors();
+                        MarkLayoutDirty();
+                }
+
+                /// <summary>Sets one offset and recomputes the rect from the anchors (Godot set_offset()).</summary>
+                public void SetOffset(GLSide side, float offset)
+                {
+                        switch (side)
+                        {
+                                case GLSide.Top: offsetTop = offset; break;
+                                case GLSide.Right: offsetRight = offset; break;
+                                case GLSide.Bottom: offsetBottom = offset; break;
+                                default: offsetLeft = offset; break;
+                        }
+                        UseAnchors = true;
+                        RefreshRectFromAnchors();
+                        MarkLayoutDirty();
+                }
+
+                /// <summary>Sets one anchor and its offset together (Godot set_anchor_and_offset()).</summary>
+                public void SetAnchorAndOffset(GLSide side, float anchor, float offset, bool pushOppositeAnchor = false)
+                {
+                        switch (side)
+                        {
+                                case GLSide.Top: anchorTop = anchor; offsetTop = offset; break;
+                                case GLSide.Right: anchorRight = anchor; offsetRight = offset; break;
+                                case GLSide.Bottom: anchorBottom = anchor; offsetBottom = offset; break;
+                                default: anchorLeft = anchor; offsetLeft = offset; break;
+                        }
+                        UseAnchors = true;
+                        RefreshRectFromAnchors();
+                        MarkLayoutDirty();
+                }
+
+                /// <summary>Moves the control (Godot set_position()). With keepOffsets the far offsets shift along so the rect size is preserved in anchor terms.</summary>
+                public void SetPosition(Vector2 position, bool keepOffsets = false)
+                {
+                        if (keepOffsets && UseAnchors && Parent != null)
+                        {
+                                double dx = position.X - location.X;
+                                double dy = position.Y - location.Y;
+                                offsetLeft += (float)dx;
+                                offsetRight += (float)dx;
+                                offsetTop += (float)dy;
+                                offsetBottom += (float)dy;
+                                RefreshRectFromAnchors();
+                        }
+                        else
+                        {
+                                Location = position;
+                        }
+                }
+
+                /// <summary>Resizes the control (Godot set_size()). With keepOffsets the near offsets shift so the anchored edge stays put.</summary>
+                public void SetSize(Vector2 newSize, bool keepOffsets = false)
+                {
+                        if (keepOffsets && UseAnchors && Parent != null)
+                        {
+                                offsetRight += (float)(newSize.X - size.X);
+                                offsetBottom += (float)(newSize.Y - size.Y);
+                                RefreshRectFromAnchors();
+                        }
+                        else
+                        {
+                                Size = newSize;
+                        }
+                }
+
+                private void RefreshRectFromAnchors()
+                {
+                        if (!UseAnchors || Parent == null) return;
+                        ApplyAnchors(Parent.Location, Parent.Size);
+                }
+
+                /// <summary>Recomputes offsets from the current rect and anchors (used by the Location/Size setters while anchored).</summary>
+                private void SyncOffsetsFromRect()
+                {
+                        if (!UseAnchors || Parent == null) return;
+                        offsetLeft = (float)(location.X - (Parent.Location.X + anchorLeft * Parent.Size.X));
+                        offsetTop = (float)(location.Y - (Parent.Location.Y + anchorTop * Parent.Size.Y));
+                        offsetRight = (float)((location.X + size.X) - (Parent.Location.X + anchorRight * Parent.Size.X));
+                        offsetBottom = (float)((location.Y + size.Y) - (Parent.Location.Y + anchorBottom * Parent.Size.Y));
+                }
+
+                /// <summary>Recomputes location and size from the given parent bounds, honoring grow direction and combined min/max size.</summary>
                 public void ApplyAnchors(Vector2 parentLocation, Vector2 parentSize)
                 {
                         if (!UseAnchors) return;
-                        double left = parentLocation.X + AnchorLeft * parentSize.X + OffsetLeft;
-                        double top = parentLocation.Y + AnchorTop * parentSize.Y + OffsetTop;
-                        double right = parentLocation.X + AnchorRight * parentSize.X + OffsetRight;
-                        double bottom = parentLocation.Y + AnchorBottom * parentSize.Y + OffsetBottom;
-                        Location = new Vector2((float)left, (float)top);
-                        Size = new Vector2((float)System.Math.Max(0.0, right - left), (float)System.Math.Max(0.0, bottom - top));
+                        double left = parentLocation.X + anchorLeft * parentSize.X + offsetLeft;
+                        double top = parentLocation.Y + anchorTop * parentSize.Y + offsetTop;
+                        double right = parentLocation.X + anchorRight * parentSize.X + offsetRight;
+                        double bottom = parentLocation.Y + anchorBottom * parentSize.Y + offsetBottom;
+                        double width = System.Math.Max(0.0, right - left);
+                        double height = System.Math.Max(0.0, bottom - top);
+
+                        Vector2 min = GetBoundMinimumSize();
+                        if (width < min.X)
+                        {
+                                double delta = min.X - width;
+                                width = min.X;
+                                if (growHorizontal == GLGrowDirection.Begin) left -= delta;
+                                else if (growHorizontal == GLGrowDirection.Both) left -= delta * 0.5;
+                        }
+                        if (height < min.Y)
+                        {
+                                double delta = min.Y - height;
+                                height = min.Y;
+                                if (growVertical == GLGrowDirection.Begin) top -= delta;
+                                else if (growVertical == GLGrowDirection.Both) top -= delta * 0.5;
+                        }
+
+                        Vector2 max = GetCombinedMaximumSize();
+                        if (max.X >= 0.0 && width > max.X)
+                        {
+                                double delta = width - max.X;
+                                width = max.X;
+                                if (growHorizontal == GLGrowDirection.Begin) left += delta;
+                                else if (growHorizontal == GLGrowDirection.Both) left += delta * 0.5;
+                        }
+                        if (max.Y >= 0.0 && height > max.Y)
+                        {
+                                double delta = height - max.Y;
+                                height = max.Y;
+                                if (growVertical == GLGrowDirection.Begin) top += delta;
+                                else if (growVertical == GLGrowDirection.Both) top += delta * 0.5;
+                        }
+
+                        Vector2 newLocation = new Vector2((float)left, (float)top);
+                        Vector2 newSize = new Vector2((float)width, (float)height);
+                        bool sizeChanged = size != newSize;
+                        location = newLocation;
+                        size = newSize;
+                        if (sizeChanged) Resized?.Invoke(this, EventArgs.Empty);
+                }
+
+                private static void PresetAnchors(GLLayoutPreset preset, out float left, out float top, out float right, out float bottom)
+                {
+                        switch (preset)
+                        {
+                                case GLLayoutPreset.TopRight: left = 1f; top = 0f; right = 1f; bottom = 0f; break;
+                                case GLLayoutPreset.BottomLeft: left = 0f; top = 1f; right = 0f; bottom = 1f; break;
+                                case GLLayoutPreset.BottomRight: left = 1f; top = 1f; right = 1f; bottom = 1f; break;
+                                case GLLayoutPreset.CenterLeft: left = 0f; top = 0.5f; right = 0f; bottom = 0.5f; break;
+                                case GLLayoutPreset.CenterTop: left = 0.5f; top = 0f; right = 0.5f; bottom = 0f; break;
+                                case GLLayoutPreset.CenterRight: left = 1f; top = 0.5f; right = 1f; bottom = 0.5f; break;
+                                case GLLayoutPreset.CenterBottom: left = 0.5f; top = 1f; right = 0.5f; bottom = 1f; break;
+                                case GLLayoutPreset.Center: left = 0.5f; top = 0.5f; right = 0.5f; bottom = 0.5f; break;
+                                case GLLayoutPreset.LeftWide: left = 0f; top = 0f; right = 0f; bottom = 1f; break;
+                                case GLLayoutPreset.TopWide: left = 0f; top = 0f; right = 1f; bottom = 0f; break;
+                                case GLLayoutPreset.RightWide: left = 1f; top = 0f; right = 1f; bottom = 1f; break;
+                                case GLLayoutPreset.BottomWide: left = 0f; top = 1f; right = 1f; bottom = 1f; break;
+                                case GLLayoutPreset.VCenterWide: left = 0f; top = 0.5f; right = 1f; bottom = 0.5f; break;
+                                case GLLayoutPreset.HCenterWide: left = 0.5f; top = 0f; right = 0.5f; bottom = 1f; break;
+                                case GLLayoutPreset.FullRect: left = 0f; top = 0f; right = 1f; bottom = 1f; break;
+                                default: left = 0f; top = 0f; right = 0f; bottom = 0f; break;
+                        }
+                }
+
+                /// <summary>Sets the anchors from a preset (Godot set_anchors_preset()). With keepOffsets the current offsets are kept; without it they are recomputed so the rect does not move.</summary>
+                public void SetAnchorsPreset(GLLayoutPreset preset, bool keepOffsets = true)
+                {
+                        float left, top, right, bottom;
+                        PresetAnchors(preset, out left, out top, out right, out bottom);
+                        anchorLeft = left;
+                        anchorTop = top;
+                        anchorRight = right;
+                        anchorBottom = bottom;
+                        UseAnchors = true;
+                        if (!keepOffsets) SyncOffsetsFromRect();
+                        RefreshRectFromAnchors();
+                        MarkLayoutDirty();
+                }
+
+                /// <summary>
+                /// Sets offsets from a preset (Godot set_offsets_preset()). Wide axes inset by margin;
+                /// point anchors place a target-sized rect (combined minimum, or the kept current
+                /// width/height/size per resizeMode) ending at the anchor point. Also sets the
+                /// preset's anchors so the rect follows parent resizes.
+                /// </summary>
+                public void SetOffsetsPreset(GLLayoutPreset preset, GLLayoutPresetMode resizeMode = GLLayoutPresetMode.MinSize, float margin = 0f)
+                {
+                        float left, top, right, bottom;
+                        PresetAnchors(preset, out left, out top, out right, out bottom);
+                        anchorLeft = left;
+                        anchorTop = top;
+                        anchorRight = right;
+                        anchorBottom = bottom;
+                        UseAnchors = true;
+
+                        Vector2 min = GetCombinedMinimumSize();
+                        double targetW = resizeMode == GLLayoutPresetMode.KeepWidth || resizeMode == GLLayoutPresetMode.KeepSize ? size.X : (min.X > 0.0 ? min.X : size.X);
+                        double targetH = resizeMode == GLLayoutPresetMode.KeepHeight || resizeMode == GLLayoutPresetMode.KeepSize ? size.Y : (min.Y > 0.0 ? min.Y : size.Y);
+
+                        if (left != right)
+                        {
+                                offsetLeft = margin;
+                                offsetRight = -margin;
+                        }
+                        else
+                        {
+                                offsetLeft = (float)(-targetW * left + (left == 0f ? margin : left == 1f ? -margin : 0.0));
+                                offsetRight = (float)(targetW * (1.0 - left) - (left == 1f ? margin : 0.0));
+                                if (left == 0.5f)
+                                {
+                                        offsetLeft = (float)(-targetW * 0.5 + margin);
+                                        offsetRight = (float)(targetW * 0.5 + margin);
+                                }
+                        }
+                        if (top != bottom)
+                        {
+                                offsetTop = margin;
+                                offsetBottom = -margin;
+                        }
+                        else
+                        {
+                                offsetTop = (float)(-targetH * top + (top == 0f ? margin : top == 1f ? -margin : 0.0));
+                                offsetBottom = (float)(targetH * (1.0 - top) - (top == 1f ? margin : 0.0));
+                                if (top == 0.5f)
+                                {
+                                        offsetTop = (float)(-targetH * 0.5 + margin);
+                                        offsetBottom = (float)(targetH * 0.5 + margin);
+                                }
+                        }
+                        RefreshRectFromAnchors();
+                        MarkLayoutDirty();
+                }
+
+                /// <summary>Sets anchors and offsets from a preset (Godot set_anchors_and_offsets_preset()).</summary>
+                public void SetAnchorsAndOffsetsPreset(GLLayoutPreset preset, GLLayoutPresetMode resizeMode = GLLayoutPresetMode.MinSize, float margin = 0f)
+                {
+                        SetOffsetsPreset(preset, resizeMode, margin);
+                }
+
+                /// <summary>Sets grow directions matching a preset (Godot set_grow_direction_preset()): point anchors at the end grow Begin, at the center Both, wide axes End.</summary>
+                public void SetGrowDirectionPreset(GLLayoutPreset preset)
+                {
+                        float left, top, right, bottom;
+                        PresetAnchors(preset, out left, out top, out right, out bottom);
+                        growHorizontal = left != right ? GLGrowDirection.End : left == 0f ? GLGrowDirection.End : left == 1f ? GLGrowDirection.Begin : GLGrowDirection.Both;
+                        growVertical = top != bottom ? GLGrowDirection.End : top == 0f ? GLGrowDirection.End : top == 1f ? GLGrowDirection.Begin : GLGrowDirection.Both;
+                        RefreshRectFromAnchors();
+                        MarkLayoutDirty();
                 }
 
                 protected GLControl(BaseRenderer renderer)
@@ -300,7 +1077,10 @@ namespace LibRender2.Primitives
                 /// <param name="y">The absolute screen Y co-ordinate</param>
                 public virtual void MouseMove(int x, int y)
                 {
-
+                        if (IsVisible && Enabled && MouseFilter != GLMouseFilter.Ignore)
+                        {
+                                SetMouseInside(HitTest(x, y));
+                        }
                 }
 
                 /// <summary>Passes a mouse down event to the control</summary>
@@ -359,11 +1139,13 @@ namespace LibRender2.Primitives
                 public virtual void ClearHover()
                 {
                         CurrentlySelected = false;
+                        if (mouseInside) SetMouseInside(false);
                 }
 
-                /// <summary>Runs a layout pass for this control (and any children)</summary>
+                /// <summary>Runs a layout pass for this control (and any children). The base implementation clears the layout-dirty flag; overrides that sort children should call it (or ClearLayoutDirty()) when done.</summary>
                 public virtual void PerformLayout()
                 {
+                        ClearLayoutDirty();
                 }
 
                 /// <summary>Invoked when this control is activated via keyboard navigation</summary>

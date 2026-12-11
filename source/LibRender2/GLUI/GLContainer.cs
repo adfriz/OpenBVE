@@ -18,12 +18,23 @@ namespace LibRender2.Primitives
                 {
                 }
 
-                /// <summary>Adds a child and returns it, so a UI tree can be built in one expression.</summary>
+                /// <summary>Adds a child and returns it, so a UI tree can be built in one expression. A child that already belongs to another container is reparented; adding the same child twice is a no-op.</summary>
                 public T Add<T>(T child) where T : GLControl
                 {
                         if (child == null) throw new System.ArgumentNullException(nameof(child));
+                        if (Children.Contains(child))
+                        {
+                                child.Parent = this;
+                                return child;
+                        }
+                        if (child.Parent != null && !ReferenceEquals(child.Parent, this))
+                        {
+                                GLContainer oldParent = child.Parent as GLContainer;
+                                if (oldParent != null) oldParent.Remove(child);
+                        }
                         child.Parent = this;
                         Children.Add(child);
+                        QueueSort();
                         return child;
                 }
 
@@ -32,6 +43,39 @@ namespace LibRender2.Primitives
                 {
                         return Add(child);
                 }
+
+                /// <summary>Removes a child and re-sorts (Godot remove_child()).</summary>
+                public void RemoveChild(GLControl child) => Remove(child);
+
+                /// <summary>Number of direct children (Godot get_child_count()).</summary>
+                public int GetChildCount() => Children.Count;
+
+                /// <summary>Direct child at index (Godot get_child()).</summary>
+                public GLControl GetChild(int index) => Children[index];
+
+                /// <summary>Copy of the direct child list (Godot get_children()).</summary>
+                public List<GLControl> GetChildren() => new List<GLControl>(Children);
+
+                /// <summary>Whether the control is a direct child of this container.</summary>
+                public bool HasChild(GLControl child) => child != null && Children.Contains(child);
+
+                /// <summary>Moves a direct child to a new index and re-sorts (Godot move_child()).</summary>
+                public void MoveChild(GLControl child, int toIndex)
+                {
+                        if (child == null || !Children.Contains(child)) return;
+                        if (toIndex < 0) toIndex = 0;
+                        if (toIndex >= Children.Count) toIndex = Children.Count - 1;
+                        Children.Remove(child);
+                        Children.Insert(toIndex, child);
+                        QueueSort();
+                }
+
+                /// <summary>
+                /// Requests a re-sort of this container and all ancestors on the next layout pass
+                /// (Godot queue_sort() / NOTIFICATION_SORT_CHILDREN). GLUI sorting is pull-based:
+                /// hosts call PerformLayout during draw/input, so the sort happens at the next pass.
+                /// </summary>
+                public void QueueSort() => MarkLayoutDirty();
 
                 /// <summary>Adds several children and returns this container for chaining.</summary>
                 public GLContainer AddRange(params GLControl[] children)
@@ -46,6 +90,7 @@ namespace LibRender2.Primitives
                 {
                         if (child == null || !Children.Remove(child)) return false;
                         if (ReferenceEquals(child.Parent, this)) child.Parent = null;
+                        QueueSort();
                         return true;
                 }
 
@@ -106,6 +151,9 @@ namespace LibRender2.Primitives
                         child.Size = size;
                         child.PerformLayout();
                 }
+
+                /// <summary>Godot fit_child_in_rect(): assigns a computed rect to a child during a custom container sort.</summary>
+                public void FitChildInRect(GLControl child, Vector2 location, Vector2 size) => FitChild(child, location, size);
 
                 private void CollectFocusable(List<GLControl> result)
                 {
@@ -200,7 +248,7 @@ namespace LibRender2.Primitives
                         }
                 }
 
-                /// <summary>Runs a layout pass for this container and recursively for its children</summary>
+                /// <summary>Runs a layout pass for this container and recursively for its children. A plain container applies anchors to anchored children; sorting containers (Box, Grid, ...) override this with their own sort and must not let base apply anchors to container-managed children.</summary>
                 public override void PerformLayout()
                 {
                         BindChildren();
@@ -210,6 +258,7 @@ namespace LibRender2.Primitives
                                 if (Children[i].UseAnchors) Children[i].ApplyAnchors(Location, Size);
                                 Children[i].PerformLayout();
                         }
+                        ClearLayoutDirty();
                 }
 
                 /// <summary>Tests whether the given point lies within this container or any of its visible children</summary>

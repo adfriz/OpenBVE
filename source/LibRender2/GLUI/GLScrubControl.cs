@@ -67,6 +67,9 @@ namespace LibRender2.Primitives
 			SetThemeBackground(() => GLTheme.ControlBackground);
 		}
 
+		/// <summary>Godot minimum size for the scrub field.</summary>
+		public override Vector2 GetMinimumSize() => new Vector2(140.0, 24.0);
+
 		public override float DesiredWidth => 140f;
 
 		/// <summary>True once a press has turned into a real scrub drag.</summary>

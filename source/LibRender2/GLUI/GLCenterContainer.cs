@@ -10,14 +10,35 @@ namespace LibRender2.Primitives
 			IsVisible = true;
 		}
 
+		/// <summary>Godot CenterContainer minimum size: the largest child minimum.</summary>
+		public override Vector2 GetMinimumSize()
+		{
+			double width = 0.0, height = 0.0;
+			for (int i = 0; i < Children.Count; i++)
+			{
+				GLControl child = Children[i];
+				if (child == null || !child.IsVisible) continue;
+				Vector2 min = child.GetEffectiveMinimumSize();
+				if (min.X > width) width = min.X;
+				if (min.Y > height) height = min.Y;
+			}
+			return new Vector2((float)width, (float)height);
+		}
+
 		public override void PerformLayout()
 		{
 			for (int i = 0; i < Children.Count; i++)
 			{
-				if (!Children[i].IsVisible) continue;
-				Children[i].Location = GLTheme.Centered(Location, Size, (float)Children[i].Size.X, (float)Children[i].Size.Y, new Vector2(0f, 0f));
-				Children[i].PerformLayout();
+				GLControl child = Children[i];
+				if (child == null || !child.IsVisible) continue;
+				// Godot centres each child at its (combined) minimum size; GetEffectiveMinimumSize
+				// falls back to the child's own size when it defines no intrinsic minimum.
+				Vector2 min = child.GetEffectiveMinimumSize();
+				child.Size = new Vector2((float)min.X, (float)min.Y);
+				child.Location = GLTheme.Centered(Location, Size, (float)child.Size.X, (float)child.Size.Y, new Vector2(0f, 0f));
+				child.PerformLayout();
 			}
+			ClearLayoutDirty();
 		}
 	}
 }
