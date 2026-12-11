@@ -6,10 +6,27 @@ using OpenBveApi.Math;
 
 namespace LibRender2.Primitives
 {
-	/// <summary>An editable text field paired with a drop-down list of suggested values.</summary>
-	public class GLEditableComboBox : GLContainer
+	/// <summary>
+	/// An editable text field paired with a drop-down list of suggested values.
+	/// Composite leaf: an HBox of the expanding text field and the fixed-width
+	/// arrow button; the suggestion list is a popup drawn/routed like a dropdown.
+	/// </summary>
+	public class GLEditableComboBox : GLHBoxContainer
 	{
-		public float ArrowWidth = 24f;
+		private float arrowWidth = 24f;
+		/// <summary>Width of the arrow button.</summary>
+		public float ArrowWidth
+		{
+			get => arrowWidth;
+			set
+			{
+				if (arrowWidth == value) return;
+				arrowWidth = value;
+				arrow.CustomMinimumSize = new Vector2(value, 0.0);
+				arrow.Size = new Vector2(value, arrow.Size.Y);
+				QueueSort();
+			}
+		}
 		public float ItemHeight = 24f;
 		public float MaxListHeight = 200f;
 
@@ -45,13 +62,16 @@ namespace LibRender2.Primitives
 
 		public GLEditableComboBox(BaseRenderer renderer) : base(renderer)
 		{
-			IsVisible = true;
+			Spacing = 0f;
 			Size = new Vector2(200, 28);
 			field = new GLTextField(renderer);
-			arrow = new GLButton(renderer) { Text = "v", Flat = true };
+			field.SizeFlagsVertical = GLSizeFlags.Fill;
+			GLUI.ExpandHorizontal(field);
+			field.MinSize = new Vector2(0.0, 0.0);
+			AddChild(field);
+			arrow = new GLButton(renderer) { Text = "v", Flat = true, Size = new Vector2(arrowWidth, 28), CustomMinimumSize = new Vector2(arrowWidth, 0.0) };
 			arrow.OnClick += (sender, e) => listOpen = !listOpen;
-			Children.Add(field);
-			Children.Add(arrow);
+			AddChild(arrow);
 		}
 
 		private double ListTop => Location.Y + Size.Y + 2;
@@ -72,19 +92,9 @@ namespace LibRender2.Primitives
 			return index >= 0 && index < items.Count ? index : -1;
 		}
 
-		public override void PerformLayout()
-		{
-			field.Location = Location;
-			field.Size = new Vector2((float)System.Math.Max(0.0, Size.X - ArrowWidth), (float)Size.Y);
-			arrow.Location = new Vector2((float)(Location.X + Size.X - ArrowWidth), (float)Location.Y);
-			arrow.Size = new Vector2(ArrowWidth, (float)Size.Y);
-			base.PerformLayout();
-		}
-
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			PerformLayout();
 			base.Draw();
 			if (!listOpen || items.Count == 0) return;
 			float x = (float)Location.X;

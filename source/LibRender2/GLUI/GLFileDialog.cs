@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using OpenBveApi.Colors;
-using OpenBveApi.Graphics;
 using OpenBveApi.Math;
 using Path = OpenBveApi.Path;
 
@@ -14,9 +13,16 @@ namespace LibRender2.Primitives
 		SelectFolder
 	}
 
-	/// <summary>A reusable open/save/folder dialog built from a directory browser and a text field.</summary>
-	public class GLFileDialog : GLContainer
+	/// <summary>
+	/// A reusable open/save/folder dialog built from a directory browser and a text field.
+	/// Pure container composition: CenterContainer root -> PanelContainer card ->
+	/// Margin -> VBox (title, name field, expanding browser, button row). The root sort
+	/// only clamps the card's custom min/max size to the legacy modal size.
+	/// </summary>
+	public class GLFileDialog : GLCenterContainer
 	{
+		private readonly GLPanelContainer card;
+		private readonly GLLabel titleLabel;
 		private readonly GLTextField nameField;
 		private readonly GLDirectoryBrowser browser;
 		private readonly GLButton ok;
@@ -26,20 +32,51 @@ namespace LibRender2.Primitives
 		public string FileName = string.Empty;
 		public EventHandler<GLDialogResultEventArgs> Result;
 
-		private Vector2 panelLocation;
-		private Vector2 panelSize;
-
 		public GLFileDialog(BaseRenderer renderer) : base(renderer)
 		{
 			IsVisible = false;
+
+			card = new GLPanelContainer(renderer) { Padding = 0f, Name = "Card" };
+			AddChild(card);
+			GLMarginContainer margin = new GLMarginContainer(renderer)
+			{
+				MarginLeft = 12f, MarginTop = 12f, MarginRight = 12f, MarginBottom = 12f, Name = "Margin"
+			};
+			card.AddChild(margin);
+			GLVBoxContainer column = GLUI.Column(renderer, 8f);
+			column.Name = "Column";
+			margin.AddChild(column);
+
+			titleLabel = GLUI.Label(renderer, string.Empty);
+			titleLabel.TextColor = GLTheme.Accent;
+			titleLabel.CustomMinimumSize = new Vector2(0.0, 20.0);
+			titleLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(titleLabel);
+
 			nameField = new GLTextField(renderer) { Placeholder = "File name" };
+			nameField.Size = new Vector2(400, 28);
+			nameField.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(nameField);
+
 			browser = new GLDirectoryBrowser(renderer);
-			ok = new GLButton(renderer) { Text = "OK" };
-			cancel = new GLButton(renderer) { Text = "Cancel" };
-			Children.Add(nameField);
-			Children.Add(browser);
-			Children.Add(ok);
-			Children.Add(cancel);
+			browser.CustomMinimumSize = new Vector2(0.0, 120.0);
+			browser.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			GLUI.ExpandVertical(browser);
+			column.AddChild(browser);
+
+			GLHBoxContainer buttonRow = GLUI.Row(renderer, 10f);
+			buttonRow.Name = "ButtonRow";
+			buttonRow.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(buttonRow);
+			GLSpacer spacer = GLUI.Spacer(renderer, 1, 1);
+			GLUI.ExpandHorizontal(spacer);
+			buttonRow.AddChild(spacer);
+			ok = new GLButton(renderer) { Text = "OK", Size = new Vector2(84, 30) };
+			ok.OnClick += (sender, e) => Finish(GLDialogResult.Ok);
+			buttonRow.AddChild(ok);
+			cancel = new GLButton(renderer) { Text = "Cancel", Size = new Vector2(84, 30) };
+			cancel.OnClick += (sender, e) => Finish(GLDialogResult.Cancel);
+			buttonRow.AddChild(cancel);
 
 			browser.PathChanged += (sender, e) =>
 			{
@@ -50,8 +87,6 @@ namespace LibRender2.Primitives
 				if (Mode == GLFileDialogMode.SelectFolder || string.IsNullOrEmpty(browser.SelectedPath)) return;
 				if (!Directory.Exists(browser.SelectedPath)) nameField.Text = Path.GetFileName(browser.SelectedPath);
 			};
-			ok.OnClick += (sender, e) => Finish(GLDialogResult.Ok);
-			cancel.OnClick += (sender, e) => Finish(GLDialogResult.Cancel);
 		}
 
 		public GLFileDialogMode Mode { get; private set; }
@@ -74,6 +109,7 @@ namespace LibRender2.Primitives
 			nameField.Text = mode == GLFileDialogMode.SelectFolder ? (browser.CurrentPath ?? string.Empty) : string.Empty;
 			ok.Text = mode == GLFileDialogMode.SaveFile ? "Save" : "Open";
 			IsVisible = true;
+			QueueSort();
 			PerformLayout();
 		}
 
@@ -133,24 +169,17 @@ namespace LibRender2.Primitives
 			}
 		}
 
+		/// <summary>Root sort: clamp the card to the legacy modal size, sync the title label, then let CenterContainer centre it.</summary>
 		public override void PerformLayout()
 		{
 			if (!IsVisible) return;
+			if (titleLabel.Text != Title) titleLabel.Text = Title;
 			double width = System.Math.Min(Size.X - 80.0, 720.0);
 			double height = System.Math.Min(Size.Y - 80.0, 460.0);
 			if (width < 320.0) width = 320.0;
 			if (height < 260.0) height = 260.0;
-			panelSize = new Vector2((float)width, (float)height);
-			panelLocation = new Vector2((float)((Size.X - width) / 2.0), (float)((Size.Y - height) / 2.0));
-
-			nameField.Location = new Vector2(panelLocation.X + 12f, panelLocation.Y + 44f);
-			nameField.Size = new Vector2((float)(width - 24), 28f);
-			browser.Location = new Vector2(panelLocation.X + 12f, panelLocation.Y + 80f);
-			browser.Size = new Vector2((float)(width - 24), (float)(height - 134));
-			float buttonY = (float)(panelLocation.Y + height - 42f);
-			ok.Location = new Vector2((float)(panelLocation.X + width - 186), buttonY);
-			cancel.Location = new Vector2((float)(panelLocation.X + width - 92), buttonY);
-			ok.Size = cancel.Size = new Vector2(84f, 30f);
+			card.CustomMinimumSize = new Vector2((float)width, (float)height);
+			card.CustomMaximumSize = new Vector2((float)width, (float)height);
 			base.PerformLayout();
 		}
 
@@ -159,17 +188,7 @@ namespace LibRender2.Primitives
 			if (!IsVisible) return;
 			PerformLayout();
 			Renderer.Rectangle.Draw(null, Location, Size, new Color128(0f, 0f, 0f, 0.65f));
-			float radius = GLTheme.PanelRadius;
-			Color128 panel = GLTheme.PanelBackground;
-			panel.A *= GLTheme.PanelOpacity;
-			Renderer.Rectangle.DrawShadow(panelLocation, panelSize, radius, GLTheme.ShadowColor,
-				GLTheme.ShadowOffsetX, GLTheme.ShadowOffsetY, GLTheme.ShadowBlur, GLTheme.ShadowAlpha);
-			Renderer.Rectangle.DrawStyled(null, panelLocation, panelSize, radius, panel, GLTheme.PanelGradient,
-				new Vector2(0f, GLTheme.GradientStrength), GLTheme.ControlBorder, GLTheme.PanelBorderWidth);
-			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Title,
-				new Vector2(panelLocation.X + 12f, panelLocation.Y + 14f), TextAlignment.TopLeft, GLTheme.Accent);
 			base.Draw();
-			DrawFocusRing();
 		}
 	}
 }
