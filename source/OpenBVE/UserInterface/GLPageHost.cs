@@ -40,6 +40,7 @@ namespace OpenBve {
 		private static bool sharedFailed;
 		private static readonly List<GLPageHost> registeredHosts = new List<GLPageHost>();
 		private static GLHBoxContainer compositeRoot;
+		private static GLContainer overlayRoot;
 		private static GLPageHost activeHost;
 		private static GLPageHost sidebarHost;
 		private static GLControl currentPageChild;
@@ -157,6 +158,29 @@ namespace OpenBve {
 			}
 		}
 
+		/// <summary>
+		/// Overlay root: a plain container sized to the content area (window rect assignment
+		/// by the host adapter, like the composite root). Overlays are anchored full-rect
+		/// children; only the active host's top overlay is drawn (legacy semantics), the
+		/// container sort assigns rects to all of them.
+		/// </summary>
+		private sealed class OverlayRoot : GLContainer {
+			public OverlayRoot(BaseRenderer renderer) : base(renderer) {
+			}
+
+			public override void Draw() {
+				if (!IsVisible) return;
+				PerformLayout();
+				GLControl top = activeHost != null ? activeHost.TopOverlay : null;
+				for (int i = 0; i < Children.Count; i++) {
+					GLControl child = Children[i];
+					if (child != null && child.IsVisible && ReferenceEquals(child, top)) {
+						child.Draw();
+					}
+				}
+			}
+		}
+
 		/// <summary>Sizes the sidebar slot in the composite HBox: fixed width (SidebarWidth at the current DPI scale), full height.</summary>
 		private static void ApplySidebarSizing(GLControl sidebarRootControl, Vector2 scale) {
 			double width = SidebarWidth * scale.X;
@@ -213,6 +237,8 @@ namespace OpenBve {
 				// (Godot window-root layout; the coordinator no longer assigns child rects).
 				compositeRoot = new GLHBoxContainer(sharedRenderer) { Spacing = 0f };
 				compositeRoot.IsVisible = true;
+				overlayRoot = new OverlayRoot(sharedRenderer);
+				overlayRoot.IsVisible = true;
 				if (sidebarHost != null) {
 					sidebarHost.EnsureBuilt();
 					GLControl sidebarRootControl = sidebarHost.Root;
@@ -320,6 +346,7 @@ namespace OpenBve {
 			sharedReady = false;
 			sharedRenderer = null;
 			compositeRoot = null;
+			overlayRoot = null;
 			activeHost = null;
 			sidebarHost = null;
 			currentPageChild = null;
@@ -375,9 +402,18 @@ namespace OpenBve {
 			overlayFocusStack.Add(GLControl.FocusedControl);
 			GLControl.FocusedControl = null;
 			overlayStack.Add(overlay);
-			overlay.Location = OverlayLocation();
-			overlay.Size = ContentLayoutSize;
-			overlay.PerformLayout();
+			// Overlays are anchored full-rect children of the overlay root (whose rect
+			// is the content area); the container assigns their rects, like Godot windows
+			// parented under a viewport-sized root control.
+			if (overlayRoot != null) {
+				overlayRoot.AddChild(overlay);
+				overlay.SetAnchorsAndOffsetsPreset(GLLayoutPreset.FullRect);
+				overlayRoot.PerformLayout();
+			} else {
+				overlay.Location = OverlayLocation();
+				overlay.Size = ContentLayoutSize;
+				overlay.PerformLayout();
+			}
 			needsRedraw = true;
 		}
 
@@ -387,6 +423,9 @@ namespace OpenBve {
 				return;
 			}
 			overlayStack.RemoveAt(index);
+			if (overlayRoot != null) {
+				overlayRoot.RemoveChild(overlay);
+			}
 			if (overlayFocusStack.Count > index) {
 				GLControl previousFocus = overlayFocusStack[index];
 				overlayFocusStack.RemoveAt(index);
@@ -480,11 +519,12 @@ namespace OpenBve {
 				compositeRoot.Size = fullLayout;
 				compositeRoot.Draw();
 
-				if (activeHost != null && activeHost.HasOverlay) {
-					GLControl top = activeHost.TopOverlay;
-					top.Location = OverlayLocation();
-					top.Size = contentLayout;
-					top.Draw();
+				if (overlayRoot != null && activeHost != null && activeHost.HasOverlay) {
+					// Top-level overlay root sized to the content area (like the composite
+					// root rect above); anchored overlay children fill it via the container sort.
+					overlayRoot.Location = OverlayLocation();
+					overlayRoot.Size = contentLayout;
+					overlayRoot.Draw();
 				}
 
 				// Dropdown/colour-picker popups draw last, above pages and

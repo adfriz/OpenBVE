@@ -45,12 +45,12 @@ namespace LibRender2.Primitives
 			{
 				GLControl child = Children[i];
 				if (child == null || !child.IsVisible) continue;
-				// Godot fits each child into the margin-inset rect. Fill (or no flags, the legacy
-				// default) fills it; ShrinkCenter/End keep the minimum size aligned in the rect.
+				// Godot fits each child into the margin-inset rect. Fill fills it;
+				// ShrinkCenter/End keep the minimum size aligned in the rect.
 				double childW = width, childH = height;
 				double x = Location.X + MarginLeft, y = Location.Y + MarginTop;
-				bool fillH = (child.SizeFlagsHorizontal & GLSizeFlags.Fill) != 0 || child.SizeFlagsHorizontal == GLSizeFlags.None;
-				bool fillV = (child.SizeFlagsVertical & GLSizeFlags.Fill) != 0 || child.SizeFlagsVertical == GLSizeFlags.None;
+				bool fillH = (child.SizeFlagsHorizontal & GLSizeFlags.Fill) != 0;
+				bool fillV = (child.SizeFlagsVertical & GLSizeFlags.Fill) != 0;
 				Vector2 min = child.GetEffectiveMinimumSize();
 				if (!fillH)
 				{

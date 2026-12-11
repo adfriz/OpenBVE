@@ -165,10 +165,12 @@ namespace LibRender2.Primitives
                 private Vector2 size;
                 private Vector2 customMinimumSize;
                 private Vector2 customMaximumSize = new Vector2(-1.0, -1.0);
-                private GLSizeFlag legacyFlagHorizontal = GLSizeFlag.None;
-                private GLSizeFlag legacyFlagVertical = GLSizeFlag.None;
-                private GLSizeFlags sizeFlagsHorizontal = GLSizeFlags.None;
-                private GLSizeFlags sizeFlagsVertical = GLSizeFlags.None;
+                // Godot defaults: size flags start at SIZE_FILL on both axes. Explicitly assigning
+                // GLSizeFlag.None / GLSizeFlags.None (0) opts into ShrinkBegin instead.
+                private GLSizeFlag legacyFlagHorizontal = GLSizeFlag.Fill;
+                private GLSizeFlag legacyFlagVertical = GLSizeFlag.Fill;
+                private GLSizeFlags sizeFlagsHorizontal = GLSizeFlags.Fill;
+                private GLSizeFlags sizeFlagsVertical = GLSizeFlags.Fill;
                 private float stretchRatio = 1f;
                 private bool layoutDirty = true;
                 private bool mouseInside;
@@ -867,9 +869,21 @@ namespace LibRender2.Primitives
                         }
                 }
 
-                /// <summary>Resizes the control (Godot set_size()). With keepOffsets the near offsets shift so the anchored edge stays put.</summary>
+                /// <summary>
+                /// Resizes the control (Godot set_size()): the size is clamped to the bound
+                /// minimum/maximum size first. With keepOffsets the near offsets shift so the
+                /// anchored edge stays put. (The raw Size property stays the rect access used
+                /// by container sorts, which clamp at allocation time instead.)
+                /// </summary>
                 public void SetSize(Vector2 newSize, bool keepOffsets = false)
                 {
+                        Vector2 bound = GetBoundMinimumSize();
+                        Vector2 max = GetCombinedMaximumSize();
+                        double clampedW = System.Math.Max(newSize.X, bound.X);
+                        double clampedH = System.Math.Max(newSize.Y, bound.Y);
+                        if (max.X >= 0.0 && max.X >= bound.X) clampedW = System.Math.Min(clampedW, max.X);
+                        if (max.Y >= 0.0 && max.Y >= bound.Y) clampedH = System.Math.Min(clampedH, max.Y);
+                        newSize = new Vector2(clampedW, clampedH);
                         if (keepOffsets && UseAnchors && Parent != null)
                         {
                                 offsetRight += (float)(newSize.X - size.X);

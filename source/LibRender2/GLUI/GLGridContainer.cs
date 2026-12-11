@@ -101,18 +101,10 @@ namespace LibRender2.Primitives
 						GLControl child = visible[index];
 						Vector2 min = child.GetEffectiveMinimumSize();
 						double childW, childX = x;
-						if (!StretchCellWidth || (child.SizeFlagsHorizontal & GLSizeFlags.Fill) != 0 || child.SizeFlagsHorizontal == GLSizeFlags.None)
+						bool fillH = StretchCellWidth && (child.SizeFlagsHorizontal & GLSizeFlags.Fill) != 0;
+						if (fillH)
 						{
-							if (StretchCellWidth && ((child.SizeFlagsHorizontal & GLSizeFlags.Fill) != 0 || child.SizeFlagsHorizontal == GLSizeFlags.None))
-							{
-								childW = columnWidths[col];
-							}
-							else
-							{
-								childW = System.Math.Min(columnWidths[col], min.X);
-								if ((child.SizeFlagsHorizontal & GLSizeFlags.ShrinkCenter) != 0) childX += (columnWidths[col] - childW) * 0.5;
-								else if ((child.SizeFlagsHorizontal & GLSizeFlags.ShrinkEnd) != 0) childX += columnWidths[col] - childW;
-							}
+							childW = columnWidths[col];
 						}
 						else
 						{
@@ -120,7 +112,7 @@ namespace LibRender2.Primitives
 							if ((child.SizeFlagsHorizontal & GLSizeFlags.ShrinkCenter) != 0) childX += (columnWidths[col] - childW) * 0.5;
 							else if ((child.SizeFlagsHorizontal & GLSizeFlags.ShrinkEnd) != 0) childX += columnWidths[col] - childW;
 						}
-						double childH = (child.SizeFlagsVertical & GLSizeFlags.Fill) != 0 || child.SizeFlagsVertical == GLSizeFlags.None
+						double childH = (child.SizeFlagsVertical & GLSizeFlags.Fill) != 0
 							? rowHeights[row]
 							: System.Math.Min(rowHeights[row], min.Y);
 						child.Size = new Vector2((float)System.Math.Max(0.0, childW), (float)System.Math.Max(0.0, childH));

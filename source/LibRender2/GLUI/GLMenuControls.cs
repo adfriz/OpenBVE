@@ -92,6 +92,9 @@ namespace LibRender2.Primitives
 		/// Gives every row in a container the same label and control column, including rows
 		/// nested inside collapsible sections and groups. One control width is shared across
 		/// the whole tab, so expanding a section never shifts the column.
+		/// This is a measuring pass only: it computes the shared control width and expresses
+		/// the alignment as custom minimum sizes + an expanding label (Godot's
+		/// custom_minimum_size idiom). The row box containers assign the actual rects.
 		/// </summary>
 		public static void AlignRows(GLContainer container, float innerWidth, float rowHeight, float minLabelWidth = 40f)
 		{
@@ -114,20 +117,34 @@ namespace LibRender2.Primitives
 			{
 				GLHBoxContainer row = rows[i];
 				bool hasReset = row.Children.Count >= 3 && row.Children[1] is GLIconButton;
-				float resetWidth = hasReset ? GLTheme.TargetSize + row.Spacing : 0f;
-				row.Size = new Vector2(widths[i], rowHeight);
-				float labelWidth = Math.Max(0f, widths[i] - row.Spacing - resetWidth - maxControlWidth);
-				row.Children[0].Size = new Vector2(labelWidth, rowHeight);
+				row.CustomMinimumSize = new Vector2(widths[i], rowHeight);
+				row.SizeFlagsHorizontal = GLSizeFlags.Fill;
+
+				// Label takes whatever width the fixed control column leaves (expanding child).
+				GLControl label = row.Children[0];
+				label.CustomMinimumSize = new Vector2(0.0, rowHeight);
+				label.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
+				label.SizeFlagsVertical = GLSizeFlags.Fill;
+
 				if (hasReset)
 				{
-					row.Children[1].Size = new Vector2(GLTheme.TargetSize, rowHeight);
-					row.Children[2].Size = new Vector2(maxControlWidth, rowHeight);
+					GLControl reset = row.Children[1];
+					reset.CustomMinimumSize = new Vector2(GLTheme.TargetSize, rowHeight);
+					reset.Size = new Vector2(GLTheme.TargetSize, rowHeight);
+					AlignControl(row.Children[2], maxControlWidth, rowHeight);
 				}
 				else
 				{
-					row.Children[1].Size = new Vector2(maxControlWidth, rowHeight);
+					AlignControl(row.Children[1], maxControlWidth, rowHeight);
 				}
 			}
+		}
+
+		private static void AlignControl(GLControl control, float width, float rowHeight)
+		{
+			control.CustomMinimumSize = new Vector2(width, rowHeight);
+			control.Size = new Vector2(width, rowHeight);
+			control.SizeFlagsVertical = GLSizeFlags.Fill;
 		}
 
 		private static void CollectRows(GLContainer container, float innerWidth,
@@ -138,11 +155,11 @@ namespace LibRender2.Primitives
 				GLControl child = container.Children[i];
 				if (child is GLCollapsibleGroup group)
 				{
-					CollectRows(group, innerWidth - 8f, rows, widths, 1);
+					CollectRows(group, innerWidth, rows, widths, 1);
 				}
 				else if (child is GLCollapsibleSection section)
 				{
-					CollectRows(section, innerWidth - 8f, rows, widths, 1);
+					CollectRows(section, innerWidth, rows, widths, 1);
 				}
 				else if (child is GLHBoxContainer row && row.Children.Count >= 2)
 				{

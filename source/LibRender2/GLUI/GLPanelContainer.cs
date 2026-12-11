@@ -64,16 +64,15 @@ namespace LibRender2.Primitives
 				Vector2 min = content.GetEffectiveMinimumSize();
 				double childW = innerW, childH = innerH;
 				double x = Location.X + Padding, y = Location.Y + Padding;
-				// Fill (or the legacy no-flags default) covers the inset rect; a shrink-flagged
-				// child keeps its minimum size, aligned within the rect. The rect never goes
-				// below the child's minimum size (Godot container behaviour).
-				if ((content.SizeFlagsHorizontal & GLSizeFlags.Fill) == 0 && content.SizeFlagsHorizontal != GLSizeFlags.None)
+				// Fill covers the inset rect; a shrink-flagged child keeps its minimum size,
+				// aligned within the rect. (The default flags are Fill, as in Godot.)
+				if ((content.SizeFlagsHorizontal & GLSizeFlags.Fill) == 0)
 				{
 					childW = System.Math.Max(min.X, 0.0);
 					if ((content.SizeFlagsHorizontal & GLSizeFlags.ShrinkCenter) != 0) x += (innerW - childW) * 0.5;
 					else if ((content.SizeFlagsHorizontal & GLSizeFlags.ShrinkEnd) != 0) x += innerW - childW;
 				}
-				if ((content.SizeFlagsVertical & GLSizeFlags.Fill) == 0 && content.SizeFlagsVertical != GLSizeFlags.None)
+				if ((content.SizeFlagsVertical & GLSizeFlags.Fill) == 0)
 				{
 					childH = System.Math.Max(min.Y, 0.0);
 					if ((content.SizeFlagsVertical & GLSizeFlags.ShrinkCenter) != 0) y += (innerH - childH) * 0.5;

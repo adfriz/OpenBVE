@@ -80,7 +80,9 @@ dirty-only with no idle repaint loop).
 
 Size flags work the Godot way on both axes: **Fill** takes the allocated
 rect, **Expand** shares spare space by stretch ratio, **ShrinkBegin/Center/End**
-aligns a minimum-size rect inside the allocation. The legacy
+aligns a minimum-size rect inside the allocation. The default flags are
+**Fill** on both axes (Godot's default); assigning 0 (`None`) explicitly
+opts into ShrinkBegin. The legacy
 `GLSizeFlag` enum (`None/Fill/Expand/ShrinkCenter/ShrinkEnd`) is kept in
 sync both ways (`Expand` ⇄ `ExpandFill`), so existing prefab code keeps
 working — new code should prefer the bitfield forms (`GLSizeFlags`,
@@ -122,27 +124,53 @@ remain as the effective-minimum accessors containers measure with.
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 47 checks covering presets (FullRect/Center/TopRight +
-resizes), grow directions, combined/bound minimums, legacy↔bitfield flag
-sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
+`LibRender2.dll`: 52 checks covering presets (FullRect/Center/TopRight +
+resizes), grow directions, combined/bound minimums, Godot-default Fill
+flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
+flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
 alignment, box/margin/center/grid/flow/panel minimum sizes and sorts,
 aspect-ratio fitting, event firing + dirty propagation, reparenting,
 `MoveChild`, and `SetAnchor/SetOffset` semantics — all passing.
 
-## Known deviations (deliberate, for host compatibility)
+## Deviations: resolved
 
-- Coordinates are absolute host-window units (see above).
-- Default size flags are `None` (legacy), not Godot's default `Fill`;
-  prefabs set flags explicitly. `Size` setters do not clamp to the minimum
-  (containers clamp during their sort, like `fit_child_in_rect`).
-- Anchors are opt-in (`UseAnchors`, set by presets/`SetAnchors*`) because
-  legacy host code places some children by direct rect assignment;
-  container children ignore anchors entirely, as in Godot.
-- `GLScrollContainer` stacks multiple children (Godot allows one); the
-  options pages use the single-child form.
-- `GLMenuControls` (in-game menu label fitting) still measures rows and
-  stamps sizes as a fitting pass before the row containers sort; it is a
-  measuring helper, not sibling placement, and predates the container
-  prefabs.
-- Modal top-level overlays (save dialog escaping the message-log window,
-  launcher overlay stack) are positioned by their host window adapter.
+- **Default size flags** are now Godot's `Fill` on both axes; assigning
+  `GLSizeFlag.None`/`GLSizeFlags.None` (0) explicitly opts into
+  ShrinkBegin. Container sorts no longer special-case "unset" flags.
+- **`SetSize()` clamps** to the bound minimum/maximum size like Godot's
+  `set_size`. The raw `Size` property remains the internal rect access:
+  container sorts assign rects directly and clamp at allocation time
+  (Godot's `fit_child_in_rect` behaviour), which is where clamping matters.
+- **`GLMenuControls.AlignRows`** is now a measuring pass only: it computes
+  the shared control-column width and expresses alignment as custom
+  minimum sizes plus an expanding label; the row box containers assign
+  the rects. No fitting pass stamps child sizes any more.
+- **Launcher overlays** are anchored full-rect children of an overlay-root
+  container sized to the content area (see `GLPageHost`); the host no
+  longer assigns per-overlay rects each frame.
+
+## Deviations: explicitly accepted
+
+- **Absolute coordinates.** GLUI rects are host-window units, not
+  parent-relative. Anchor math (fractions of the parent rect + pixel
+  offsets) and container sorts are identical to Godot's; only the origin
+  convention differs, because every container computes rects for the
+  single host window. Accepted: changing this would rewrite every sort
+  and the host input routing for no behavioural gain.
+- **Opt-in anchors for plain-container children.** `UseAnchors` is set by
+  the preset/anchor APIs; container children ignore anchors exactly as in
+  Godot. Plain (non-container) parents only apply anchors to opted-in
+  children because legacy host/menu code still places some children by
+  direct rect assignment. Accepted until those hosts are containerised.
+- **`GLScrollContainer` stacks multiple children** (Godot allows one).
+  Accepted as a legacy extension; all GLUI prefabs use the single-child
+  Godot form (options page surfaces, menu tab pages).
+- **Modal/window root sort overrides** (About/Dialog/FileDialog/etc.)
+  only clamp the card's custom min/max size to the window and sync
+  visibility/text state — the Godot `NOTIFICATION_RESIZED` /
+  custom-minimum idiom. Accepted: there is no Godot node that derives a
+  maximum content size from the viewport size by itself.
+- **Top-level roots are sized by the host adapter** (composite root,
+  overlay root, the message-log save overlay escaping its window). In
+  Godot these are `Window` nodes owned by the viewport; here the single
+  host window owns them. Accepted as the window-system boundary.
