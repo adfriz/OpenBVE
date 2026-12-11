@@ -38,13 +38,10 @@ namespace OpenBve {
 		private GLPanelContainer glOptionsRoot;
 		private GLOptionsPanel glOptionsPanel;
 		private bool glOptionsReady => glOptionsHost != null && glOptionsHost.Ready;
-		private bool glOptionsFailed => glOptionsHost != null && glOptionsHost.Failed;
 		private bool glUpdatingOptions;
 		private ToneMappingLook[] toneMapLookList = new ToneMappingLook[0];
 		private UpscalerQuality[] upscalerQualityList = new UpscalerQuality[0];
 		private readonly List<string> glFontNames = new List<string>();
-		private readonly Dictionary<Image, Texture> glOptionsIconCache = new Dictionary<Image, Texture>();
-		private readonly List<Bitmap> glOptionsBitmaps = new List<Bitmap>();
 
 		private void GlOptionsPageOnLoad(object sender, EventArgs e) {
 			SetupGLOptionsPage();
@@ -62,24 +59,6 @@ namespace OpenBve {
 
 
 
-		private Texture GetGLOptionsTexture(Image image) {
-			if (image == null) {
-				return null;
-			}
-			if (glOptionsIconCache.TryGetValue(image, out Texture cached)) {
-				return cached;
-			}
-			try {
-				Bitmap bmp = new Bitmap(image);
-				glOptionsBitmaps.Add(bmp);
-				Texture tex = glOptionsRenderer.TextureManager.RegisterTexture(bmp);
-				glOptionsRenderer.TextureManager.LoadTexture(ref tex, OpenGlTextureWrapMode.ClampClamp, 0, Interface.CurrentOptions.Interpolation, Interface.CurrentOptions.AnisotropicFilteringLevel);
-				glOptionsIconCache[image] = tex;
-				return tex;
-			} catch {
-				return null;
-			}
-		}
 
 		private static string GLOptionsText(params string[] keys) {
 			return Translations.GetInterfaceString(HostApplication.OpenBve, keys);
@@ -170,7 +149,7 @@ namespace OpenBve {
 			};
 			panel.UpscalerSharpnessSlider.ValueChanged += (s, e) => {
 				if (glUpdatingOptions) return;
-				panel.UpscalerSharpnessValueLabel.Text = (int)Math.Round(panel.UpscalerSharpnessSlider.Value) + @"%";
+				panel.UpscalerSharpnessValueLabel.Text = $"{(int)Math.Round(panel.UpscalerSharpnessSlider.Value)}%";
 				double sharpness = panel.UpscalerSharpnessSlider.Value / 100.0;
 				if (Interface.CurrentOptions.UpscalerMode == UpscalerMode.Sgsr1) {
 					Interface.CurrentOptions.UpscalerSharpnessSgsr = sharpness;
@@ -210,7 +189,7 @@ namespace OpenBve {
 			};
 			panel.ShadowStrengthSlider.ValueChanged += (s, e) => {
 				if (glUpdatingOptions) return;
-				panel.ShadowStrengthValueLabel.Text = (int)Math.Round(panel.ShadowStrengthSlider.Value) + @"%";
+				panel.ShadowStrengthValueLabel.Text = $"{(int)Math.Round(panel.ShadowStrengthSlider.Value)}%";
 				Interface.CurrentOptions.ShadowStrength = panel.ShadowStrengthSlider.Value / 100.0;
 			};
 			panel.ShadowBiasNumber.ValueChanged += (s, e) => { if (!glUpdatingOptions) Interface.CurrentOptions.ShadowBias = panel.ShadowBiasNumber.Value; };
@@ -307,7 +286,7 @@ namespace OpenBve {
 			} catch {
 				image = null;
 			}
-			glOptionsPanel.LanguageFlag.Texture = GetGLOptionsTexture(image);
+			glOptionsPanel.LanguageFlag.Texture = glOptionsHost.GetTexture(image);
 			glOptionsControl?.Invalidate();
 		}
 
@@ -334,7 +313,7 @@ namespace OpenBve {
 				Interface.CurrentOptions.Font = fontName;
 				Program.Renderer.Fonts = new Fonts(Program.CurrentHost, Program.Renderer, fontName);
 			} catch {
-				MessageBox.Show(@"Failed to set font " + fontName, Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"program", "title"}), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+				MessageBox.Show($"Failed to set font {fontName}", Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"program", "title"}), MessageBoxButtons.OK, MessageBoxIcon.Warning);
 				Interface.CurrentOptions.Font = oldFont;
 				Program.Renderer.Fonts = new Fonts(Program.CurrentHost, Program.Renderer, oldFont);
 				glUpdatingOptions = true;
@@ -409,7 +388,7 @@ namespace OpenBve {
 			try {
 				Program.Renderer?.ReloadShadowSettings();
 			} catch (Exception ex) {
-				Program.FileSystem?.AppendToLogFile("[CSM] Runtime precision change failed: " + ex.Message);
+				Program.FileSystem?.AppendToLogFile($"[CSM] Runtime precision change failed: {ex.Message}");
 			}
 		}
 
@@ -481,7 +460,7 @@ namespace OpenBve {
 		}
 
 		private static string GetGLUpscalerQualityLabel(UpscalerQuality quality) {
-			string key = "upscaler_quality_" + quality.ToString().ToLowerInvariant();
+			string key = $"upscaler_quality_{quality.ToString().ToLowerInvariant()}";
 			string label = GLOptionsText("options", key);
 			if (label == key) {
 				label = UpscalerPresets.GetDefaultLabel(quality);
@@ -524,7 +503,7 @@ namespace OpenBve {
 				panel.UpscalerQualityDropdown.SelectedIndex = Array.IndexOf(upscalerQualityList, Interface.CurrentOptions.UpscalerQuality);
 				double sharpness = GetGLUpscalerSharpness(mode);
 				panel.UpscalerSharpnessSlider.Value = Math.Max(panel.UpscalerSharpnessSlider.Minimum, Math.Min(panel.UpscalerSharpnessSlider.Maximum, Math.Round(sharpness * 100.0)));
-				panel.UpscalerSharpnessValueLabel.Text = (int)Math.Round(panel.UpscalerSharpnessSlider.Value) + @"%";
+				panel.UpscalerSharpnessValueLabel.Text = $"{(int)Math.Round(panel.UpscalerSharpnessSlider.Value)}%";
 			} finally {
 				glUpdatingOptions = false;
 			}
@@ -539,7 +518,7 @@ namespace OpenBve {
 			AvailableCursors.CurrentCursor = cursor.MyCursor;
 			AvailableCursors.CurrentCursorPlus = cursor.MyCursorPlus;
 			AvailableCursors.CurrentCursorMinus = cursor.MyCursorMinus;
-			glOptionsPanel.CursorPreview.Texture = GetGLOptionsTexture(cursor.Image);
+			glOptionsPanel.CursorPreview.Texture = glOptionsHost.GetTexture(cursor.Image);
 			glOptionsControl?.Invalidate();
 		}
 
@@ -846,7 +825,7 @@ namespace OpenBve {
 			}
 			panel.CursorDropdown.SelectedIndex = idx;
 			if (idx >= 0) {
-				panel.CursorPreview.Texture = GetGLOptionsTexture(AvailableCursors.CursorList[idx].Image);
+				panel.CursorPreview.Texture = glOptionsHost.GetTexture(AvailableCursors.CursorList[idx].Image);
 			}
 		}
 
@@ -956,7 +935,7 @@ namespace OpenBve {
 				default: panel.ShadowCascadesDropdown.SelectedIndex = 1; break;
 			}
 			panel.ShadowStrengthSlider.Value = (int)(Interface.CurrentOptions.ShadowStrength * 100.0);
-			panel.ShadowStrengthValueLabel.Text = (int)Math.Round(panel.ShadowStrengthSlider.Value) + @"%";
+			panel.ShadowStrengthValueLabel.Text = $"{(int)Math.Round(panel.ShadowStrengthSlider.Value)}%";
 			panel.ShadowBiasNumber.Value = (float)Interface.CurrentOptions.ShadowBias;
 			panel.ShadowNormalBiasNumber.Value = (float)Interface.CurrentOptions.ShadowNormalBias;
 			panel.ShadowFilterCascadesCheck.Checked = Interface.CurrentOptions.ShadowFilterCascades;

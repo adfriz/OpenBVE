@@ -28,7 +28,6 @@ namespace OpenBve {
 		private GLNavigationSidebar glSidebar;
 		private Bitmap glLogoBitmap;
 		private bool glSidebarReady => glSidebarHost != null && glSidebarHost.Ready;
-		private bool glSidebarFailed => glSidebarHost != null && glSidebarHost.Failed;
 
 		/// <summary>Current launcher page: 0 Start, 1 Review, 2 Controls, 3 Options, 4 Packages.</summary>
 		private int glNavPage;
@@ -122,7 +121,7 @@ namespace OpenBve {
 			glSidebar.SetItemLabels(GetGLNavTexts());
 			glSidebar.SelectedIndex = glNavPage;
 			glSidebar.ItemEnabled = new[] {true, glNavReviewEnabled, true, true, true};
-			glSidebar.VersionText = @"v" + Application.ProductVersion + Program.VersionSuffix + (IntPtr.Size != 4 ? @" 64-bit" : string.Empty);
+			glSidebar.VersionText = $@"v{Application.ProductVersion}{Program.VersionSuffix}{(IntPtr.Size != 4 ? " 64-bit" : string.Empty)}";
 			glSidebar.SetLinkLabels(new[] {GLNavText("homepage"), GLNavText("updates"), GLNavText("reportbug"), GLNavText("about")});
 			glSidebar.CloseText = GLNavText("close");
 		}

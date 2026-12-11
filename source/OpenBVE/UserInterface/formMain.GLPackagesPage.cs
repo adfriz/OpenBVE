@@ -40,10 +40,7 @@ namespace OpenBve {
 		private GLPanelContainer glPackagesRoot;
 		private GLPackagesPanel glPackagesPanel;
 		private bool glPackagesReady => glPackagesHost != null && glPackagesHost.Ready;
-		private bool glPackagesFailed => glPackagesHost != null && glPackagesHost.Failed;
 		private bool glUpdatingPackages;
-		private readonly Dictionary<Image, Texture> glPackagesIconCache = new Dictionary<Image, Texture>();
-		private readonly List<Bitmap> glPackagesBitmaps = new List<Bitmap>();
 		private readonly Dictionary<GLTableView, bool> glTableColumnsSet = new Dictionary<GLTableView, bool>();
 		private OpenFileDialog openPackageFileDialog;
 		private string glPackageWebsite;
@@ -90,24 +87,6 @@ namespace OpenBve {
 		}
 
 
-		private Texture GetGLPackagesTexture(Image image) {
-			if (image == null) {
-				return null;
-			}
-			if (glPackagesIconCache.TryGetValue(image, out Texture cached)) {
-				return cached;
-			}
-			try {
-				Bitmap bmp = new Bitmap(image);
-				glPackagesBitmaps.Add(bmp);
-				Texture tex = glPackagesRenderer.TextureManager.RegisterTexture(bmp);
-				glPackagesRenderer.TextureManager.LoadTexture(ref tex, OpenGlTextureWrapMode.ClampClamp, 0, Interface.CurrentOptions.Interpolation, Interface.CurrentOptions.AnisotropicFilteringLevel);
-				glPackagesIconCache[image] = tex;
-				return tex;
-			} catch {
-				return null;
-			}
-		}
 
 		private void TryLoadGLImage(GLTextureRect rect, string imageFile) {
 			try {
@@ -122,7 +101,7 @@ namespace OpenBve {
 						return;
 					}
 					try {
-						rect.Texture = GetGLPackagesTexture(ImageExtensions.FromFile(imageFile));
+						rect.Texture = glPackagesHost.GetTexture(ImageExtensions.FromFile(imageFile));
 						return;
 					} catch {
 						rect.Texture = null;
@@ -547,7 +526,7 @@ namespace OpenBve {
 				panel.WebsiteButton.Text = GLPackagesText("packages", "selection_none_website");
 			}
 			if (currentPackage.PackageImage != null) {
-				panel.PackageImage.Texture = GetGLPackagesTexture(currentPackage.PackageImage);
+				panel.PackageImage.Texture = glPackagesHost.GetTexture(currentPackage.PackageImage);
 			} else {
 				TryLoadGLImage(panel.PackageImage, currentPackage.PackageType == 0 ? "route_unknown.png" : "train_unknown.png");
 			}
@@ -583,7 +562,7 @@ namespace OpenBve {
 			if (openPackageFileDialog.ShowDialog() == DialogResult.OK) {
 				ImageFile = openPackageFileDialog.FileName;
 				try {
-					glPackagesPanel.PackageImage.Texture = GetGLPackagesTexture(ImageExtensions.FromFile(ImageFile));
+					glPackagesPanel.PackageImage.Texture = glPackagesHost.GetTexture(ImageExtensions.FromFile(ImageFile));
 				} catch {
 					ImageFile = null;
 				}
@@ -867,8 +846,7 @@ namespace OpenBve {
 					panel.FilesInstalledBox.Text += Environment.NewLine + Environment.NewLine + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"errors", "security_badlocation"});
 				}
 			} else {
-				panel.FilesInstalledBox.Text = e.Exception + @"\r\n \r\n encountered whilst processing the following file: \r\n\r\n" +
-											   e.CurrentFile + @" at " + e.Progress + @"% completion.";
+				panel.FilesInstalledBox.Text = $"{e.Exception}\\r\\n \\r\\n encountered whilst processing the following file: \\r\\n\\r\\n{e.CurrentFile} at {e.Progress}% completion.";
 				CrashHandler.LogCrash(e.Exception + Environment.StackTrace);
 			}
 			glPackagesControl?.Invalidate();

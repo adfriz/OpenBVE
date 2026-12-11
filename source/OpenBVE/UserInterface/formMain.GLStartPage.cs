@@ -93,7 +93,6 @@ namespace OpenBve {
 		private GLDropdown glModeDropdown;
 		private GLButton glStartButton;
 		private bool glStartReady => glStartHost != null && glStartHost.Ready;
-		private bool glStartFailed => glStartHost != null && glStartHost.Failed;
 
 		// Native GL start-page state
 		private string glRouteFolder;
@@ -121,9 +120,8 @@ namespace OpenBve {
 		private Bitmap glRouteGradientBitmap;
 		private bool glPendingDrawMap;
 		private bool glPendingDrawGradient;
-		private readonly List<Bitmap> glStartBitmaps = new List<Bitmap>();
-		private readonly Dictionary<Image, Texture> glStartIconCache = new Dictionary<Image, Texture>();
 		private readonly Dictionary<GLTextureRect, Image> glStartRectImages = new Dictionary<GLTextureRect, Image>();
+		private readonly List<Bitmap> glStartBitmaps = new List<Bitmap>();
 
 		private sealed class GLRoutePreview {
 			internal int Generation;
@@ -141,7 +139,6 @@ namespace OpenBve {
 			internal string Tag;
 			internal Image Icon;
 			internal string Badge;
-			internal Color128? BadgeColor;
 			internal string[] Lines;
 			internal bool IsFolder => string.IsNullOrEmpty(Tag) || Directory.Exists(Tag);
 		}
@@ -440,24 +437,6 @@ namespace OpenBve {
 			return image;
 		}
 
-		private Texture GetGLIconTexture(Image image) {
-			if (image == null) {
-				return null;
-			}
-			if (glStartIconCache.TryGetValue(image, out Texture cached)) {
-				return cached;
-			}
-			try {
-				Bitmap bmp = new Bitmap(image);
-				glStartBitmaps.Add(bmp);
-				Texture tex = glStartRenderer.TextureManager.RegisterTexture(bmp);
-				glStartRenderer.TextureManager.LoadTexture(ref tex, OpenGlTextureWrapMode.ClampClamp, 0, Interface.CurrentOptions.Interpolation, Interface.CurrentOptions.AnisotropicFilteringLevel);
-				glStartIconCache[image] = tex;
-				return tex;
-			} catch {
-				return null;
-			}
-		}
 
 		private List<GLEntry> glRouteEntries = new List<GLEntry>();
 		private List<GLEntry> glTrainEntries = new List<GLEntry>();
@@ -542,7 +521,7 @@ namespace OpenBve {
 
 		private static bool MatchesGLSearch(GLEntry entry, string query) {
 			if (string.IsNullOrWhiteSpace(query)) return true;
-			string haystack = entry.Text + " " + (entry.Tag ?? string.Empty) + " " + string.Join(" ", entry.Lines ?? Array.Empty<string>());
+			string haystack = $@"{entry.Text} {entry.Tag ?? string.Empty} {string.Join(" ", entry.Lines ?? Array.Empty<string>())}";
 			return haystack.IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase) >= 0;
 		}
 
@@ -554,7 +533,7 @@ namespace OpenBve {
 				if (MatchesGLSearch(entry, query)) glRouteShownEntries.Add(entry);
 			}
 			glRouteSection.SetCardItems(glRouteShownEntries
-				.Select(e => new GLCardListBox.Item(e.Text, GetGLIconTexture(e.Icon), e.Badge, e.BadgeColor, e.Lines)).ToList());
+				.Select(e => new GLCardListBox.Item(e.Text, glStartHost.GetTexture(e.Icon), e.Badge, null, e.Lines)).ToList());
 			UpdateGLCounts();
 		}
 
@@ -566,7 +545,7 @@ namespace OpenBve {
 				if (MatchesGLSearch(entry, query)) glTrainShownEntries.Add(entry);
 			}
 			glTrainSection.SetCardItems(glTrainShownEntries
-				.Select(e => new GLCardListBox.Item(e.Text, GetGLIconTexture(e.Icon), e.Badge, e.BadgeColor, e.Lines)).ToList());
+				.Select(e => new GLCardListBox.Item(e.Text, glStartHost.GetTexture(e.Icon), e.Badge, null, e.Lines)).ToList());
 			UpdateGLCounts();
 		}
 
@@ -574,7 +553,7 @@ namespace OpenBve {
 			if (glCountsLabel == null) return;
 			int routes = glRouteEntries.Count(e => !e.IsFolder);
 			int trains = glTrainEntries.Count(e => !e.IsFolder || e.Badge == "Train");
-			glCountsLabel.Text = routes + " routes \u2022 " + trains + " trains";
+			glCountsLabel.Text = $"{routes} routes \u2022 {trains} trains";
 		}
 
 		private void NavigateGLRouteFolder(string folder) {
@@ -855,7 +834,7 @@ namespace OpenBve {
 		}
 
 		private static string TruncatePathForDisplay(string path) {
-			return path != null && path.Length > 48 ? "..." + path.Substring(path.Length - 45) : path;
+			return path != null && path.Length > 48 ? $"...{path.Substring(path.Length - 45)}" : path;
 		}
 
 		// ===== native route preview =====
@@ -919,7 +898,7 @@ namespace OpenBve {
 			List<string> items = new List<string>(EncodingCodepages.Length);
 			items.Add(detected != null ? $"{detected.EncodingName} - {detected.CodePage}" : $"{Encoding.UTF8.EncodingName} - {Encoding.UTF8.CodePage}");
 			foreach (EncodingInfo info in Encoding.GetEncodings()) {
-				items.Add(info.DisplayName + " - " + info.CodePage);
+				items.Add($"{info.DisplayName} - {info.CodePage}");
 			}
 			// EncodingCodepages[0] is UTF8, the rest follow GetEncodings order sorted by
 			// description in formMain_Load; mirror with the same sort
@@ -1208,7 +1187,7 @@ namespace OpenBve {
 				glTrainFile = trainFolder;
 				if (glTrainSelectedLabel != null) {
 					string trainName = Path.GetFileName(trainFolder.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
-					glTrainSelectedLabel.Text = "Selected train: " + (string.IsNullOrEmpty(trainName) ? trainFolder : trainName);
+					glTrainSelectedLabel.Text = $"Selected train: {(string.IsNullOrEmpty(trainName) ? trainFolder : trainName)}";
 				}
 				DetectGLTrainEncoding(trainFolder);
 				glTrainDescription.Text = WrapDescriptionText(plugin.Train.GetDescription(trainFolder, glTrainEncoding));

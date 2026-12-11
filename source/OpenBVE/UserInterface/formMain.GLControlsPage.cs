@@ -39,14 +39,11 @@ namespace OpenBve {
 		private GLControlsPanel glControlsPanel;
 		private GLJoystickView glJoystickView;
 		private bool glControlsReady => glControlsHost != null && glControlsHost.Ready;
-		private bool glControlsFailed => glControlsHost != null && glControlsHost.Failed;
 		private bool glUpdatingControls;
 		private bool glKeyGrab;
 		private bool glJoystickGrab;
 		private readonly List<Translations.Command> glCommandKeys = new List<Translations.Command>();
 		private readonly List<Key> glKeyList = new List<Key>();
-		private readonly Dictionary<Image, Texture> glDeviceIconCache = new Dictionary<Image, Texture>();
-		private readonly List<Bitmap> glDeviceBitmaps = new List<Bitmap>();
 
 		private void GlControlsPageOnLoad(object sender, EventArgs e) {
 			SetupGLControlsPage();
@@ -62,24 +59,6 @@ namespace OpenBve {
 			glControlsHost.Setup();
 		}
 
-		private Texture GetGLDeviceTexture(Image image) {
-			if (image == null) {
-				return null;
-			}
-			if (glDeviceIconCache.TryGetValue(image, out Texture cached)) {
-				return cached;
-			}
-			try {
-				Bitmap bmp = new Bitmap(image);
-				glDeviceBitmaps.Add(bmp);
-				Texture tex = glControlsRenderer.TextureManager.RegisterTexture(bmp);
-				glControlsRenderer.TextureManager.LoadTexture(ref tex, OpenGlTextureWrapMode.ClampClamp, 0, Interface.CurrentOptions.Interpolation, Interface.CurrentOptions.AnisotropicFilteringLevel);
-				glDeviceIconCache[image] = tex;
-				return tex;
-			} catch {
-				return null;
-			}
-		}
 
 		private void BuildGLControlsPage(BaseRenderer renderer) {
 
@@ -110,11 +89,11 @@ namespace OpenBve {
 			glControlsRoot.Children.Add(panel);
 
 			glJoystickView = new GLJoystickView(renderer);
-			glJoystickView.JoystickTexture = GetGLDeviceTexture(JoystickImage);
-			glJoystickView.RailDriverTexture = GetGLDeviceTexture(RailDriverImage);
-			glJoystickView.GamepadTexture = GetGLDeviceTexture(GamepadImage);
-			glJoystickView.XboxTexture = GetGLDeviceTexture(XboxImage);
-			glJoystickView.ZukiTexture = GetGLDeviceTexture(ZukiImage);
+			glJoystickView.JoystickTexture = glControlsHost.GetTexture(JoystickImage);
+			glJoystickView.RailDriverTexture = glControlsHost.GetTexture(RailDriverImage);
+			glJoystickView.GamepadTexture = glControlsHost.GetTexture(GamepadImage);
+			glJoystickView.XboxTexture = glControlsHost.GetTexture(XboxImage);
+			glJoystickView.ZukiTexture = glControlsHost.GetTexture(ZukiImage);
 			glJoystickView.ConfigureClicked += (s, deviceIndex) => OnGLConfigureClicked(deviceIndex);
 			panel.JoysticksPanel.Children.Add(glJoystickView);
 		}
@@ -423,8 +402,7 @@ namespace OpenBve {
 			OpenFileDialog dialog = new OpenFileDialog {
 				CheckFileExists = true,
 				Filter =
-					Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "controlsfiles"}) + @"|*.controls|" +
-					Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"}) + @"|*"
+					$"{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "controlsfiles"})}|*.controls|{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"})}|*.*"
 			};
 			if (dialog.ShowDialog() == DialogResult.OK) {
 				try {
@@ -451,8 +429,7 @@ namespace OpenBve {
 			SaveFileDialog dialog = new SaveFileDialog {
 				OverwritePrompt = true,
 				Filter =
-					Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "controlsfiles"}) + @"|*.controls|" +
-					Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"}) + @"|*"
+					$"{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "controlsfiles"})}|*.controls|{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"})}|*.*"
 			};
 			if (dialog.ShowDialog() == DialogResult.OK) {
 				try {
@@ -671,7 +648,7 @@ namespace OpenBve {
 					t += Interface.CurrentControls[index].Key;
 					return t;
 				}
-				t += "{" + Interface.CurrentControls[index].Element.ToString(culture) + "}";
+				t += $"{{{Interface.CurrentControls[index].Element.ToString(culture)}}}";
 				return t;
 			}
 			if (Interface.CurrentControls[index].Method == ControlMethod.Joystick) {

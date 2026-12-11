@@ -30,7 +30,6 @@ namespace OpenBve {
 		private GLPanelContainer glReviewRoot;
 		private GLReviewPanel glReviewPanel;
 		private bool glReviewReady => glReviewHost != null && glReviewHost.Ready;
-		private bool glReviewFailed => glReviewHost != null && glReviewHost.Failed;
 
 		private void GlReviewPageOnLoad(object sender, EventArgs e) {
 			SetupGLReviewPage();
@@ -104,7 +103,7 @@ namespace OpenBve {
 			double ratio = Game.CurrentScore.Maximum == 0 ? 0.0 : Game.CurrentScore.CurrentValue / (double)Game.CurrentScore.Maximum;
 			if (ratio < 0.0) ratio = 0.0;
 			if (ratio > 1.0) ratio = 1.0;
-			panel.RatioValue.Text = (100.0 * ratio).ToString("0.00", culture) + @"%";
+			panel.RatioValue.Text = $@"{(100.0 * ratio).ToString("0.00", culture)}%";
 			int index = (int)Math.Floor(ratio * Translations.RatingsCount);
 			if (index >= Translations.RatingsCount) index = Translations.RatingsCount - 1;
 			if (Game.CurrentScore.Maximum == 0) {
@@ -162,7 +161,7 @@ namespace OpenBve {
 					int m = (int)Math.Floor(x / 60.0);
 					x -= 60.0 * m;
 					int s = (int)Math.Floor(x);
-					string time = h.ToString("00", culture) + ":" + m.ToString("00", culture) + ":" + s.ToString("00", culture);
+					string time = $@"{h.ToString("00", culture)}:{m.ToString("00", culture)}:{s.ToString("00", culture)}";
 					glReviewPanel.ScoreTable.AddRow(time,
 						Game.ScoreLogs[i].Position.ToString("0", culture),
 						Game.ScoreLogs[i].Value.ToString(culture),
@@ -177,8 +176,7 @@ namespace OpenBve {
 			SaveFileDialog saveDialog = new SaveFileDialog {
 				OverwritePrompt = true,
 				Filter =
-					Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "textfiles"}) + @"|*.txt|" +
-					Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"}) + @"|*"
+					$"{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "textfiles"})}|*.txt|{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"})}|*.*"
 			};
 			if (saveDialog.ShowDialog() == DialogResult.OK) {
 				try {
@@ -192,9 +190,9 @@ namespace OpenBve {
 		private void ExportGLBlackBox() {
 			SaveFileDialog saveDialog = new SaveFileDialog { OverwritePrompt = true };
 			if (glReviewPanel.BlackBoxFormatDropdown.SelectedIndex == 0) {
-				saveDialog.Filter = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "csvfiles"}) + @"|*.csv|" + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"}) + @"|*";
+				saveDialog.Filter = $"{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "csvfiles"})}|*.csv|{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"})}|*.*";
 			} else {
-				saveDialog.Filter = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "textfiles"}) + @"|*.txt|" + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"}) + @"|*";
+				saveDialog.Filter = $"{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "textfiles"})}|*.txt|{Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"dialog", "allfiles"})}|*.*";
 			}
 			if (saveDialog.ShowDialog() == DialogResult.OK) {
 				try {

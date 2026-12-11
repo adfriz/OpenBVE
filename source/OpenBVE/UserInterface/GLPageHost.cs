@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Reflection;
 using System.Windows.Forms;
@@ -9,6 +10,7 @@ using OpenBve.Graphics;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
+using OpenBveApi.Textures;
 using OpenTK.Graphics.OpenGL;
 
 namespace OpenBve {
@@ -80,6 +82,29 @@ namespace OpenBve {
 			this.mouseScaleOverride = mouseScaleOverride;
 			this.layoutSizeOverride = layoutSizeOverride;
 			this.mouseDownHook = mouseDownHook;
+		}
+
+		private readonly Dictionary<Image, Texture> textureCache = new Dictionary<Image, Texture>();
+		private readonly List<Bitmap> textureBitmaps = new List<Bitmap>();
+
+		/// <summary>Creates (or returns the cached) GL texture for an image on this host's renderer.</summary>
+		internal Texture GetTexture(Image image) {
+			if (image == null) {
+				return null;
+			}
+			if (textureCache.TryGetValue(image, out Texture cached)) {
+				return cached;
+			}
+			try {
+				Bitmap bmp = new Bitmap(image);
+				textureBitmaps.Add(bmp);
+				Texture tex = Renderer.TextureManager.RegisterTexture(bmp);
+				Renderer.TextureManager.LoadTexture(ref tex, OpenGlTextureWrapMode.ClampClamp, 0, Interface.CurrentOptions.Interpolation, Interface.CurrentOptions.AnisotropicFilteringLevel);
+				textureCache[image] = tex;
+				return tex;
+			} catch {
+				return null;
+			}
 		}
 
 		internal void Invalidate() {
@@ -261,7 +286,7 @@ namespace OpenBve {
 			}
 			// No WinForms fallback: pages are GLUI-only, so surface the failure.
 			try {
-				MessageBox.Show(failMessage + "\n\n" + ex.Message, "OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
+				MessageBox.Show($"{failMessage}\n\n{ex.Message}", "OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
 			} catch {
 				// ignored
 			}

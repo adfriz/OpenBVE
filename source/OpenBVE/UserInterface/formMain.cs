@@ -172,7 +172,7 @@ namespace OpenBve {
 					EncodingCodepages[i + 1] = Info[i].CodePage;
 					try
 					{
-						EncodingDescriptions[i + 1] = Info[i].DisplayName + " - " + Info[i].CodePage.ToString(Culture);
+						EncodingDescriptions[i + 1] = $"{Info[i].DisplayName} - {Info[i].CodePage.ToString(Culture)}";
 					}
 					catch
 					{
@@ -563,42 +563,6 @@ namespace OpenBve {
 			}
 		}
 	
-		/// <summary>Attempts to load an image into a picture box using the OpenBVE path resolution API</summary>
-		private void TryLoadImage(PictureBox pictureBox, string imageFile)
-		{
-			try
-			{
-				if (!File.Exists(imageFile))
-				{
-					string menuFolder = Program.FileSystem.GetDataFolder("Menu");
-					imageFile = Path.CombineFile(menuFolder, imageFile);
-				}
-				if (File.Exists(imageFile))
-				{
-					FileInfo f = new FileInfo(imageFile);
-					if (f.Length == 0)
-					{
-						pictureBox.Image = pictureBox.ErrorImage;
-						return;
-					}
-					try
-					{
-						pictureBox.Image = ImageExtensions.FromFile(imageFile);
-						return;
-					}
-					catch
-					{
-						pictureBox.Image = pictureBox.ErrorImage;
-						return;
-					}
-				}
-				pictureBox.Image = pictureBox.ErrorImage;
-			}
-			catch
-			{
-				pictureBox.Image = pictureBox.ErrorImage;
-			}
-		}
 
 
 		private void CheckForUpdate()
