@@ -155,12 +155,12 @@ namespace LibRender2.Primitives
 			column.AddChild(ListPanel);
 			GLHBoxContainer listTop = GLUI.Row(renderer, 8f);
 			ListPanel.AddChild(listTop);
-			InstalledLabel = Heading(renderer);
+			InstalledLabel = GLUI.Heading(renderer, string.Empty);
 			InstalledLabel.Size = new Vector2(220, 20);
 			InstalledLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			listTop.AddChild(InstalledLabel);
 			listTop.AddChild(ExpandingSpacer(renderer));
-			TypeLabel = Caption(renderer);
+			TypeLabel = GLUI.Caption(renderer, string.Empty);
 			TypeLabel.Size = new Vector2(80, 20);
 			TypeLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			listTop.AddChild(TypeLabel);
@@ -182,9 +182,9 @@ namespace LibRender2.Primitives
 			// Install panel
 			InstallPanel = SubPanel(renderer, "InstallPanel");
 			column.AddChild(InstallPanel);
-			InstallHeader = Heading(renderer);
+			InstallHeader = GLUI.Heading(renderer, string.Empty);
 			HeaderLabel(InstallPanel, InstallHeader, 28);
-			InstallText = ValueLabel(renderer);
+			InstallText = GLUI.ValueLabel(renderer, string.Empty);
 			InstallText.Size = new Vector2(800, 44);
 			InstallText.SizeFlagsHorizontal = GLSizeFlags.Fill;
 			InstallPanel.AddChild(InstallText);
@@ -196,18 +196,18 @@ namespace LibRender2.Primitives
 			GLVBoxContainer fieldsColumn = GLUI.Column(renderer, 4f);
 			GLUI.ExpandHorizontal(fieldsColumn);
 			installMiddle.AddChild(fieldsColumn);
-			NameLabel = Caption(renderer);
+			NameLabel = GLUI.Caption(renderer, string.Empty);
 			NameField = GLUI.TextField(renderer, string.Empty, 260);
 			FieldRow(fieldsColumn, NameLabel, NameField);
-			AuthorLabel = Caption(renderer);
+			AuthorLabel = GLUI.Caption(renderer, string.Empty);
 			AuthorField = GLUI.TextField(renderer, string.Empty, 260);
 			FieldRow(fieldsColumn, AuthorLabel, AuthorField);
-			VersionLabel = Caption(renderer);
+			VersionLabel = GLUI.Caption(renderer, string.Empty);
 			VersionField = GLUI.TextField(renderer, string.Empty, 260);
 			FieldRow(fieldsColumn, VersionLabel, VersionField);
 			GLHBoxContainer websiteRow = GLUI.Row(renderer, 8f);
 			fieldsColumn.AddChild(websiteRow);
-			WebsiteLabel = Caption(renderer);
+			WebsiteLabel = GLUI.Caption(renderer, string.Empty);
 			WebsiteLabel.Size = new Vector2(80, 20);
 			WebsiteLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			websiteRow.AddChild(WebsiteLabel);
@@ -215,7 +215,7 @@ namespace LibRender2.Primitives
 			WebsiteButton.Size = new Vector2(150, 28);
 			GLUI.ExpandHorizontal(WebsiteButton);
 			websiteRow.AddChild(WebsiteButton);
-			DescriptionLabel = Caption(renderer);
+			DescriptionLabel = GLUI.Caption(renderer, string.Empty);
 			DescriptionLabel.Size = new Vector2(120, 20);
 			DescriptionLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
 			InstallPanel.AddChild(DescriptionLabel);
@@ -241,15 +241,15 @@ namespace LibRender2.Primitives
 			PleaseWaitPanel.AddChild(processingCenter);
 			ProcessingImage = new GLTextureRect(renderer) { Size = new Vector2(120, 120), ExpandMode = GLTextureExpandMode.IgnoreSize, CustomMinimumSize = new Vector2(120.0, 120.0) };
 			processingCenter.AddChild(ProcessingImage);
-			PleaseWaitLabel = Heading(renderer);
+			PleaseWaitLabel = GLUI.Heading(renderer, string.Empty);
 			PleaseWaitLabel.Alignment = TextAlignment.Center;
 			HeaderLabel(PleaseWaitPanel, PleaseWaitLabel, 28);
-			ProgressPercentLabel = ValueLabel(renderer);
+			ProgressPercentLabel = GLUI.ValueLabel(renderer, string.Empty);
 			ProgressPercentLabel.Alignment = TextAlignment.Center;
 			ProgressPercentLabel.Size = new Vector2(800, 24);
 			ProgressPercentLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
 			PleaseWaitPanel.AddChild(ProgressPercentLabel);
-			ProgressFileLabel = ValueLabel(renderer);
+			ProgressFileLabel = GLUI.ValueLabel(renderer, string.Empty);
 			ProgressFileLabel.Alignment = TextAlignment.Center;
 			ProgressFileLabel.Size = new Vector2(800, 44);
 			ProgressFileLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
@@ -258,11 +258,11 @@ namespace LibRender2.Primitives
 			// Success panel
 			SuccessPanel = SubPanel(renderer, "SuccessPanel");
 			column.AddChild(SuccessPanel);
-			InstallSuccessHeader = Heading(renderer);
+			InstallSuccessHeader = GLUI.Heading(renderer, string.Empty);
 			HeaderLabel(SuccessPanel, InstallSuccessHeader, 28);
-			InstallSuccessLabel = ValueLabel(renderer);
+			InstallSuccessLabel = GLUI.ValueLabel(renderer, string.Empty);
 			RowLabel(SuccessPanel, InstallSuccessLabel, 22);
-			ListFilesInstalledLabel = Caption(renderer);
+			ListFilesInstalledLabel = GLUI.Caption(renderer, string.Empty);
 			RowLabel(SuccessPanel, ListFilesInstalledLabel, 20);
 			FilesInstalledBox = new GLMultilineTextbox(renderer) { ReadOnly = true };
 			FilesInstalledBox.CustomMinimumSize = new Vector2(0.0, 80.0);
@@ -277,13 +277,13 @@ namespace LibRender2.Primitives
 			// Dependency error panel
 			DependencyErrorPanel = SubPanel(renderer, "DependencyErrorPanel");
 			column.AddChild(DependencyErrorPanel);
-			DependencyErrorHeader = Heading(renderer);
+			DependencyErrorHeader = GLUI.Heading(renderer, string.Empty);
 			HeaderLabel(DependencyErrorPanel, DependencyErrorHeader, 28);
-			MissingText1 = ValueLabel(renderer);
+			MissingText1 = GLUI.ValueLabel(renderer, string.Empty);
 			MissingText1.Size = new Vector2(800, 40);
 			MissingText1.SizeFlagsHorizontal = GLSizeFlags.Fill;
 			DependencyErrorPanel.AddChild(MissingText1);
-			MissingText2 = Caption(renderer);
+			MissingText2 = GLUI.Caption(renderer, string.Empty);
 			RowLabel(DependencyErrorPanel, MissingText2, 20);
 			DependenciesTable = GLUI.Table(renderer, 600, 240);
 			DependenciesTable.CustomMinimumSize = new Vector2(0.0, 100.0);
@@ -299,24 +299,24 @@ namespace LibRender2.Primitives
 			// Version error panel
 			VersionErrorPanel = SubPanel(renderer, "VersionErrorPanel");
 			column.AddChild(VersionErrorPanel);
-			VersionErrorHeader = Heading(renderer);
+			VersionErrorHeader = GLUI.Heading(renderer, string.Empty);
 			HeaderLabel(VersionErrorPanel, VersionErrorHeader, 28);
-			VersionErrorLabel = ValueLabel(renderer);
+			VersionErrorLabel = GLUI.ValueLabel(renderer, string.Empty);
 			RowLabel(VersionErrorPanel, VersionErrorLabel, 22);
-			CurrentVersionLabel = Caption(renderer);
-			CurrentVersionNumberLabel = ValueLabel(renderer);
+			CurrentVersionLabel = GLUI.Caption(renderer, string.Empty);
+			CurrentVersionNumberLabel = GLUI.ValueLabel(renderer, string.Empty);
 			CaptionValueRow(VersionErrorPanel, CurrentVersionLabel, CurrentVersionNumberLabel);
-			NewVersionLabel = Caption(renderer);
-			NewVersionNumberLabel = ValueLabel(renderer);
+			NewVersionLabel = GLUI.Caption(renderer, string.Empty);
+			NewVersionNumberLabel = GLUI.ValueLabel(renderer, string.Empty);
 			CaptionValueRow(VersionErrorPanel, NewVersionLabel, NewVersionNumberLabel);
-			BrokenDependenciesLabel = Caption(renderer);
+			BrokenDependenciesLabel = GLUI.Caption(renderer, string.Empty);
 			RowLabel(VersionErrorPanel, BrokenDependenciesLabel, 20);
 			BrokenTable = GLUI.Table(renderer, 600, 120);
 			BrokenTable.Size = new Vector2(600, 110);
 			BrokenTable.CustomMinimumSize = new Vector2(0.0, 110.0);
 			BrokenTable.SizeFlagsHorizontal = GLSizeFlags.Fill;
 			VersionErrorPanel.AddChild(BrokenTable);
-			VersionActionTitle = Caption(renderer);
+			VersionActionTitle = GLUI.Caption(renderer, string.Empty);
 			RowLabel(VersionErrorPanel, VersionActionTitle, 20);
 			GLHBoxContainer versionRadioRow = GLUI.Row(renderer, 8f);
 			VersionErrorPanel.AddChild(versionRadioRow);
@@ -338,11 +338,11 @@ namespace LibRender2.Primitives
 			// Uninstall result panel
 			UninstallResultPanel = SubPanel(renderer, "UninstallResultPanel");
 			column.AddChild(UninstallResultPanel);
-			UninstallSuccessHeader = Heading(renderer);
+			UninstallSuccessHeader = GLUI.Heading(renderer, string.Empty);
 			HeaderLabel(UninstallResultPanel, UninstallSuccessHeader, 28);
-			UninstallSuccessLabel = ValueLabel(renderer);
+			UninstallSuccessLabel = GLUI.ValueLabel(renderer, string.Empty);
 			RowLabel(UninstallResultPanel, UninstallSuccessLabel, 22);
-			UninstallLogLabel = Caption(renderer);
+			UninstallLogLabel = GLUI.Caption(renderer, string.Empty);
 			RowLabel(UninstallResultPanel, UninstallLogLabel, 20);
 			UninstallResultBox = new GLMultilineTextbox(renderer) { ReadOnly = true };
 			UninstallResultBox.CustomMinimumSize = new Vector2(0.0, 80.0);
@@ -357,9 +357,9 @@ namespace LibRender2.Primitives
 			// Dependency picker panel
 			DependsAddPanel = SubPanel(renderer, "DependsAddPanel");
 			column.AddChild(DependsAddPanel);
-			DependenciesHeader = Heading(renderer);
+			DependenciesHeader = GLUI.Heading(renderer, string.Empty);
 			HeaderLabel(DependsAddPanel, DependenciesHeader, 28);
-			NoDependencyReminderLabel = Caption(renderer);
+			NoDependencyReminderLabel = GLUI.Caption(renderer, string.Empty);
 			RowLabel(DependsAddPanel, NoDependencyReminderLabel, 20);
 			GLHBoxContainer dependsColumns = GLUI.Row(renderer, 12f);
 			dependsColumns.SizeFlagsHorizontal = GLSizeFlags.Fill;
@@ -370,11 +370,11 @@ namespace LibRender2.Primitives
 			leftColumn.SizeFlagsVertical = GLSizeFlags.Fill;
 			GLUI.ExpandHorizontal(leftColumn);
 			dependsColumns.AddChild(leftColumn);
-			InstalledDependenciesLabel = Caption(renderer);
+			InstalledDependenciesLabel = GLUI.Caption(renderer, string.Empty);
 			RowLabel(leftColumn, InstalledDependenciesLabel, 20);
 			GLHBoxContainer typeRow = GLUI.Row(renderer, 6f);
 			leftColumn.AddChild(typeRow);
-			DependencyTypeLabel = Caption(renderer);
+			DependencyTypeLabel = GLUI.Caption(renderer, string.Empty);
 			DependencyTypeLabel.Size = new Vector2(80, 20);
 			DependencyTypeLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			typeRow.AddChild(DependencyTypeLabel);
@@ -407,7 +407,7 @@ namespace LibRender2.Primitives
 			rightColumn.SizeFlagsVertical = GLSizeFlags.Fill;
 			GLUI.ExpandHorizontal(rightColumn);
 			dependsColumns.AddChild(rightColumn);
-			SelectedDependenciesLabel = Caption(renderer);
+			SelectedDependenciesLabel = GLUI.Caption(renderer, string.Empty);
 			RowLabel(rightColumn, SelectedDependenciesLabel, 20);
 			SelectedTable = GLUI.Table(renderer, 300, 260);
 			SelectedTable.CustomMinimumSize = new Vector2(0.0, 100.0);
@@ -424,11 +424,11 @@ namespace LibRender2.Primitives
 			// Create panel
 			CreatePanel = SubPanel(renderer, "CreatePanel");
 			column.AddChild(CreatePanel);
-			CreationHeader = Heading(renderer);
+			CreationHeader = GLUI.Heading(renderer, string.Empty);
 			HeaderLabel(CreatePanel, CreationHeader, 28);
 			GLHBoxContainer packageTypeRow = GLUI.Row(renderer, 8f);
 			CreatePanel.AddChild(packageTypeRow);
-			PackageTypeLabel = Caption(renderer);
+			PackageTypeLabel = GLUI.Caption(renderer, string.Empty);
 			PackageTypeLabel.Size = new Vector2(170, 20);
 			PackageTypeLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			packageTypeRow.AddChild(PackageTypeLabel);
@@ -437,7 +437,7 @@ namespace LibRender2.Primitives
 			Q2OtherRadio = RadioWithSize(renderer, packageTypeRow, "q2", 150);
 			GLHBoxContainer replaceQuestionRow = GLUI.Row(renderer, 8f);
 			CreatePanel.AddChild(replaceQuestionRow);
-			ReplaceQuestionLabel = Caption(renderer);
+			ReplaceQuestionLabel = GLUI.Caption(renderer, string.Empty);
 			ReplaceQuestionLabel.Size = new Vector2(260, 20);
 			ReplaceQuestionLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			replaceQuestionRow.AddChild(ReplaceQuestionLabel);
@@ -446,7 +446,7 @@ namespace LibRender2.Primitives
 
 			ReplaceBox = SubBox(renderer, "ReplaceBox");
 			CreatePanel.AddChild(ReplaceBox);
-			ReplaceLabel = Caption(renderer);
+			ReplaceLabel = GLUI.Caption(renderer, string.Empty);
 			RowLabel(ReplaceBox, ReplaceLabel, 20);
 			ReplaceTable = GLUI.Table(renderer, 600, 130);
 			ReplaceTable.CustomMinimumSize = new Vector2(0.0, 60.0);
@@ -463,14 +463,14 @@ namespace LibRender2.Primitives
 			CreatePanel.AddChild(NewPackageBox);
 			GLHBoxContainer guidRow = GLUI.Row(renderer, 8f);
 			NewPackageBox.AddChild(guidRow);
-			NewGUIDLabel = Caption(renderer);
+			NewGUIDLabel = GLUI.Caption(renderer, string.Empty);
 			NewGUIDLabel.Size = new Vector2(110, 20);
 			NewGUIDLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			guidRow.AddChild(NewGUIDLabel);
 			GUIDField = GLUI.TextField(renderer, string.Empty, 300);
 			GUIDField.Size = new Vector2(320, 26);
 			guidRow.AddChild(GUIDField);
-			SelectFilesLabel = Caption(renderer);
+			SelectFilesLabel = GLUI.Caption(renderer, string.Empty);
 			RowLabel(NewPackageBox, SelectFilesLabel, 20);
 			FilesToPackageBox = new GLMultilineTextbox(renderer) { ReadOnly = true };
 			FilesToPackageBox.CustomMinimumSize = new Vector2(0.0, 50.0);
@@ -482,11 +482,11 @@ namespace LibRender2.Primitives
 			AddItemsButton = FixedButton(renderer, filesButtons, 170, 28);
 			ClearSelectionButton = FixedButton(renderer, filesButtons, 190, 28);
 
-			DependanciesNextStepLabel = Caption(renderer);
+			DependanciesNextStepLabel = GLUI.Caption(renderer, string.Empty);
 			RowLabel(CreatePanel, DependanciesNextStepLabel, 20);
 			GLHBoxContainer saveAsRow = GLUI.Row(renderer, 8f);
 			CreatePanel.AddChild(saveAsRow);
-			SaveAsLabel = Caption(renderer);
+			SaveAsLabel = GLUI.Caption(renderer, string.Empty);
 			SaveAsLabel.Size = new Vector2(90, 20);
 			SaveAsLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			saveAsRow.AddChild(SaveAsLabel);
@@ -589,27 +589,6 @@ namespace LibRender2.Primitives
 			value.Size = new Vector2(200, 20);
 			row.AddChild(value);
 			parent.AddChild(row);
-		}
-
-		private static GLLabel Heading(BaseRenderer renderer)
-		{
-			GLLabel label = GLUI.Label(renderer, string.Empty);
-			label.TextColor = GLTheme.Accent;
-			return label;
-		}
-
-		private static GLLabel Caption(BaseRenderer renderer)
-		{
-			GLLabel label = GLUI.Label(renderer, string.Empty);
-			label.TextColor = GLTheme.DimmedText;
-			return label;
-		}
-
-		private static GLLabel ValueLabel(BaseRenderer renderer)
-		{
-			GLLabel label = GLUI.Label(renderer, string.Empty);
-			label.TextColor = GLTheme.Text;
-			return label;
 		}
 
 		/// <summary>Hides every sub-panel except the given one.</summary>

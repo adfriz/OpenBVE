@@ -357,19 +357,19 @@ namespace LibRender2.Primitives
 			DisplayModeSection = Section(renderer, out DisplayModeTitle);
 			AddSectionLeft(0, DisplayModeSection);
 			DisplayModeTabs = MakeSegmentedTabs(renderer, "Window mode", "Fullscreen mode");
-			VSyncLabel = Caption(renderer);
+			VSyncLabel = GLUI.Caption(renderer, string.Empty);
 			VSyncTabs = MakeSegmentedTabs(renderer, "Off", "On");
-			FPSLimitLabel = Caption(renderer);
+			FPSLimitLabel = GLUI.Caption(renderer, string.Empty);
 			FPSTabs = MakeSegmentedTabs(renderer, "Unlimited", "30", "60", "120", "240");
-			HUDScaleLabel = Caption(renderer);
+			HUDScaleLabel = GLUI.Caption(renderer, string.Empty);
 			HUDTabs = MakeSegmentedTabs(renderer, "Small", "Normal", "Large");
-			FontLabel = Caption(renderer);
+			FontLabel = GLUI.Caption(renderer, string.Empty);
 			FontDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			// All controls in this section share a 210px label column so the
 			// segmented bars (and Font dropdown) start at the same x. The
 			// display-mode bar's label is blank because the section title
 			// above it already names it.
-			GLLabel displayModeSpacer = Caption(renderer);
+			GLLabel displayModeSpacer = GLUI.Caption(renderer, string.Empty);
 			AddRow(DisplayModeSection, LabelRow(displayModeSpacer, DisplayModeTabs, 210f), SegH);
 			AddRow(DisplayModeSection, LabelRow(VSyncLabel, VSyncTabs, 210f), SegH);
 			AddRow(DisplayModeSection, LabelRow(FPSLimitLabel, FPSTabs, 210f), SegH);
@@ -379,9 +379,9 @@ namespace LibRender2.Primitives
 
 			WindowSection = Section(renderer, out WindowTitle);
 			AddSectionLeft(0, WindowSection);
-			WindowWidthLabel = Caption(renderer);
+			WindowWidthLabel = GLUI.Caption(renderer, string.Empty);
 			WindowWidthNumber = GLUI.Number(renderer, 0, 16, 1048575, 1, "0", true);
-			WindowHeightLabel = Caption(renderer);
+			WindowHeightLabel = GLUI.Caption(renderer, string.Empty);
 			WindowHeightNumber = GLUI.Number(renderer, 0, 16, 1048575, 1, "0", true);
 			AddRow(WindowSection, LabelRow(WindowWidthLabel, WindowWidthNumber, 210f, 110f), RowH);
 			AddRow(WindowSection, LabelRow(WindowHeightLabel, WindowHeightNumber, 210f, 110f), RowH);
@@ -389,11 +389,11 @@ namespace LibRender2.Primitives
 
 			FullscreenSection = Section(renderer, out FullscreenTitle);
 			AddSectionLeft(0, FullscreenSection);
-			FullscreenWidthLabel = Caption(renderer);
+			FullscreenWidthLabel = GLUI.Caption(renderer, string.Empty);
 			FullscreenWidthNumber = GLUI.Number(renderer, 0, 16, 1048575, 1, "0", true);
-			FullscreenHeightLabel = Caption(renderer);
+			FullscreenHeightLabel = GLUI.Caption(renderer, string.Empty);
 			FullscreenHeightNumber = GLUI.Number(renderer, 0, 16, 1048575, 1, "0", true);
-			FullscreenBitsLabel = Caption(renderer);
+			FullscreenBitsLabel = GLUI.Caption(renderer, string.Empty);
 			FullscreenBitsDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			AddRow(FullscreenSection, LabelRow(FullscreenWidthLabel, FullscreenWidthNumber, 210f, 110f), RowH);
 			AddRow(FullscreenSection, LabelRow(FullscreenHeightLabel, FullscreenHeightNumber, 210f, 110f), RowH);
@@ -404,16 +404,16 @@ namespace LibRender2.Primitives
 			// Page 1 right
 			OtherSection = Section(renderer, out OtherTitle);
 			AddSectionLeft(3, OtherSection);
-			TimeTableLabel = Caption(renderer);
+			TimeTableLabel = GLUI.Caption(renderer, string.Empty);
 			TimeTableDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			AddRow(OtherSection, LabelRow(TimeTableLabel, TimeTableDropdown), RowH);
 			FinishSection(OtherSection);
 
 			RailDriverSection = Section(renderer, out RailDriverTitle);
 			AddSectionLeft(2, RailDriverSection);
-			RailDriverUnitsLabel = Caption(renderer);
+			RailDriverUnitsLabel = GLUI.Caption(renderer, string.Empty);
 			RailDriverUnitsDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			RailDriverCalibrationLabel = Caption(renderer);
+			RailDriverCalibrationLabel = GLUI.Caption(renderer, string.Empty);
 			RailDriverCalibrationButton = GLUI.Button(renderer, string.Empty, null);
 			AddRow(RailDriverSection, LabelRow(RailDriverUnitsLabel, RailDriverUnitsDropdown), RowH);
 			AddRow(RailDriverSection, LabelRow(RailDriverCalibrationLabel, RailDriverCalibrationButton, 190f, 120f), RowH);
@@ -423,7 +423,7 @@ namespace LibRender2.Primitives
 			AddSectionRight(2, ControlsSection);
 			JoysticksUsedCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			EBAxisCheck = GLUI.CheckBox(renderer, string.Empty, false);
-			JoystickThresholdLabel = Caption(renderer);
+			JoystickThresholdLabel = GLUI.Caption(renderer, string.Empty);
 			JoystickThresholdSlider = GLUI.Slider(renderer, 0, 0, 100, "0");
 			AddCheckRow(ControlsSection, JoysticksUsedCheck);
 			AddCheckRow(ControlsSection, EBAxisCheck);
@@ -443,7 +443,7 @@ namespace LibRender2.Primitives
 			KioskSection = Section(renderer, out KioskTitle);
 			AddSectionRight(3, KioskSection);
 			EnableKioskCheck = GLUI.CheckBox(renderer, string.Empty, false);
-			KioskTimeoutLabel = Caption(renderer);
+			KioskTimeoutLabel = GLUI.Caption(renderer, string.Empty);
 			KioskTimeoutNumber = GLUI.Number(renderer, 0, 0, 10000, 1, "0.00");
 			AddCheckRow(KioskSection, EnableKioskCheck);
 			AddRow(KioskSection, LabelRow(KioskTimeoutLabel, KioskTimeoutNumber, 170f, 110f), RowH);
@@ -451,7 +451,7 @@ namespace LibRender2.Primitives
 
 			SoundSection = Section(renderer, out SoundTitle);
 			AddSectionRight(3, SoundSection);
-			SoundNumberLabel = Caption(renderer);
+			SoundNumberLabel = GLUI.Caption(renderer, string.Empty);
 			SoundNumberNumber = GLUI.Number(renderer, 0, 8, 128, 1, "0", true);
 			AddRow(SoundSection, LabelRow(SoundNumberLabel, SoundNumberNumber, 170f, 110f), RowH);
 			FinishSection(SoundSection);
@@ -459,13 +459,13 @@ namespace LibRender2.Primitives
 			// Page 2 left
 			UpscalerSection = SectionNoTitle(renderer);
 			AddSectionRight(0, UpscalerSection);
-			UpscalerLabel = Caption(renderer);
+			UpscalerLabel = GLUI.Caption(renderer, string.Empty);
 			UpscalerTabs = MakeSegmentedTabs(renderer, "Off", "Qualcomm SGSR v1", "AMD FSR 1.0");
-			UpscalerQualityLabel = Caption(renderer);
+			UpscalerQualityLabel = GLUI.Caption(renderer, string.Empty);
 			UpscalerQualityDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			UpscalerSharpnessLabel = Caption(renderer);
+			UpscalerSharpnessLabel = GLUI.Caption(renderer, string.Empty);
 			UpscalerSharpnessSlider = GLUI.Slider(renderer, 0, 0, 100, "0");
-			UpscalerSharpnessValueLabel = ValueLabel(renderer);
+			UpscalerSharpnessValueLabel = GLUI.ValueLabel(renderer, string.Empty);
 			UpscalerDenoiseCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			UpscalerInfoLabel = new GLRichTextLabel(renderer) { BbCodeEnabled = false };
 			AddRow(UpscalerSection, LabelRow(UpscalerLabel, UpscalerTabs), SegH);
@@ -479,16 +479,16 @@ namespace LibRender2.Primitives
 
 			DistanceSection = Section(renderer, out DistanceTitle);
 			AddSectionLeft(1, DistanceSection);
-			ViewingDistanceLabel = Caption(renderer);
+			ViewingDistanceLabel = GLUI.Caption(renderer, string.Empty);
 			ViewingDistanceNumber = GLUI.Number(renderer, 0, 100, 100000, 10, "0", true);
-			DistanceUnitLabel = Caption(renderer);
-			NearClipSceneryLabel = Caption(renderer);
+			DistanceUnitLabel = GLUI.Caption(renderer, string.Empty);
+			NearClipSceneryLabel = GLUI.Caption(renderer, string.Empty);
 			NearClipSceneryNumber = GLUI.Number(renderer, 0, 0.01f, 100, 0.01f, "0.000");
-			NearClipCabLabel = Caption(renderer);
+			NearClipCabLabel = GLUI.Caption(renderer, string.Empty);
 			NearClipCabNumber = GLUI.Number(renderer, 0, 0.01f, 1, 0.005f, "0.000");
-			NearClipBaseLabel = Caption(renderer);
+			NearClipBaseLabel = GLUI.Caption(renderer, string.Empty);
 			NearClipBaseNumber = GLUI.Number(renderer, 0, 0.01f, 10, 0.01f, "0.000");
-			MotionBlurLabel = Caption(renderer);
+			MotionBlurLabel = GLUI.Caption(renderer, string.Empty);
 			MotionBlurDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			{
 				GLHBoxContainer viewingRow = MakeRow(RowH, ViewingDistanceLabel, ViewingDistanceNumber, DistanceUnitLabel);
@@ -507,16 +507,16 @@ namespace LibRender2.Primitives
 
 			InterpolationSection = Section(renderer, out InterpolationTitle);
 			AddSectionLeft(1, InterpolationSection);
-			InterpolationLabel = Caption(renderer);
+			InterpolationLabel = GLUI.Caption(renderer, string.Empty);
 			InterpolationDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			AnisotropicLabel = Caption(renderer);
+			AnisotropicLabel = GLUI.Caption(renderer, string.Empty);
 			AnisotropicNumber = GLUI.Number(renderer, 0, 0, 16, 1, "0", true);
-			AntiAliasingLabel = Caption(renderer);
+			AntiAliasingLabel = GLUI.Caption(renderer, string.Empty);
 			AntiAliasingNumber = GLUI.Number(renderer, 0, 0, 16, 1, "0", true);
-			TransparencyLabel = Caption(renderer);
-			TransparencyPerformanceLabel = Caption(renderer);
+			TransparencyLabel = GLUI.Caption(renderer, string.Empty);
+			TransparencyPerformanceLabel = GLUI.Caption(renderer, string.Empty);
 			TransparencySlider = GLUI.Slider(renderer, 0, 0, 2, "0");
-			TransparencyQualityLabel = Caption(renderer);
+			TransparencyQualityLabel = GLUI.Caption(renderer, string.Empty);
 			AddRow(InterpolationSection, LabelRow(InterpolationLabel, InterpolationDropdown), RowH);
 			AddRow(InterpolationSection, LabelRow(AnisotropicLabel, AnisotropicNumber, 170f, 110f), RowH);
 			AddRow(InterpolationSection, LabelRow(AntiAliasingLabel, AntiAliasingNumber, 170f, 110f), RowH);
@@ -545,32 +545,32 @@ namespace LibRender2.Primitives
 			// Page 2 right
 			ShadowsSection = Section(renderer, out ShadowsTitle);
 			AddSectionRight(1, ShadowsSection);
-			ShadowResolutionLabel = Caption(renderer);
+			ShadowResolutionLabel = GLUI.Caption(renderer, string.Empty);
 			ShadowResolutionDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			ShadowDistanceLabel = Caption(renderer);
+			ShadowDistanceLabel = GLUI.Caption(renderer, string.Empty);
 			ShadowDistanceDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			ShadowCascadesLabel = Caption(renderer);
+			ShadowCascadesLabel = GLUI.Caption(renderer, string.Empty);
 			ShadowCascadesDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			ShadowStrengthLabel = Caption(renderer);
+			ShadowStrengthLabel = GLUI.Caption(renderer, string.Empty);
 			ShadowStrengthSlider = GLUI.Slider(renderer, 0, 0, 100, "0");
-			ShadowStrengthValueLabel = ValueLabel(renderer);
-			ShadowBiasLabel = Caption(renderer);
+			ShadowStrengthValueLabel = GLUI.ValueLabel(renderer, string.Empty);
+			ShadowBiasLabel = GLUI.Caption(renderer, string.Empty);
 			ShadowBiasNumber = GLUI.Number(renderer, 0, 0, 1, 0.000001f, "0.000000");
-			ShadowNormalBiasLabel = Caption(renderer);
+			ShadowNormalBiasLabel = GLUI.Caption(renderer, string.Empty);
 			ShadowNormalBiasNumber = GLUI.Number(renderer, 0, 0, 10, 0.01f, "0.00");
 			ShadowFilterCascadesCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			ShadowAutoCascadeCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			ShadowHighPrecisionCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			ShadowSmoothCheck = GLUI.CheckBox(renderer, string.Empty, false);
-			ShadowSoftnessLabel = Caption(renderer);
+			ShadowSoftnessLabel = GLUI.Caption(renderer, string.Empty);
 			ShadowFilterRadiusDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			ShadowLightAngleLabel = Caption(renderer);
+			ShadowLightAngleLabel = GLUI.Caption(renderer, string.Empty);
 			ShadowLightAngleNumber = GLUI.Number(renderer, 0, 0, 10, 0.05f, "0.00");
 			RealisticSkyCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			SkyAmbientCheck = GLUI.CheckBox(renderer, string.Empty, false);
-			ToneMapLabel = Caption(renderer);
+			ToneMapLabel = GLUI.Caption(renderer, string.Empty);
 			ToneMapDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			ToneMapLookLabel = Caption(renderer);
+			ToneMapLookLabel = GLUI.Caption(renderer, string.Empty);
 			ToneMapLookDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			AddRow(ShadowsSection, LabelRow(ShadowResolutionLabel, ShadowResolutionDropdown), RowH);
 			AddRow(ShadowsSection, LabelRow(ShadowDistanceLabel, ShadowDistanceDropdown), RowH);
@@ -593,14 +593,14 @@ namespace LibRender2.Primitives
 			AdvancedSection = Section(renderer, out AdvancedTitle);
 			AddSectionRight(1, AdvancedSection);
 			Panel2ExtendedCheck = GLUI.CheckBox(renderer, string.Empty, false);
-			CursorLabel = Caption(renderer);
+			CursorLabel = GLUI.Caption(renderer, string.Empty);
 			CursorDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			CursorPreview = new GLTextureRect(renderer);
 			HacksCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			TransparencyFixCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			UnloadTexturesCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			LoadInAdvanceCheck = GLUI.CheckBox(renderer, string.Empty, false);
-			TimeAccelerationLabel = Caption(renderer);
+			TimeAccelerationLabel = GLUI.Caption(renderer, string.Empty);
 			TimeAccelerationNumber = GLUI.Number(renderer, 0, 0, 5, 1, "0", true);
 			AddCheckRow(AdvancedSection, Panel2ExtendedCheck);
 			{
@@ -650,19 +650,19 @@ namespace LibRender2.Primitives
 
 			PackageOptionsSection = Section(renderer, out PackageOptionsTitle);
 			AddSectionFullWidth(4, PackageOptionsSection);
-			RouteDirectoryLabel = Caption(renderer);
+			RouteDirectoryLabel = GLUI.Caption(renderer, string.Empty);
 			RouteDirectoryField = GLUI.TextField(renderer, string.Empty, 300);
 			RouteDirectoryButton = GLUI.Button(renderer, string.Empty, null);
-			TrainDirectoryLabel = Caption(renderer);
+			TrainDirectoryLabel = GLUI.Caption(renderer, string.Empty);
 			TrainDirectoryField = GLUI.TextField(renderer, string.Empty, 300);
 			TrainDirectoryButton = GLUI.Button(renderer, string.Empty, null);
-			OtherDirectoryLabel = Caption(renderer);
+			OtherDirectoryLabel = GLUI.Caption(renderer, string.Empty);
 			OtherDirectoryField = GLUI.TextField(renderer, string.Empty, 300);
 			OtherDirectoryButton = GLUI.Button(renderer, string.Empty, null);
-			MSTSDirectoryLabel = Caption(renderer);
+			MSTSDirectoryLabel = GLUI.Caption(renderer, string.Empty);
 			MSTSDirectoryField = GLUI.TextField(renderer, string.Empty, 300);
 			MSTSDirectoryButton = GLUI.Button(renderer, string.Empty, null);
-			CompressionLabel = Caption(renderer);
+			CompressionLabel = GLUI.Caption(renderer, string.Empty);
 			CompressionDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			AddRow(PackageOptionsSection, DirectoryRow(RouteDirectoryLabel, RouteDirectoryField, RouteDirectoryButton), 30f);
 			AddRow(PackageOptionsSection, DirectoryRow(TrainDirectoryLabel, TrainDirectoryField, TrainDirectoryButton), 30f);
@@ -676,7 +676,7 @@ namespace LibRender2.Primitives
 			AddSectionLeft(1, CameraSection);
 			CameraInteriorCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			CameraExteriorCheck = GLUI.CheckBox(renderer, string.Empty, false);
-			CameraTransitionSpeedLabel = Caption(renderer);
+			CameraTransitionSpeedLabel = GLUI.Caption(renderer, string.Empty);
 			CameraTransitionSpeedNumber = GLUI.Number(renderer, 0, 0.1f, 5.0f, 0.1f, "0.0");
 			AddCheckRow(CameraSection, CameraInteriorCheck);
 			AddCheckRow(CameraSection, CameraExteriorCheck);
@@ -685,9 +685,9 @@ namespace LibRender2.Primitives
 
 			ObjectParserSection = Section(renderer, out ObjectParserTitle);
 			AddSectionLeft(3, ObjectParserSection);
-			XParserLabel = Caption(renderer);
+			XParserLabel = GLUI.Caption(renderer, string.Empty);
 			XParserDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			ObjParserLabel = Caption(renderer);
+			ObjParserLabel = GLUI.Caption(renderer, string.Empty);
 			ObjParserDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			AddRow(ObjectParserSection, LabelRow(XParserLabel, XParserDropdown), RowH);
 			AddRow(ObjectParserSection, LabelRow(ObjParserLabel, ObjParserDropdown), RowH);
@@ -931,20 +931,6 @@ namespace LibRender2.Primitives
 		{
 			UpscalerTabs.SetTabs(new[] {offText, sgsrText, fsrText});
 			StyleSegmentedTabs(UpscalerTabs);
-		}
-
-		private static GLLabel Caption(BaseRenderer renderer)
-		{
-			GLLabel label = GLUI.Label(renderer, string.Empty);
-			label.TextColor = GLTheme.DimmedText;
-			return label;
-		}
-
-		private static GLLabel ValueLabel(BaseRenderer renderer)
-		{
-			GLLabel label = GLUI.Label(renderer, string.Empty);
-			label.TextColor = GLTheme.Text;
-			return label;
 		}
 
 		/// <summary>Sizes the category pill background to the tabs it contains.</summary>

@@ -91,11 +91,11 @@ namespace LibRender2.Primitives
 			DateTimePanel.AddChild(dateMargin);
 			GLVBoxContainer dateColumn = GLUI.Column(renderer, 2f);
 			dateMargin.AddChild(dateColumn);
-			DateTimeTitle = CaptionLabel(renderer, true);
-			DateCaption = CaptionLabel(renderer, false);
-			DateValue = ValueLabel(renderer);
-			TimeCaption = CaptionLabel(renderer, false);
-			TimeValue = ValueLabel(renderer);
+			DateTimeTitle = GLUI.Heading(renderer, string.Empty);
+			DateCaption = GLUI.Caption(renderer, string.Empty);
+			DateValue = GLUI.ValueLabel(renderer, string.Empty);
+			TimeCaption = GLUI.Caption(renderer, string.Empty);
+			TimeValue = GLUI.ValueLabel(renderer, string.Empty);
 			foreach (GLLabel label in new[] { DateTimeTitle, DateCaption, DateValue, TimeCaption, TimeValue })
 			{
 				label.Size = new Vector2(300, 18);
@@ -123,14 +123,14 @@ namespace LibRender2.Primitives
 			ratingColumn.CustomMinimumSize = new Vector2(328.0, 0.0);
 			ratingColumn.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			ratingRow.AddChild(ratingColumn);
-			ModeCaption = CaptionLabel(renderer, false);
-			ModeValue = ValueLabel(renderer);
-			AchievedCaption = CaptionLabel(renderer, false);
-			AchievedValue = ValueLabel(renderer);
-			MaximumCaption = CaptionLabel(renderer, false);
-			MaximumValue = ValueLabel(renderer);
-			RatioCaption = CaptionLabel(renderer, false);
-			RatioValue = ValueLabel(renderer);
+			ModeCaption = GLUI.Caption(renderer, string.Empty);
+			ModeValue = GLUI.ValueLabel(renderer, string.Empty);
+			AchievedCaption = GLUI.Caption(renderer, string.Empty);
+			AchievedValue = GLUI.ValueLabel(renderer, string.Empty);
+			MaximumCaption = GLUI.Caption(renderer, string.Empty);
+			MaximumValue = GLUI.ValueLabel(renderer, string.Empty);
+			RatioCaption = GLUI.Caption(renderer, string.Empty);
+			RatioValue = GLUI.ValueLabel(renderer, string.Empty);
 			AddRatingRow(ratingColumn, ModeCaption, ModeValue);
 			AddRatingRow(ratingColumn, AchievedCaption, AchievedValue);
 			AddRatingRow(ratingColumn, MaximumCaption, MaximumValue);
@@ -151,7 +151,7 @@ namespace LibRender2.Primitives
 
 		_nextColumnSpacer(column, 6f);
 
-			ScoreLogTitle = CaptionLabel(renderer, true);
+			ScoreLogTitle = GLUI.Heading(renderer, string.Empty);
 			ScoreLogTitle.Size = new Vector2(800, 20);
 			ScoreLogTitle.SizeFlagsHorizontal = GLSizeFlags.Fill;
 			column.AddChild(ScoreLogTitle);
@@ -187,7 +187,7 @@ namespace LibRender2.Primitives
 			GLHBoxContainer blackBoxRow = GLUI.Row(renderer, 8f);
 			blackBoxRow.Name = "BlackBoxRow";
 			column.AddChild(blackBoxRow);
-			BlackBoxFormatLabel = CaptionLabel(renderer, false);
+			BlackBoxFormatLabel = GLUI.Caption(renderer, string.Empty);
 			BlackBoxFormatLabel.Size = new Vector2(130, 20);
 			BlackBoxFormatLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			blackBoxRow.AddChild(BlackBoxFormatLabel);
@@ -223,9 +223,9 @@ namespace LibRender2.Primitives
 			panel.AddChild(margin);
 			GLVBoxContainer column = GLUI.Column(renderer, 4f);
 			margin.AddChild(column);
-			title = CaptionLabel(renderer, true);
-			caption = CaptionLabel(renderer, false);
-			value = ValueLabel(renderer);
+			title = GLUI.Heading(renderer, string.Empty);
+			caption = GLUI.Caption(renderer, string.Empty);
+			value = GLUI.ValueLabel(renderer, string.Empty);
 			foreach (GLLabel label in new[] { title, caption, value })
 			{
 				label.Size = new Vector2(300, 18);
@@ -243,20 +243,6 @@ namespace LibRender2.Primitives
 			value.Size = new Vector2(150, 18);
 			row.AddChild(value);
 			column.AddChild(row);
-		}
-
-		private static GLLabel CaptionLabel(BaseRenderer renderer, bool heading)
-		{
-			GLLabel label = GLUI.Label(renderer, string.Empty);
-			label.TextColor = heading ? GLTheme.Accent : GLTheme.DimmedText;
-			return label;
-		}
-
-		private static GLLabel ValueLabel(BaseRenderer renderer)
-		{
-			GLLabel label = GLUI.Label(renderer, string.Empty);
-			label.TextColor = GLTheme.Text;
-			return label;
 		}
 	}
 }

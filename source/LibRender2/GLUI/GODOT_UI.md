@@ -103,6 +103,27 @@ working — new code should prefer the bitfield forms (`GLSizeFlags`,
 Godot's empty-Control-with-custom-minimum idiom). `DesiredWidth/Height`
 remain as the effective-minimum accessors containers measure with.
 
+## Library prefabs and factories
+
+GLUI ships reusable nodes/factories so prefabs don't re-implement boilerplate
+(each still allows manual override via virtuals/properties):
+
+- `GLModalDialog` — modal base (dim backdrop + centred clamped card + margin
+  column): sizing via virtuals (`ModalMaxWidth/Height`, `ModalMinWidth/Height`,
+  floors, `ModalInset`, `ModalCardHeight`, `ModalHeightMode`, margins, spacing,
+  `DimColor`), behaviour via `OpenModal()/Hide()/ClosePanel()` (virtual),
+  `ApplyCardSize()` (virtual), `AddTitle/AddRightButtonRow/AddCenteredButtonRow`.
+  All seven launcher modals (About, Dialog, InputDialog, TextView, FileDialog,
+  BugReport, Raildriver) are thin content-only subclasses of it.
+- `GLUI.Heading/Caption/ValueLabel` — the three standard label styles
+  (accent/dimmed/plain), replacing per-panel label helper copies.
+- `GLUI.RightButtonRow/CenteredButtonRow/ExpandSpacer` — standard button rows
+  and expanding spacers.
+- `GLUI.Row/Column/Margin/Center/Grid/PanelContainer/HFlow/VFlow/AspectRatio/
+  Splitter/Window/...` — one-line constructors for the container nodes above,
+  plus chainable `ExpandHorizontal/ExpandVertical/FillHorizontal/FillVertical/
+  Anchor/FullRect/Center/Preset/SizeFlags/Named/Focusable` helpers.
+
 ## Building a reusable prefab (the rules)
 
 1. Pick a root container node for the prefab (`GLVBoxContainer`,
@@ -116,9 +137,9 @@ remain as the effective-minimum accessors containers measure with.
    assigning sibling rects in a layout override.
 3. A container's own `PerformLayout` (sort) is the only place child rects
    are assigned. Composite prefabs must not override it to place siblings;
-   the remaining overrides in modal roots only clamp the card's custom
-   min/max size to the window (the Godot `_ready`/`NOTIFICATION_RESIZED`
-   idiom) and sync tab visibility state.
+   modal prefabs inherit the card clamp from `GLModalDialog` (override its
+   sizing virtuals, or `ApplyCardSize` entirely, when a dialog needs manual
+   control), and tabbed panels only sync visibility state in theirs.
 4. Popups (dropdown lists, menus, the save overlay) are top-level windows:
    they are positioned by the host/viewport, drawn last, and routed input
    first — they are not box-container children.
@@ -126,7 +147,7 @@ remain as the effective-minimum accessors containers measure with.
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 68 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 70 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -171,10 +192,11 @@ mouse-entered/exited routing — all passing.
 - **`GLScrollContainer` stacks multiple children** (Godot allows one).
   Accepted as a legacy extension; all GLUI prefabs use the single-child
   Godot form (options page surfaces, menu tab pages).
-- **Modal/window root sort overrides** (About/Dialog/FileDialog/etc.)
-  only clamp the card's custom min/max size to the window and sync
-  visibility/text state — the Godot `NOTIFICATION_RESIZED` /
-  custom-minimum idiom. Accepted: there is no Godot node that derives a
+- **Modal card clamping** lives in the shared `GLModalDialog` library
+  prefab (card custom min/max from the window size); individual dialogs
+  only override sizing virtuals (`ModalMaxWidth`, `ModalCardHeight`,
+  `ModalHeightMode`, margins) or `ApplyCardSize`/`ClosePanel` when they
+  need manual control. Accepted: there is no Godot node that derives a
   maximum content size from the viewport size by itself.
 - **Top-level roots are sized by the host adapter** (composite root,
   overlay root, the message-log save overlay escaping its window). In

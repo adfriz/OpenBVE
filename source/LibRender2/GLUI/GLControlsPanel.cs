@@ -104,7 +104,7 @@ namespace LibRender2.Primitives
 			GLHBoxContainer commandGroup = GLUI.Row(renderer, 8f);
 			GLUI.ExpandHorizontal(commandGroup);
 			editorRow1.AddChild(commandGroup);
-			CommandLabel = CaptionLabel(renderer);
+			CommandLabel = GLUI.Caption(renderer, string.Empty);
 			CommandLabel.Size = new Vector2(90, 20);
 			CommandLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			commandGroup.AddChild(CommandLabel);
@@ -114,7 +114,7 @@ namespace LibRender2.Primitives
 			commandGroup.AddChild(CommandDropdown);
 			GLHBoxContainer optionGroup = GLUI.Row(renderer, 8f);
 			editorRow1.AddChild(optionGroup);
-			CommandOptionLabel = CaptionLabel(renderer);
+			CommandOptionLabel = GLUI.Caption(renderer, string.Empty);
 			CommandOptionLabel.Size = new Vector2(118, 20);
 			CommandOptionLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			optionGroup.AddChild(CommandOptionLabel);
@@ -142,7 +142,7 @@ namespace LibRender2.Primitives
 			GLHBoxContainer keyGroup = GLUI.Row(renderer, 8f);
 			GLUI.ExpandHorizontal(keyGroup);
 			editorRow3.AddChild(keyGroup);
-			KeyboardKeyLabel = CaptionLabel(renderer);
+			KeyboardKeyLabel = GLUI.Caption(renderer, string.Empty);
 			KeyboardKeyLabel.Size = new Vector2(80, 20);
 			KeyboardKeyLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			keyGroup.AddChild(KeyboardKeyLabel);
@@ -153,7 +153,7 @@ namespace LibRender2.Primitives
 			GLHBoxContainer joystickGroup = GLUI.Row(renderer, 8f);
 			GLUI.ExpandHorizontal(joystickGroup);
 			editorRow3.AddChild(joystickGroup);
-			JoystickAssignmentCaption = CaptionLabel(renderer);
+			JoystickAssignmentCaption = GLUI.Caption(renderer, string.Empty);
 			JoystickAssignmentCaption.Size = new Vector2(110, 20);
 			JoystickAssignmentCaption.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			joystickGroup.AddChild(JoystickAssignmentCaption);
@@ -168,7 +168,7 @@ namespace LibRender2.Primitives
 			editor.AddChild(editorRow4);
 			GLHBoxContainer modifierGroup = GLUI.Row(renderer, 8f);
 			editorRow4.AddChild(modifierGroup);
-			ModifierLabel = CaptionLabel(renderer);
+			ModifierLabel = GLUI.Caption(renderer, string.Empty);
 			ModifierLabel.Size = new Vector2(92, 20);
 			ModifierLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			modifierGroup.AddChild(ModifierLabel);
@@ -211,13 +211,6 @@ namespace LibRender2.Primitives
 			check.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			row.AddChild(check);
 			return check;
-		}
-
-		private static GLLabel CaptionLabel(BaseRenderer renderer)
-		{
-			GLLabel label = GLUI.Label(renderer, string.Empty);
-			label.TextColor = GLTheme.DimmedText;
-			return label;
 		}
 	}
 }

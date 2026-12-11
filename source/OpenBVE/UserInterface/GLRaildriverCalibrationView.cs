@@ -19,15 +19,13 @@ namespace OpenBve {
 	/// device image, Back/Next stepping through min/max capture per axis.
 	/// Stage logic is ported 1:1, including the close-time calibration
 	/// normalisation the old FormClosing handler applied.
-	/// Layout is pure container composition: CenterContainer root ->
-	/// PanelContainer card -> Margin -> VBox (aspect-fitted image area,
-	/// autowrap instruction label, button row); the root sort only clamps
-	/// the card size to the window.
+	/// Library prefab based on <see cref="GLModalDialog"/> (aspect-fitted image
+	/// area, autowrap instruction label, button row); only the stage content
+	/// and the close-time finalisation are wizard-specific.
 	/// </summary>
-	internal sealed class GLRaildriverCalibrationView : GLCenterContainer {
+	internal sealed class GLRaildriverCalibrationView : GLModalDialog {
 		private readonly BaseRenderer renderer;
 		private readonly Func<Image, Texture> textureProvider;
-		private readonly GLPanelContainer card;
 		private readonly GLAspectRatioContainer imageArea;
 		private readonly GLTextureRect imageRect;
 		private readonly GLLabel instructionLabel;
@@ -38,49 +36,40 @@ namespace OpenBve {
 		private readonly Bitmap main;
 		private Bitmap modified;
 		private int calibrationStage;
-		private bool closedRaised;
 
-		/// <summary>Raised when the wizard closes (after calibration finalisation).</summary>
-		public EventHandler Closed;
+		protected override float ModalMaxWidth => 880f;
+		protected override float ModalMinWidth => 320f;
+		protected override float ModalFloorWidth => 240f;
+		protected override float ModalMinHeight => 280f;
+		protected override float ModalFloorHeight => 220f;
+		protected override float ModalInset => 60f;
+		protected override float ModalMarginTop => 16f;
 
 		public GLRaildriverCalibrationView(BaseRenderer renderer, Func<Image, Texture> textureProvider) : base(renderer) {
 			this.renderer = renderer;
 			this.textureProvider = textureProvider;
-			IsVisible = false;
 			main = (Bitmap)ImageExtensions.FromFile(Path.CombineFile(Program.FileSystem.DataFolder, "Menu\\raildriver.png"));
-			card = new GLPanelContainer(renderer) { Padding = 0f, Name = "Card" };
-			AddChild(card);
-			GLMarginContainer margin = new GLMarginContainer(renderer)
-			{
-				MarginLeft = 16f, MarginTop = 16f, MarginRight = 16f, MarginBottom = 16f, Name = "Margin"
-			};
-			card.AddChild(margin);
-			GLVBoxContainer column = GLUI.Column(renderer, 8f);
-			column.Name = "Column";
-			margin.AddChild(column);
 
 			imageArea = new GLAspectRatioContainer(renderer) { Mode = GLAspectMode.Fill, Name = "ImageArea" };
 			imageArea.SizeFlagsHorizontal = GLSizeFlags.Fill;
 			GLUI.ExpandVertical(imageArea);
-			column.AddChild(imageArea);
+			Column.AddChild(imageArea);
 			imageRect = new GLTextureRect(renderer) { ExpandMode = GLTextureExpandMode.IgnoreSize };
 			imageArea.AddChild(imageRect);
 
 			instructionLabel = GLUI.Label(renderer, string.Empty);
 			instructionLabel.AutowrapMode = GLTextAutowrapMode.Word;
 			instructionLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			column.AddChild(instructionLabel);
+			Column.AddChild(instructionLabel);
 
 			GLHBoxContainer buttonRow = GLUI.Row(renderer, 8f);
 			buttonRow.Name = "ButtonRow";
 			buttonRow.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			column.AddChild(buttonRow);
+			Column.AddChild(buttonRow);
 			previousButton = new GLButton(renderer) { Text = CalibrationText("packages", "button_back"), Enabled = false, Size = new Vector2(100, 30) };
 			previousButton.OnClick += (sender, e) => OnPreviousClicked();
 			buttonRow.AddChild(previousButton);
-			GLSpacer spacer = GLUI.Spacer(renderer, 1, 1);
-			GLUI.ExpandHorizontal(spacer);
-			buttonRow.AddChild(spacer);
+			buttonRow.AddChild(GLUI.ExpandSpacer(renderer));
 			closeButton = new GLButton(renderer) { Text = CalibrationText("packages", "button_cancel"), Size = new Vector2(100, 30) };
 			closeButton.OnClick += (sender, e) => ClosePanel();
 			buttonRow.AddChild(closeButton);
@@ -98,25 +87,19 @@ namespace OpenBve {
 			previousButton.Enabled = false;
 			nextButton.Text = CalibrationText("packages", "button_next");
 			SetStageImage(main, CalibrationText("raildriver", "calibration_start"));
-			closedRaised = false;
-			IsVisible = true;
-			QueueSort();
-			PerformLayout();
+			OpenModal();
 		}
 
-		private void ClosePanel() {
+		/// <summary>Finalises calibration, frees the stage bitmaps, then closes/raises Closed via the base prefab.</summary>
+		protected override void ClosePanel() {
 			if (!IsVisible) {
 				return;
 			}
 			FinalizeCalibration();
-			IsVisible = false;
 			modified?.Dispose();
 			modified = null;
 			main?.Dispose();
-			if (!closedRaised) {
-				closedRaised = true;
-				Closed?.Invoke(this, EventArgs.Empty);
-			}
+			base.ClosePanel();
 		}
 
 		public override void KeyDown(OpenTK.Input.Key key) {
@@ -278,27 +261,6 @@ namespace OpenBve {
 					nextButton.Text = CalibrationText("packages", "success");
 					break;
 			}
-		}
-
-		/// <summary>Root sort: clamp the card to the legacy modal size, then let CenterContainer centre it.</summary>
-		public override void PerformLayout() {
-			if (!IsVisible) return;
-			double width = System.Math.Min(Size.X - 60.0, 880.0);
-			double height = System.Math.Min(Size.Y - 60.0, 560.0);
-			if (width < 320.0) width = 320.0;
-			if (height < 280.0) height = 280.0;
-			if (Size.X > 40.0 && width > Size.X - 16.0) width = System.Math.Max(240.0, Size.X - 16.0);
-			if (Size.Y > 40.0 && height > Size.Y - 16.0) height = System.Math.Max(220.0, Size.Y - 16.0);
-			card.CustomMinimumSize = new Vector2((float)width, (float)height);
-			card.CustomMaximumSize = new Vector2((float)System.Math.Max(240.0, Size.X - 16.0), (float)System.Math.Max(220.0, Size.Y - 16.0));
-			base.PerformLayout();
-		}
-
-		public override void Draw() {
-			if (!IsVisible) return;
-			PerformLayout();
-			renderer.Rectangle.Draw(null, Location, Size, new Color128(0f, 0f, 0f, 0.65f));
-			base.Draw();
 		}
 	}
 }
