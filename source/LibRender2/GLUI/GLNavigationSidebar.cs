@@ -62,6 +62,24 @@ namespace LibRender2.Primitives
 			set => closeButton.Text = value ?? string.Empty;
 		}
 
+		private bool[] itemEnabled;
+
+		/// <summary>Per-item enabled state (null = all enabled). Disabled items are dimmed and unclickable.</summary>
+		public bool[] ItemEnabled {
+			get => itemEnabled;
+			set {
+				itemEnabled = value;
+				ApplyItemEnabled();
+			}
+		}
+
+		private void ApplyItemEnabled()
+		{
+			for (int i = 0; i < navButtons.Count; i++) {
+				navButtons[i].Enabled = itemEnabled == null || i >= itemEnabled.Length || itemEnabled[i];
+			}
+		}
+
 		/// <summary>The currently selected navigation item, or -1 for none.</summary>
 		public int SelectedIndex {
 			get => selectedIndex;
@@ -127,6 +145,7 @@ namespace LibRender2.Primitives
 				button.Size = new Vector2(144, ItemHeight);
 				navButtons.Add(button);
 			}
+			ApplyItemEnabled();
 			SelectedIndex = selectedIndex;
 			ReorderContent();
 		}

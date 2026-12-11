@@ -112,11 +112,6 @@ namespace OpenBve {
 				Size = new Size(Interface.CurrentOptions.MainMenuWidth, Interface.CurrentOptions.MainMenuHeight);
 				CenterToScreen();
 			}
-			labelVersion.Text = @"v" + Application.ProductVersion + Program.VersionSuffix;
-			if (IntPtr.Size != 4)
-			{
-				labelVersion.Text += @" 64-bit";
-			}
 			System.Globalization.CultureInfo Culture = System.Globalization.CultureInfo.InvariantCulture;
 			// form icon
 			try
@@ -128,26 +123,6 @@ namespace OpenBve {
 			{
 				// Ignored
 			}
-			radiobuttonStart.Appearance = Appearance.Button;
-			radiobuttonStart.AutoSize = false;
-			radiobuttonStart.Size = new Size(buttonClose.Width, buttonClose.Height);
-			radiobuttonStart.TextAlign = ContentAlignment.MiddleCenter;
-			radiobuttonReview.Appearance = Appearance.Button;
-			radiobuttonReview.AutoSize = false;
-			radiobuttonReview.Size = new Size(buttonClose.Width, buttonClose.Height);
-			radiobuttonReview.TextAlign = ContentAlignment.MiddleCenter;
-			radiobuttonControls.Appearance = Appearance.Button;
-			radiobuttonControls.AutoSize = false;
-			radiobuttonControls.Size = new Size(buttonClose.Width, buttonClose.Height);
-			radiobuttonControls.TextAlign = ContentAlignment.MiddleCenter;
-			radiobuttonOptions.Appearance = Appearance.Button;
-			radiobuttonOptions.AutoSize = false;
-			radiobuttonOptions.Size = new Size(buttonClose.Width, buttonClose.Height);
-			radiobuttonOptions.TextAlign = ContentAlignment.MiddleCenter;
-			radioButtonPackages.Appearance = Appearance.Button;
-			radioButtonPackages.AutoSize = false;
-			radioButtonPackages.Size = new Size(buttonClose.Width, buttonClose.Height);
-			radioButtonPackages.TextAlign = ContentAlignment.MiddleCenter;
 			// options
 			Interface.LoadLogs();
 			{
@@ -166,11 +141,11 @@ namespace OpenBve {
 				}
 				switch (Tab)
 				{
-					case 1: radiobuttonReview.Checked = true; break;
-					case 2: radiobuttonControls.Checked = true; break;
-					case 3: radiobuttonOptions.Checked = true; break;
-					case 4: radioButtonPackages.Checked = true; break;
-					default: radiobuttonStart.Checked = true; break;
+					case 1: glNavPage = 1; break;
+					case 2: glNavPage = 2; break;
+					case 3: glNavPage = 3; break;
+					case 4: glNavPage = 4; break;
+					default: glNavPage = 0; break;
 				}
 			}
 			// icons and images
@@ -184,8 +159,7 @@ namespace OpenBve {
 			GamepadImage = LoadImage(MenuFolder, "gamepad.png");
 			XboxImage = LoadImage(MenuFolder, "xbox.png");
 			ZukiImage = LoadImage(MenuFolder, "zuki.png");
-			Image Logo = LoadImage(MenuFolder, "logo.png");
-			if (Logo != null) pictureboxLogo.Image = Logo;
+			// (sidebar logo is loaded by the GLUI sidebar host)
 			// encodings
 			{
 				System.Text.EncodingInfo[] Info = System.Text.Encoding.GetEncodings();
@@ -210,7 +184,7 @@ namespace OpenBve {
 			// review last game (values are populated by the GLUI review page)
 			if (Game.LogRouteName.Length == 0 | Game.LogTrainName.Length == 0)
 			{
-				radiobuttonReview.Enabled = false;
+				glNavReviewEnabled = false;
 			}
 			// controls (list + editor are populated by the GLUI controls page)
 			// lists (score log is populated by the GLUI review page)
@@ -232,7 +206,7 @@ namespace OpenBve {
 				// ignore
 			}
 			
-			radiobuttonStart_CheckedChanged(this, EventArgs.Empty); // Mono mucks up the button colors and selections if non-default color and we don't reset them
+			SetGLNavPage(glNavPage); // apply the initial page (command-line tab) panel visibility
 			//Load languages last to ensure that everything is populated
 			ApplyLanguage();
 		}
@@ -254,19 +228,7 @@ namespace OpenBve {
 			Translations.SetInGameLanguage(Translations.CurrentLanguageCode);
 			// Main form title bar
 			Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"program","title"});
-			/*
-			 * Localisation for strings in main panel
-			 */
-			radiobuttonStart.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","start"});
-			radiobuttonReview.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","review"});
-			radiobuttonControls.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","controls"});
-			radiobuttonOptions.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","options"});
-			linkHomepage.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","homepage"});
-			buttonClose.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","close"});
-			radioButtonPackages.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","packages"});
-			linkLabelCheckUpdates.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates"});
-			linkLabelReportBug.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","reportbug"});
-			aboutLabel.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","about"});
+			// Main-panel (sidebar) localisation is read live by SyncGLSidebar.
 			// Options-pane localisation now lives in the GLUI options page.
 			PopulateGLSettingsPage();
 			// Review-pane localisation now lives in the GLUI review page (PopulateGLReviewPage).
@@ -480,25 +442,13 @@ namespace OpenBve {
 		// shown
 		private void formMain_Shown(object sender, EventArgs e)
 		{
-			if (radiobuttonStart.Checked)
+			switch (glNavPage)
 			{
-				glStartControl?.Focus();
-			}
-			else if (radiobuttonReview.Checked)
-			{
-				glReviewControl?.Focus();
-			}
-			else if (radiobuttonControls.Checked)
-			{
-				glControlsControl?.Focus();
-			}
-			else if (radiobuttonOptions.Checked)
-			{
-				glOptionsControl?.Focus();
-			}
-			else if (radioButtonPackages.Checked)
-			{
-				glPackagesControl?.Focus();
+				case 1: glReviewControl?.Focus(); break;
+				case 2: glControlsControl?.Focus(); break;
+				case 3: glOptionsControl?.Focus(); break;
+				case 4: glPackagesControl?.Focus(); break;
+				default: glStartControl?.Focus(); break;
 			}
 			formMain_Resize(null, null);
 			if (WindowState != FormWindowState.Maximized)
@@ -509,7 +459,6 @@ namespace OpenBve {
 					WindowState = FormWindowState.Maximized;
 				}
 			}
-			radiobuttonStart.Focus();
 			// command-line route/train preselection is handled by the GLUI start page
 			// (PopulateGLStartPage initial selection from Result).
 		}
@@ -521,135 +470,6 @@ namespace OpenBve {
 		// ========
 
 		// page selection
-		private void radiobuttonStart_CheckedChanged(object sender, EventArgs e)
-		{
-			if (workerThread.IsBusy)
-			{
-				radioButtonPackages.Checked = true;
-				//If the worker thread is currently extracting or creating a package, don't allow the user to cancel...
-				return;
-			}
-			panelStart.Visible = true;
-			panelReview.Visible = false;
-			panelControls.Visible = false;
-			panelOptions.Visible = false;
-			panelPackages.Visible = false;
-			UpdatePanelColor();
-			//Update the route/ train displays in case a package has been installed
-			if (glStartReady) PopulateGLStartPage();
-			
-		}
-		private void radiobuttonReview_CheckedChanged(object sender, EventArgs e)
-		{
-			if (workerThread.IsBusy)
-			{
-				radioButtonPackages.Checked = true;
-				//If the worker thread is currently extracting or creating a package, don't allow the user to cancel...
-				return;
-			}
-			panelReview.Visible = true;
-			panelStart.Visible = false;
-			panelControls.Visible = false;
-			panelOptions.Visible = false;
-			panelPackages.Visible = false;
-			UpdatePanelColor();
-			if (glReviewReady) PopulateGLReviewPage();
-			glReviewControl?.Focus();
-		}
-		private void radiobuttonControls_CheckedChanged(object sender, EventArgs e)
-		{
-			if (workerThread.IsBusy)
-			{
-				radioButtonPackages.Checked = true;
-				//If the worker thread is currently extracting or creating a package, don't allow the user to cancel...
-				return;
-			}
-			panelControls.Visible = true;
-			panelStart.Visible = false;
-			panelReview.Visible = false;
-			panelOptions.Visible = false;
-			panelPackages.Visible = false;
-			UpdatePanelColor();
-			if (glControlsReady) PopulateGLControlsPage();
-			glControlsControl?.Focus();
-		}
-		private void radiobuttonOptions_CheckedChanged(object sender, EventArgs e)
-		{
-			if (workerThread.IsBusy)
-			{
-				radioButtonPackages.Checked = true;
-				//If the worker thread is currently extracting or creating a package, don't allow the user to cancel...
-				return;
-			}
-			panelOptions.Visible = true;
-			panelStart.Visible = false;
-			panelReview.Visible = false;
-			panelControls.Visible = false;
-			panelPackages.Visible = false;
-			UpdatePanelColor();
-			if (glOptionsReady)
-			{
-				PopulateGLSettingsPage();
-				glOptionsPanel.SetPage(0);
-			}
-			glOptionsControl?.Focus();
-		}
-		private void radioButtonPackages_CheckedChanged(object sender, EventArgs e)
-		{
-			if (radioButtonPackages.Checked && workerThread.IsBusy)
-			{
-				return;
-			}
-			panelOptions.Visible = false;
-			panelStart.Visible = false;
-			panelReview.Visible = false;
-			panelControls.Visible = false;
-			panelPackages.Visible = true;
-			UpdatePanelColor();
-			//Load packages & reset panel states (GLUI packages page)
-			if (glPackagesReady && radioButtonPackages.Checked)
-			{
-				RefreshGLPackagesAfterShow();
-			}
-			glPackagesControl?.Focus();
-		}
-
-		private void UpdatePanelColor() {
-			if(panelStart.Visible) {
-				panelPanels.BackColor = panelStart.BackColor;
-				radiobuttonStart.BackColor = Color.White;
-			} else {
-				radiobuttonStart.BackColor = Color.LightGray;
-			}
-
-			if (panelReview.Visible) {
-				panelPanels.BackColor = panelReview.BackColor;
-				radiobuttonReview.BackColor = Color.White;
-			} else {
-				radiobuttonReview.BackColor = Color.LightGray;
-			}
-
-			if (panelControls.Visible) {
-				panelPanels.BackColor = panelControls.BackColor;
-				radiobuttonControls.BackColor = Color.White;
-			} else {
-				radiobuttonControls.BackColor = Color.LightGray;
-			}
-
-			if (panelOptions.Visible) {
-				panelPanels.BackColor = panelOptions.BackColor;
-				radiobuttonOptions.BackColor = Color.White;
-			} else {
-				radiobuttonOptions.BackColor = Color.LightGray;
-			}
-
-			if (panelPackages.Visible) {
-				panelPanels.BackColor = panelPackages.BackColor;
-				radioButtonPackages.BackColor = Color.White;
-			} else {
-				radioButtonPackages.BackColor = Color.LightGray;
-			}
-		}
 
 		/// <summary>Launches a web-browser linked to the project homepage</summary>
 		private void linkHomepage_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)

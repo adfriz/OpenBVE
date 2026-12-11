@@ -6,8 +6,11 @@ using LibRender2;
 using LibRender2.Primitives;
 using LibRender2.Textures;
 using OpenBve.Graphics;
+using OpenBveApi;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
+using OpenBveApi.Hosts;
+using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
 using OpenTK.Graphics.OpenGL;
@@ -15,20 +18,22 @@ using Vector2 = OpenBveApi.Math.Vector2;
 
 namespace OpenBve {
 	internal partial class formMain {
-		// GLUI side panel: first step of replacing the WinForms launcher with GLUI.
-		// The panel itself is the reusable GLUI.NavigationSidebar prefab; this file
-		// only hosts it in an embedded GL control on its own renderer and forwards
-		// input/events to the existing WinForms logic. If GL fails, the WinForms
-		// side panel is restored.
+		// GLUI side panel: native implementation. The sidebar owns the
+		// navigation state (glNavPage); there are no WinForms radios to
+		// mirror and no WinForms fallback (the legacy left-column controls
+		// were purged from the designer).
 		private OpenTK.GLControl glSidebarControl;
 		private NewRenderer glSidebarRenderer;
 		private GLNavigationSidebar glSidebar;
-		private RadioButton[] glNavRadios;
 		private Bitmap glLogoBitmap;
-		private Texture glLogoTexture;
-		private Control[] glWinFormsSideControls;
 		private bool glSidebarReady;
 		private bool glSidebarFailed;
+
+		/// <summary>Current launcher page: 0 Start, 1 Review, 2 Controls, 3 Options, 4 Packages.</summary>
+		private int glNavPage;
+
+		/// <summary>Review page availability (mirrors the old disabled radio when no game log exists).</summary>
+		private bool glNavReviewEnabled = true;
 
 		private const float GlSidebarWidth = 160f;
 
@@ -38,7 +43,6 @@ namespace OpenBve {
 
 		private void SetupGLSidebar() {
 			try {
-				glWinFormsSideControls = new Control[] {labelFillerOne, pictureboxLogo, panelPanels, labelFillerTwo, panelInfo, buttonClose};
 				glSidebarRenderer = new NewRenderer(Program.CurrentHost, Interface.CurrentOptions, Program.FileSystem);
 				glSidebarRenderer.Screen.Width = (int)GlSidebarWidth;
 				glSidebarRenderer.Screen.Height = 661;
@@ -51,8 +55,6 @@ namespace OpenBve {
 				};
 				glSidebarControl.Load += GlSidebarControlLoad;
 				glSidebarControl.Paint += GlSidebarControlPaint;
-				// Layout runs in units scaled by the display factor (fonts are sized by
-				// the same factor); mouse coords arrive in surface pixels.
 				float MouseScale() => (float)(GlSidebarWidth * glSidebarRenderer.ScaleFactor.X / Math.Max(1, glSidebarControl.ClientSize.Width));
 				int ScaleX(int x) => (int)(x * MouseScale());
 				int ScaleY(int y) => (int)(y * MouseScale());
@@ -77,10 +79,6 @@ namespace OpenBve {
 				glSidebarControl.Resize += (s, e) => glSidebarControl.Invalidate();
 				Controls.Add(glSidebarControl);
 				glSidebarControl.BringToFront();
-				// The GL panel covers the whole left column from now on.
-				foreach (Control c in glWinFormsSideControls) {
-					c.Visible = false;
-				}
 				Closed += GlSidebarOnClosed;
 			} catch (Exception ex) {
 				FailGLSidebar(ex);
@@ -90,9 +88,6 @@ namespace OpenBve {
 		private void GlSidebarControlLoad(object sender, EventArgs e) {
 			try {
 				glSidebarControl.MakeCurrent();
-				// Host.RegisterTexture (used by renderer Initialize) delegates to the main
-				// renderer's texture manager, which does not exist until the game starts.
-				// Create it (managed only, no GL objects) so the sidebar renderer can init.
 				if (Program.Renderer.TextureManager == null) {
 					ConstructorInfo ctor = typeof(TextureManager).GetConstructor(
 						BindingFlags.NonPublic | BindingFlags.Instance, null,
@@ -108,24 +103,28 @@ namespace OpenBve {
 			}
 		}
 
+		private static string GLNavText(string key) {
+			return Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel", key});
+		}
+
 		private void BuildGLSidebar() {
 			BaseRenderer renderer = glSidebarRenderer;
 			float logicalHeight = GetGLSidebarLogicalHeight();
 
-			glNavRadios = new[] {radiobuttonStart, radiobuttonReview, radiobuttonControls, radiobuttonOptions, radioButtonPackages};
 			glSidebar = GLUI.NavigationSidebar(renderer, GlSidebarWidth, logicalHeight);
 			glSidebar.Location = new Vector2(0, 0);
 
-			if (pictureboxLogo.Image != null) {
-				glLogoBitmap = new Bitmap(pictureboxLogo.Image);
-				glLogoTexture = renderer.TextureManager.RegisterTexture(glLogoBitmap);
-				renderer.TextureManager.LoadTexture(ref glLogoTexture, OpenGlTextureWrapMode.ClampClamp, 0, Interface.CurrentOptions.Interpolation, Interface.CurrentOptions.AnisotropicFilteringLevel);
-				glSidebar.LogoTexture = glLogoTexture;
+			Image logo = LoadImage(Program.FileSystem.GetDataFolder("Menu"), "logo.png");
+			if (logo != null) {
+				glLogoBitmap = new Bitmap(logo);
+				Texture logoTexture = renderer.TextureManager.RegisterTexture(glLogoBitmap);
+				renderer.TextureManager.LoadTexture(ref logoTexture, OpenGlTextureWrapMode.ClampClamp, 0, Interface.CurrentOptions.Interpolation, Interface.CurrentOptions.AnisotropicFilteringLevel);
+				glSidebar.LogoTexture = logoTexture;
 			}
 
-			glSidebar.SetItems(GetRadioTexts());
-			glSidebar.SetLinks(new[] {linkHomepage.Text, linkLabelCheckUpdates.Text, linkLabelReportBug.Text, aboutLabel.Text});
-			glSidebar.ItemClicked += (s, index) => {glNavRadios[index].Checked = true; };
+			glSidebar.SetItems(GetGLNavTexts());
+			glSidebar.SetLinks(new[] {GLNavText("homepage"), GLNavText("updates"), GLNavText("reportbug"), GLNavText("about")});
+			glSidebar.ItemClicked += (s, index) => SetGLNavPage(index);
 			glSidebar.LinkClicked += (s, index) => {
 				switch (index) {
 					case 0:
@@ -146,12 +145,14 @@ namespace OpenBve {
 			SyncGLSidebar();
 		}
 
-		private string[] GetRadioTexts() {
-			string[] texts = new string[glNavRadios.Length];
-			for (int i = 0; i < glNavRadios.Length; i++) {
-				texts[i] = glNavRadios[i].Text;
-			}
-			return texts;
+		private string[] GetGLNavTexts() {
+			return new[] {
+				GLNavText("start"),
+				GLNavText("review"),
+				GLNavText("controls"),
+				GLNavText("options"),
+				GLNavText("packages")
+			};
 		}
 
 		private float GetGLSidebarLogicalHeight() {
@@ -164,16 +165,74 @@ namespace OpenBve {
 		}
 
 		private void SyncGLSidebar() {
-			glSidebar.SetItemLabels(GetRadioTexts());
-			for (int i = 0; i < glNavRadios.Length; i++) {
-				if (glNavRadios[i].Checked) {
-					glSidebar.SelectedIndex = i;
-					break;
-				}
+			glSidebar.SetItemLabels(GetGLNavTexts());
+			glSidebar.SelectedIndex = glNavPage;
+			glSidebar.ItemEnabled = new[] {true, glNavReviewEnabled, true, true, true};
+			glSidebar.VersionText = @"v" + Application.ProductVersion + Program.VersionSuffix + (IntPtr.Size != 4 ? @" 64-bit" : string.Empty);
+			glSidebar.SetLinkLabels(new[] {GLNavText("homepage"), GLNavText("updates"), GLNavText("reportbug"), GLNavText("about")});
+			glSidebar.CloseText = GLNavText("close");
+		}
+
+		/// <summary>Switches the visible launcher page (native successor of the radio CheckedChanged handlers).</summary>
+		private void SetGLNavPage(int page) {
+			if (workerThread.IsBusy && page != 4) {
+				// If the worker thread is currently extracting or creating a package, don't allow the user to leave...
+				page = 4;
 			}
-			glSidebar.VersionText = labelVersion.Text;
-			glSidebar.SetLinkLabels(new[] {linkHomepage.Text, linkLabelCheckUpdates.Text, linkLabelReportBug.Text, aboutLabel.Text});
-			glSidebar.CloseText = buttonClose.Text;
+			if (page == 1 && !glNavReviewEnabled) {
+				return;
+			}
+			glNavPage = page;
+			switch (page) {
+				case 0:
+					panelStart.Visible = true;
+					panelReview.Visible = false;
+					panelControls.Visible = false;
+					panelOptions.Visible = false;
+					panelPackages.Visible = false;
+					if (glStartReady) PopulateGLStartPage();
+					break;
+				case 1:
+					panelReview.Visible = true;
+					panelStart.Visible = false;
+					panelControls.Visible = false;
+					panelOptions.Visible = false;
+					panelPackages.Visible = false;
+					if (glReviewReady) PopulateGLReviewPage();
+					glReviewControl?.Focus();
+					break;
+				case 2:
+					panelControls.Visible = true;
+					panelStart.Visible = false;
+					panelReview.Visible = false;
+					panelOptions.Visible = false;
+					panelPackages.Visible = false;
+					if (glControlsReady) PopulateGLControlsPage();
+					glControlsControl?.Focus();
+					break;
+				case 3:
+					panelOptions.Visible = true;
+					panelStart.Visible = false;
+					panelReview.Visible = false;
+					panelControls.Visible = false;
+					panelPackages.Visible = false;
+					if (glOptionsReady) {
+						PopulateGLSettingsPage();
+						glOptionsPanel.SetPage(0);
+					}
+					glOptionsControl?.Focus();
+					break;
+				default:
+					panelPackages.Visible = true;
+					panelStart.Visible = false;
+					panelReview.Visible = false;
+					panelControls.Visible = false;
+					panelOptions.Visible = false;
+					if (glPackagesReady) RefreshGLPackagesAfterShow();
+					glPackagesControl?.Focus();
+					break;
+			}
+			glSidebarControl?.Invalidate();
 		}
 
 		private void GlSidebarControlPaint(object sender, PaintEventArgs e) {
@@ -188,8 +247,6 @@ namespace OpenBve {
 					return;
 				}
 				float logicalHeight = ph * GlSidebarWidth / pw;
-				// Rectangle/text shaders bake their projection from the renderer screen
-				// size at creation; keep it matching the (scaled) layout size.
 				float scale = (float)glSidebarRenderer.ScaleFactor.X;
 				float layoutWidth = GlSidebarWidth * scale;
 				float layoutHeight = logicalHeight * scale;
@@ -230,17 +287,19 @@ namespace OpenBve {
 			glSidebarFailed = true;
 			glSidebarReady = false;
 			try {
-				Program.FileSystem.AppendToLogFile("GL side panel failed, using WinForms side panel instead: " + ex);
+				Program.FileSystem.AppendToLogFile("GL side panel failed: " + ex);
 			} catch {
 				// ignored
 			}
 			if (glSidebarControl != null) {
 				glSidebarControl.Visible = false;
 			}
-			if (glWinFormsSideControls != null) {
-				foreach (Control c in glWinFormsSideControls) {
-					c.Visible = true;
-				}
+			// No WinForms fallback: the side panel is GLUI-only, so surface the failure.
+			try {
+				MessageBox.Show("The OpenGL side panel could not be initialised, so launcher pages cannot be selected.\n\n" + ex.Message,
+					"OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
+			} catch {
+				// ignored
 			}
 		}
 

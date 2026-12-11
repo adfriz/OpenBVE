@@ -161,6 +161,9 @@ namespace OpenBve {
 				PopulateGLPackagesPage();
 				ResetInstallerPanels();
 				glPackagesReady = true;
+				if (glNavPage == 4) {
+					RefreshGLPackagesAfterShow();
+				}
 				glPackagesControl.Invalidate();
 			} catch (Exception ex) {
 				FailGLPackagesPage(ex);
