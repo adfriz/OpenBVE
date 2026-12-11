@@ -139,7 +139,10 @@ namespace LibRender2.Primitives
 				{
 					saveDialog = new GLFileDialog(Renderer);
 					saveDialog.Result += OnSaveResult;
-					AddChild(saveDialog);
+					// Fullscreen modal overlay: anchored full-rect child of the window's
+					// overlay root (which always covers the host screen).
+					OverlayContainer.AddChild(saveDialog);
+					saveDialog.SetAnchorsAndOffsetsPreset(GLLayoutPreset.FullRect);
 				}
 				return saveDialog;
 			}
@@ -231,8 +234,6 @@ namespace LibRender2.Primitives
 		private void ShowSaveDialog()
 		{
 			GLFileDialog dialog = SaveDialog;
-			dialog.Size = new Vector2(Renderer.Screen.Width, Renderer.Screen.Height);
-			dialog.Location = new Vector2(-Location.X, -Location.Y);
 			dialog.Show(Directory.GetCurrentDirectory(), "Save message log", GLFileDialogMode.SaveFile, "*.txt");
 			dialog.NameField.GrabFocus();
 			SetStatus(string.Empty, StatusSeverity.Success);
@@ -274,14 +275,8 @@ namespace LibRender2.Primitives
 		public override void PerformLayout()
 		{
 			if (!IsVisible) return;
-			// The save overlay is a fullscreen modal that must escape the window bounds,
-			// so its rect is positioned directly (popup positioning, not sibling layout).
-			// All window content rects come from the containers in the base class.
-			if (HasModalOverlay)
-			{
-				saveDialog.Location = new Vector2(-Location.X, -Location.Y);
-				saveDialog.Size = new Vector2(Renderer.Screen.Width, Renderer.Screen.Height);
-			}
+			// All rects (content, footer row, fullscreen save overlay) come from the
+			// anchored containers in the base window sort.
 			base.PerformLayout();
 			UpdateFocusVisuals();
 		}

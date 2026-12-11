@@ -114,6 +114,9 @@ namespace LibRender2.Menu
 		/// <summary>The tab container for the options panel</summary>
 		public GLTabContainer OptionsTabContainer;
 
+		/// <summary>Layout parent of the options tab container: anchored inset inside the (animated) sidebar rect, so the sidebar sort assigns the tab container's rect.</summary>
+		private GLContainer sidebarPanel;
+
 		/// <summary>The Post FX tab and its collapsible pass groups, rebuilt when the order changes</summary>
 		private GLReorderableList postFxTab;
 		private readonly List<GLCollapsibleGroup> postFxGroups = new List<GLCollapsibleGroup>();
@@ -259,6 +262,9 @@ namespace LibRender2.Menu
 			OptionsTabContainer = new GLTabContainer(Renderer);
 			OptionsTabContainer.IsVisible = false;
 			OptionsTabContainer.BackClicked += (s, e) => PopMenu();
+			sidebarPanel = new GLPanel(Renderer);
+			sidebarPanel.AddChild(OptionsTabContainer);
+			OptionsTabContainer.SetAnchors(0f, 0f, 1f, 1f, 8f, 16f, -8f, -16f);
 
 			menuControls.Add(OptionsTabContainer);
 
@@ -1679,11 +1685,20 @@ namespace LibRender2.Menu
 			{
 				// Back chevron only when another menu sits below the options panel
 				OptionsTabContainer.ShowBackButton = CurrMenu > 0;
-				OptionsTabContainer.Location = new Vector2((float)menuMin.X + 8f, 16f);
-				float panelWidth = (float)SidebarWidth - 16f;
-				OptionsTabContainer.Size = new Vector2(panelWidth, (float)Renderer.Screen.Height - 32f);
+				if (sidebarPanel == null)
+				{
+					sidebarPanel = new GLPanel(Renderer);
+					sidebarPanel.AddChild(OptionsTabContainer);
+					OptionsTabContainer.SetAnchors(0f, 0f, 1f, 1f, 8f, 16f, -8f, -16f);
+				}
+				// The sidebar panel rect follows the slide animation state (host window
+				// positioning); the anchored tab container fills it inset by 8/16px via
+				// the container sort, exactly as the old direct rect assignment did.
+				sidebarPanel.Location = new Vector2((float)menuMin.X, 0f);
+				sidebarPanel.Size = new Vector2((float)SidebarWidth, (float)Renderer.Screen.Height);
+				sidebarPanel.PerformLayout();
 				// Inner width available to a row after the scroll container's padding and scrollbar
-				float innerWidth = panelWidth - 16f - 8f;
+				float innerWidth = (float)OptionsTabContainer.Size.X - 16f - 8f;
 
 				// Row height follows the current UI font so labels and controls never clip.
 				float rowHeight = Renderer.Fonts.NormalFont.FontSize + 10f;

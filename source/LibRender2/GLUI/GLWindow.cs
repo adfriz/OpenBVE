@@ -45,6 +45,7 @@ namespace LibRender2.Primitives
 		private readonly GLButton minimizeButton;
 		private readonly GLHBoxContainer headerRow;
 		private readonly GLMarginContainer contentContainer;
+		private readonly GLContainer overlayRoot;
 		private readonly GLDragState drag = new GLDragState();
 		private GLWindowHeaderButtons headerButtons = GLWindowHeaderButtons.Close;
 		private Vector2 normalLocation;
@@ -108,14 +109,18 @@ namespace LibRender2.Primitives
 
 		/// <summary>Container derived classes add their content to (anchored below the title bar, above the footer). It fills the content area; compose content with containers inside it like any Godot Control.</summary>
 		protected GLMarginContainer ContentContainer => contentContainer;
+
+		/// <summary>
+		/// Top-level overlay root covering the whole host screen (anchored so its rect is
+		/// always (0,0,ScreenW,ScreenH) in layout coordinates, wherever the window sits).
+		/// Derived classes parent fullscreen modal overlays here with a FullRect anchor
+		/// preset instead of positioning them manually. Drawn last (topmost window child).
+		/// </summary>
+		protected GLContainer OverlayContainer => overlayRoot;
 		/// <summary>Multiplier on the theme's shadow alpha; zero disables the window shadow.</summary>
 		public float ShadowStrength = 1f;
 		/// <summary>Raised when the window is closed via the close button or Escape.</summary>
 		public EventHandler Closed;
-
-		/// <summary>Area available to derived content, inside the title bar and above the footer.</summary>
-		protected Vector2 ContentLocation;
-		protected Vector2 ContentSize;
 
 		/// <summary>Whether the window or any child is currently dragging and needs pointer tracking.</summary>
 		public bool IsDragging => drag.Active || IsPointerCaptured;
@@ -151,6 +156,8 @@ namespace LibRender2.Primitives
 			contentContainer = new GLMarginContainer(renderer) { Name = "Content" };
 			contentContainer.SetAnchors(0f, 0f, 1f, 1f, Margin, TitleHeight, -Margin, -(footerHeight + Margin));
 			AddChild(contentContainer);
+			overlayRoot = new GLAnchorRoot(renderer) { Name = "OverlayRoot" };
+			AddChild(overlayRoot);
 			RefreshHeaderButtons();
 		}
 
@@ -268,8 +275,9 @@ namespace LibRender2.Primitives
 
 		private void UpdateChildVisibility()
 		{
-			// Minimizing collapses the window to its title bar: hide the content container only.
+			// Minimizing collapses the window to its title bar: hide content and overlays.
 			contentContainer.IsVisible = !minimized;
+			overlayRoot.IsVisible = !minimized;
 		}
 
 		protected void ClampToScreen()
@@ -372,14 +380,9 @@ namespace LibRender2.Primitives
 			if (!IsVisible) return;
 			RefreshHeaderButtons();
 			UpdateChildVisibility();
-			// Legacy content rect for derived classes that still read it; layout itself is
-			// done by the anchored header row + content container via base.PerformLayout.
-			float contentTop = (float)(Location.Y + TitleHeight);
-			float contentBottom = (float)(Location.Y + Size.Y - FooterHeight - Margin);
-			ContentLocation = new Vector2((float)(Location.X + Margin), contentTop);
-			ContentSize = new Vector2(
-				(float)System.Math.Max(10.0, Size.X - Margin * 2),
-				(float)System.Math.Max(10.0, contentBottom - contentTop));
+			// The overlay root is a GLAnchorRoot: its own sort sizes it to the whole host
+			// screen wherever the window sits. base.PerformLayout applies the anchors of
+			// the header row/content container and sorts inside all three regions.
 			base.PerformLayout();
 		}
 
