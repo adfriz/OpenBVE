@@ -22,7 +22,7 @@ namespace LibRender2.Primitives
 		public void Show(string text, int x, int y)
 		{
 			Text = text ?? string.Empty;
-			Location = new Vector2(x + 12, y + 12);
+			GlobalPosition = new Vector2(x + 12, y + 12);
 			IsVisible = true;
 		}
 

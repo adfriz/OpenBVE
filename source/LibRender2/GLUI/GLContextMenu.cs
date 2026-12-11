@@ -33,7 +33,7 @@ namespace LibRender2.Primitives
 
 		public void Show(int x, int y)
 		{
-			Location = new Vector2(x, y);
+			GlobalPosition = new Vector2(x, y);
 			Size = new Vector2(itemWidth, entries.Count * ItemHeight);
 			IsVisible = true;
 		}

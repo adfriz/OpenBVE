@@ -202,10 +202,10 @@ namespace LibRender2.Primitives
                 public bool IsLayoutDirty => layoutDirty;
 
                 /// <summary>
-                /// Top-left corner in layout (screen) coordinates. GLUI rects are absolute like
-                /// the host window that draws them; containers compute them from the parent rect.
-                /// Setting it syncs anchor offsets (like Godot's position setter), so a plain
-                /// (non-container) parent keeps the child glued to its anchors on resizes.
+                /// Top-left corner relative to the parent control (Godot's Control.position:
+                /// storage is parent-relative). Setting it syncs anchor offsets (like Godot's
+                /// position setter), so a plain (non-container) parent keeps the child glued
+                /// to its anchors on resizes. For a root control this equals GlobalLocation.
                 /// </summary>
                 public Vector2 Location
                 {
@@ -219,32 +219,57 @@ namespace LibRender2.Primitives
                         }
                 }
 
-                /// <summary>Alias for <see cref="Location"/>, matching Godot's Control.position.</summary>
+                /// <summary>Alias for <see cref="Location"/>, matching Godot's Control.position (parent-relative).</summary>
                 public Vector2 Position
                 {
                         get => Location;
                         set => Location = value;
                 }
 
-                /// <summary>
-                /// Top-left corner in host-window (global) coordinates. Transitional during the
-                /// parent-relative conversion: storage is still absolute, so this currently
-                /// equals <see cref="Location"/>; it becomes a computed parent-chain sum when
-                /// storage flips to local (only the root's global equals its local then).
-                /// </summary>
-                public Vector2 GlobalLocation => Location;
+                /// <summary>Top-left corner in host-window (global) coordinates: the sum of local locations up the parent chain (Godot's global_position).</summary>
+                public Vector2 GlobalLocation
+                {
+                        get
+                        {
+                                double x = location.X;
+                                double y = location.Y;
+                                for (GLControl ancestor = Parent; ancestor != null; ancestor = ancestor.Parent)
+                                {
+                                        x += ancestor.location.X;
+                                        y += ancestor.location.Y;
+                                }
+                                return new Vector2(x, y);
+                        }
+                }
+
+                /// <summary>Godot global_position: setting it places the control at the given global corner (local rect recomputed against the parent).</summary>
+                public Vector2 GlobalPosition
+                {
+                        get => GlobalLocation;
+                        set => SetGlobalLocation(value);
+                }
+
+                /// <summary>Moves the control so its global top-left corner lands at the given host-window coordinates (Godot set_global_position()).</summary>
+                public void SetGlobalLocation(Vector2 globalLocation)
+                {
+                        if (Parent == null)
+                        {
+                                Location = globalLocation;
+                                return;
+                        }
+                        Vector2 parentGlobal = Parent.GlobalLocation;
+                        Location = new Vector2(globalLocation.X - parentGlobal.X, globalLocation.Y - parentGlobal.Y);
+                }
 
                 /// <summary>
-                /// Top-left corner relative to the parent control (Godot's `position` in a
-                /// parent-relative tree). Computed from the absolute rect and the parent's
-                /// global location; setting it moves the control so its global rect lands at
-                /// parent-global + value. Container sorts are being converted to assign local
-                /// rects through this property (starting with GLBoxContainer).
+                /// Top-left corner relative to the parent control. This is the storage form
+                /// (identical to <see cref="Location"/>/<see cref="Position"/>); container sorts
+                /// assign child rects through it. Kept as a named alias for migration clarity.
                 /// </summary>
                 public Vector2 LocalLocation
                 {
-                        get => Parent == null ? Location : new Vector2(Location.X - Parent.GlobalLocation.X, Location.Y - Parent.GlobalLocation.Y);
-                        set => Location = Parent == null ? value : new Vector2(Parent.GlobalLocation.X + value.X, Parent.GlobalLocation.Y + value.Y);
+                        get => Location;
+                        set => Location = value;
                 }
 
                 /// <summary>
@@ -994,7 +1019,7 @@ namespace LibRender2.Primitives
                 /// </summary>
                 public void SetAnchor(GLSide side, float anchor, bool keepOffsets = true, bool pushOppositeAnchor = true)
                 {
-                        Vector2 parentLoc = Parent != null ? Parent.Location : new Vector2(0.0, 0.0);
+                        // Rects are parent-local: anchor points are anchor * parentSize inside the parent.
                         Vector2 parentSize = Parent != null ? Parent.Size : new Vector2(0.0, 0.0);
                         double rectLeft = location.X, rectTop = location.Y;
                         double rectRight = location.X + size.X, rectBottom = location.Y + size.Y;
@@ -1002,19 +1027,19 @@ namespace LibRender2.Primitives
                         {
                                 case GLSide.Left:
                                         anchorLeft = anchor;
-                                        if (!keepOffsets) offsetLeft = (float)(rectLeft - (parentLoc.X + anchor * parentSize.X));
+                                        if (!keepOffsets) offsetLeft = (float)(rectLeft - anchor * parentSize.X);
                                         break;
                                 case GLSide.Top:
                                         anchorTop = anchor;
-                                        if (!keepOffsets) offsetTop = (float)(rectTop - (parentLoc.Y + anchor * parentSize.Y));
+                                        if (!keepOffsets) offsetTop = (float)(rectTop - anchor * parentSize.Y);
                                         break;
                                 case GLSide.Right:
                                         anchorRight = anchor;
-                                        if (!keepOffsets) offsetRight = (float)(rectRight - (parentLoc.X + anchor * parentSize.X));
+                                        if (!keepOffsets) offsetRight = (float)(rectRight - anchor * parentSize.X);
                                         break;
                                 case GLSide.Bottom:
                                         anchorBottom = anchor;
-                                        if (!keepOffsets) offsetBottom = (float)(rectBottom - (parentLoc.Y + anchor * parentSize.Y));
+                                        if (!keepOffsets) offsetBottom = (float)(rectBottom - anchor * parentSize.Y);
                                         break;
                         }
                         UseAnchors = true;
@@ -1101,18 +1126,18 @@ namespace LibRender2.Primitives
                 private void RefreshRectFromAnchors()
                 {
                         if (Parent == null) return;
-                        if (UseAnchors) ApplyAnchors(Parent.Location, Parent.Size);
-                        else if (offsetsSynced) ApplyAnchorsCore(Parent.Location, Parent.Size, false);
+                        if (UseAnchors) ApplyAnchors(Parent.GlobalLocation, Parent.Size);
+                        else if (offsetsSynced) ApplyAnchorsCore(Parent.GlobalLocation, Parent.Size, false);
                 }
 
-                /// <summary>Recomputes offsets from the current rect and anchors (used by the Location/Size setters while parented, so plain-container children follow Godot anchor behaviour).</summary>
+                /// <summary>Recomputes offsets from the current rect and anchors (used by the Location/Size setters while parented, so plain-container children follow Godot anchor behaviour). Rects are parent-relative, so offsets are measured from the anchor points inside the parent.</summary>
                 private void SyncOffsetsFromRect()
                 {
                         if (Parent == null) return;
-                        offsetLeft = (float)(location.X - (Parent.Location.X + anchorLeft * Parent.Size.X));
-                        offsetTop = (float)(location.Y - (Parent.Location.Y + anchorTop * Parent.Size.Y));
-                        offsetRight = (float)((location.X + size.X) - (Parent.Location.X + anchorRight * Parent.Size.X));
-                        offsetBottom = (float)((location.Y + size.Y) - (Parent.Location.Y + anchorBottom * Parent.Size.Y));
+                        offsetLeft = (float)(location.X - anchorLeft * Parent.Size.X);
+                        offsetTop = (float)(location.Y - anchorTop * Parent.Size.Y);
+                        offsetRight = (float)((location.X + size.X) - anchorRight * Parent.Size.X);
+                        offsetBottom = (float)((location.Y + size.Y) - anchorBottom * Parent.Size.Y);
                         offsetsSynced = true;
                 }
 
@@ -1134,10 +1159,13 @@ namespace LibRender2.Primitives
 
                 private void ApplyAnchorsCore(Vector2 parentLocation, Vector2 parentSize, bool clampToMinMax)
                 {
-                        double left = parentLocation.X + anchorLeft * parentSize.X + offsetLeft;
-                        double top = parentLocation.Y + anchorTop * parentSize.Y + offsetTop;
-                        double right = parentLocation.X + anchorRight * parentSize.X + offsetRight;
-                        double bottom = parentLocation.Y + anchorBottom * parentSize.Y + offsetBottom;
+                        // parentLocation (the parent's global corner) is kept in the signature for
+                        // API compatibility; the rect is computed in parent-local space directly:
+                        // global = parentGlobal + (anchor * parentSize + offset).
+                        double left = anchorLeft * parentSize.X + offsetLeft;
+                        double top = anchorTop * parentSize.Y + offsetTop;
+                        double right = anchorRight * parentSize.X + offsetRight;
+                        double bottom = anchorBottom * parentSize.Y + offsetBottom;
                         double width = System.Math.Max(0.0, right - left);
                         double height = System.Math.Max(0.0, bottom - top);
 
@@ -1360,7 +1388,7 @@ namespace LibRender2.Primitives
 
                 }
 
-                /// <summary>Tests whether a given screen point lies within this control's interactive bounds (input coordinates are global, so the test runs against GlobalLocation — identical to Location until the storage flip).</summary>
+                /// <summary>Tests whether a given screen point lies within this control's interactive bounds (input coordinates are global, so the test runs against GlobalLocation).</summary>
                 public virtual bool HitTest(int x, int y)
                 {
                         return IsVisible && Enabled && MouseFilter != GLMouseFilter.Ignore &&
@@ -1399,7 +1427,7 @@ namespace LibRender2.Primitives
                 protected void DrawFocusRing()
                 {
                         if (KeyboardFocused)
-                                DrawOutline(Location, Size, 2f, StyleColor(GLStyleKey.Focus, () => GLTheme.FocusRing));
+                                DrawOutline(GlobalLocation, Size, 2f, StyleColor(GLStyleKey.Focus, () => GLTheme.FocusRing));
                 }
 
                 /// <summary>Invoked when this control is adjusted via the keyboard; direction is -1 (decrease) or +1 (increase)</summary>

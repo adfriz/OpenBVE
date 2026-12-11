@@ -165,7 +165,7 @@ namespace LibRender2.Primitives
 		{
 			if (!positioned)
 			{
-				Location = new Vector2(
+				GlobalPosition = new Vector2(
 					(float)(Renderer.Screen.Width - Size.X) / 2f,
 					(float)(Renderer.Screen.Height - Size.Y) / 2f);
 				positioned = true;
@@ -233,14 +233,14 @@ namespace LibRender2.Primitives
 		private void SaveNormalBounds()
 		{
 			if (maximized || minimized) return;
-			normalLocation = Location;
+			normalLocation = GlobalLocation;
 			normalSize = Size;
 		}
 
 		private void RestoreNormalBounds()
 		{
 			if (!maximized && !minimized) return;
-			Location = normalLocation;
+			GlobalPosition = normalLocation;
 			Size = normalSize;
 			maximized = false;
 			minimized = false;
@@ -254,7 +254,7 @@ namespace LibRender2.Primitives
 		{
 			RestoreNormalBounds();
 			SaveNormalBounds();
-			Location = new Vector2(0f, 0f);
+			GlobalPosition = new Vector2(0f, 0f);
 			Size = new Vector2(Renderer.Screen.Width, Renderer.Screen.Height);
 			maximized = true;
 			RefreshHeaderButtons();
@@ -284,7 +284,7 @@ namespace LibRender2.Primitives
 		{
 			double maxX = System.Math.Max(0.0, Renderer.Screen.Width - Size.X);
 			double maxY = System.Math.Max(0.0, Renderer.Screen.Height - Size.Y);
-			Location = new Vector2(
+			GlobalPosition = new Vector2(
 				(float)OpenTK.MathHelper.Clamp(GlobalLocation.X, 0.0, maxX),
 				(float)OpenTK.MathHelper.Clamp(GlobalLocation.Y, 0.0, maxY));
 		}
@@ -334,7 +334,7 @@ namespace LibRender2.Primitives
 			right = OpenTK.MathHelper.Clamp(right, left + minWidth, Renderer.Screen.Width);
 			bottom = OpenTK.MathHelper.Clamp(bottom, top + minHeight, Renderer.Screen.Height);
 
-			Location = new Vector2((float)left, (float)top);
+			GlobalPosition = new Vector2((float)left, (float)top);
 			Size = new Vector2((float)(right - left), (float)(bottom - top));
 			PerformLayout();
 		}
@@ -515,7 +515,7 @@ namespace LibRender2.Primitives
 			}
 			if (drag.Active)
 			{
-				Location = new Vector2((float)(x - dragOffsetX), (float)(y - dragOffsetY));
+				GlobalPosition = new Vector2((float)(x - dragOffsetX), (float)(y - dragOffsetY));
 				ClampToScreen();
 				PerformLayout();
 				return;

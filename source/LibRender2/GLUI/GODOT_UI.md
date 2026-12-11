@@ -52,11 +52,11 @@ References (Godot 4 stable docs):
 | `add_child/remove_child/get_child/get_children/get_child_count/move_child` | `AddChild/RemoveChild/GetChild/GetChildren/GetChildCount/MoveChild` (+ reparenting `Add`, `HasChild`, `FindChild`, `GLUI.GetNode(path)`) |
 | `get_node()` paths | `GLControl.GetNode(path)` (+ typed generic and the `GLUI.GetNode` extension): child names, `.`, `..`, and absolute `/Root/...` paths |
 
-Rects are **absolute layout coordinates** (the host window space), where
-Godot's `position` is parent-relative. Anchor math is identical (fractions
-of the parent rect plus pixel offsets); only the origin convention differs,
-because every GLUI container computes absolute rects for the single host
-window. `GlobalPosition` therefore equals `Position`.
+Rects are **parent-relative** (`Location`/`Position`/`LocalLocation` =
+Godot's `position`); `GlobalLocation`/`GlobalPosition` give host-window
+coordinates by summing/setting through the parent chain. Container sorts
+assign local rects; leaf drawing and input hit-testing use global rects,
+exactly as in Godot.
 
 Layout invalidation follows Godot: changing size, visibility, minimum size,
 maximum size, size flags, anchors or offsets marks the control and every
@@ -147,7 +147,7 @@ GLUI ships reusable nodes/factories so prefabs don't re-implement boilerplate
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 102 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 103 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -160,8 +160,9 @@ aspect-ratio fitting, event firing + dirty propagation, reparenting,
 mouse-entered/exited routing, always-on anchors for plain-container
 children (offset-synced rects, right-anchor growth, pre-parented rects
 preserved), and local/global location conversion (round-trips, nested
-parents, and every container sort under an offset parent assigning local
-rects with identical globals) — all passing.
+parents, every container sort under an offset parent assigning local
+rects with identical globals, and the storage flip itself: local storage
+with parent-chain global sums) — all passing.
 
 ## Deviations: resolved
 
@@ -188,33 +189,22 @@ rects with identical globals) — all passing.
   without clamping so legacy manual rects stay authoritative. Container
   children ignore anchors, exactly as in Godot.
 
-## Deviations: explicitly accepted
+## Deviations: resolved
 
-- **Absolute coordinates (deferred conversion).** GLUI rects are
-  host-window units, not parent-relative. Anchor math (fractions of the
-  parent rect + pixel offsets) and container sorts are identical to
-  Godot's; only the origin convention differs. Converting storage to
-  parent-relative would require rewriting every container sort, draw
-  call and input-routing path to translate through the parent chain, and
-  can only be validated with visual iteration on the live launcher.
-  Deferred deliberately: behaviour (resizes, anchoring, container layout)
-  is already Godot-equivalent; the remaining difference is coordinate
-  bookkeeping. Conversion is underway incrementally:
-  (1) `GlobalLocation`/`LocalLocation` computed over the absolute storage
-  — done; (2) container sorts converted to assign local rects via
-  `LocalLocation` — Box, Margin, Center, Grid, Flow, Panel, Aspect,
-  Scroll, Split and TabContainer sorts all converted (each sort binds
-  parents first via `BindChildren()` so local assignment resolves against
-  the right parent; verified by the headless harness under offset parents
-  with global rects unchanged); core global-intent reads (hit testing,
-  focus-neighbour centres, plain-sort anchor parent rect, TabContainer
-  header/draw reads, ScrollContainer draw/input viewport math, GLWindow
-  frame/drag reads) pre-converted to `GlobalLocation` — identical today,
-  correct after the flip; (3) storage flip:
-  `Location` becomes the local rect, `GlobalLocation` sums the parent
-  chain, leaf `Draw()` code switches to `GlobalLocation`, input routing
-  converts at the root only. Step (3) is a single mechanical pass that
-  needs a live visual pass immediately afterwards.
+- **Parent-relative coordinates (storage flip complete).** `Location`/
+  `Position`/`LocalLocation` are parent-relative storage (Godot's
+  `position`); `GlobalLocation`/`GlobalPosition` compute/set the global
+  corner through the parent chain. Conversion happened in three verified
+  steps: (1) `GlobalLocation`/`LocalLocation` API over absolute storage;
+  (2) every container sort converted to assign local rects via
+  `LocalLocation` (each sort binds parents first via `BindChildren()`);
+  (3) core + leaf/host global-intent reads pre-converted to
+  `GlobalLocation`, absolute assignments converted to `GlobalPosition`,
+  then the storage flip in `GLControl` (local anchor math, parent-chain
+  global sum). The headless harness verifies identical global rects
+  before/after at every step (102→103 checks).
+
+## Deviations: explicitly accepted
 - **`GLScrollContainer` stacks multiple children** (Godot allows one).
   Accepted as a legacy extension; all GLUI prefabs use the single-child
   Godot form (options page surfaces, menu tab pages).

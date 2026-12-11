@@ -56,7 +56,7 @@ namespace LibRender2.Primitives
 		public override void PerformLayout()
 		{
 			BindChildren();
-			background.Location = Location;
+			background.Location = GlobalLocation;
 			background.Size = Size;
 
 			GLControl content = ContentChild;
