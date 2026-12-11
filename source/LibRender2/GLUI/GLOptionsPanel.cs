@@ -709,7 +709,14 @@ namespace LibRender2.Primitives
 
 			FinalizePages();
 
-			// (Page heights are finalized by FinalizePages above.)
+			// Page heights are finalized by FinalizePages above; preset each page
+			// surface's minimum height so its scroll container allocates the full
+			// content height on the very first frame.
+			for (int i = 0; i < PageCount; i++)
+			{
+				PageContents[i].CustomMinimumSize = new Vector2(0.0, pageHeights[i]);
+				PageContents[i].Size = new Vector2(PageContents[i].Size.X, pageHeights[i]);
+			}
 			SetPage(0);
 		}
 
