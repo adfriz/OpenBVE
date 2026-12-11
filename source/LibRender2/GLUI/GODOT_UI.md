@@ -147,7 +147,7 @@ GLUI ships reusable nodes/factories so prefabs don't re-implement boilerplate
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 103 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 106 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox

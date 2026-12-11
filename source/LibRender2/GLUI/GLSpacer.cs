@@ -1,17 +1,16 @@
 namespace LibRender2.Primitives
 {
-	/// <summary>An invisible fixed-size spacer for box container layouts.</summary>
+	/// <summary>
+	/// An invisible spacer for box container layouts (Godot's empty Control with
+	/// custom_minimum_size). Its minimum comes from CustomMinimumSize only — never
+	/// from the current Size, which is the allocated rect: an expanding spacer's
+	/// minimum must stay at its configured size across layout passes.
+	/// </summary>
 	public class GLSpacer : GLControl
 	{
 		public GLSpacer(BaseRenderer renderer) : base(renderer)
 		{
 			IsVisible = true;
-		}
-
-		/// <summary>A spacer's minimum size is its configured size (Godot uses an empty Control with custom_minimum_size for this).</summary>
-		public override OpenBveApi.Math.Vector2 GetMinimumSize()
-		{
-			return new OpenBveApi.Math.Vector2((float)Size.X, (float)Size.Y);
 		}
 
 		public override void Draw()

@@ -464,7 +464,7 @@ namespace LibRender2.Primitives
 
 		public static GLSpacer Spacer(BaseRenderer renderer, float width, float height)
 		{
-			return new GLSpacer(renderer) { Size = new Vector2(width, height) };
+			return new GLSpacer(renderer) { Size = new Vector2(width, height), CustomMinimumSize = new Vector2(width, height) };
 		}
 
 		/// <summary>Themed panel which expands its child to fill the available space.</summary>
