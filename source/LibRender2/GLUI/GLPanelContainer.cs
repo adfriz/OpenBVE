@@ -86,6 +86,14 @@ namespace LibRender2.Primitives
 			ClearLayoutDirty();
 		}
 
+		/// <summary>Draws only the panel background (after a layout pass), without the content - for hosts that draw their own content over the panel.</summary>
+		public void DrawPanelBackground()
+		{
+			if (!IsVisible) return;
+			PerformLayout();
+			background.DrawBackground();
+		}
+
 		public override void Draw()
 		{
 			if (!IsVisible) return;

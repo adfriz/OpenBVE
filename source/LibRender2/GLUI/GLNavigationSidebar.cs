@@ -12,11 +12,12 @@ namespace LibRender2.Primitives
 	/// a version label, link buttons and a close button at the bottom.
 	/// The caller supplies bounds and item/link labels; selection is reported via
 	/// <see cref="ItemClicked"/> and can be driven externally via <see cref="SelectedIndex"/>.
+	/// Pure container composition: this panel is a PanelContainer whose content is a
+	/// VBox (logo center, nav buttons, expanding spacer, version, links, close).
+	/// Tuning properties sync the containers/children they affect.
 	/// </summary>
-	public class GLNavigationSidebar : GLContainer
+	public class GLNavigationSidebar : GLPanelContainer
 	{
-		private readonly GLPanel backgroundPanel;
-		private readonly GLMarginContainer margin;
 		private readonly GLVBoxContainer content;
 		private readonly GLCenterContainer logoCenter;
 		private readonly GLTextureRect logoRect;
@@ -27,15 +28,68 @@ namespace LibRender2.Primitives
 		private readonly List<GLLinkButton> links = new List<GLLinkButton>();
 		private int selectedIndex = -1;
 
-		public float CornerRadius = 0f;
-		public float Padding = 8f;
-		public float ItemHeight = 26f;
-		public float ItemSpacing = 6f;
-		public float LogoSize = 116f;
-		public float CloseHeight = 26f;
+		// CornerRadius and Padding are inherited from GLPanelContainer (panel background
+		// radius and content inset) - same names and meanings as the old fields.
+
+		private float itemHeight = 26f;
+		/// <summary>Height of each navigation button row.</summary>
+		public float ItemHeight
+		{
+			get => itemHeight;
+			set
+			{
+				if (itemHeight == value) return;
+				itemHeight = value;
+				for (int i = 0; i < navButtons.Count; i++) navButtons[i].CustomMinimumSize = new Vector2(0.0, value);
+				QueueSort();
+			}
+		}
+
+		private float itemSpacing = 6f;
+		/// <summary>Vertical gap between content rows.</summary>
+		public float ItemSpacing
+		{
+			get => itemSpacing;
+			set
+			{
+				if (itemSpacing == value) return;
+				itemSpacing = value;
+				content.Spacing = value;
+				QueueSort();
+			}
+		}
+
+		private float logoSize = 116f;
+		/// <summary>Size of the square logo area and logo.</summary>
+		public float LogoSize
+		{
+			get => logoSize;
+			set
+			{
+				if (logoSize == value) return;
+				logoSize = value;
+				logoCenter.CustomMinimumSize = new Vector2(0.0, value);
+				logoRect.CustomMinimumSize = new Vector2(value, value);
+				QueueSort();
+			}
+		}
+
+		private float closeHeight = 26f;
+		/// <summary>Height of the bottom close button.</summary>
+		public float CloseHeight
+		{
+			get => closeHeight;
+			set
+			{
+				if (closeHeight == value) return;
+				closeHeight = value;
+				closeButton.CustomMinimumSize = new Vector2(0.0, value);
+				QueueSort();
+			}
+		}
 
 		private Color128? panelColor;
-		public Color128 PanelColor { get => panelColor ?? GLTheme.PanelBackground; set => panelColor = value; }
+		public Color128 PanelColor { get => panelColor ?? GLTheme.PanelBackground; set { panelColor = value; BackgroundColor = value; QueueSort(); } }
 
 		/// <summary>Raised when a navigation item is clicked, with its index.</summary>
 		public EventHandler<int> ItemClicked;
@@ -47,7 +101,7 @@ namespace LibRender2.Primitives
 		/// <summary>The texture drawn in the logo area, if any.</summary>
 		public Texture LogoTexture {
 			get => logoRect.Texture;
-			set => logoRect.Texture = value;
+			set { logoRect.Texture = value; QueueSort(); }
 		}
 
 		/// <summary>Text of the version label above the links.</summary>
@@ -93,36 +147,38 @@ namespace LibRender2.Primitives
 
 		public GLNavigationSidebar(BaseRenderer renderer) : base(renderer)
 		{
-			IsVisible = true;
+			CornerRadius = 0f;
+			Padding = 8f;
 			Size = new Vector2(160, 661);
 
-			backgroundPanel = GLUI.Anchor(GLUI.Panel(renderer, 160f, 661f), 0f, 0f, 1f, 1f);
-			Children.Add(backgroundPanel);
+			content = GLUI.Column(renderer, itemSpacing);
+			content.Name = "Content";
+			AddChild(content);
 
-			margin = GLUI.Anchor(new GLMarginContainer(renderer), 0f, 0f, 1f, 1f, Padding, Padding, -Padding, -Padding);
-			backgroundPanel.Children.Add(margin);
-
-			content = GLUI.Column(renderer, ItemSpacing);
-			margin.Children.Add(content);
-
-			logoCenter = GLUI.Center(renderer, 144f, LogoSize);
-			logoRect = new GLTextureRect(renderer);
-			logoCenter.Children.Add(logoRect);
-			content.Children.Add(logoCenter);
+			logoCenter = GLUI.Center(renderer, 144f, logoSize);
+			logoCenter.CustomMinimumSize = new Vector2(0.0, logoSize);
+			logoCenter.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			logoRect = new GLTextureRect(renderer) { ExpandMode = GLTextureExpandMode.IgnoreSize, CustomMinimumSize = new Vector2(logoSize, logoSize) };
+			logoCenter.AddChild(logoRect);
+			content.AddChild(logoCenter);
 
 			spacer = GLUI.Spacer(renderer, 144f, 10f);
 			GLUI.ExpandVertical(spacer);
+			content.AddChild(spacer);
 
 			versionLabel = GLUI.Label(renderer, string.Empty);
 			versionLabel.Font = renderer.Fonts.SmallFont;
 			versionLabel.TextColor = GLTheme.DimmedText;
-			versionLabel.Size = new Vector2(144, 16);
+			versionLabel.CustomMinimumSize = new Vector2(0.0, 16.0);
+			versionLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			content.AddChild(versionLabel);
 
 			closeButton = GLUI.Button(renderer, "Close", (sender, e) => CloseClicked?.Invoke(this, EventArgs.Empty));
 			closeButton.TruncateText = true;
 			closeButton.Font = renderer.Fonts.SmallFont;
-
-			ReorderContent();
+			closeButton.CustomMinimumSize = new Vector2(0.0, closeHeight);
+			closeButton.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			content.AddChild(closeButton);
 		}
 
 		/// <summary>Rebuilds the navigation items. Keeps the current selection where possible.</summary>
@@ -130,7 +186,7 @@ namespace LibRender2.Primitives
 		{
 			labels = labels ?? Array.Empty<string>();
 			for (int i = navButtons.Count - 1; i >= 0; i--) {
-				content.Children.Remove(navButtons[i]);
+				content.RemoveChild(navButtons[i]);
 			}
 			navButtons.Clear();
 			for (int i = 0; i < labels.Length; i++) {
@@ -142,7 +198,8 @@ namespace LibRender2.Primitives
 				button.RadioMode = true;
 				button.TruncateText = true;
 				button.Font = Renderer.Fonts.SmallFont;
-				button.Size = new Vector2(144, ItemHeight);
+				button.CustomMinimumSize = new Vector2(0.0, itemHeight);
+				button.SizeFlagsHorizontal = GLSizeFlags.Fill;
 				navButtons.Add(button);
 			}
 			ApplyItemEnabled();
@@ -164,12 +221,14 @@ namespace LibRender2.Primitives
 		{
 			labels = labels ?? Array.Empty<string>();
 			for (int i = links.Count - 1; i >= 0; i--) {
-				content.Children.Remove(links[i]);
+				content.RemoveChild(links[i]);
 			}
 			links.Clear();
 			for (int i = 0; i < labels.Length; i++) {
 				int index = i;
-				GLLinkButton link = new GLLinkButton(Renderer) {Text = labels[i] ?? string.Empty, Size = new Vector2(144, 18), Font = Renderer.Fonts.SmallFont};
+				GLLinkButton link = new GLLinkButton(Renderer) {Text = labels[i] ?? string.Empty, Font = Renderer.Fonts.SmallFont};
+				link.CustomMinimumSize = new Vector2(0.0, 18.0);
+				link.SizeFlagsHorizontal = GLSizeFlags.Fill;
 				link.OnClick += (sender, e) => LinkClicked?.Invoke(this, index);
 				links.Add(link);
 			}
@@ -187,42 +246,19 @@ namespace LibRender2.Primitives
 
 		private void ReorderContent()
 		{
-			content.Children.Clear();
-			content.Children.Add(logoCenter);
-			for (int i = 0; i < navButtons.Count; i++) {
-				content.Children.Add(navButtons[i]);
+			var ordered = new List<GLControl>();
+			ordered.Add(logoCenter);
+			ordered.AddRange(navButtons);
+			ordered.Add(spacer);
+			ordered.Add(versionLabel);
+			ordered.AddRange(links);
+			ordered.Add(closeButton);
+			for (int i = 0; i < ordered.Count; i++)
+			{
+				if (!content.HasChild(ordered[i])) content.AddChild(ordered[i]);
+				content.MoveChild(ordered[i], i);
 			}
-			content.Children.Add(spacer);
-			content.Children.Add(versionLabel);
-			for (int i = 0; i < links.Count; i++) {
-				content.Children.Add(links[i]);
-			}
-			content.Children.Add(closeButton);
-		}
-
-		/// <summary>Refreshes the composed children and their anchors.</summary>
-		public override void PerformLayout()
-		{
-			backgroundPanel.CornerRadius = CornerRadius;
-			if (panelColor.HasValue) backgroundPanel.BackgroundColor = panelColor.Value;
-
-			backgroundPanel.ApplyAnchors(Location, Size);
-			margin.SetAnchors(0f, 0f, 1f, 1f, Padding, Padding, -Padding, -Padding);
-			content.Spacing = ItemSpacing;
-
-			float contentWidth = (float)Math.Max(0.0, Size.X - Padding * 2.0);
-			logoCenter.Size = new Vector2(contentWidth, LogoSize);
-			logoRect.Size = new Vector2(LogoSize, LogoSize);
-			for (int i = 0; i < navButtons.Count; i++) {
-				navButtons[i].Size = new Vector2(contentWidth, ItemHeight);
-			}
-			versionLabel.Size = new Vector2(contentWidth, 16);
-			for (int i = 0; i < links.Count; i++) {
-				links[i].Size = new Vector2(contentWidth, 18);
-			}
-			closeButton.Size = new Vector2(contentWidth, CloseHeight);
-
-			base.PerformLayout();
+			QueueSort();
 		}
 	}
 }
