@@ -479,7 +479,7 @@ namespace OpenBve {
 			if (!glKeyGrab || glControlsPanel == null) {
 				return;
 			}
-			if (!panelControls.Visible) {
+			if (glNavPage != 2) {
 				CancelGLGrab(restoreText: true);
 				return;
 			}
@@ -511,7 +511,7 @@ namespace OpenBve {
 			if (!glJoystickGrab || glControlsPanel == null) {
 				return;
 			}
-			if (!panelControls.Visible) {
+			if (glNavPage != 2) {
 				CancelGLGrab(restoreText: true);
 				return;
 			}

@@ -528,7 +528,7 @@ namespace OpenBve {
 			Program.Joysticks.RefreshJoysticks();
 			PollGLKeyGrab();
 			PollGLJoystickGrab();
-			if (glControlsReady && panelControls.Visible)
+			if (glControlsReady && glNavPage == 2)
 			{
 				glControlsControl.Invalidate();
 			}

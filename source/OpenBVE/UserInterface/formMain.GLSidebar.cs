@@ -159,11 +159,22 @@ namespace OpenBve {
 					if (glPackagesReady) RefreshGLPackagesAfterShow();
 					break;
 			}
-			panelStart.Visible = page == 0;
-			panelReview.Visible = page == 1;
-			panelControls.Visible = page == 2;
-			panelOptions.Visible = page == 3;
-			panelPackages.Visible = page == 4;
+			// Switch by z-order instead of hide/show: hiding a GLControl forces
+			// an erase + first-paint cycle on return (visible white blink).
+			// All panels stay visible (stacked at X=160, covered ones simply
+			// do not receive input); the target panel is brought to front.
+			panelStart.Visible = true;
+			panelReview.Visible = true;
+			panelControls.Visible = true;
+			panelOptions.Visible = true;
+			panelPackages.Visible = true;
+			switch (page) {
+				case 0: panelStart.BringToFront(); break;
+				case 1: panelReview.BringToFront(); break;
+				case 2: panelControls.BringToFront(); break;
+				case 3: panelOptions.BringToFront(); break;
+				default: panelPackages.BringToFront(); break;
+			}
 			switch (page) {
 				case 1: glReviewControl?.Focus(); break;
 				case 2: glControlsControl?.Focus(); break;

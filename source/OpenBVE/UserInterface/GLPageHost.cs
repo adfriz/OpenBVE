@@ -293,12 +293,15 @@ namespace OpenBve {
 		}
 
 		private void OnClosed(object sender, EventArgs e) {
+			// Never MakeCurrent on a control whose context was never created
+			// (page never shown/initialised): OpenTK throws internally there.
+			if (!Ready || Renderer == null || Control == null || Control.IsDisposed) {
+				return;
+			}
 			try {
-				if (Renderer != null && Control != null && !Control.IsDisposed) {
-					Control.MakeCurrent();
-					Renderer.VisibilityThreadShouldRun = false;
-					Renderer.DeInitialize();
-				}
+				Control.MakeCurrent();
+				Renderer.VisibilityThreadShouldRun = false;
+				Renderer.DeInitialize();
 			} catch {
 				// The GL context may already be gone; nothing useful to do.
 			}
