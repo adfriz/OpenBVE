@@ -9,56 +9,32 @@ namespace LibRender2.Primitives
 	/// Generic collapsible list row: drag grip, chevron, title and optional trailing controls.
 	/// Rows added with <see cref="AddRow"/> are hidden while the group is collapsed. Drag state
 	/// is intentionally kept here so any reorderable list can lift this row by its grip.
+	/// Container composition: this panel is a VBox (header HBox + direct-child rows);
+	/// collapsing hides the rows and the VBox minimum size shrinks to the header.
+	/// The header is a plain HBox row: grip, chevron, expanding title, trailing controls.
 	/// </summary>
-	public class GLCollapsibleGroup : GLContainer, IGLReorderableItem
+	public class GLCollapsibleGroup : GLVBoxContainer, IGLReorderableItem
 	{
-		/// <summary>Header which keeps the title flexible and right-aligns trailing controls</summary>
-		private sealed class HeaderRow : GLHBoxContainer
-		{
-			public HeaderRow(BaseRenderer renderer) : base(renderer)
-			{
-			}
-
-			public override void PerformLayout()
-			{
-				if (Children.Count < 3)
-				{
-					base.PerformLayout();
-					return;
-				}
-				Children[0].Location = new Vector2(Location.X + 2f, Location.Y + (GLTheme.RowHeight - GLTheme.IconSize) * 0.5);
-				Children[0].Size = new Vector2(GLTheme.IconSize, GLTheme.IconSize);
-				Children[1].Location = new Vector2(Location.X + 22f, Location.Y);
-				Children[1].Size = new Vector2(GLTheme.TargetSize, GLTheme.TargetSize);
-
-				float trailingWidth = 0f;
-				for (int i = 3; i < Children.Count; i++) trailingWidth += (float)Children[i].Size.X + 2f;
-				if (trailingWidth > 0f) trailingWidth -= 2f;
-
-				const float titleStart = 50f;
-				Children[2].Location = new Vector2(Location.X + titleStart, Location.Y);
-				Children[2].Size = new Vector2(Math.Max(20f, Size.X - titleStart - trailingWidth - 8f), GLTheme.RowHeight);
-
-				float x = (float)(Location.X + Size.X) - trailingWidth;
-				for (int i = 3; i < Children.Count; i++)
-				{
-					Children[i].Location = new Vector2(x, Location.Y + (GLTheme.RowHeight - Children[i].Size.Y) * 0.5);
-					x += (float)Children[i].Size.X + 2f;
-				}
-				for (int i = 0; i < Children.Count; i++) Children[i].PerformLayout();
-			}
-		}
-
-		private readonly HeaderRow header;
+		private readonly GLHBoxContainer header;
 		private readonly GLIconButton grip;
 		private readonly GLIconButton chevron;
+		private bool collapsed = true;
 
 		/// <summary>Display name of this row, also used by the drag ghost</summary>
 		public string Title { get; }
 		string IGLReorderableItem.DragTitle => Title;
-		/// <summary>Whether the detail rows are hidden</summary>
-		public bool Collapsed = true;
-		/// <summary>Raised whenever the group is expanded or collapsed</summary>
+		/// <summary>Whether the detail rows are hidden. Setting it updates the chevron and row visibility (without raising CollapseChanged, like SetCollapsed does).</summary>
+		public bool Collapsed
+		{
+			get => collapsed;
+			set
+			{
+				if (collapsed == value) return;
+				collapsed = value;
+				ApplyCollapsedState();
+			}
+		}
+		/// <summary>Raised whenever the group is expanded or collapsed via SetCollapsed.</summary>
 		public EventHandler CollapseChanged;
 		/// <summary>The grip, exposed so callers can change its appearance</summary>
 		public GLIconButton Grip => grip;
@@ -67,13 +43,18 @@ namespace LibRender2.Primitives
 
 		public GLCollapsibleGroup(BaseRenderer renderer, string title, Texture gripTexture, Texture collapsedChevron, Texture expandedChevron) : base(renderer)
 		{
-			IsVisible = true;
+			Spacing = 4f;
 			Title = title;
-			header = new HeaderRow(renderer) { Spacing = 8f, DrawBackground = true };
-			header.Size = new Vector2(300f, GLTheme.RowHeight);
+			header = GLUI.Row(renderer, 0f);
+			header.DrawBackground = true;
+			header.CustomMinimumSize = new Vector2(0.0, GLTheme.RowHeight);
+			header.SizeFlagsHorizontal = GLSizeFlags.Fill;
 
+			header.AddChild(GLUI.Spacer(renderer, 2f, 1f));
 			grip = new GLIconButton(renderer, gripTexture) { Size = new Vector2(GLTheme.IconSize, GLTheme.IconSize) };
-			header.Children.Add(grip);
+			grip.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			header.AddChild(grip);
+			header.AddChild(GLUI.Spacer(renderer, 4f, 1f));
 
 			chevron = new GLIconButton(renderer, collapsedChevron, expandedChevron)
 			{
@@ -82,64 +63,57 @@ namespace LibRender2.Primitives
 				DrawHoverBackground = true,
 				OpticalOffset = new Vector2(1f, 0f)
 			};
+			chevron.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
 			chevron.OnClick += (s, e) => SetCollapsed(!Collapsed);
-			header.Children.Add(chevron);
+			header.AddChild(chevron);
+			header.AddChild(GLUI.Spacer(renderer, 4f, 1f));
 
 			var name = new GLLabel(renderer)
 			{
 				Text = title,
 				BackgroundColor = new Color128(0f, 0f, 0f, 0f),
-				Size = new Vector2(220f, GLTheme.RowHeight)
+				CustomMinimumSize = new Vector2(0.0, GLTheme.RowHeight),
+				SizeFlagsVertical = GLSizeFlags.Fill
 			};
+			GLUI.ExpandHorizontal(name);
 			header.AddChild(name);
 
-			Children.Add(header);
+			AddChild(header);
+			ApplyCollapsedState();
 		}
 
-		/// <summary>Adds a control to the right-hand side of the header</summary>
+		/// <summary>Adds a control to the right-hand side of the header (after the expanding title).</summary>
 		public void AddTrailingControl(GLControl control)
 		{
-			header.Children.Add(control);
+			control.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			header.AddChild(control);
 		}
 
 		/// <summary>Adds a detail row which is hidden while the group is collapsed</summary>
 		public void AddRow(GLControl row)
 		{
 			row.IsVisible = !Collapsed;
-			Children.Add(row);
+			row.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			AddChild(row);
+		}
+
+		private void ApplyCollapsedState()
+		{
+			chevron.UseAlternate = !collapsed;
+			// Nudge a caret toward its point: right for collapsed, down for expanded.
+			chevron.OpticalOffset = collapsed ? new Vector2(1f, 0f) : new Vector2(0f, 1f);
+			for (int i = 1; i < Children.Count; i++) Children[i].IsVisible = !collapsed;
+			QueueSort();
 		}
 
 		public void SetCollapsed(bool value)
 		{
-			Collapsed = value;
-			chevron.UseAlternate = !value;
-			// Nudge a caret toward its point: right for collapsed, down for expanded.
-			chevron.OpticalOffset = value ? new Vector2(1f, 0f) : new Vector2(0f, 1f);
-			for (int i = 1; i < Children.Count; i++) Children[i].IsVisible = !value;
-			PerformLayout();
+			if (collapsed != value)
+			{
+				collapsed = value;
+				ApplyCollapsedState();
+			}
 			CollapseChanged?.Invoke(this, EventArgs.Empty);
-		}
-
-		public override void PerformLayout()
-		{
-			header.Location = Location;
-			header.Size = new Vector2(Size.X, GLTheme.RowHeight);
-			header.PerformLayout();
-			if (Collapsed)
-			{
-				Size = new Vector2(Size.X, GLTheme.RowHeight);
-				return;
-			}
-			double y = GLTheme.RowHeight + 4f;
-			for (int i = 1; i < Children.Count; i++)
-			{
-				GLControl row = Children[i];
-				row.Location = new Vector2(Location.X + 8f, Location.Y + y);
-				row.Size = new Vector2(Math.Max(40f, Size.X - 8f), row.Size.Y);
-				row.PerformLayout();
-				y += row.Size.Y + 4f;
-			}
-			Size = new Vector2(Size.X, (float)(y - 4f));
 		}
 
 		/// <summary>True only while the pointer is on the grip icon; the title and empty header space are not drag handles</summary>

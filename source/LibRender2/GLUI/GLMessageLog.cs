@@ -50,7 +50,8 @@ namespace LibRender2.Primitives
 			Title = "Message Log";
 			ShadowStrength = 0f;
 			Size = new Vector2(560f, 360f);
-			FooterHeight = ButtonRowHeight + Margin;
+			// No FooterHeight reservation: the footer button row lives inside the content
+			// container (bottom row of its VBox), matching the old footer geometry.
 			// The log area must stay translucent or it paints an opaque rectangle over
 			// the window's frosted backdrop.
 			logView = new GLLogView(renderer)
@@ -67,9 +68,21 @@ namespace LibRender2.Primitives
 			saveButton.OnClick += (sender, e) => ShowSaveDialog();
 			copyButton = new GLButton(renderer) { Text = "Copy", Size = new Vector2(80f, 26f) };
 			copyButton.OnClick += (sender, e) => CopyToClipboard();
-			AddChild(logView);
-			AddChild(saveButton);
-			AddChild(copyButton);
+			GLVBoxContainer contentColumn = GLUI.Column(renderer, 6f);
+			contentColumn.Name = "ContentColumn";
+			ContentContainer.AddChild(contentColumn);
+			logView.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			GLUI.ExpandVertical(logView);
+			contentColumn.AddChild(logView);
+			GLHBoxContainer footerRow = GLUI.Row(renderer, 6f);
+			footerRow.CustomMinimumSize = new Vector2(0.0, ButtonRowHeight);
+			footerRow.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			contentColumn.AddChild(footerRow);
+			footerRow.AddChild(saveButton);
+			footerRow.AddChild(copyButton);
+			GLSpacer footerSpacer = GLUI.Spacer(renderer, 1, 1);
+			GLUI.ExpandHorizontal(footerSpacer);
+			footerRow.AddChild(footerSpacer);
 			CloseButton.FocusMode = GLFocusMode.All;
 			logView.FocusMode = GLFocusMode.All;
 			saveButton.FocusMode = GLFocusMode.All;
@@ -261,6 +274,9 @@ namespace LibRender2.Primitives
 		public override void PerformLayout()
 		{
 			if (!IsVisible) return;
+			// The save overlay is a fullscreen modal that must escape the window bounds,
+			// so its rect is positioned directly (popup positioning, not sibling layout).
+			// All window content rects come from the containers in the base class.
 			if (HasModalOverlay)
 			{
 				saveDialog.Location = new Vector2(-Location.X, -Location.Y);
@@ -268,11 +284,6 @@ namespace LibRender2.Primitives
 			}
 			base.PerformLayout();
 			UpdateFocusVisuals();
-			float buttonY = (float)(Location.Y + Size.Y - ButtonRowHeight - Margin);
-			saveButton.Location = new Vector2((float)(Location.X + Margin), buttonY);
-			copyButton.Location = new Vector2((float)(Location.X + Margin + saveButton.Size.X + 6f), buttonY);
-			logView.Location = ContentLocation;
-			logView.Size = ContentSize;
 		}
 
 		protected override void DrawContent()

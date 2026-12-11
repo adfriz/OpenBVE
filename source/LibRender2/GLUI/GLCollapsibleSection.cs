@@ -6,8 +6,11 @@ namespace LibRender2.Primitives
 	/// A section header which expands or collapses the rows beneath it. Unlike
 	/// <see cref="GLCollapsibleGroup"/> this has no drag grip, so it is suitable for
 	/// ordinary option forms rather than reorderable lists.
+	/// Container composition: this panel is a VBox (header row + direct-child rows);
+	/// collapsing hides the row children and the VBox minimum size shrinks to the
+	/// header (Godot FoldableContainer behaviour). No custom rect layout.
 	/// </summary>
-	public class GLCollapsibleSection : GLContainer
+	public class GLCollapsibleSection : GLVBoxContainer
 	{
 		private sealed class HeaderRow : GLHBoxContainer
 		{
@@ -54,13 +57,14 @@ namespace LibRender2.Primitives
 
 		public GLCollapsibleSection(BaseRenderer renderer, string title) : base(renderer)
 		{
-			IsVisible = true;
+			Spacing = 4f;
 			Title = title;
 			header = new HeaderRow(renderer, () => SetCollapsed(!Collapsed))
 			{
 				Spacing = 8f,
 				DrawBackground = true,
-				Size = new Vector2(300f, GLTheme.RowHeight)
+				CustomMinimumSize = new Vector2(0.0, GLTheme.RowHeight),
+				SizeFlagsHorizontal = GLSizeFlags.Fill
 			};
 			chevron = new GLIconButton(renderer, renderer.SidebarExpandTexture, renderer.PassChevronDownTexture)
 			{
@@ -68,23 +72,25 @@ namespace LibRender2.Primitives
 				IconSize = GLTheme.ChevronSize,
 				OpticalOffset = new Vector2(1f, 0f)
 			};
-			header.Children.Add(chevron);
+			header.AddChild(chevron);
 			titleLabel = new GLLabel(renderer)
 			{
 				Text = title,
 				TextColor = GLTheme.Accent,
-				Size = new Vector2(260f, GLTheme.RowHeight)
+				CustomMinimumSize = new Vector2(0.0, GLTheme.RowHeight),
+				SizeFlagsVertical = GLSizeFlags.Fill
 			};
+			GLUI.ExpandHorizontal(titleLabel);
 			header.AddChild(titleLabel);
 			header.ClickConsumer = (x, y) => HeaderToggle != null && HeaderToggle.IsVisible &&
 				HeaderToggle.Enabled && HeaderToggle.HitTest(x, y);
-			Children.Add(header);
+			AddChild(header);
 			SetCollapsed(true);
 		}
 
 		/// <summary>
 		/// Puts an enable switch directly on the header. Repeated calls return the same switch.
-		/// The label gives up 60px so the chevron, switch and title fit in the standard width.
+		/// The title is an expanding header child, so it gives up room automatically.
 		/// </summary>
 		public GLToggle AddHeaderToggle(bool initial, System.EventHandler handler)
 		{
@@ -102,16 +108,17 @@ namespace LibRender2.Primitives
 				HeaderToggle.ValueChanged += handler;
 			}
 			// Index 1: after the chevron, before the title.
-			header.Children.Insert(1, HeaderToggle);
-			titleLabel.Size = new Vector2(200f, GLTheme.RowHeight);
-			PerformLayout();
+			header.AddChild(HeaderToggle);
+			header.MoveChild(HeaderToggle, 1);
+			QueueSort();
 			return HeaderToggle;
 		}
 
-		/// <summary>Adds a row which is hidden while the section is collapsed</summary>
+		/// <summary>Adds a row which is hidden while the section is collapsed. Rows are direct children (hosts that add to the section directly get the same behaviour).</summary>
 		public void AddRow(GLControl row)
 		{
 			row.IsVisible = !Collapsed;
+			row.SizeFlagsHorizontal = GLSizeFlags.Fill;
 			AddChild(row);
 		}
 
@@ -121,31 +128,7 @@ namespace LibRender2.Primitives
 			chevron.UseAlternate = !value;
 			chevron.OpticalOffset = value ? new Vector2(1f, 0f) : new Vector2(0f, 1f);
 			for (int i = 1; i < Children.Count; i++) Children[i].IsVisible = !value;
-			PerformLayout();
-		}
-
-		public override void PerformLayout()
-		{
-			for (int i = 1; i < Children.Count; i++) Children[i].IsVisible = !Collapsed;
-			header.Location = Location;
-			header.Size = new Vector2(Size.X, GLTheme.RowHeight);
-			header.PerformLayout();
-			if (Collapsed)
-			{
-				Size = new Vector2(Size.X, GLTheme.RowHeight);
-				return;
-			}
-			double y = GLTheme.RowHeight + 4f;
-			for (int i = 1; i < Children.Count; i++)
-			{
-				GLControl row = Children[i];
-				if (!row.IsVisible) continue;
-				row.Location = new Vector2(Location.X + 8f, Location.Y + y);
-				row.Size = new Vector2(System.Math.Max(40f, Size.X - 8f), row.Size.Y);
-				row.PerformLayout();
-				y += row.Size.Y + 4f;
-			}
-			Size = new Vector2(Size.X, (float)(y - 4f));
+			QueueSort();
 		}
 	}
 }

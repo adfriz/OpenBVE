@@ -43,13 +43,15 @@ namespace LibRender2.Primitives
 		private readonly GLButton closeButton;
 		private readonly GLButton maximizeButton;
 		private readonly GLButton minimizeButton;
+		private readonly GLHBoxContainer headerRow;
+		private readonly GLMarginContainer contentContainer;
 		private readonly GLDragState drag = new GLDragState();
 		private GLWindowHeaderButtons headerButtons = GLWindowHeaderButtons.Close;
 		private Vector2 normalLocation;
 		private Vector2 normalSize;
 		private bool maximized;
 		private bool minimized;
-		private readonly Dictionary<GLControl, bool> hiddenWhileMinimized = new Dictionary<GLControl, bool>();
+		private float footerHeight;
 		private ResizeEdge activeEdges = ResizeEdge.None;
 		private ResizeEdge hoveredEdges = ResizeEdge.None;
 		private double dragOffsetX;
@@ -88,8 +90,24 @@ namespace LibRender2.Primitives
 		}
 		/// <summary>Smallest allowed window size.</summary>
 		public Vector2 MinimumSize = new Vector2(320f, 200f);
-		/// <summary>Height reserved below the content area (e.g. a button row).</summary>
-		public float FooterHeight;
+		/// <summary>Height reserved below the content area (e.g. a button row). The content container's bottom anchor follows it.</summary>
+		public float FooterHeight
+		{
+			get => footerHeight;
+			set
+			{
+				if (footerHeight == value) return;
+				footerHeight = value;
+				if (contentContainer != null)
+				{
+					contentContainer.SetAnchors(0f, 0f, 1f, 1f, Margin, TitleHeight, -Margin, -(value + Margin));
+				}
+				QueueSort();
+			}
+		}
+
+		/// <summary>Container derived classes add their content to (anchored below the title bar, above the footer). It fills the content area; compose content with containers inside it like any Godot Control.</summary>
+		protected GLMarginContainer ContentContainer => contentContainer;
 		/// <summary>Multiplier on the theme's shadow alpha; zero disables the window shadow.</summary>
 		public float ShadowStrength = 1f;
 		/// <summary>Raised when the window is closed via the close button or Escape.</summary>
@@ -118,15 +136,21 @@ namespace LibRender2.Primitives
 			Size = new Vector2(560f, 360f);
 			float buttonSize = System.Math.Max(24f, TitleHeight - 2f);
 			Vector2 buttonExtent = new Vector2(buttonSize, buttonSize);
-			minimizeButton = new GLButton(renderer) { Text = "-", Size = buttonExtent };
-			maximizeButton = new GLButton(renderer) { Text = "[]", Size = buttonExtent };
-			closeButton = new GLButton(renderer) { Text = "X", Size = buttonExtent };
+			minimizeButton = new GLButton(renderer) { Text = "-", Size = buttonExtent, CustomMaximumSize = new Vector2(buttonSize, buttonSize) };
+			maximizeButton = new GLButton(renderer) { Text = "[]", Size = buttonExtent, CustomMaximumSize = new Vector2(buttonSize, buttonSize) };
+			closeButton = new GLButton(renderer) { Text = "X", Size = buttonExtent, CustomMaximumSize = new Vector2(buttonSize, buttonSize) };
 			minimizeButton.OnClick += (sender, e) => ToggleMinimize();
 			maximizeButton.OnClick += (sender, e) => ToggleMaximize();
 			closeButton.OnClick += (sender, e) => Close();
-			AddChild(minimizeButton);
-			AddChild(maximizeButton);
-			AddChild(closeButton);
+			headerRow = GLUI.Row(renderer, 2f);
+			headerRow.Name = "HeaderRow";
+			headerRow.AddChild(minimizeButton);
+			headerRow.AddChild(maximizeButton);
+			headerRow.AddChild(closeButton);
+			AddChild(headerRow);
+			contentContainer = new GLMarginContainer(renderer) { Name = "Content" };
+			contentContainer.SetAnchors(0f, 0f, 1f, 1f, Margin, TitleHeight, -Margin, -(footerHeight + Margin));
+			AddChild(contentContainer);
 			RefreshHeaderButtons();
 		}
 
@@ -183,6 +207,12 @@ namespace LibRender2.Primitives
 			maximizeButton.IsVisible = HasHeaderButton(GLWindowHeaderButtons.Maximize);
 			closeButton.IsVisible = HasHeaderButton(GLWindowHeaderButtons.Close);
 			minimizeButton.Text = minimized ? "+" : "-";
+			// Anchor the header row to the top-right corner; its width follows the visible buttons.
+			float buttonSize = (float)closeButton.Size.X;
+			if (buttonSize <= 0f) buttonSize = 24f;
+			int visibleCount = (minimizeButton.IsVisible ? 1 : 0) + (maximizeButton.IsVisible ? 1 : 0) + (closeButton.IsVisible ? 1 : 0);
+			float totalWidth = visibleCount * buttonSize + Math.Max(0, visibleCount - 1) * 2f;
+			headerRow.SetAnchors(1f, 0f, 1f, 0f, -(4f + totalWidth), 2f, -4f, 2f + buttonSize);
 		}
 
 		private GLButton HeaderButtonAt(int x, int y)
@@ -238,20 +268,8 @@ namespace LibRender2.Primitives
 
 		private void UpdateChildVisibility()
 		{
-			if (minimized)
-			{
-				for (int i = 0; i < Children.Count; i++)
-				{
-					GLControl child = Children[i];
-					if (child == minimizeButton || child == maximizeButton || child == closeButton) continue;
-					if (!hiddenWhileMinimized.ContainsKey(child)) hiddenWhileMinimized[child] = child.IsVisible;
-					child.IsVisible = false;
-				}
-				return;
-			}
-			if (hiddenWhileMinimized.Count == 0) return;
-			foreach (KeyValuePair<GLControl, bool> entry in hiddenWhileMinimized) entry.Key.IsVisible = entry.Value;
-			hiddenWhileMinimized.Clear();
+			// Minimizing collapses the window to its title bar: hide the content container only.
+			contentContainer.IsVisible = !minimized;
 		}
 
 		protected void ClampToScreen()
@@ -354,23 +372,8 @@ namespace LibRender2.Primitives
 			if (!IsVisible) return;
 			RefreshHeaderButtons();
 			UpdateChildVisibility();
-			float buttonSize = (float)closeButton.Size.X;
-			float right = (float)(Location.X + Size.X - 4f);
-			float y = (float)(Location.Y + 2f);
-			if (HasHeaderButton(GLWindowHeaderButtons.Close))
-			{
-				closeButton.Location = new Vector2(right - buttonSize, y);
-				right -= buttonSize + 2f;
-			}
-			if (HasHeaderButton(GLWindowHeaderButtons.Maximize))
-			{
-				maximizeButton.Location = new Vector2(right - buttonSize, y);
-				right -= buttonSize + 2f;
-			}
-			if (HasHeaderButton(GLWindowHeaderButtons.Minimize))
-			{
-				minimizeButton.Location = new Vector2(right - buttonSize, y);
-			}
+			// Legacy content rect for derived classes that still read it; layout itself is
+			// done by the anchored header row + content container via base.PerformLayout.
 			float contentTop = (float)(Location.Y + TitleHeight);
 			float contentBottom = (float)(Location.Y + Size.Y - FooterHeight - Margin);
 			ContentLocation = new Vector2((float)(Location.X + Margin), contentTop);
