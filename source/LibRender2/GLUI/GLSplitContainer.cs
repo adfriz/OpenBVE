@@ -71,22 +71,24 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			BindChildren();
 			double extent = Orientation == GLSplitOrientation.Vertical ? Size.X : Size.Y;
 			double cross = Orientation == GLSplitOrientation.Vertical ? Size.Y : Size.X;
 			double first = OpenTK.MathHelper.Clamp(extent * SplitPosition, 0.0, extent - DividerThickness);
 			double second = System.Math.Max(0.0, extent - first - DividerThickness);
+			// Local-space assignment (parent-relative migration).
 			if (Orientation == GLSplitOrientation.Vertical)
 			{
-				Panel1.Location = new Vector2(Location.X, Location.Y);
+				Panel1.LocalLocation = new Vector2(0f, 0f);
 				Panel1.Size = new Vector2((float)first, (float)cross);
-				Panel2.Location = new Vector2(Location.X + first + DividerThickness, Location.Y);
+				Panel2.LocalLocation = new Vector2(first + DividerThickness, 0f);
 				Panel2.Size = new Vector2((float)second, (float)cross);
 			}
 			else
 			{
-				Panel1.Location = new Vector2(Location.X, Location.Y);
+				Panel1.LocalLocation = new Vector2(0f, 0f);
 				Panel1.Size = new Vector2((float)cross, (float)first);
-				Panel2.Location = new Vector2(Location.X, Location.Y + first + DividerThickness);
+				Panel2.LocalLocation = new Vector2(0f, first + DividerThickness);
 				Panel2.Size = new Vector2((float)cross, (float)second);
 			}
 			base.PerformLayout();

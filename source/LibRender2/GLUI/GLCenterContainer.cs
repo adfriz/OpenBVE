@@ -27,6 +27,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			BindChildren();
 			for (int i = 0; i < Children.Count; i++)
 			{
 				GLControl child = Children[i];
@@ -39,7 +40,8 @@ namespace LibRender2.Primitives
 				double childW = max.X >= 0.0 ? System.Math.Min(min.X, max.X) : min.X;
 				double childH = max.Y >= 0.0 ? System.Math.Min(min.Y, max.Y) : min.Y;
 				child.Size = new Vector2(childW, childH);
-				child.Location = GLTheme.Centered(Location, Size, (float)child.Size.X, (float)child.Size.Y, new Vector2(0f, 0f));
+				// Local-space assignment (parent-relative migration): centre within (0,0,Size).
+				child.LocalLocation = GLTheme.Centered(new Vector2(0f, 0f), Size, (float)child.Size.X, (float)child.Size.Y, new Vector2(0f, 0f));
 				child.PerformLayout();
 			}
 			ClearLayoutDirty();

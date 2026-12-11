@@ -55,6 +55,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			BindChildren();
 			background.Location = Location;
 			background.Size = Size;
 
@@ -65,7 +66,8 @@ namespace LibRender2.Primitives
 				double innerH = System.Math.Max(0.0, Size.Y - Padding * 2f);
 				Vector2 min = content.GetEffectiveMinimumSize();
 				double childW = innerW, childH = innerH;
-				double x = Location.X + Padding, y = Location.Y + Padding;
+				// Local-space assignment (parent-relative migration).
+				double x = Padding, y = Padding;
 				// Fill covers the inset rect; a shrink-flagged child keeps its minimum size,
 				// aligned within the rect. (The default flags are Fill, as in Godot.)
 				if ((content.SizeFlagsHorizontal & GLSizeFlags.Fill) == 0)
@@ -80,7 +82,7 @@ namespace LibRender2.Primitives
 					if ((content.SizeFlagsVertical & GLSizeFlags.ShrinkCenter) != 0) y += (innerH - childH) * 0.5;
 					else if ((content.SizeFlagsVertical & GLSizeFlags.ShrinkEnd) != 0) y += innerH - childH;
 				}
-				content.Location = new Vector2(x, y);
+				content.LocalLocation = new Vector2(x, y);
 				content.Size = new Vector2(childW, childH);
 				content.PerformLayout();
 			}

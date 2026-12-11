@@ -109,6 +109,7 @@ namespace LibRender2.Primitives
 
                 public override void PerformLayout()
                 {
+			BindChildren();
                         double y = 0.0;
                         double innerWidth = System.Math.Max(0.0, Size.X - Padding * 2 - (StretchChildren ? ScrollbarWidth : 0));
                         for (int i = 0; i < Children.Count; i++)
@@ -122,7 +123,7 @@ namespace LibRender2.Primitives
                                         double childH = System.Math.Max(child.Size.Y, child.GetEffectiveMinimumSize().Y);
                                         child.Size = new Vector2((float)innerWidth, (float)childH);
                                 }
-                                child.Location = new Vector2(Location.X + Padding, Location.Y + Padding + y - ScrollOffset);
+                                child.LocalLocation = new Vector2(Padding, Padding + y - ScrollOffset);
                                 y += child.Size.Y + Spacing;
                                 child.PerformLayout();
                         }

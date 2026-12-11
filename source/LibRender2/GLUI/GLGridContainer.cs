@@ -61,6 +61,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			BindChildren();
 			int columns = System.Math.Max(1, Columns);
 			List<GLControl> visible = VisibleChildren();
 			if (visible.Count == 0) { ClearLayoutDirty(); return; }
@@ -89,10 +90,11 @@ namespace LibRender2.Primitives
 				else if (StretchCellWidth) columnWidths[i] += extra / columns;
 			}
 
-			double y = Location.Y;
+			// Local-space assignment (parent-relative migration): cells start at (0,0).
+			double y = 0.0;
 			for (int row = 0; row < rowHeights.Length; row++)
 			{
-				double x = Location.X;
+				double x = 0.0;
 				for (int col = 0; col < columns; col++)
 				{
 					int index = row * columns + col;
@@ -116,7 +118,7 @@ namespace LibRender2.Primitives
 							? rowHeights[row]
 							: System.Math.Min(rowHeights[row], min.Y);
 						child.Size = new Vector2((float)System.Math.Max(0.0, childW), (float)System.Math.Max(0.0, childH));
-						child.Location = new Vector2((float)childX, (float)y);
+						child.LocalLocation = new Vector2((float)childX, (float)y);
 						child.PerformLayout();
 					}
 					x += columnWidths[col] + HorizontalSpacing;

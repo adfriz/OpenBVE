@@ -107,7 +107,8 @@ namespace LibRender2.Primitives
                         return true;
                 }
 
-                private void BindChildren()
+                /// <summary>Assigns Parent (and syncs anchor offsets) for children added via the raw Children list, recursing into child containers. Sorts call this first so LocalLocation assignments resolve against the right parent.</summary>
+                protected void BindChildren()
                 {
                         for (int i = 0; i < Children.Count; i++)
                         {
@@ -158,18 +159,18 @@ namespace LibRender2.Primitives
                 }
 
                 /// <summary>
-                /// Applies a computed rect to a child, mirroring Godot's Container.fit_child_in_rect.
-                /// Intended for custom container implementations.
+                /// Applies a computed rect to a child, mirroring Godot's Container.fit_child_in_rect:
+                /// the rect is in this container's local space. Intended for custom container sorts.
                 /// </summary>
                 protected void FitChild(GLControl child, Vector2 location, Vector2 size)
                 {
                         if (child == null) return;
-                        child.Location = location;
+                        child.LocalLocation = location;
                         child.Size = size;
                         child.PerformLayout();
                 }
 
-                /// <summary>Godot fit_child_in_rect(): assigns a computed rect to a child during a custom container sort.</summary>
+                /// <summary>Godot fit_child_in_rect(): assigns a container-local rect to a child during a custom container sort.</summary>
                 public void FitChildInRect(GLControl child, Vector2 location, Vector2 size) => FitChild(child, location, size);
 
                 private void CollectFocusable(List<GLControl> result)

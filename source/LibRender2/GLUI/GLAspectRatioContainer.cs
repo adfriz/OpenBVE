@@ -49,6 +49,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			BindChildren();
 			GLControl child = null;
 			for (int i = 0; i < Children.Count; i++)
 			{
@@ -105,9 +106,10 @@ namespace LibRender2.Primitives
 			}
 
 			child.Size = new Vector2(System.Math.Max(0.0, width), System.Math.Max(0.0, height));
-			child.Location = new Vector2(
-				Location.X + Padding + (availW - child.Size.X) / 2.0,
-				Location.Y + Padding + (availH - child.Size.Y) / 2.0);
+			// Local-space assignment (parent-relative migration).
+			child.LocalLocation = new Vector2(
+				Padding + (availW - child.Size.X) / 2.0,
+				Padding + (availH - child.Size.Y) / 2.0);
 			child.PerformLayout();
 			ClearLayoutDirty();
 		}

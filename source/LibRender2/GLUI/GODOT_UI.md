@@ -147,7 +147,7 @@ GLUI ships reusable nodes/factories so prefabs don't re-implement boilerplate
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 83 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 102 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -160,7 +160,8 @@ aspect-ratio fitting, event firing + dirty propagation, reparenting,
 mouse-entered/exited routing, always-on anchors for plain-container
 children (offset-synced rects, right-anchor growth, pre-parented rects
 preserved), and local/global location conversion (round-trips, nested
-parents, offset box sort assigning local rects) — all passing.
+parents, and every container sort under an offset parent assigning local
+rects with identical globals) — all passing.
 
 ## Deviations: resolved
 
@@ -200,10 +201,12 @@ parents, offset box sort assigning local rects) — all passing.
   is already Godot-equivalent; the remaining difference is coordinate
   bookkeeping. Conversion is underway incrementally:
   (1) `GlobalLocation`/`LocalLocation` computed over the absolute storage
-  — done; (2) container sorts converted one at a time to assign local
-  rects via `LocalLocation` — `GLBoxContainer` done, Margin/Center/Grid/
-  Flow/Panel/Aspect/Scroll/Split/TabContainer remaining, each verified by
-  the headless harness (global rects unchanged); (3) storage flip:
+  — done; (2) container sorts converted to assign local rects via
+  `LocalLocation` — Box, Margin, Center, Grid, Flow, Panel, Aspect,
+  Scroll, Split and TabContainer sorts all converted (each sort binds
+  parents first via `BindChildren()` so local assignment resolves against
+  the right parent; verified by the headless harness under offset parents
+  with global rects unchanged); (3) storage flip:
   `Location` becomes the local rect, `GlobalLocation` sums the parent
   chain, leaf `Draw()` code switches to `GlobalLocation`, input routing
   converts at the root only. Step (3) is a single mechanical pass that

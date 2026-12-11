@@ -39,6 +39,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			BindChildren();
 			float width = (float)System.Math.Max(0.0, Size.X - MarginLeft - MarginRight);
 			float height = (float)System.Math.Max(0.0, Size.Y - MarginTop - MarginBottom);
 			for (int i = 0; i < Children.Count; i++)
@@ -48,7 +49,8 @@ namespace LibRender2.Primitives
 				// Godot fits each child into the margin-inset rect. Fill fills it;
 				// ShrinkCenter/End keep the minimum size aligned in the rect.
 				double childW = width, childH = height;
-				double x = Location.X + MarginLeft, y = Location.Y + MarginTop;
+				// Local-space assignment (parent-relative migration).
+				double x = MarginLeft, y = MarginTop;
 				bool fillH = (child.SizeFlagsHorizontal & GLSizeFlags.Fill) != 0;
 				bool fillV = (child.SizeFlagsVertical & GLSizeFlags.Fill) != 0;
 				Vector2 min = child.GetEffectiveMinimumSize();
@@ -64,7 +66,7 @@ namespace LibRender2.Primitives
 					if ((child.SizeFlagsVertical & GLSizeFlags.ShrinkCenter) != 0) y += (height - childH) * 0.5;
 					else if ((child.SizeFlagsVertical & GLSizeFlags.ShrinkEnd) != 0) y += height - childH;
 				}
-				child.Location = new Vector2(x, y);
+				child.LocalLocation = new Vector2(x, y);
 				child.Size = new Vector2(childW, childH);
 				child.PerformLayout();
 			}

@@ -42,6 +42,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			BindChildren();
 			var visible = new List<GLControl>();
 			for (int i = 0; i < Children.Count; i++)
 			{
@@ -49,18 +50,19 @@ namespace LibRender2.Primitives
 			}
 			if (visible.Count == 0) return;
 
-			double mainStart = Location.X + Padding;
-			double crossStart = Location.Y + Padding;
-			double mainLimit = Location.X + Size.X - Padding;
+			// Local-space assignment (parent-relative migration): flow coords start at Padding.
+			double mainStart = Padding;
+			double crossStart = Padding;
+			double mainLimit = Size.X - Padding;
 			double main = mainStart;
 			double cross = crossStart;
 			double lineCross = 0.0;
 
 			if (Direction == BoxDirection.Vertical)
 			{
-				mainStart = Location.Y + Padding;
-				crossStart = Location.X + Padding;
-				mainLimit = Location.Y + Size.Y - Padding;
+				mainStart = Padding;
+				crossStart = Padding;
+				mainLimit = Size.Y - Padding;
 				main = mainStart;
 				cross = crossStart;
 			}
@@ -90,11 +92,11 @@ namespace LibRender2.Primitives
 
 				if (Direction == BoxDirection.Horizontal)
 				{
-					child.Location = new Vector2(main, cross);
+					child.LocalLocation = new Vector2(main, cross);
 				}
 				else
 				{
-					child.Location = new Vector2(cross, main);
+					child.LocalLocation = new Vector2(cross, main);
 				}
 				main += mainSize + Spacing;
 				if (crossSize > lineCross) lineCross = crossSize;

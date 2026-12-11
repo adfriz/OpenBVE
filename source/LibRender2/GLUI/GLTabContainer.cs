@@ -168,8 +168,11 @@ namespace LibRender2.Primitives
 
                 public override void PerformLayout()
                 {
-                        Vector2 contentLoc = ContentLocation;
+			BindChildren();
                         Vector2 contentSize = ContentSize;
+                        // Local-space assignment (parent-relative migration): content starts
+                        // below the header row inside this container.
+                        Vector2 contentLocalLoc = new Vector2(0f, (ShowBackButton ? BackRowHeight + BackGap : 0f) + TabHeaderHeight);
                         for (int i = 0; i < TabContents.Count; i++)
                         {
                                 GLControl content = TabContents[i];
@@ -177,7 +180,7 @@ namespace LibRender2.Primitives
                                 content.IsVisible = (i == SelectedTab);
                                 if (content.IsVisible)
                                 {
-                                        content.Location = contentLoc;
+                                        content.LocalLocation = contentLocalLoc;
                                         content.Size = contentSize;
                                         content.PerformLayout();
                                 }
