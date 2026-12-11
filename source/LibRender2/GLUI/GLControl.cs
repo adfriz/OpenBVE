@@ -174,6 +174,10 @@ namespace LibRender2.Primitives
                 private float stretchRatio = 1f;
                 private bool layoutDirty = true;
                 private bool mouseInside;
+                private bool offsetsSynced;
+
+                /// <summary>Whether anchor offsets currently mirror the rect (synced by the Location/Size setters while parented, or at parenting time). Plain-container children with synced offsets are anchor-laid-out on parent resizes like Godot controls.</summary>
+                internal bool HasSyncedOffsets => offsetsSynced;
 
                 /// <summary>Emitted when the control's size changes (Godot resized signal).</summary>
                 public EventHandler Resized;
@@ -200,7 +204,8 @@ namespace LibRender2.Primitives
                 /// <summary>
                 /// Top-left corner in layout (screen) coordinates. GLUI rects are absolute like
                 /// the host window that draws them; containers compute them from the parent rect.
-                /// Setting it syncs anchor offsets when anchors are in use, like Godot's position setter.
+                /// Setting it syncs anchor offsets (like Godot's position setter), so a plain
+                /// (non-container) parent keeps the child glued to its anchors on resizes.
                 /// </summary>
                 public Vector2 Location
                 {
@@ -222,8 +227,8 @@ namespace LibRender2.Primitives
                 }
 
                 /// <summary>
-                /// Current rect size. Setting it syncs anchor offsets when anchors are in use,
-                /// like Godot's size setter. Fires <see cref="Resized"/> on change.
+                /// Current rect size. Setting it syncs anchor offsets (like Godot's size setter).
+                /// Fires <see cref="Resized"/> on change.
                 /// </summary>
                 public Vector2 Size
                 {
@@ -809,11 +814,13 @@ namespace LibRender2.Primitives
                 // offsets are pixel margins measured from the corresponding anchor edge.
 
                 /// <summary>
-                /// Whether this control's layout is driven by anchors. Godot always derives the
-                /// rect from anchors+offsets; GLUI keeps the opt-in form for compatibility with
-                /// code that places children by setting Location/Size directly (containers set the
-                /// rect themselves and ignore anchors, exactly like Godot children of a Container).
-                /// Preset helpers enable it. Once enabled, Location/Size setters keep offsets in sync.
+                /// Whether anchors were explicitly configured (presets/SetAnchors/SetAnchor/SetOffset).
+                /// Plain-container children are anchor-laid-out once their offsets are synced from
+                /// their rect (Location/Size setters while parented, or at parenting time) — Godot
+                /// always derives the rect from anchors+offsets. Explicitly anchored controls also
+                /// get grow-direction and min/max clamping; auto-synced plain children follow their
+                /// anchors without clamping (their rects stay authoritative). Container children
+                /// ignore anchors entirely, exactly like Godot children of a Container.
                 /// </summary>
                 public bool UseAnchors;
 
@@ -1072,24 +1079,40 @@ namespace LibRender2.Primitives
 
                 private void RefreshRectFromAnchors()
                 {
-                        if (!UseAnchors || Parent == null) return;
-                        ApplyAnchors(Parent.Location, Parent.Size);
+                        if (Parent == null) return;
+                        if (UseAnchors) ApplyAnchors(Parent.Location, Parent.Size);
+                        else if (offsetsSynced) ApplyAnchorsCore(Parent.Location, Parent.Size, false);
                 }
 
-                /// <summary>Recomputes offsets from the current rect and anchors (used by the Location/Size setters while anchored).</summary>
+                /// <summary>Recomputes offsets from the current rect and anchors (used by the Location/Size setters while parented, so plain-container children follow Godot anchor behaviour).</summary>
                 private void SyncOffsetsFromRect()
                 {
-                        if (!UseAnchors || Parent == null) return;
+                        if (Parent == null) return;
                         offsetLeft = (float)(location.X - (Parent.Location.X + anchorLeft * Parent.Size.X));
                         offsetTop = (float)(location.Y - (Parent.Location.Y + anchorTop * Parent.Size.Y));
                         offsetRight = (float)((location.X + size.X) - (Parent.Location.X + anchorRight * Parent.Size.X));
                         offsetBottom = (float)((location.Y + size.Y) - (Parent.Location.Y + anchorBottom * Parent.Size.Y));
+                        offsetsSynced = true;
                 }
 
-                /// <summary>Recomputes location and size from the given parent bounds, honoring grow direction and combined min/max size.</summary>
+                /// <summary>Syncs anchor offsets from the current rect against the current parent (called by GLContainer when parenting a child whose rect was set beforehand).</summary>
+                internal void SyncOffsetsFromParent() => SyncOffsetsFromRect();
+
+                /// <summary>
+                /// Recomputes location and size from the given parent bounds. Explicitly anchored
+                /// controls (<see cref="UseAnchors"/>) get full Godot behaviour (grow direction +
+                /// combined min/max clamping); plain children whose offsets were synced from
+                /// their rect follow their anchors without clamping (their rects are authoritative,
+                /// as set by legacy manual layout code).
+                /// </summary>
                 public void ApplyAnchors(Vector2 parentLocation, Vector2 parentSize)
                 {
-                        if (!UseAnchors) return;
+                        if (UseAnchors) ApplyAnchorsCore(parentLocation, parentSize, true);
+                        else if (offsetsSynced) ApplyAnchorsCore(parentLocation, parentSize, false);
+                }
+
+                private void ApplyAnchorsCore(Vector2 parentLocation, Vector2 parentSize, bool clampToMinMax)
+                {
                         double left = parentLocation.X + anchorLeft * parentSize.X + offsetLeft;
                         double top = parentLocation.Y + anchorTop * parentSize.Y + offsetTop;
                         double right = parentLocation.X + anchorRight * parentSize.X + offsetRight;
@@ -1097,7 +1120,7 @@ namespace LibRender2.Primitives
                         double width = System.Math.Max(0.0, right - left);
                         double height = System.Math.Max(0.0, bottom - top);
 
-                        Vector2 min = GetBoundMinimumSize();
+                        Vector2 min = clampToMinMax ? GetBoundMinimumSize() : new Vector2(0.0, 0.0);
                         if (width < min.X)
                         {
                                 double delta = min.X - width;
@@ -1113,7 +1136,7 @@ namespace LibRender2.Primitives
                                 else if (growVertical == GLGrowDirection.Both) top -= delta * 0.5;
                         }
 
-                        Vector2 max = GetCombinedMaximumSize();
+                        Vector2 max = clampToMinMax ? GetCombinedMaximumSize() : new Vector2(-1.0, -1.0);
                         if (max.X >= 0.0 && width > max.X)
                         {
                                 double delta = width - max.X;

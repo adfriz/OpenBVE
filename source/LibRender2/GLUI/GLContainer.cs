@@ -33,6 +33,7 @@ namespace LibRender2.Primitives
                                 if (oldParent != null) oldParent.Remove(child);
                         }
                         child.Parent = this;
+                        child.SyncOffsetsFromParent();
                         Children.Add(child);
                         QueueSort();
                         return child;
@@ -112,7 +113,11 @@ namespace LibRender2.Primitives
                         {
                                 GLControl child = Children[i];
                                 if (child == null) continue;
-                                if (!ReferenceEquals(child.Parent, this)) child.Parent = this;
+                                if (!ReferenceEquals(child.Parent, this))
+                                {
+                                        child.Parent = this;
+                                        child.SyncOffsetsFromParent();
+                                }
                                 GLContainer childContainer = child as GLContainer;
                                 if (childContainer != null) childContainer.BindChildren();
                         }
@@ -260,14 +265,14 @@ namespace LibRender2.Primitives
                         }
                 }
 
-                /// <summary>Runs a layout pass for this container and recursively for its children. A plain container applies anchors to anchored children; sorting containers (Box, Grid, ...) override this with their own sort and must not let base apply anchors to container-managed children.</summary>
+                /// <summary>Runs a layout pass for this container and recursively for its children. A plain container applies anchors to anchored and offset-synced children (Godot always derives a plain child's rect from anchors+offsets); sorting containers (Box, Grid, ...) override this with their own sort and must not let base apply anchors to container-managed children.</summary>
                 public override void PerformLayout()
                 {
                         BindChildren();
                         for (int i = 0; i < Children.Count; i++)
                         {
                                 if (!Children[i].IsVisible) continue;
-                                if (Children[i].UseAnchors) Children[i].ApplyAnchors(Location, Size);
+                                if (Children[i].UseAnchors || Children[i].HasSyncedOffsets) Children[i].ApplyAnchors(Location, Size);
                                 Children[i].PerformLayout();
                         }
                         ClearLayoutDirty();

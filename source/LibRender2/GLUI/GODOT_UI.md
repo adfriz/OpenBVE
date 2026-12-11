@@ -147,7 +147,7 @@ GLUI ships reusable nodes/factories so prefabs don't re-implement boilerplate
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 70 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 74 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -156,8 +156,10 @@ aspect-ratio fitting, event firing + dirty propagation, reparenting,
 `MoveChild`, `SetAnchor/SetOffset` semantics, node-path resolution
 (`.`, `..`, absolute), focus neighbors (geometric + explicit paths,
 `focus_next` honoured), focus loss on hide/disable/remove,
-`minimum_size_changed` ancestor propagation, and container
-mouse-entered/exited routing — all passing.
+`minimum_size_changed` ancestor propagation, container
+mouse-entered/exited routing, and always-on anchors for plain-container
+children (offset-synced rects, right-anchor growth, pre-parented rects
+preserved) — all passing.
 
 ## Deviations: resolved
 
@@ -175,20 +177,29 @@ mouse-entered/exited routing — all passing.
 - **Launcher overlays** are anchored full-rect children of an overlay-root
   container sized to the content area (see `GLPageHost`); the host no
   longer assigns per-overlay rects each frame.
+- **Anchors are always on for plain-container children.** Location/Size
+  setters sync offsets while parented (and parenting syncs a pre-set rect),
+  and plain sorts apply anchors to every synced child — Godot always
+  derives a plain child's rect from anchors+offsets. Explicitly anchored
+  controls (`UseAnchors`, presets) additionally get grow-direction and
+  min/max clamping; auto-synced plain children follow their anchors
+  without clamping so legacy manual rects stay authoritative. Container
+  children ignore anchors, exactly as in Godot.
 
 ## Deviations: explicitly accepted
 
-- **Absolute coordinates.** GLUI rects are host-window units, not
-  parent-relative. Anchor math (fractions of the parent rect + pixel
-  offsets) and container sorts are identical to Godot's; only the origin
-  convention differs, because every container computes rects for the
-  single host window. Accepted: changing this would rewrite every sort
-  and the host input routing for no behavioural gain.
-- **Opt-in anchors for plain-container children.** `UseAnchors` is set by
-  the preset/anchor APIs; container children ignore anchors exactly as in
-  Godot. Plain (non-container) parents only apply anchors to opted-in
-  children because legacy host/menu code still places some children by
-  direct rect assignment. Accepted until those hosts are containerised.
+- **Absolute coordinates (deferred conversion).** GLUI rects are
+  host-window units, not parent-relative. Anchor math (fractions of the
+  parent rect + pixel offsets) and container sorts are identical to
+  Godot's; only the origin convention differs. Converting storage to
+  parent-relative would require rewriting every container sort, draw
+  call and input-routing path to translate through the parent chain, and
+  can only be validated with visual iteration on the live launcher.
+  Deferred deliberately: behaviour (resizes, anchoring, container layout)
+  is already Godot-equivalent; the remaining difference is coordinate
+  bookkeeping. When undertaken, the migration path is: introduce
+  `GlobalLocation` computation, convert sorts one container at a time
+  behind the headless harness, then input routing.
 - **`GLScrollContainer` stacks multiple children** (Godot allows one).
   Accepted as a legacy extension; all GLUI prefabs use the single-child
   Godot form (options page surfaces, menu tab pages).
