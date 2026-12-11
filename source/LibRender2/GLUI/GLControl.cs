@@ -227,6 +227,27 @@ namespace LibRender2.Primitives
                 }
 
                 /// <summary>
+                /// Top-left corner in host-window (global) coordinates. Transitional during the
+                /// parent-relative conversion: storage is still absolute, so this currently
+                /// equals <see cref="Location"/>; it becomes a computed parent-chain sum when
+                /// storage flips to local (only the root's global equals its local then).
+                /// </summary>
+                public Vector2 GlobalLocation => Location;
+
+                /// <summary>
+                /// Top-left corner relative to the parent control (Godot's `position` in a
+                /// parent-relative tree). Computed from the absolute rect and the parent's
+                /// global location; setting it moves the control so its global rect lands at
+                /// parent-global + value. Container sorts are being converted to assign local
+                /// rects through this property (starting with GLBoxContainer).
+                /// </summary>
+                public Vector2 LocalLocation
+                {
+                        get => Parent == null ? Location : new Vector2(Location.X - Parent.GlobalLocation.X, Location.Y - Parent.GlobalLocation.Y);
+                        set => Location = Parent == null ? value : new Vector2(Parent.GlobalLocation.X + value.X, Parent.GlobalLocation.Y + value.Y);
+                }
+
+                /// <summary>
                 /// Current rect size. Setting it syncs anchor offsets (like Godot's size setter).
                 /// Fires <see cref="Resized"/> on change.
                 /// </summary>

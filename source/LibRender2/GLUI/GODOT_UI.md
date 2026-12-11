@@ -147,7 +147,7 @@ GLUI ships reusable nodes/factories so prefabs don't re-implement boilerplate
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 74 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 83 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -157,9 +157,10 @@ aspect-ratio fitting, event firing + dirty propagation, reparenting,
 (`.`, `..`, absolute), focus neighbors (geometric + explicit paths,
 `focus_next` honoured), focus loss on hide/disable/remove,
 `minimum_size_changed` ancestor propagation, container
-mouse-entered/exited routing, and always-on anchors for plain-container
+mouse-entered/exited routing, always-on anchors for plain-container
 children (offset-synced rects, right-anchor growth, pre-parented rects
-preserved) — all passing.
+preserved), and local/global location conversion (round-trips, nested
+parents, offset box sort assigning local rects) — all passing.
 
 ## Deviations: resolved
 
@@ -197,9 +198,16 @@ preserved) — all passing.
   can only be validated with visual iteration on the live launcher.
   Deferred deliberately: behaviour (resizes, anchoring, container layout)
   is already Godot-equivalent; the remaining difference is coordinate
-  bookkeeping. When undertaken, the migration path is: introduce
-  `GlobalLocation` computation, convert sorts one container at a time
-  behind the headless harness, then input routing.
+  bookkeeping. Conversion is underway incrementally:
+  (1) `GlobalLocation`/`LocalLocation` computed over the absolute storage
+  — done; (2) container sorts converted one at a time to assign local
+  rects via `LocalLocation` — `GLBoxContainer` done, Margin/Center/Grid/
+  Flow/Panel/Aspect/Scroll/Split/TabContainer remaining, each verified by
+  the headless harness (global rects unchanged); (3) storage flip:
+  `Location` becomes the local rect, `GlobalLocation` sums the parent
+  chain, leaf `Draw()` code switches to `GlobalLocation`, input routing
+  converts at the root only. Step (3) is a single mechanical pass that
+  needs a live visual pass immediately afterwards.
 - **`GLScrollContainer` stacks multiple children** (Godot allows one).
   Accepted as a legacy extension; all GLUI prefabs use the single-child
   Godot form (options page surfaces, menu tab pages).

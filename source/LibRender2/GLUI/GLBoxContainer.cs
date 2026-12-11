@@ -212,15 +212,18 @@ namespace LibRender2.Primitives
                                 main = System.Math.Max(0.0, main);
                                 cross = System.Math.Max(0.0, cross);
 
+                                // Local-space assignment (parent-relative migration): offset/crossStart
+                                // are already coordinates inside this container; LocalLocation
+                                // translates them to the child's global rect.
                                 if (horizontal)
                                 {
                                         child.Size = new Vector2(main, cross);
-                                        child.Location = new Vector2(Location.X + offset + mainOffset, Location.Y + crossStart);
+                                        child.LocalLocation = new Vector2(offset + mainOffset, crossStart);
                                 }
                                 else
                                 {
                                         child.Size = new Vector2(cross, main);
-                                        child.Location = new Vector2(Location.X + crossStart, Location.Y + offset + mainOffset);
+                                        child.LocalLocation = new Vector2(crossStart, offset + mainOffset);
                                 }
                                 offset += allocation + Spacing;
                                 child.PerformLayout();
