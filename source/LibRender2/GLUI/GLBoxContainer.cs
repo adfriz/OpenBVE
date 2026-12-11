@@ -196,6 +196,22 @@ namespace LibRender2.Primitives
                                 cross = System.Math.Max(0.0, cross);
                                 if (crossStart < Padding) crossStart = Padding;
 
+                                // Godot fit_child_in_rect clamps the child rect to its combined maximum
+                                // size; the slot advance below still uses the full allocation.
+                                Vector2 childMax = child.GetCombinedMaximumSize();
+                                if (horizontal)
+                                {
+                                        if (childMax.X >= 0.0) main = System.Math.Min(main, childMax.X);
+                                        if (childMax.Y >= 0.0) cross = System.Math.Min(cross, childMax.Y);
+                                }
+                                else
+                                {
+                                        if (childMax.X >= 0.0) cross = System.Math.Min(cross, childMax.X);
+                                        if (childMax.Y >= 0.0) main = System.Math.Min(main, childMax.Y);
+                                }
+                                main = System.Math.Max(0.0, main);
+                                cross = System.Math.Max(0.0, cross);
+
                                 if (horizontal)
                                 {
                                         child.Size = new Vector2(main, cross);

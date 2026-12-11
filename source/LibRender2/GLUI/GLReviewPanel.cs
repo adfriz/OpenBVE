@@ -6,28 +6,32 @@ namespace LibRender2.Primitives
 	/// <summary>
 	/// Composed review-page prefab: last-game conditions (route/train/datetime),
 	/// score rating, score log table and black-box export row. The host sets
-	/// all texts/values and wires button/check events; layout lives here.
+	/// all texts/values and wires button/check events.
+	/// Pure container composition: this panel is a MarginContainer whose single
+	/// child is a VBox (headers, group PanelContainers, rating panel, expanding
+	/// table, button rows). Column widths/heights come from size flags,
+	/// custom minimum/maximum sizes and stretch ratios - no custom layout code.
 	/// </summary>
-	public class GLReviewPanel : GLContainer
+	public class GLReviewPanel : GLMarginContainer
 	{
 		public readonly GLLabel Title;
 		public readonly GLSectionHeader ConditionsHeader;
-		public readonly GLPanel RoutePanel;
+		public readonly GLPanelContainer RoutePanel;
 		public readonly GLLabel RouteTitle;
 		public readonly GLLabel RouteCaption;
 		public readonly GLLabel RouteValue;
-		public readonly GLPanel TrainPanel;
+		public readonly GLPanelContainer TrainPanel;
 		public readonly GLLabel TrainTitle;
 		public readonly GLLabel TrainCaption;
 		public readonly GLLabel TrainValue;
-		public readonly GLPanel DateTimePanel;
+		public readonly GLPanelContainer DateTimePanel;
 		public readonly GLLabel DateTimeTitle;
 		public readonly GLLabel DateCaption;
 		public readonly GLLabel DateValue;
 		public readonly GLLabel TimeCaption;
 		public readonly GLLabel TimeValue;
 		public readonly GLSectionHeader ScoreHeader;
-		public readonly GLPanel RatingPanel;
+		public readonly GLPanelContainer RatingPanel;
 		public readonly GLLabel ModeCaption;
 		public readonly GLLabel ModeValue;
 		public readonly GLLabel AchievedCaption;
@@ -49,38 +53,76 @@ namespace LibRender2.Primitives
 
 		public GLReviewPanel(BaseRenderer renderer) : base(renderer)
 		{
-			IsVisible = true;
+			MarginLeft = 12f;
+			MarginTop = 12f;
+			MarginRight = 12f;
+			MarginBottom = 12f;
 			Size = new Vector2(800, 600);
+
+			GLVBoxContainer column = GLUI.Column(renderer, 4f);
+			column.Name = "Column";
+			AddChild(column);
 
 			Title = GLUI.Label(renderer, string.Empty);
 			Title.TextColor = GLTheme.Accent;
-			Children.Add(Title);
+			Title.Size = new Vector2(800, 26);
+			Title.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(Title);
 
 			ConditionsHeader = GLUI.Section(renderer, string.Empty);
-			Children.Add(ConditionsHeader);
+			ConditionsHeader.Size = new Vector2(800, 22);
+			ConditionsHeader.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(ConditionsHeader);
 
+			GLHBoxContainer conditionsRow = GLUI.Row(renderer, 8f);
+			conditionsRow.Name = "ConditionsRow";
+			column.AddChild(conditionsRow);
 			RoutePanel = GroupPanel(renderer, out RouteTitle, out RouteCaption, out RouteValue);
-			Children.Add(RoutePanel);
+			conditionsRow.AddChild(RoutePanel);
 			TrainPanel = GroupPanel(renderer, out TrainTitle, out TrainCaption, out TrainValue);
-			Children.Add(TrainPanel);
+			conditionsRow.AddChild(TrainPanel);
 
-			DateTimePanel = new GLPanel(renderer) { BorderThickness = 1f };
+			DateTimePanel = new GLPanelContainer(renderer) { BorderThickness = 1f, Padding = 0f, Name = "DateTimePanel" };
+			DateTimePanel.CustomMinimumSize = new Vector2(0.0, 104.0);
+			DateTimePanel.CustomMaximumSize = new Vector2(360.0, 104.0);
+			GLUI.ExpandHorizontal(DateTimePanel);
+			DateTimePanel.SizeFlagsVertical = GLSizeFlags.Fill;
+			GLMarginContainer dateMargin = PanelMargin(renderer, 8f, 4f, 8f, 4f);
+			DateTimePanel.AddChild(dateMargin);
+			GLVBoxContainer dateColumn = GLUI.Column(renderer, 2f);
+			dateMargin.AddChild(dateColumn);
 			DateTimeTitle = CaptionLabel(renderer, true);
 			DateCaption = CaptionLabel(renderer, false);
 			DateValue = ValueLabel(renderer);
 			TimeCaption = CaptionLabel(renderer, false);
 			TimeValue = ValueLabel(renderer);
-			DateTimePanel.Children.Add(DateTimeTitle);
-			DateTimePanel.Children.Add(DateCaption);
-			DateTimePanel.Children.Add(DateValue);
-			DateTimePanel.Children.Add(TimeCaption);
-			DateTimePanel.Children.Add(TimeValue);
-			Children.Add(DateTimePanel);
+			foreach (GLLabel label in new[] { DateTimeTitle, DateCaption, DateValue, TimeCaption, TimeValue })
+			{
+				label.Size = new Vector2(300, 18);
+				label.SizeFlagsHorizontal = GLSizeFlags.Fill;
+				dateColumn.AddChild(label);
+			}
+			conditionsRow.AddChild(DateTimePanel);
+
+			column.AddChild(GLUI.Spacer(renderer, 1f, 6f));
 
 			ScoreHeader = GLUI.Section(renderer, string.Empty);
-			Children.Add(ScoreHeader);
+			ScoreHeader.Size = new Vector2(800, 22);
+			ScoreHeader.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(ScoreHeader);
 
-			RatingPanel = new GLPanel(renderer) { BorderThickness = 1f };
+			RatingPanel = new GLPanelContainer(renderer) { BorderThickness = 1f, Padding = 0f, Name = "RatingPanel" };
+			RatingPanel.CustomMinimumSize = new Vector2(0.0, 96.0);
+			RatingPanel.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			GLMarginContainer ratingMargin = PanelMargin(renderer, 8f, 9f, 8f, 9f);
+			RatingPanel.AddChild(ratingMargin);
+			GLHBoxContainer ratingRow = GLUI.Row(renderer, 16f);
+			ratingMargin.AddChild(ratingRow);
+
+			GLVBoxContainer ratingColumn = GLUI.Column(renderer, 2f);
+			ratingColumn.CustomMinimumSize = new Vector2(328.0, 0.0);
+			ratingColumn.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			ratingRow.AddChild(ratingColumn);
 			ModeCaption = CaptionLabel(renderer, false);
 			ModeValue = ValueLabel(renderer);
 			AchievedCaption = CaptionLabel(renderer, false);
@@ -89,51 +131,118 @@ namespace LibRender2.Primitives
 			MaximumValue = ValueLabel(renderer);
 			RatioCaption = CaptionLabel(renderer, false);
 			RatioValue = ValueLabel(renderer);
-			RatingPanel.Children.Add(ModeCaption);
-			RatingPanel.Children.Add(ModeValue);
-			RatingPanel.Children.Add(AchievedCaption);
-			RatingPanel.Children.Add(AchievedValue);
-			RatingPanel.Children.Add(MaximumCaption);
-			RatingPanel.Children.Add(MaximumValue);
-			RatingPanel.Children.Add(RatioCaption);
-			RatingPanel.Children.Add(RatioValue);
+			AddRatingRow(ratingColumn, ModeCaption, ModeValue);
+			AddRatingRow(ratingColumn, AchievedCaption, AchievedValue);
+			AddRatingRow(ratingColumn, MaximumCaption, MaximumValue);
+			AddRatingRow(ratingColumn, RatioCaption, RatioValue);
+
 			RatingColor = GLUI.ColorSwatch(renderer, GLTheme.Accent);
 			RatingColor.ShowLabel = false;
-			RatingPanel.Children.Add(RatingColor);
+			RatingColor.Size = new Vector2(56, 32);
+			RatingColor.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			ratingRow.AddChild(RatingColor);
+
 			RatingDescription = new GLRichTextLabel(renderer) { BbCodeEnabled = false };
-			RatingPanel.Children.Add(RatingDescription);
-			Children.Add(RatingPanel);
+			RatingDescription.CustomMinimumSize = new Vector2(80.0, 80.0);
+			RatingDescription.SizeFlagsVertical = GLSizeFlags.Fill;
+			GLUI.ExpandHorizontal(RatingDescription);
+			ratingRow.AddChild(RatingDescription);
+			column.AddChild(RatingPanel);
+
+		_nextColumnSpacer(column, 6f);
 
 			ScoreLogTitle = CaptionLabel(renderer, true);
-			Children.Add(ScoreLogTitle);
+			ScoreLogTitle.Size = new Vector2(800, 20);
+			ScoreLogTitle.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(ScoreLogTitle);
+
 			ScoreTable = GLUI.Table(renderer, 600, 200);
-			Children.Add(ScoreTable);
+			ScoreTable.CustomMinimumSize = new Vector2(0.0, 70.0);
+			ScoreTable.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			GLUI.ExpandVertical(ScoreTable);
+			column.AddChild(ScoreTable);
+
+			_nextColumnSpacer(column, 4f);
+
+			GLHBoxContainer controlsRow = GLUI.Row(renderer, 8f);
+			controlsRow.Name = "ControlsRow";
+			column.AddChild(controlsRow);
 			PenaltiesCheck = GLUI.CheckBox(renderer, string.Empty, false);
-			Children.Add(PenaltiesCheck);
+			PenaltiesCheck.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			controlsRow.AddChild(PenaltiesCheck);
+			GLSpacer controlsSpacer = GLUI.Spacer(renderer, 1f, 1f);
+			GLUI.ExpandHorizontal(controlsSpacer);
+			controlsRow.AddChild(controlsSpacer);
 			ScoreExportButton = GLUI.Button(renderer, string.Empty, null);
-			Children.Add(ScoreExportButton);
+			ScoreExportButton.Size = new Vector2(150f, 28f);
+			controlsRow.AddChild(ScoreExportButton);
+
+			_nextColumnSpacer(column, 4f);
 
 			BlackBoxHeader = GLUI.Section(renderer, string.Empty);
-			Children.Add(BlackBoxHeader);
+			BlackBoxHeader.Size = new Vector2(800, 22);
+			BlackBoxHeader.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(BlackBoxHeader);
+
+			GLHBoxContainer blackBoxRow = GLUI.Row(renderer, 8f);
+			blackBoxRow.Name = "BlackBoxRow";
+			column.AddChild(blackBoxRow);
 			BlackBoxFormatLabel = CaptionLabel(renderer, false);
-			Children.Add(BlackBoxFormatLabel);
+			BlackBoxFormatLabel.Size = new Vector2(130, 20);
+			BlackBoxFormatLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			blackBoxRow.AddChild(BlackBoxFormatLabel);
 			BlackBoxFormatDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			BlackBoxFormatDropdown.Size = new Vector2(180, 24);
-			Children.Add(BlackBoxFormatDropdown);
+			blackBoxRow.AddChild(BlackBoxFormatDropdown);
 			BlackBoxExportButton = GLUI.Button(renderer, string.Empty, null);
-			Children.Add(BlackBoxExportButton);
+			BlackBoxExportButton.Size = new Vector2(150f, 28f);
+			blackBoxRow.AddChild(BlackBoxExportButton);
 		}
 
-		private static GLPanel GroupPanel(BaseRenderer renderer, out GLLabel title, out GLLabel caption, out GLLabel value)
+		private static void _nextColumnSpacer(GLVBoxContainer column, float height)
 		{
-			GLPanel panel = new GLPanel(renderer) { BorderThickness = 1f };
+			column.AddChild(GLUI.Spacer(column.Renderer, 1f, height));
+		}
+
+		private static GLMarginContainer PanelMargin(BaseRenderer renderer, float left, float top, float right, float bottom)
+		{
+			return new GLMarginContainer(renderer)
+			{
+				MarginLeft = left, MarginTop = top, MarginRight = right, MarginBottom = bottom
+			};
+		}
+
+		private static GLPanelContainer GroupPanel(BaseRenderer renderer, out GLLabel title, out GLLabel caption, out GLLabel value)
+		{
+			GLPanelContainer panel = new GLPanelContainer(renderer) { BorderThickness = 1f, Padding = 0f };
+			panel.CustomMinimumSize = new Vector2(0.0, 104.0);
+			panel.CustomMaximumSize = new Vector2(360.0, 104.0);
+			GLUI.ExpandHorizontal(panel);
+			panel.SizeFlagsVertical = GLSizeFlags.Fill;
+			GLMarginContainer margin = PanelMargin(renderer, 8f, 4f, 8f, 4f);
+			panel.AddChild(margin);
+			GLVBoxContainer column = GLUI.Column(renderer, 4f);
+			margin.AddChild(column);
 			title = CaptionLabel(renderer, true);
 			caption = CaptionLabel(renderer, false);
 			value = ValueLabel(renderer);
-			panel.Children.Add(title);
-			panel.Children.Add(caption);
-			panel.Children.Add(value);
+			foreach (GLLabel label in new[] { title, caption, value })
+			{
+				label.Size = new Vector2(300, 18);
+				label.SizeFlagsHorizontal = GLSizeFlags.Fill;
+				column.AddChild(label);
+			}
 			return panel;
+		}
+
+		private static void AddRatingRow(GLVBoxContainer column, GLLabel caption, GLLabel value)
+		{
+			GLHBoxContainer row = GLUI.Row(column.Renderer, 8f);
+			caption.Size = new Vector2(170, 18);
+			row.AddChild(caption);
+			value.Size = new Vector2(150, 18);
+			row.AddChild(value);
+			column.AddChild(row);
 		}
 
 		private static GLLabel CaptionLabel(BaseRenderer renderer, bool heading)
@@ -148,111 +257,6 @@ namespace LibRender2.Primitives
 			GLLabel label = GLUI.Label(renderer, string.Empty);
 			label.TextColor = GLTheme.Text;
 			return label;
-		}
-
-		public override void PerformLayout()
-		{
-			const float margin = 12f;
-			const float gap = 8f;
-			float x = (float)Location.X + margin;
-			float y = (float)Location.Y + margin;
-			float w = (float)Size.X - 2f * margin;
-
-			Title.Location = new Vector2(x, y);
-			Title.Size = new Vector2(w, 26f);
-			y += 30f;
-
-			ConditionsHeader.Location = new Vector2(x, y);
-			ConditionsHeader.Size = new Vector2(w, 22f);
-			y += 26f;
-
-			// Conditions row: three group panels, capped like the legacy resize logic.
-			float colW = Math.Min((w - 2f * gap) / 3f, 360f);
-			const float conditionsH = 104f;
-			PlaceGroup(RoutePanel, RouteTitle, RouteCaption, RouteValue, x, y, colW, conditionsH);
-			PlaceGroup(TrainPanel, TrainTitle, TrainCaption, TrainValue, x + colW + gap, y, colW, conditionsH);
-			float dateX = x + 2f * (colW + gap);
-			DateTimePanel.Location = new Vector2(dateX, y);
-			DateTimePanel.Size = new Vector2(colW, conditionsH);
-			DateTimeTitle.Location = new Vector2(dateX + 8f, y + 4f);
-			DateTimeTitle.Size = new Vector2(colW - 16f, 18f);
-			DateCaption.Location = new Vector2(dateX + 8f, y + 26f);
-			DateCaption.Size = new Vector2(colW - 16f, 18f);
-			DateValue.Location = new Vector2(dateX + 8f, y + 44f);
-			DateValue.Size = new Vector2(colW - 16f, 18f);
-			TimeCaption.Location = new Vector2(dateX + 8f, y + 64f);
-			TimeCaption.Size = new Vector2(colW - 16f, 18f);
-			// Second value row shares the panel bottom inset.
-			TimeValue.Location = new Vector2(dateX + 8f, y + 82f);
-			TimeValue.Size = new Vector2(colW - 16f, 18f);
-			y += conditionsH + 10f;
-
-			ScoreHeader.Location = new Vector2(x, y);
-			ScoreHeader.Size = new Vector2(w, 22f);
-			y += 26f;
-
-			// Rating panel: caption/value rows left, colour swatch + description right.
-			const float ratingH = 96f;
-			RatingPanel.Location = new Vector2(x, y);
-			RatingPanel.Size = new Vector2(w, ratingH);
-			PlaceRow(ModeCaption, ModeValue, x, y, 8f);
-			PlaceRow(AchievedCaption, AchievedValue, x, y, 28f);
-			PlaceRow(MaximumCaption, MaximumValue, x, y, 48f);
-			PlaceRow(RatioCaption, RatioValue, x, y, 68f);
-			RatingColor.Location = new Vector2(x + 348f, y + 8f);
-			RatingColor.Size = new Vector2(56f, 32f);
-			RatingDescription.Location = new Vector2(x + 412f, y + 8f);
-			RatingDescription.Size = new Vector2(Math.Max(80f, w - 424f), ratingH - 16f);
-			y += ratingH + 10f;
-
-			ScoreLogTitle.Location = new Vector2(x, y);
-			ScoreLogTitle.Size = new Vector2(w, 20f);
-			y += 24f;
-
-			const float controlsH = 30f;
-			const float blackBoxH = 22f + 8f + 30f;
-			float tableH = Math.Max(70f, (float)Size.Y - margin - y - controlsH - 8f - blackBoxH);
-			ScoreTable.Location = new Vector2(x, y);
-			ScoreTable.Size = new Vector2(w, tableH);
-			y += tableH + 8f;
-
-			PenaltiesCheck.AutoSize();
-			PenaltiesCheck.Location = new Vector2(x, y + 3f);
-			ScoreExportButton.Location = new Vector2(x + w - 150f, y);
-			ScoreExportButton.Size = new Vector2(150f, 28f);
-			y += controlsH + 8f;
-
-			BlackBoxHeader.Location = new Vector2(x, y);
-			BlackBoxHeader.Size = new Vector2(w, 22f);
-			y += 30f;
-			BlackBoxFormatLabel.Location = new Vector2(x, y + 4f);
-			BlackBoxFormatLabel.Size = new Vector2(130f, 20f);
-			BlackBoxFormatDropdown.Location = new Vector2(x + 138f, y);
-			BlackBoxFormatDropdown.Size = new Vector2(180f, 24f);
-			BlackBoxExportButton.Location = new Vector2(x + 326f, y);
-			BlackBoxExportButton.Size = new Vector2(150f, 28f);
-
-			base.PerformLayout();
-		}
-
-		private static void PlaceGroup(GLPanel panel, GLLabel title, GLLabel caption, GLLabel value, float x, float y, float w, float h)
-		{
-			panel.Location = new Vector2(x, y);
-			panel.Size = new Vector2(w, h);
-			title.Location = new Vector2(x + 8f, y + 4f);
-			title.Size = new Vector2(w - 16f, 18f);
-			caption.Location = new Vector2(x + 8f, y + 26f);
-			caption.Size = new Vector2(w - 16f, 18f);
-			value.Location = new Vector2(x + 8f, y + 44f);
-			value.Size = new Vector2(w - 16f, 18f);
-		}
-
-		private static void PlaceRow(GLLabel caption, GLLabel value, float panelX, float panelY, float rowY)
-		{
-			caption.Location = new Vector2(panelX + 8f, panelY + rowY);
-			caption.Size = new Vector2(170f, 18f);
-			value.Location = new Vector2(panelX + 186f, panelY + rowY);
-			value.Size = new Vector2(150f, 18f);
 		}
 	}
 }

@@ -13,8 +13,10 @@ namespace LibRender2.Primitives
 	/// <see cref="DefaultCheckBox"/> visibility and reacts to
 	/// <see cref="DetailTabChanged"/>, <see cref="DefaultTrainClicked"/> and
 	/// <see cref="EncodingShortcutClicked"/>.
+	/// Pure container composition: this panel is a padded VBox with a description
+	/// block and a settings block shown/hidden by tab state. No custom rect layout.
 	/// </summary>
-	public class GLTrainDetailsPanel : GLPanel
+	public class GLTrainDetailsPanel : GLVBoxContainer
 	{
 		public readonly GLHBoxContainer TabRow;
 		public readonly GLLabel SelectedLabel;
@@ -32,18 +34,37 @@ namespace LibRender2.Primitives
 		public readonly GLButton EncodingShiftJisButton;
 		public readonly GLLabel EncodingPreview;
 
+		private readonly GLVBoxContainer descriptionBlock;
+		private readonly GLVBoxContainer settingsBlock;
+		private readonly GLAspectRatioContainer imageSlot;
 		private readonly List<GLTabButton> tabButtons = new List<GLTabButton>();
 		private int detailTab;
+		private Vector2? imageTextureSize;
 
 		/// <summary>Detail tab buttons created by <see cref="SetTabs"/>.</summary>
 		public GLTabButton[] TabButtons => tabButtons.ToArray();
 		/// <summary>0 = description, 1 = settings.</summary>
 		public int DetailTab {
 			get => detailTab;
-			set => detailTab = value;
+			set
+			{
+				if (detailTab == value) return;
+				detailTab = value;
+				SyncTabState();
+				QueueSort();
+			}
 		}
 		/// <summary>Pixel size of the current detail image, used to letterbox-fit it; null when none.</summary>
-		public Vector2? ImageTextureSize { get; set; }
+		public Vector2? ImageTextureSize
+		{
+			get => imageTextureSize;
+			set
+			{
+				imageTextureSize = value;
+				imageSlot.Ratio = value.HasValue && value.Value.X > 0 && value.Value.Y > 0 ? (float)(value.Value.X / value.Value.Y) : 0f;
+				QueueSort();
+			}
+		}
 
 		public EventHandler<int> DetailTabChanged;
 		public EventHandler DefaultTrainClicked;
@@ -52,46 +73,91 @@ namespace LibRender2.Primitives
 
 		public GLTrainDetailsPanel(BaseRenderer renderer) : base(renderer)
 		{
-			IsVisible = true;
+			Spacing = 6f;
+			Padding = 8f;
+			DrawBackground = true;
 			SetThemeBackground(() => GLTheme.CardBackground);
+			HoverColor = new OpenBveApi.Colors.Color128(0f, 0f, 0f, 0f);
 
 			TabRow = GLUI.Row(renderer, 4f);
-			Children.Add(TabRow);
+			TabRow.CustomMinimumSize = new Vector2(0.0, 24.0);
+			TabRow.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			AddChild(TabRow);
 
+			descriptionBlock = GLUI.Column(renderer, 6f);
+			descriptionBlock.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			GLUI.ExpandVertical(descriptionBlock);
+			AddChild(descriptionBlock);
+
+			GLHBoxContainer selectedRow = GLUI.Row(renderer, 8f);
+			descriptionBlock.AddChild(selectedRow);
 			SelectedLabel = GLUI.Label(renderer, "Selected train:");
-			Children.Add(SelectedLabel);
+			SelectedLabel.Size = new Vector2(200, 20);
+			SelectedLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			GLUI.ExpandHorizontal(SelectedLabel);
+			selectedRow.AddChild(SelectedLabel);
 			DefaultButton = GLUI.Button(renderer, "Route default", (s, e) => DefaultTrainClicked?.Invoke(this, EventArgs.Empty));
 			DefaultButton.Size = new Vector2(110, 24);
-			Children.Add(DefaultButton);
+			selectedRow.AddChild(DefaultButton);
 
 			DefaultCheckBox = GLUI.CheckBox(renderer, string.Empty, false);
-			Children.Add(DefaultCheckBox);
+			DefaultCheckBox.Size = new Vector2(300, 20);
+			DefaultCheckBox.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			descriptionBlock.AddChild(DefaultCheckBox);
 
+			GLHBoxContainer contentRow = GLUI.Row(renderer, 8f);
+			contentRow.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			GLUI.ExpandVertical(contentRow);
+			descriptionBlock.AddChild(contentRow);
+
+			imageSlot = new GLAspectRatioContainer(renderer) { Mode = GLAspectMode.Fill, Name = "ImageSlot" };
+			imageSlot.SizeFlagsVertical = GLSizeFlags.Fill;
+			GLUI.ExpandHorizontal(imageSlot, 45f);
+			contentRow.AddChild(imageSlot);
 			DetailImage = GLUI.TextureRect(renderer, 150, 100);
-			Children.Add(DetailImage);
+			DetailImage.ExpandMode = GLTextureExpandMode.IgnoreSize;
+			imageSlot.AddChild(DetailImage);
 
 			Description = GLUI.RichTextLabel(renderer, 150, 100, string.Empty, bbCode: false);
-			Children.Add(Description);
+			Description.SizeFlagsVertical = GLSizeFlags.Fill;
+			GLUI.ExpandHorizontal(Description, 55f);
+			contentRow.AddChild(Description);
 
+			settingsBlock = GLUI.Column(renderer, 6f);
+			settingsBlock.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			AddChild(settingsBlock);
+
+			GLHBoxContainer reverseRow = GLUI.Row(renderer, 8f);
+			settingsBlock.AddChild(reverseRow);
 			ReverseLabel = GLUI.Label(renderer, string.Empty);
-			Children.Add(ReverseLabel);
+			ReverseLabel.Size = new Vector2(180, 20);
+			reverseRow.AddChild(ReverseLabel);
 			ReverseCheckBox = GLUI.CheckBox(renderer, string.Empty, false);
-			Children.Add(ReverseCheckBox);
+			ReverseCheckBox.Size = new Vector2(20, 20);
+			reverseRow.AddChild(ReverseCheckBox);
 
+			GLHBoxContainer encodingRow = GLUI.Row(renderer, 8f);
+			settingsBlock.AddChild(encodingRow);
 			EncodingLabel = GLUI.Label(renderer, string.Empty);
-			Children.Add(EncodingLabel);
+			EncodingLabel.Size = new Vector2(140, 24);
+			encodingRow.AddChild(EncodingLabel);
 			EncodingDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			EncodingDropdown.Size = new Vector2(180, 24);
-			Children.Add(EncodingDropdown);
+			encodingRow.AddChild(EncodingDropdown);
 
 			EncodingButtons = GLUI.Row(renderer, 6f);
+			EncodingButtons.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			settingsBlock.AddChild(EncodingButtons);
 			EncodingLatin1Button = MakeEncodingButton("Latin-1", 1252);
 			EncodingBig5Button = MakeEncodingButton("Big5", 950);
 			EncodingShiftJisButton = MakeEncodingButton("Shift_JIS", 932);
-			Children.Add(EncodingButtons);
 
 			EncodingPreview = GLUI.Label(renderer, string.Empty);
-			Children.Add(EncodingPreview);
+			EncodingPreview.Size = new Vector2(300, 28);
+			EncodingPreview.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			settingsBlock.AddChild(EncodingPreview);
+
+			SyncTabState();
 		}
 
 		private GLButton MakeEncodingButton(string text, int codepage)
@@ -99,100 +165,43 @@ namespace LibRender2.Primitives
 			GLButton button = GLUI.Button(Renderer, text, (s, e) => EncodingShortcutClicked?.Invoke(this, codepage));
 			button.Size = new Vector2(110, 24);
 			button.TruncateText = true;
-			EncodingButtons.Children.Add(button);
+			EncodingButtons.AddChild(button);
 			return button;
 		}
 
 		/// <summary>Creates the detail tab buttons for the given labels.</summary>
 		public void SetTabs(string[] labels)
 		{
-			TabRow.Children.Clear();
+			for (int i = TabRow.Children.Count - 1; i >= 0; i--) TabRow.RemoveChild(TabRow.Children[i]);
 			tabButtons.Clear();
 			labels = labels ?? Array.Empty<string>();
 			for (int i = 0; i < labels.Length; i++) {
 				int index = i;
 				GLTabButton button = GLUI.TabButton(Renderer, labels[i], (s, e) => {
-					detailTab = index;
+					DetailTab = index;
 					DetailTabChanged?.Invoke(this, index);
 				});
 				button.Size = new Vector2(80, 24);
 				GLUI.ExpandHorizontal(button);
 				button.MinSize = new Vector2(0, 24);
 				button.StretchRatio = Math.Max(1f, (float)Renderer.Fonts.NormalFont.MeasureString(labels[i]).X);
-				TabRow.Children.Add(button);
+				TabRow.AddChild(button);
 				tabButtons.Add(button);
 			}
 		}
 
-		public override void PerformLayout()
+		/// <summary>Applies tab state: description/settings block visibility. State only - containers assign rects.</summary>
+		private void SyncTabState()
 		{
-			float x = (float)Location.X;
-			float y = (float)Location.Y;
-			float w = (float)Size.X;
-			float h = (float)Size.Y;
 			bool settings = detailTab == 1;
-
-			TabRow.Location = new Vector2(x + 8, y + 8);
-			TabRow.Size = new Vector2(Math.Max(0f, w - 16), 24);
-
-			float innerY = y + 40;
-			SelectedLabel.IsVisible = !settings;
-			DefaultButton.IsVisible = !settings;
-			SelectedLabel.Location = new Vector2(x + 8, innerY + 2);
-			SelectedLabel.Size = new Vector2(Math.Max(0f, w - 130), 20);
-			DefaultButton.Location = new Vector2(x + Math.Max(0f, w - 118), innerY - 2);
-			DefaultButton.Size = new Vector2(110, 24);
-
-			float contentY = innerY + 30;
-			if (DefaultCheckBox.IsVisible) {
-				DefaultCheckBox.Location = new Vector2(x + 8, contentY);
-				DefaultCheckBox.Size = new Vector2(Math.Max(0f, w - 16), 20);
-				contentY += 24;
-			}
-
-			DetailImage.IsVisible = !settings;
-			Description.IsVisible = !settings;
-			float imageWidth = w * 0.45f;
-			float contentHeight = Math.Max(0f, y + h - contentY - 8);
-			DetailImage.Location = new Vector2(x + 8, contentY);
-			DetailImage.Size = new Vector2(imageWidth, contentHeight);
-			FitImage(DetailImage, imageWidth, contentHeight, x + 8, contentY);
-			Description.Location = new Vector2(x + 16 + imageWidth, contentY);
-			Description.Size = new Vector2(Math.Max(0f, w - imageWidth - 24), contentHeight);
-
-			ReverseLabel.IsVisible = settings;
-			ReverseCheckBox.IsVisible = settings;
-			EncodingLabel.IsVisible = settings;
-			EncodingDropdown.IsVisible = settings;
-			EncodingButtons.IsVisible = settings;
-			EncodingPreview.IsVisible = settings;
-			if (settings) {
-				ReverseLabel.Location = new Vector2(x + 8, contentY);
-				ReverseLabel.Size = new Vector2(180, 20);
-				ReverseCheckBox.Location = new Vector2(x + 196, contentY);
-				ReverseCheckBox.Size = new Vector2(20, 20);
-				EncodingLabel.Location = new Vector2(x + 8, contentY + 28);
-				EncodingLabel.Size = new Vector2(140, 24);
-				EncodingDropdown.Location = new Vector2(x + 156, contentY + 28);
-				EncodingDropdown.Size = new Vector2(180, 24);
-				EncodingButtons.Location = new Vector2(x + 8, contentY + 60);
-				EncodingButtons.Size = new Vector2(Math.Max(0f, w - 16), 24);
-				EncodingPreview.Location = new Vector2(x + 8, contentY + 92);
-				EncodingPreview.Size = new Vector2(Math.Max(0f, w - 16), 28);
-			}
-			base.PerformLayout();
+			descriptionBlock.IsVisible = !settings;
+			settingsBlock.IsVisible = settings;
 		}
 
-		private void FitImage(GLTextureRect rect, float availW, float availH, float x, float y)
+		public override void PerformLayout()
 		{
-			if (rect.Texture == null || !ImageTextureSize.HasValue) return;
-			Vector2 texSize = ImageTextureSize.Value;
-			if (availW <= 0 || availH <= 0 || texSize.X <= 0 || texSize.Y <= 0) return;
-			double scale = Math.Min(availW / texSize.X, availH / texSize.Y);
-			double fitW = texSize.X * scale;
-			double fitH = texSize.Y * scale;
-			rect.Location = new Vector2(x + (availW - fitW) / 2.0, y + (availH - fitH) / 2.0);
-			rect.Size = new Vector2(fitW, fitH);
+			SyncTabState();
+			base.PerformLayout();
 		}
 	}
 }

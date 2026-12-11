@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using OpenBveApi.Colors;
 using OpenBveApi.Math;
 
 namespace LibRender2.Primitives
@@ -9,13 +8,15 @@ namespace LibRender2.Primitives
 	/// Composed route-details prefab for the start page: detail tabs, scenario
 	/// label + variant row, preview image, description, map/gradient export row
 	/// and the settings block (compatibility signals, route encoding). Designed
-	/// to fill a <see cref="GLBrowserSection"/> details panel; layout (including
-	/// which block is visible for the current tab) is handled internally, the
-	/// host only sets <see cref="DetailTab"/>, feeds dropdown items and reacts
-	/// to <see cref="DetailTabChanged"/>, <see cref="ExportClicked"/> and
+	/// to fill a <see cref="GLBrowserSection"/> details panel; the host only sets
+	/// <see cref="DetailTab"/>, feeds dropdown items and reacts to
+	/// <see cref="DetailTabChanged"/>, <see cref="ExportClicked"/> and
 	/// <see cref="EncodingShortcutClicked"/>.
+	/// Pure container composition: this panel is a VBox whose blocks are shown/hidden
+	/// by tab state (the preview image is reparented between the description-split slot
+	/// and the map/gradient slot, like Godot's reparent()). No custom rect layout.
 	/// </summary>
-	public class GLRouteDetailsPanel : GLPanel
+	public class GLRouteDetailsPanel : GLVBoxContainer
 	{
 		public readonly GLHBoxContainer TabRow;
 		public readonly GLLabel ScenarioLabel;
@@ -26,7 +27,7 @@ namespace LibRender2.Primitives
 		public readonly GLRichTextLabel Description;
 		public readonly GLHBoxContainer ExportRow;
 		public readonly GLButton ExportButton;
-		public readonly GLPanel SettingsPanel;
+		public readonly GLVBoxContainer SettingsPanel;
 		public readonly GLLabel CompatLabel;
 		public readonly GLDropdown CompatDropdown;
 		public readonly GLLabel EncodingLabel;
@@ -37,20 +38,47 @@ namespace LibRender2.Primitives
 		public readonly GLButton EncodingShiftJisButton;
 		public readonly GLLabel EncodingPreview;
 
+		/// <summary>Compatibility-signals row inside the settings block.</summary>
+		public readonly GLHBoxContainer CompatRow;
+		/// <summary>Route-encoding row inside the settings block.</summary>
+		public readonly GLHBoxContainer EncodingRow;
+
+		private readonly GLVBoxContainer variantBlock;
+		private readonly GLHBoxContainer descriptionContent;
+		private readonly GLAspectRatioContainer descriptionImageSlot;
+		private readonly GLAspectRatioContainer mapImageSlot;
 		private readonly List<GLTabButton> tabButtons = new List<GLTabButton>();
 		private int detailTab;
+		private Vector2? imageTextureSize;
 
 		/// <summary>Detail tab buttons created by <see cref="SetTabs"/>.</summary>
 		public GLTabButton[] TabButtons => tabButtons.ToArray();
 		/// <summary>0 = description, 1 = map, 2 = gradient, 3 = settings.</summary>
 		public int DetailTab {
 			get => detailTab;
-			set => detailTab = value;
+			set
+			{
+				if (detailTab == value) return;
+				detailTab = value;
+				SyncTabState();
+				QueueSort();
+			}
 		}
 		/// <summary>True when the scenario/variant block is shown (description tab with variants).</summary>
 		public bool ShowVariant => detailTab == 0 && VariantDropdown.Items.Count > 1;
 		/// <summary>Pixel size of the current detail image, used to letterbox-fit it; null when none.</summary>
-		public Vector2? ImageTextureSize { get; set; }
+		public Vector2? ImageTextureSize
+		{
+			get => imageTextureSize;
+			set
+			{
+				imageTextureSize = value;
+				float ratio = value.HasValue && value.Value.X > 0 && value.Value.Y > 0 ? (float)(value.Value.X / value.Value.Y) : 0f;
+				descriptionImageSlot.Ratio = ratio;
+				mapImageSlot.Ratio = ratio;
+				QueueSort();
+			}
+		}
 
 		public EventHandler<int> DetailTabChanged;
 		public EventHandler ExportClicked;
@@ -59,188 +87,175 @@ namespace LibRender2.Primitives
 
 		public GLRouteDetailsPanel(BaseRenderer renderer) : base(renderer)
 		{
-			IsVisible = true;
+			Spacing = 6f;
+			DrawBackground = true;
 			SetThemeBackground(() => GLTheme.CardBackground);
+			HoverColor = new OpenBveApi.Colors.Color128(0f, 0f, 0f, 0f);
 
 			TabRow = GLUI.Row(renderer, 4f);
-			Children.Add(TabRow);
+			TabRow.CustomMinimumSize = new Vector2(0.0, 24.0);
+			TabRow.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			AddChild(TabRow);
+
+			variantBlock = GLUI.Column(renderer, 4f);
+			variantBlock.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			AddChild(variantBlock);
 
 			ScenarioLabel = GLUI.Label(renderer, "Scenario (timetable):");
 			ScenarioLabel.TextColor = GLTheme.DimmedText;
-			Children.Add(ScenarioLabel);
+			ScenarioLabel.Size = new Vector2(300, 18);
+			ScenarioLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			variantBlock.AddChild(ScenarioLabel);
 
 			VariantRow = GLUI.Row(renderer, 6f);
 			VariantLabel = GLUI.Label(renderer, string.Empty);
-			VariantRow.Children.Add(VariantLabel);
+			VariantRow.AddChild(VariantLabel);
 			VariantDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			VariantDropdown.Size = new Vector2(180, 24);
 			GLUI.ExpandHorizontal(VariantDropdown);
-			VariantRow.Children.Add(VariantDropdown);
-			Children.Add(VariantRow);
+			VariantRow.AddChild(VariantDropdown);
+			variantBlock.AddChild(VariantRow);
+
+			descriptionContent = GLUI.Row(renderer, 8f);
+			descriptionContent.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			GLUI.ExpandVertical(descriptionContent);
+			AddChild(descriptionContent);
+
+			descriptionImageSlot = new GLAspectRatioContainer(renderer) { Mode = GLAspectMode.Fill, Name = "DescriptionImageSlot" };
+			descriptionImageSlot.SizeFlagsVertical = GLSizeFlags.Fill;
+			descriptionImageSlot.StretchRatio = 45f;
+			GLUI.ExpandHorizontal(descriptionImageSlot, 45f);
+			descriptionContent.AddChild(descriptionImageSlot);
 
 			DetailImage = GLUI.TextureRect(renderer, 200, 140);
-			Children.Add(DetailImage);
+			DetailImage.ExpandMode = GLTextureExpandMode.IgnoreSize;
+			descriptionImageSlot.AddChild(DetailImage);
 
 			Description = GLUI.RichTextLabel(renderer, 200, 100, string.Empty, bbCode: false);
-			Children.Add(Description);
+			Description.SizeFlagsVertical = GLSizeFlags.Fill;
+			GLUI.ExpandHorizontal(Description, 55f);
+			descriptionContent.AddChild(Description);
+
+			mapImageSlot = new GLAspectRatioContainer(renderer) { Mode = GLAspectMode.Fill, Name = "MapImageSlot" };
+			mapImageSlot.CustomMinimumSize = new Vector2(0.0, 140.0);
+			mapImageSlot.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			AddChild(mapImageSlot);
 
 			ExportRow = GLUI.Row(renderer, 6f);
+			ExportRow.CustomMinimumSize = new Vector2(0.0, 26.0);
+			ExportRow.SizeFlagsHorizontal = GLSizeFlags.Fill;
 			GLSpacer exportSpacer = GLUI.Spacer(renderer, 10, 10);
 			GLUI.ExpandHorizontal(exportSpacer);
-			ExportRow.Children.Add(exportSpacer);
+			ExportRow.AddChild(exportSpacer);
 			ExportButton = GLUI.Button(renderer, "Export", (s, e) => ExportClicked?.Invoke(this, EventArgs.Empty));
 			ExportButton.Size = new Vector2(90, 26);
-			ExportRow.Children.Add(ExportButton);
-			Children.Add(ExportRow);
+			ExportRow.AddChild(ExportButton);
+			AddChild(ExportRow);
 
-			SettingsPanel = GLUI.Panel(renderer, 200, 100);
-			SettingsPanel.CornerRadius = 0f;
-			SettingsPanel.BackgroundColor = new Color128(0f, 0f, 0f, 0f);
-			Children.Add(SettingsPanel);
+			SettingsPanel = GLUI.Column(renderer, 6f);
+			SettingsPanel.Name = "SettingsPanel";
+			SettingsPanel.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			GLUI.ExpandVertical(SettingsPanel);
+			AddChild(SettingsPanel);
 
 			GLHBoxContainer compatRow = GLUI.Row(renderer, 6f);
 			CompatLabel = GLUI.Label(renderer, string.Empty);
-			compatRow.Children.Add(CompatLabel);
+			compatRow.AddChild(CompatLabel);
 			CompatDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			CompatDropdown.Size = new Vector2(180, 24);
 			GLUI.ExpandHorizontal(CompatDropdown);
-			compatRow.Children.Add(CompatDropdown);
-			SettingsPanel.Children.Add(compatRow);
+			compatRow.AddChild(CompatDropdown);
+			SettingsPanel.AddChild(compatRow);
 			CompatRow = compatRow;
 
 			GLHBoxContainer encodingRow = GLUI.Row(renderer, 6f);
 			EncodingLabel = GLUI.Label(renderer, string.Empty);
-			encodingRow.Children.Add(EncodingLabel);
+			encodingRow.AddChild(EncodingLabel);
 			EncodingDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			EncodingDropdown.Size = new Vector2(180, 24);
 			GLUI.ExpandHorizontal(EncodingDropdown);
-			encodingRow.Children.Add(EncodingDropdown);
-			SettingsPanel.Children.Add(encodingRow);
+			encodingRow.AddChild(EncodingDropdown);
+			SettingsPanel.AddChild(encodingRow);
 			EncodingRow = encodingRow;
 
 			EncodingButtons = GLUI.Row(renderer, 6f);
 			EncodingLatin1Button = MakeEncodingButton("Latin-1", 1252);
 			EncodingBig5Button = MakeEncodingButton("Big5", 950);
 			EncodingShiftJisButton = MakeEncodingButton("Shift_JIS", 932);
-			SettingsPanel.Children.Add(EncodingButtons);
+			SettingsPanel.AddChild(EncodingButtons);
 
 			EncodingPreview = GLUI.Label(renderer, string.Empty);
-			SettingsPanel.Children.Add(EncodingPreview);
-		}
+			EncodingPreview.Size = new Vector2(300, 28);
+			EncodingPreview.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			SettingsPanel.AddChild(EncodingPreview);
 
-		/// <summary>Compatibility-signals row inside the settings block.</summary>
-		public readonly GLHBoxContainer CompatRow;
-		/// <summary>Route-encoding row inside the settings block.</summary>
-		public readonly GLHBoxContainer EncodingRow;
+			SyncTabState();
+		}
 
 		private GLButton MakeEncodingButton(string text, int codepage)
 		{
 			GLButton button = GLUI.Button(Renderer, text, (s, e) => EncodingShortcutClicked?.Invoke(this, codepage));
 			button.Size = new Vector2(110, 24);
 			button.TruncateText = true;
-			EncodingButtons.Children.Add(button);
+			EncodingButtons.AddChild(button);
 			return button;
 		}
 
 		/// <summary>Creates the detail tab buttons for the given labels.</summary>
 		public void SetTabs(string[] labels)
 		{
-			TabRow.Children.Clear();
+			for (int i = TabRow.Children.Count - 1; i >= 0; i--) TabRow.RemoveChild(TabRow.Children[i]);
 			tabButtons.Clear();
 			labels = labels ?? Array.Empty<string>();
 			for (int i = 0; i < labels.Length; i++) {
 				int index = i;
 				GLTabButton button = GLUI.TabButton(Renderer, labels[i], (s, e) => {
-					detailTab = index;
+					DetailTab = index;
 					DetailTabChanged?.Invoke(this, index);
 				});
 				button.Size = new Vector2(80, 24);
 				GLUI.ExpandHorizontal(button);
 				button.MinSize = new Vector2(0, 24);
 				button.StretchRatio = Math.Max(1f, (float)Renderer.Fonts.NormalFont.MeasureString(labels[i]).X);
-				TabRow.Children.Add(button);
+				TabRow.AddChild(button);
 				tabButtons.Add(button);
+			}
+			SyncTabState();
+		}
+
+		/// <summary>
+		/// Applies tab state: block visibility and which slot owns the preview image.
+		/// This is state, not rect layout - the VBox/HBox/Aspect containers assign all rects.
+		/// Runs from the DetailTab setter and once per sort so variant count changes show up.
+		/// </summary>
+		private void SyncTabState()
+		{
+			bool variantVisible = ShowVariant;
+			variantBlock.IsVisible = variantVisible;
+			descriptionContent.IsVisible = detailTab == 0;
+			mapImageSlot.IsVisible = detailTab == 1 || detailTab == 2;
+			ExportRow.IsVisible = detailTab == 1 || detailTab == 2;
+			SettingsPanel.IsVisible = detailTab == 3;
+
+			if (detailTab == 0)
+			{
+				if (!ReferenceEquals(DetailImage.Parent, descriptionImageSlot)) descriptionImageSlot.AddChild(DetailImage);
+			}
+			else if (detailTab == 1 || detailTab == 2)
+			{
+				if (!ReferenceEquals(DetailImage.Parent, mapImageSlot)) mapImageSlot.AddChild(DetailImage);
+				double height = variantVisible ? 104.0 : 140.0;
+				if (System.Math.Abs(mapImageSlot.CustomMinimumSize.Y - height) > 0.01)
+				{
+					mapImageSlot.CustomMinimumSize = new Vector2(0.0, height);
+				}
 			}
 		}
 
 		public override void PerformLayout()
 		{
-			// Fill the host details panel this component was placed into.
-			if (Parent != null) {
-				Location = Parent.Location;
-				Size = Parent.Size;
-			}
-			float x = (float)Location.X;
-			float y = (float)Location.Y;
-			float w = (float)Size.X;
-			float h = (float)Size.Y;
-			bool variantVisible = ShowVariant;
-
-			TabRow.Location = new Vector2(x, y);
-			TabRow.Size = new Vector2(w, 24);
-
-			float cy = y + 30;
-			ScenarioLabel.IsVisible = variantVisible;
-			VariantRow.IsVisible = variantVisible;
-			if (variantVisible) {
-				ScenarioLabel.Location = new Vector2(x, cy);
-				ScenarioLabel.Size = new Vector2(w, 18);
-				cy += 22;
-				VariantRow.Location = new Vector2(x, cy);
-				VariantRow.Size = new Vector2(w, 24);
-				cy += 30;
-			}
-			DetailImage.IsVisible = detailTab != 3;
-			Description.IsVisible = detailTab == 0;
-			if (detailTab == 0) {
-				// Horizontal split: fitted preview image on the left,
-				// description text on the right (same as the train panel).
-				float availH = Math.Max(0f, y + h - cy);
-				float imageWidth = w * 0.45f;
-				DetailImage.Location = new Vector2(x, cy);
-				DetailImage.Size = new Vector2(imageWidth, availH);
-				FitImage(DetailImage, imageWidth, availH, x, cy);
-				Description.Location = new Vector2(x + imageWidth + 8f, cy);
-				Description.Size = new Vector2(Math.Max(0f, w - imageWidth - 8f), availH);
-				cy += availH + 6;
-			} else if (detailTab != 3) {
-				float imageHeight = variantVisible ? 104 : 140;
-				DetailImage.Location = new Vector2(x, cy);
-				DetailImage.Size = new Vector2(w, imageHeight);
-				FitImage(DetailImage, w, imageHeight, x, cy);
-				cy += imageHeight + 6;
-			}
-			ExportRow.IsVisible = detailTab == 1 || detailTab == 2;
-			if (ExportRow.IsVisible) {
-				ExportRow.Location = new Vector2(x, cy);
-				ExportRow.Size = new Vector2(w, 26);
-			}
-			SettingsPanel.IsVisible = detailTab == 3;
-			if (SettingsPanel.IsVisible) {
-				SettingsPanel.Location = new Vector2(x, cy);
-				SettingsPanel.Size = new Vector2(w, Math.Max(0f, y + h - cy));
-				CompatRow.Location = new Vector2(x, cy);
-				CompatRow.Size = new Vector2(w, 24);
-				EncodingRow.Location = new Vector2(x, cy + 30);
-				EncodingRow.Size = new Vector2(w, 24);
-				EncodingButtons.Location = new Vector2(x, cy + 60);
-				EncodingButtons.Size = new Vector2(w, 24);
-				EncodingPreview.Location = new Vector2(x, cy + 90);
-				EncodingPreview.Size = new Vector2(w, 28);
-			}
+			SyncTabState();
 			base.PerformLayout();
-		}
-
-		private void FitImage(GLTextureRect rect, float availW, float availH, float x, float y)
-		{
-			if (rect.Texture == null || !ImageTextureSize.HasValue) return;
-			Vector2 texSize = ImageTextureSize.Value;
-			if (availW <= 0 || availH <= 0 || texSize.X <= 0 || texSize.Y <= 0) return;
-			double scale = Math.Min(availW / texSize.X, availH / texSize.Y);
-			double fitW = texSize.X * scale;
-			double fitH = texSize.Y * scale;
-			rect.Location = new Vector2(x + (availW - fitW) / 2.0, y + (availH - fitH) / 2.0);
-			rect.Size = new Vector2(fitW, fitH);
 		}
 	}
 }
