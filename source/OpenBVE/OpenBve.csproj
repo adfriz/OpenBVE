@@ -305,10 +305,10 @@
     <Compile Include="UserInterface\formImage.Designer.cs">
       <DependentUpon>formImage.cs</DependentUpon>
     </Compile>
-    <Compile Include="UserInterface\formMain.Controls.cs">
+    <Compile Include="UserInterface\formMain.GLControlsPage.cs">
       <DependentUpon>formMain.cs</DependentUpon>
-      <SubType>Form</SubType>
     </Compile>
+    <Compile Include="UserInterface\GLJoystickView.cs" />
     <Compile Include="UserInterface\formMain.GLSidebar.cs">
       <DependentUpon>formMain.cs</DependentUpon>
     </Compile>
@@ -329,9 +329,8 @@
       <DependentUpon>formMain.cs</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="UserInterface\formMain.Review.cs">
+    <Compile Include="UserInterface\formMain.GLReviewPage.cs">
       <DependentUpon>formMain.cs</DependentUpon>
-      <SubType>Form</SubType>
     </Compile>
     <Compile Include="Game\ObjectManager\AnimatedObjects\FunctionScripts.cs" />
     <Compile Include="Game\Game.cs" />

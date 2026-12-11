@@ -24,6 +24,28 @@ namespace LibRender2.Primitives
 		private int scroll;
 		private int selected = -1;
 
+		/// <summary>Raised when <see cref="SelectedIndex"/> changes.</summary>
+		public EventHandler SelectionChanged;
+
+		/// <summary>Selected row index, or -1 for none. Setting it scrolls the row into view.</summary>
+		public int SelectedIndex
+		{
+			get => selected;
+			set
+			{
+				int v = System.Math.Max(-1, System.Math.Min(rows.Count - 1, value));
+				if (v == selected) return;
+				selected = v;
+				if (v >= 0)
+				{
+					if (v < scroll) scroll = v;
+					if (v >= scroll + VisibleRows) scroll = v - VisibleRows + 1;
+					ClampScroll();
+				}
+				SelectionChanged?.Invoke(this, EventArgs.Empty);
+			}
+		}
+
 		public IList<string[]> Rows => rows;
 
 		public override bool HandlesMouseWheel => true;
@@ -134,7 +156,7 @@ namespace LibRender2.Primitives
 			if (!IsVisible || !Enabled) return;
 			FocusedControl = this;
 			int index = IndexAt(y);
-			if (index >= 0) selected = index;
+			if (index >= 0) SelectedIndex = index;
 		}
 
 		public override void MouseWheel(int delta)
@@ -147,12 +169,30 @@ namespace LibRender2.Primitives
 		{
 			switch (key)
 			{
-				case Key.Up: scroll--; break;
-				case Key.Down: scroll++; break;
-				case Key.PageUp: scroll -= VisibleRows; break;
-				case Key.PageDown: scroll += VisibleRows; break;
-				case Key.Home: scroll = 0; break;
-				case Key.End: scroll = rows.Count; break;
+				case Key.Up:
+					if (rows.Count > 0) SelectedIndex = System.Math.Max(0, (selected < 0 ? 0 : selected) - 1);
+					else scroll--;
+					break;
+				case Key.Down:
+					if (rows.Count > 0) SelectedIndex = selected < 0 ? 0 : System.Math.Min(rows.Count - 1, selected + 1);
+					else scroll++;
+					break;
+				case Key.PageUp:
+					if (rows.Count > 0) SelectedIndex = System.Math.Max(0, (selected < 0 ? 0 : selected) - VisibleRows);
+					else scroll -= VisibleRows;
+					break;
+				case Key.PageDown:
+					if (rows.Count > 0) SelectedIndex = selected < 0 ? 0 : System.Math.Min(rows.Count - 1, selected + VisibleRows);
+					else scroll += VisibleRows;
+					break;
+				case Key.Home:
+					if (rows.Count > 0) SelectedIndex = 0;
+					else scroll = 0;
+					break;
+				case Key.End:
+					if (rows.Count > 0) SelectedIndex = rows.Count - 1;
+					else scroll = rows.Count;
+					break;
 				default: return;
 			}
 			ClampScroll();

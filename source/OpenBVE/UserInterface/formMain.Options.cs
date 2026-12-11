@@ -206,9 +206,11 @@ namespace OpenBve {
 		// options
 		// =======
 
-		// joysticks enabled
+		// joysticks enabled (now gates the GLUI controls page joystick visualisation)
 		private void checkboxJoysticksUsed_CheckedChanged(object sender, EventArgs e) {
-			groupboxJoysticks.Enabled = checkboxJoysticksUsed.Checked;
+			if (glJoystickView != null) {
+				glJoystickView.SectionEnabled = checkboxJoysticksUsed.Checked;
+			}
 		}
 
 		

@@ -606,6 +606,18 @@ namespace LibRender2.Primitives
 			return new GLStartFooter(renderer) { Size = new Vector2(width, 34) };
 		}
 
+		/// <summary>Composed review page: conditions, score rating/log and black-box export.</summary>
+		public static GLReviewPanel ReviewPanel(BaseRenderer renderer, float width, float height)
+		{
+			return new GLReviewPanel(renderer) { Size = new Vector2(width, height) };
+		}
+
+		/// <summary>Composed customize-controls page: table, editor and joystick view slot.</summary>
+		public static GLControlsPanel ControlsPanel(BaseRenderer renderer, float width, float height)
+		{
+			return new GLControlsPanel(renderer) { Size = new Vector2(width, height) };
+		}
+
 		/// <summary>Plain texture rectangle (for example a preview image).</summary>
 		public static GLTextureRect TextureRect(BaseRenderer renderer, float width, float height)
 		{

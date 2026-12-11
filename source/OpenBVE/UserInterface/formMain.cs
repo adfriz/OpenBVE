@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -32,6 +32,8 @@ namespace OpenBve {
 			toolTip = new ToolTip(components);
 			Load += GlSidebarOnLoad;
 			Load += GlStartPageOnLoad;
+			Load += GlReviewPageOnLoad;
+			Load += GlControlsPageOnLoad;
 		}
 
 		public sealed override string Text
@@ -203,66 +205,12 @@ namespace OpenBve {
 				}
 				Array.Sort(EncodingDescriptions, EncodingCodepages, 1, Info.Length);
 			}
-			// review last game
+			// review last game (values are populated by the GLUI review page)
+			if (Game.LogRouteName.Length == 0 | Game.LogTrainName.Length == 0)
 			{
-				if (Game.LogRouteName.Length == 0 | Game.LogTrainName.Length == 0)
-				{
-					radiobuttonReview.Enabled = false;
-				}
-				else {
-					double ratio = Game.CurrentScore.Maximum == 0 ? 0.0 : Game.CurrentScore.CurrentValue / (double)Game.CurrentScore.Maximum;
-					if (ratio < 0.0) ratio = 0.0;
-					if (ratio > 1.0) ratio = 1.0;
-					int index = (int)Math.Floor(ratio * Translations.RatingsCount);
-					if (index >= Translations.RatingsCount) index = Translations.RatingsCount - 1;
-					labelReviewRouteValue.Text = Game.LogRouteName;
-					labelReviewTrainValue.Text = Game.LogTrainName;
-					labelReviewDateValue.Text = Game.LogDateTime.ToString("yyyy-MM-dd", Culture);
-					labelReviewTimeValue.Text = Game.LogDateTime.ToString("HH:mm:ss", Culture);
-					switch (Interface.CurrentOptions.PreviousGameMode)
-					{
-						case GameMode.Arcade: labelRatingModeValue.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"mode","arcade"}); break;
-						case GameMode.Normal: labelRatingModeValue.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"mode","normal"}); break;
-						case GameMode.Expert: labelRatingModeValue.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"mode","expert"}); break;
-						default: labelRatingModeValue.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"mode","unknown"}); break;
-					}
-					if (Game.CurrentScore.Maximum == 0)
-					{
-						labelRatingColor.BackColor = Color.Gray;
-						labelRatingDescription.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"rating","unknown"});
-					}
-					else {
-						Color[] Colors = { Color.PaleVioletRed, Color.IndianRed, Color.Peru, Color.Goldenrod, Color.DarkKhaki, Color.YellowGreen, Color.MediumSeaGreen, Color.MediumAquamarine, Color.SkyBlue, Color.CornflowerBlue };
-						if (index >= 0 & index < Colors.Length)
-						{
-							labelRatingColor.BackColor = Colors[index];
-						}
-						else {
-							labelRatingColor.BackColor = Color.Gray;
-						}
-						labelRatingDescription.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"rating", index.ToString(Culture)});
-					}
-					labelRatingAchievedValue.Text = Game.CurrentScore.CurrentValue.ToString(Culture);
-					labelRatingMaximumValue.Text = Game.CurrentScore.Maximum.ToString(Culture);
-					labelRatingRatioValue.Text = (100.0 * ratio).ToString("0.00", Culture) + @"%";
-				}
+				radiobuttonReview.Enabled = false;
 			}
-			comboboxBlackBoxFormat.Items.Clear();
-			comboboxBlackBoxFormat.Items.AddRange(new object[] { "", "" });
-			comboboxBlackBoxFormat.SelectedIndex = 1;
-			if (Game.BlackBoxEntries.Count == 0)
-			{
-				labelBlackBox.Enabled = false;
-				labelBlackBoxFormat.Enabled = false;
-				comboboxBlackBoxFormat.Enabled = false;
-				buttonBlackBoxExport.Enabled = false;
-			}
-			// controls
-			listviewControls.SmallImageList = new ImageList { TransparentColor = Color.White };
-			if (KeyboardIcon != null) listviewControls.SmallImageList.Images.Add("keyboard", KeyboardIcon);
-			if (MouseIcon != null) listviewControls.SmallImageList.Images.Add("mouse", MouseIcon);
-			if (JoystickIcon != null) listviewControls.SmallImageList.Images.Add("joystick", JoystickIcon);
-			if (GamepadIcon != null) listviewControls.SmallImageList.Images.Add("gamepad", GamepadIcon);
+			// controls (list + editor are populated by the GLUI controls page)
 			// options
 			if (Interface.CurrentOptions.FullscreenMode)
 			{
@@ -454,8 +402,8 @@ namespace OpenBve {
 			checkboxCameraExteriorTransition.Checked = Interface.CurrentOptions.CameraExteriorTransition;
 			updownCameraTransitionSpeed.Value = (decimal)Interface.CurrentOptions.CameraTransitionSpeed;
 			ListInputDevicePlugins();
-			// lists
-			ShowScoreLog(checkboxScorePenalties.Checked);
+			// lists (score log is populated by the GLUI review page)
+			if (glReviewReady) PopulateGLReviewPage();
 			// result
 			Result.Start = false;
 
@@ -849,112 +797,8 @@ namespace OpenBve {
 			}
 			checkBoxInputDeviceEnable.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","input_device_plugin_switch"});
 			buttonInputDeviceConfig.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","input_device_plugin_config"});
-			/*
-			 * Localisation for strings in the game review pane
-			 */
-			labelReviewTitle.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","title"});
-			labelConditions.Text = @" " + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","conditions"});
-			groupboxReviewRoute.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","conditions_route"});
-			labelReviewRouteCaption.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","conditions_route_file"});
-			groupboxReviewTrain.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","conditions_train"});
-			labelReviewTrainCaption.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","conditions_train_folder"});
-			groupboxReviewDateTime.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","conditions_datetime"});
-			labelReviewDateCaption.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","conditions_datetime_date"});
-			labelReviewTimeCaption.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","conditions_datetime_time"});
-			labelScore.Text = @" " + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","score"});
-			groupboxRating.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","score_rating"});
-			labelRatingModeCaption.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","score_rating_mode"});
-			switch (Interface.CurrentOptions.PreviousGameMode)
-			{
-				case GameMode.Arcade: labelRatingModeValue.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"mode","arcade"}); break;
-				case GameMode.Normal: labelRatingModeValue.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"mode","normal"}); break;
-				case GameMode.Expert: labelRatingModeValue.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"mode","expert"}); break;
-				default: labelRatingModeValue.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"mode","unknown"}); break;
-			}
-			{
-				double ratio = Game.CurrentScore.Maximum == 0 ? 0.0 : (double)Game.CurrentScore.CurrentValue / Game.CurrentScore.Maximum;
-				if (ratio < 0.0) ratio = 0.0;
-				if (ratio > 1.0) ratio = 1.0;
-				int index = (int)Math.Floor(ratio * Translations.RatingsCount);
-				if (index >= Translations.RatingsCount) index = Translations.RatingsCount - 1;
-				labelRatingDescription.Text = Game.CurrentScore.Maximum == 0 ? Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"rating","unknown"}) : Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"rating",index.ToString(System.Globalization.CultureInfo.InvariantCulture)});
-			}
-			labelRatingAchievedCaption.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","score_rating_achieved"});
-			labelRatingMaximumCaption.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","score_rating_maximum"});
-			labelRatingRatioCaption.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","score_rating_ratio"});
-			groupboxScore.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","score_log"});
-			listviewScore.Columns[0].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","score_log_list_time"});
-			listviewScore.Columns[1].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","score_log_list_position"});
-			listviewScore.Columns[2].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","score_log_list_value"});
-			listviewScore.Columns[3].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","score_log_list_cumulative"});
-			listviewScore.Columns[4].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","score_log_list_reason"});
-			ShowScoreLog(checkboxScorePenalties.Checked);
-			checkboxScorePenalties.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","score_log_penalties"});
-			buttonScoreExport.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","score_log_export"});
-			labelBlackBox.Text = @" " + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","blackbox"});
-			labelBlackBoxFormat.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","blackbox_format"});
-			comboboxBlackBoxFormat.Items[0] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","blackbox_format_csv"});
-			comboboxBlackBoxFormat.Items[1] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","blackbox_format_text"});
-			buttonBlackBoxExport.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"review","blackbox_export"});
-			/*
-			 * Localisation for strings related to controls (Keyboard etc.)
-			 */
-			for (int i = 0; i < listviewControls.SelectedItems.Count; i++)
-			{
-				listviewControls.SelectedItems[i].Selected = false;
-			}
-			labelControlsTitle.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","title"});
-			listviewControls.Columns[0].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","list_command"});
-			listviewControls.Columns[1].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","list_type"});
-			listviewControls.Columns[2].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","list_description"});
-			listviewControls.Columns[3].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","list_assignment"});
-			listviewControls.Columns[4].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","list_option"});
-			buttonControlAdd.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","add"});
-			buttonControlRemove.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","remove"});
-			buttonControlsImport.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","import"});
-			buttonControlsExport.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","export"});
-			buttonControlReset.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","reset"});
-			buttonControlUp.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","up"});
-			buttonControlDown.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","down"});
-			groupboxControl.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","selection"});
-			labelCommand.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","selection_command"});
-			labelCommandOption.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","selection_command_option"});
-			radiobuttonKeyboard.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","selection_keyboard"});
-			labelKeyboardKey.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","selection_keyboard_key"});
-			labelKeyboardModifier.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","selection_keyboard_modifiers"});
-			//Load text for SHIFT modifier
-			checkboxKeyboardShift.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","selection_keyboard_modifiers_shift"});
-			//Shift CTRL
-			checkboxKeyboardCtrl.Location = new Point(checkboxKeyboardShift.Location.X + (checkboxKeyboardShift.Text.Length + 5) * 5, checkboxKeyboardCtrl.Location.Y);
-			//Load text for CTRL modifier
-			checkboxKeyboardCtrl.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","selection_keyboard_modifiers_ctrl"});
-			//Shift ALT to suit
-			checkboxKeyboardAlt.Location = new Point(checkboxKeyboardCtrl.Location.X + (checkboxKeyboardCtrl.Text.Length + 5) * 5, checkboxKeyboardAlt.Location.Y);
-			
-			checkboxKeyboardAlt.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","selection_keyboard_modifiers_alt"});
-			radiobuttonJoystick.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","selection_joystick"});
-			labelJoystickAssignmentCaption.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","selection_joystick_assignment"});
-			textboxJoystickGrab.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","selection_keyboard_assignment_grab"});
-			groupboxJoysticks.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls","attached"});
-			{
-				listviewControls.Items.Clear();
-				comboboxCommand.DataSource = new BindingSource(Translations.CommandInfos, null);
-				comboboxCommand.DisplayMember = "Value";
-				comboboxCommand.ValueMember = "Key";
-
-				comboboxKeyboardKey.DataSource = new BindingSource(Translations.TranslatedKeys, null);
-				comboboxKeyboardKey.DisplayMember = "Value";
-				comboboxKeyboardKey.ValueMember = "Key";
-				
-				ListViewItem[] listItems = new ListViewItem[Interface.CurrentControls.Length];
-				for (int i = 0; i < Interface.CurrentControls.Length; i++)
-				{
-					listItems[i] = new ListViewItem(new[] { "", "", "", "", "" });
-					UpdateControlListElement(listItems[i], i, false);
-				}
-				listviewControls.Items.AddRange(listItems);
-				listviewControls.AutoResizeColumns(ColumnHeaderAutoResizeStyle.ColumnContent);
-			}
+			// Review-pane localisation now lives in the GLUI review page (PopulateGLReviewPage).
+			// Controls-page localisation now lives in the GLUI controls page (PopulateGLControlsPage).
 			/*
 			 * Localisation for strings in package management display
 			 * 
@@ -1496,19 +1340,6 @@ namespace OpenBve {
 				// Ignored
 			}
 
-			try
-			{
-				int width = Math.Min((panelReview.Width - 32) / 3, 360);
-				groupboxReviewRoute.Width = width;
-				groupboxReviewTrain.Left = groupboxReviewRoute.Left + width + 8;
-				groupboxReviewTrain.Width = width;
-				groupboxReviewDateTime.Left = groupboxReviewTrain.Left + width + 8;
-				groupboxReviewDateTime.Width = width;
-			}
-			catch
-			{
-				// Ignored
-			}
 		}
 
 		// shown
@@ -1520,11 +1351,11 @@ namespace OpenBve {
 			}
 			else if (radiobuttonReview.Checked)
 			{
-				listviewScore.Focus();
+				glReviewControl?.Focus();
 			}
 			else if (radiobuttonControls.Checked)
 			{
-				listviewControls.Focus();
+				glControlsControl?.Focus();
 			}
 			else if (radiobuttonOptions.Checked)
 			{
@@ -1565,7 +1396,6 @@ namespace OpenBve {
 			panelControls.Visible = false;
 			panelOptions.Visible = false;
 			panelPackages.Visible = false;
-			pictureboxJoysticks.Visible = false;
 			UpdatePanelColor();
 			//Update the route/ train displays in case a package has been installed
 			if (glStartReady) PopulateGLStartPage();
@@ -1584,11 +1414,9 @@ namespace OpenBve {
 			panelControls.Visible = false;
 			panelOptions.Visible = false;
 			panelPackages.Visible = false;
-			pictureboxJoysticks.Visible = false;
 			UpdatePanelColor();
-
-			//HACK: Column Header won't appear in Mono without resizing it...
-			listviewScore.AutoResizeColumns(ColumnHeaderAutoResizeStyle.None);
+			if (glReviewReady) PopulateGLReviewPage();
+			glReviewControl?.Focus();
 		}
 		private void radiobuttonControls_CheckedChanged(object sender, EventArgs e)
 		{
@@ -1603,10 +1431,9 @@ namespace OpenBve {
 			panelReview.Visible = false;
 			panelOptions.Visible = false;
 			panelPackages.Visible = false;
-			pictureboxJoysticks.Visible = true;
 			UpdatePanelColor();
-			//HACK: Column Header in list view won't appear in Mono without resizing it...
-			listviewControls.AutoResizeColumns(ColumnHeaderAutoResizeStyle.None);
+			if (glControlsReady) PopulateGLControlsPage();
+			glControlsControl?.Focus();
 		}
 		private void radiobuttonOptions_CheckedChanged(object sender, EventArgs e)
 		{
@@ -1621,7 +1448,6 @@ namespace OpenBve {
 			panelReview.Visible = false;
 			panelControls.Visible = false;
 			panelPackages.Visible = false;
-			pictureboxJoysticks.Visible = false;
 			UpdatePanelColor();
 			if (radiobuttonOptions.Checked)
 			{
@@ -1639,7 +1465,6 @@ namespace OpenBve {
 			panelReview.Visible = false;
 			panelControls.Visible = false;
 			panelPackages.Visible = true;
-			pictureboxJoysticks.Visible = false;
 			UpdatePanelColor();
 			//Load packages & rest panel states
 			if (radioButtonPackages.Checked)
@@ -1666,14 +1491,14 @@ namespace OpenBve {
 			}
 
 			if (panelReview.Visible) {
-				panelPanels.BackColor = labelReviewTitle.BackColor;
+				panelPanels.BackColor = panelReview.BackColor;
 				radiobuttonReview.BackColor = Color.White;
 			} else {
 				radiobuttonReview.BackColor = Color.LightGray;
 			}
 
 			if (panelControls.Visible) {
-				panelPanels.BackColor = labelControlsTitle.BackColor;
+				panelPanels.BackColor = panelControls.BackColor;
 				radiobuttonControls.BackColor = Color.White;
 			} else {
 				radiobuttonControls.BackColor = Color.LightGray;
@@ -1746,103 +1571,15 @@ namespace OpenBve {
 
 		// tick
 
-		private JoystickState[] currentJoystickStates;
-
 		private void timerEvents_Tick(object sender, EventArgs e)
 		{
 			Program.Joysticks.RefreshJoysticks();
-			if (currentJoystickStates == null || currentJoystickStates.Length < Program.Joysticks.AttachedJoysticks.Values.Count)
+			PollGLKeyGrab();
+			PollGLJoystickGrab();
+			if (glControlsReady && panelControls.Visible)
 			{
-				currentJoystickStates = new JoystickState[Program.Joysticks.AttachedJoysticks.Values.Count];
-			}	
-			if (radiobuttonJoystick.Checked && textboxJoystickGrab.Focused && Tag == null && listviewControls.SelectedIndices.Count == 1)
-			{
-				int j = listviewControls.SelectedIndices[0];
-
-				for (int k = 0; k < Program.Joysticks.AttachedJoysticks.Count; k++)
-				{
-					Guid guid = Program.Joysticks.AttachedJoysticks.ElementAt(k).Key;
-					Program.Joysticks.AttachedJoysticks[guid].Poll();
-					bool railDriver = Program.Joysticks.AttachedJoysticks[guid] is AbstractRailDriver;
-					int axes = Program.Joysticks.AttachedJoysticks[guid].AxisCount();
-					for (int i = 0; i < axes; i++)
-					{
-						double a = Program.Joysticks.AttachedJoysticks[guid].GetAxis(i);
-						if (a < -0.75)
-						{
-							if (railDriver)
-							{
-								if (i == 4)
-								{
-									//Bail-off lever, starts at negative
-									continue;
-								}
-								Interface.CurrentControls[j].Method = ControlMethod.RailDriver;
-							}
-							Interface.CurrentControls[j].Device = guid;
-							Interface.CurrentControls[j].Component = JoystickComponent.Axis;
-							Interface.CurrentControls[j].Element = i;
-							Interface.CurrentControls[j].Direction = -1;
-							radiobuttonJoystick.Focus();
-							UpdateJoystickDetails();
-							UpdateControlListElement(listviewControls.Items[j], j, true);
-							return;
-						}
-						if (a > 0.75)
-						{
-							if (railDriver)
-							{
-								Interface.CurrentControls[j].Method = ControlMethod.RailDriver;
-							}
-							Interface.CurrentControls[j].Device = guid;
-							Interface.CurrentControls[j].Component = JoystickComponent.Axis;
-							Interface.CurrentControls[j].Element = i;
-							Interface.CurrentControls[j].Direction = 1;
-							radiobuttonJoystick.Focus();
-							UpdateJoystickDetails();
-							UpdateControlListElement(listviewControls.Items[j], j, true);
-							return;
-						}
-					}
-					int buttons = Program.Joysticks.AttachedJoysticks[guid].ButtonCount();
-					for (int i = 0; i < buttons; i++)
-					{
-						if (Program.Joysticks.AttachedJoysticks[guid].GetButton(i) == ButtonState.Pressed)
-						{
-							if (railDriver)
-							{
-								Interface.CurrentControls[j].Method = ControlMethod.RailDriver;
-							}
-							Interface.CurrentControls[j].Device = guid;
-							Interface.CurrentControls[j].Component = JoystickComponent.Button;
-							Interface.CurrentControls[j].Element = i;
-							Interface.CurrentControls[j].Direction = 1;
-							radiobuttonJoystick.Focus();
-							UpdateJoystickDetails();
-							UpdateControlListElement(listviewControls.Items[j], j, true);
-							return;
-						}
-					}
-					int hats = Program.Joysticks.AttachedJoysticks[guid].HatCount();
-					for (int i = 0; i < hats; i++)
-					{
-						JoystickHatState hat = Program.Joysticks.AttachedJoysticks[guid].GetHat(i);
-						if (hat.Position != HatPosition.Centered)
-						{
-							Interface.CurrentControls[j].Device = guid;
-							Interface.CurrentControls[j].Component = JoystickComponent.Hat;
-							Interface.CurrentControls[j].Element = i;
-							Interface.CurrentControls[j].Direction = (int)hat.Position;
-							radiobuttonJoystick.Focus();
-							UpdateJoystickDetails();
-							UpdateControlListElement(listviewControls.Items[j], j, true);
-							return;
-						}
-					}
-				}
+				glControlsControl.Invalidate();
 			}
-			pictureboxJoysticks.Invalidate();
-
 		}
 		
 		// =========

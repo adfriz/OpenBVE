@@ -181,6 +181,8 @@
     <Compile Include="GLUI\GLRouteDetailsPanel.cs" />
     <Compile Include="GLUI\GLTrainDetailsPanel.cs" />
     <Compile Include="GLUI\GLStartFooter.cs" />
+    <Compile Include="GLUI\GLReviewPanel.cs" />
+    <Compile Include="GLUI\GLControlsPanel.cs" />
     <Compile Include="GLUI\GLEditableComboBox.cs" />
     <Compile Include="GLUI\GLDirectoryBrowser.cs" />
     <Compile Include="GLUI\GLTextField.cs" />
