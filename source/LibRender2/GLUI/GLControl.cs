@@ -333,11 +333,17 @@ namespace LibRender2.Primitives
                 /// <summary>Clears the layout-dirty flag; called by PerformLayout implementations after sorting.</summary>
                 protected void ClearLayoutDirty() => layoutDirty = false;
 
-                /// <summary>Recomputes the cached minimum size and notifies ancestors, like Godot's update_minimum_size(). Call after changing anything GetMinimumSize() depends on (text, items, children).</summary>
+                /// <summary>Recomputes the cached minimum size and notifies ancestors, like Godot's update_minimum_size(). Call after changing anything GetMinimumSize() depends on (text, items, children). Fires MinimumSizeChanged on this control and every ancestor, mirroring Godot's propagation up the container chain.</summary>
                 public void UpdateMinimumSize()
                 {
                         MarkLayoutDirty();
                         MinimumSizeChanged?.Invoke(this, EventArgs.Empty);
+                        GLControl ancestor = Parent;
+                        while (ancestor != null)
+                        {
+                                ancestor.MinimumSizeChanged?.Invoke(ancestor, EventArgs.Empty);
+                                ancestor = ancestor.Parent;
+                        }
                 }
 
                 /// <summary>Sets the size to the combined minimum size, like Godot's reset_size().</summary>
@@ -476,6 +482,8 @@ namespace LibRender2.Primitives
                                 if (isVisible == value) return;
                                 isVisible = value;
                                 if (!value && mouseInside) SetMouseInside(false);
+                                // Godot: a hidden control cannot hold focus.
+                                if (!value && HasFocus) ReleaseFocus();
                                 MarkLayoutDirty();
                                 VisibilityChanged?.Invoke(this, EventArgs.Empty);
                         }
@@ -495,10 +503,20 @@ namespace LibRender2.Primitives
                 public static GLControl FocusedControl;
                 /// <summary>The root container used by static focus navigation helpers.</summary>
                 public static GLContainer FocusRoot;
-                /// <summary>Moves focus to the next control in <see cref="FocusRoot"/>.</summary>
-                public static GLControl FocusNext() => FocusRoot == null ? null : FocusRoot.MoveFocusNext();
-                /// <summary>Moves focus to the previous control in <see cref="FocusRoot"/>.</summary>
-                public static GLControl FocusPrevious() => FocusRoot == null ? null : FocusRoot.MoveFocusPrevious();
+                /// <summary>Moves focus to the next control (honoring the focused control's focus_next path, else the order in <see cref="FocusRoot"/>).</summary>
+                public static GLControl FocusNext()
+                {
+                        GLControl next = FocusedControl != null ? FocusedControl.FindNextValidFocus() : (FocusRoot != null ? FocusRoot.FindNextFocus(null) : null);
+                        if (next != null) next.GrabFocus();
+                        return next;
+                }
+                /// <summary>Moves focus to the previous control (honoring focus_previous, else the order in <see cref="FocusRoot"/>).</summary>
+                public static GLControl FocusPrevious()
+                {
+                        GLControl previous = FocusedControl != null ? FocusedControl.FindPrevValidFocus() : (FocusRoot != null ? FocusRoot.FindPreviousFocus(null) : null);
+                        if (previous != null) previous.GrabFocus();
+                        return previous;
+                }
                 /// <summary>Godot-style node name, useful for lookup and diagnostics.</summary>
                 public string Name;
                 /// <summary>The container which owns this control in the UI tree.</summary>
@@ -578,8 +596,8 @@ namespace LibRender2.Primitives
                         FocusExited?.Invoke(this, EventArgs.Empty);
                 }
 
-                /// <summary>Updates hover-enter state and fires MouseEntered/MouseExited on transitions.</summary>
-                private void SetMouseInside(bool inside)
+                /// <summary>Updates hover-enter state and fires MouseEntered/MouseExited on transitions. Internal so container routing can maintain it for children whose MouseMove overrides don't call base.</summary>
+                internal void SetMouseInside(bool inside)
                 {
                         if (mouseInside == inside) return;
                         mouseInside = inside;
@@ -618,8 +636,164 @@ namespace LibRender2.Primitives
                         return "/" + string.Join("/", parts);
                 }
 
-                /// <summary>Whether the control is currently enabled for mouse and keyboard interaction</summary>
-                public bool Enabled = true;
+                private bool enabled = true;
+
+                /// <summary>Whether the control is currently enabled for mouse and keyboard interaction. Disabling the focused control releases focus (Godot behaviour).</summary>
+                public bool Enabled
+                {
+                        get => enabled;
+                        set
+                        {
+                                if (enabled == value) return;
+                                enabled = value;
+                                if (!value && HasFocus) ReleaseFocus();
+                        }
+                }
+
+                /// <summary>Godot focus_next: node path of the control Tab moves focus to (empty = automatic order).</summary>
+                public string FocusNextPath = string.Empty;
+                /// <summary>Godot focus_previous: node path of the control Shift+Tab moves focus to (empty = automatic order).</summary>
+                public string FocusPreviousPath = string.Empty;
+                /// <summary>Godot focus_neighbor_left: explicit focus target to the left (empty = geometric nearest).</summary>
+                public string FocusNeighborLeft = string.Empty;
+                /// <summary>Godot focus_neighbor_top.</summary>
+                public string FocusNeighborTop = string.Empty;
+                /// <summary>Godot focus_neighbor_right.</summary>
+                public string FocusNeighborRight = string.Empty;
+                /// <summary>Godot focus_neighbor_bottom.</summary>
+                public string FocusNeighborBottom = string.Empty;
+
+                /// <summary>Sets an explicit focus neighbor path (Godot set_focus_neighbor()).</summary>
+                public void SetFocusNeighbor(GLSide side, string path)
+                {
+                        switch (side)
+                        {
+                                case GLSide.Top: FocusNeighborTop = path ?? string.Empty; break;
+                                case GLSide.Right: FocusNeighborRight = path ?? string.Empty; break;
+                                case GLSide.Bottom: FocusNeighborBottom = path ?? string.Empty; break;
+                                default: FocusNeighborLeft = path ?? string.Empty; break;
+                        }
+                }
+
+                /// <summary>Gets the explicit focus neighbor path for a side (Godot get_focus_neighbor()).</summary>
+                public string GetFocusNeighbor(GLSide side)
+                {
+                        switch (side)
+                        {
+                                case GLSide.Top: return FocusNeighborTop;
+                                case GLSide.Bottom: return FocusNeighborBottom;
+                                case GLSide.Right: return FocusNeighborRight;
+                                default: return FocusNeighborLeft;
+                        }
+                }
+
+                /// <summary>
+                /// Resolves a Godot-style node path from this control: ".", "..", child names,
+                /// and absolute paths starting with "/" (from <see cref="Root"/>, first segment
+                /// may be the root's own name). Returns null when any segment fails.
+                /// </summary>
+                public GLControl GetNode(string path)
+                {
+                        if (string.IsNullOrEmpty(path)) return this;
+                        bool absolute = path[0] == '/';
+                        GLControl current = absolute ? Root : this;
+                        string[] segments = path.Split(new[] {'/'}, StringSplitOptions.RemoveEmptyEntries);
+                        for (int i = 0; i < segments.Length; i++)
+                        {
+                                string segment = segments[i];
+                                if (segment == ".") continue;
+                                if (segment == "..")
+                                {
+                                        current = current.Parent;
+                                        if (current == null) return null;
+                                        continue;
+                                }
+                                if (absolute && i == 0 && segment == current.Name) continue;
+                                GLContainer container = current as GLContainer;
+                                if (container == null) return null;
+                                current = container.FindChild(segment, false);
+                                if (current == null) return null;
+                        }
+                        return current;
+                }
+
+                /// <summary>Resolves a node path and casts it (Godot get_node with a typed return).</summary>
+                public T GetNode<T>(string path) where T : GLControl => GetNode(path) as T;
+
+                private GLContainer FocusSearchRoot()
+                {
+                        if (FocusRoot != null) return FocusRoot;
+                        return Root as GLContainer;
+                }
+
+                /// <summary>Next valid focus target (Godot find_next_valid_focus()): the explicit focus_next path when set and valid, else the automatic order in the focus root.</summary>
+                public GLControl FindNextValidFocus()
+                {
+                        if (!string.IsNullOrEmpty(FocusNextPath))
+                        {
+                                GLControl target = GetNode(FocusNextPath);
+                                if (target != null && target.CanFocus) return target;
+                        }
+                        GLContainer root = FocusSearchRoot();
+                        return root != null ? root.FindNextFocus(this) : null;
+                }
+
+                /// <summary>Previous valid focus target (Godot find_prev_valid_focus()).</summary>
+                public GLControl FindPrevValidFocus()
+                {
+                        if (!string.IsNullOrEmpty(FocusPreviousPath))
+                        {
+                                GLControl target = GetNode(FocusPreviousPath);
+                                if (target != null && target.CanFocus) return target;
+                        }
+                        GLContainer root = FocusSearchRoot();
+                        return root != null ? root.FindPreviousFocus(this) : null;
+                }
+
+                /// <summary>
+                /// Focus target in a direction (Godot find_valid_focus_neighbor()): the explicit
+                /// neighbor path when set and valid, else the nearest focusable control whose
+                /// centre lies in that direction (perpendicular distance weighted x4).
+                /// </summary>
+                public GLControl FindValidFocusNeighbor(GLSide side)
+                {
+                        string explicitPath = GetFocusNeighbor(side);
+                        if (!string.IsNullOrEmpty(explicitPath))
+                        {
+                                GLControl target = GetNode(explicitPath);
+                                if (target != null && target.CanFocus) return target;
+                        }
+                        GLContainer root = FocusSearchRoot();
+                        if (root == null) return null;
+                        double centerX = Location.X + Size.X * 0.5;
+                        double centerY = Location.Y + Size.Y * 0.5;
+                        GLControl best = null;
+                        double bestScore = double.MaxValue;
+                        List<GLControl> focusable = root.FocusableControls();
+                        for (int i = 0; i < focusable.Count; i++)
+                        {
+                                GLControl candidate = focusable[i];
+                                if (ReferenceEquals(candidate, this)) continue;
+                                double dx = (candidate.Location.X + candidate.Size.X * 0.5) - centerX;
+                                double dy = (candidate.Location.Y + candidate.Size.Y * 0.5) - centerY;
+                                double primary, perpendicular;
+                                switch (side)
+                                {
+                                        case GLSide.Right: primary = dx; perpendicular = System.Math.Abs(dy); break;
+                                        case GLSide.Bottom: primary = dy; perpendicular = System.Math.Abs(dx); break;
+                                        case GLSide.Top: primary = -dy; perpendicular = System.Math.Abs(dx); break;
+                                        default: primary = -dx; perpendicular = System.Math.Abs(dy); break;
+                                }
+                                if (primary <= 0.0) continue;
+                                double score = primary + perpendicular * 4.0;
+                                if (score < bestScore)
+                                {
+                                        bestScore = score;
+                                        best = candidate;
+                                }
+                        }
+                        return best;
+                }
 
                 /// <summary>Whether the control currently holds keyboard focus (drawn as a highlight ring)</summary>
                 public bool KeyboardFocused = false;

@@ -85,10 +85,22 @@ namespace LibRender2.Primitives
                         return this;
                 }
 
-                /// <summary>Removes a child from this container.</summary>
+                /// <summary>Removes a child from this container. If the focused control was inside the removed subtree, focus is released (Godot behaviour).</summary>
                 public bool Remove(GLControl child)
                 {
                         if (child == null || !Children.Remove(child)) return false;
+                        GLControl focused = GLControl.FocusedControl;
+                        if (focused != null)
+                        {
+                                for (GLControl current = focused; current != null; current = current.Parent)
+                                {
+                                        if (ReferenceEquals(current, child))
+                                        {
+                                                focused.ReleaseFocus();
+                                                break;
+                                        }
+                                }
+                        }
                         if (ReferenceEquals(child.Parent, this)) child.Parent = null;
                         QueueSort();
                         return true;
@@ -324,7 +336,13 @@ namespace LibRender2.Primitives
                         if (!IsVisible || !Enabled) return;
                         LastPointerX = x;
                         LastPointerY = y;
-                        if (MouseFilter != GLMouseFilter.Ignore) CurrentlySelected = true;
+                        if (MouseFilter != GLMouseFilter.Ignore)
+                        {
+                                CurrentlySelected = true;
+                                // Maintain hover-enter state for this container and routed
+                                // children (their MouseMove overrides may not call base).
+                                SetMouseInside(HitTest(x, y));
+                        }
                         // An open popup owns the pointer: it is the only control under the cursor
                         // that may hover, and everything it covers is cleared. Without this the
                         // control behind the list highlighted while the cursor was on an item.
@@ -357,6 +375,7 @@ namespace LibRender2.Primitives
                                 // A control being dragged (e.g. a slider) keeps receiving moves even if the pointer leaves it
                                 if (child.HitTest(x, y) || child.IsPressed || child.IsPointerCaptured)
                                 {
+                                        child.SetMouseInside(child.HitTest(x, y));
                                         child.MouseMove(x, y);
                                 }
                                 else

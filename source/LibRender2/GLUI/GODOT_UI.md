@@ -36,19 +36,21 @@ References (Godot 4 stable docs):
 | `get_combined_minimum_size()` | `GetCombinedMinimumSize()` = max(custom, intrinsic) |
 | `get_combined_maximum_size()` | `GetCombinedMaximumSize()` |
 | `get_bound_minimum_size()` | `GetBoundMinimumSize()` (combined min clamped by combined max) |
-| `update_minimum_size()` | `UpdateMinimumSize()` (marks ancestors dirty + `MinimumSizeChanged`) |
+| `update_minimum_size()` | `UpdateMinimumSize()` (marks ancestors dirty; fires `MinimumSizeChanged` on self and every ancestor) |
 | `reset_size()` | `ResetSize()` |
 | `size_flags_horizontal/vertical` bitfield | `SizeFlagsHorizontal/Vertical : GLSizeFlags` (`Fill=1, Expand=2, ShrinkCenter=4, ShrinkEnd=8, ExpandFill=3`, `ShrinkBegin=0`) |
 | `size_flags_stretch_ratio` | `StretchRatio` / `SizeFlagsStretchRatio` |
 | `visible` | `Visible` / `IsVisible` (property; fires `VisibilityChanged`, re-sorts parent) |
 | signals `resized`, `minimum_size_changed`, `maximum_size_changed`, `size_flags_changed`, `mouse_entered/exited`, `focus_entered/exited` | same-named `EventHandler` fields |
-| `grab_focus()` / `release_focus()` / `has_focus` | `GrabFocus()/ReleaseFocus()/HasFocus` (fires focus signals, syncs `KeyboardFocused`) |
+| `grab_focus()` / `release_focus()` / `has_focus` | `GrabFocus()/ReleaseFocus()/HasFocus` (fires focus signals, syncs `KeyboardFocused`); hiding, disabling or removing the focused control releases focus |
+| `focus_next/focus_previous` paths | `FocusNextPath/FocusPreviousPath` (honoured by `FocusNext()/FocusPrevious()` and `FindNextValidFocus()/FindPrevValidFocus()`) |
+| `focus_neighbor_left/top/right/bottom`, `find_valid_focus_neighbor()` | `FocusNeighborLeft/Top/Right/Bottom`, `SetFocusNeighbor/GetFocusNeighbor`, `FindValidFocusNeighbor(side)` (explicit path, else geometric nearest) |
 | `mouse_filter` Stop/Pass/Ignore | `MouseFilter : GLMouseFilter` (same semantics) |
 | `add_theme_color_override(name, color)` + remove/has | `AddThemeColorOverride/RemoveThemeColorOverride/HasThemeColorOverride` (backed by `GLStyle`, resolved up the ancestor chain like a Godot theme) |
 | `queue_sort()` / `NOTIFICATION_SORT_CHILDREN` | `GLContainer.QueueSort()` marks the subtree layout-dirty; sorts run in `PerformLayout` |
 | `fit_child_in_rect()` | `FitChildInRect()` (custom container sorts) |
 | `add_child/remove_child/get_child/get_children/get_child_count/move_child` | `AddChild/RemoveChild/GetChild/GetChildren/GetChildCount/MoveChild` (+ reparenting `Add`, `HasChild`, `FindChild`, `GLUI.GetNode(path)`) |
-| `get_node()` paths | `GetPath()`, `GLUI.GetNode(root, "A/B/C")` |
+| `get_node()` paths | `GLControl.GetNode(path)` (+ typed generic and the `GLUI.GetNode` extension): child names, `.`, `..`, and absolute `/Root/...` paths |
 
 Rects are **absolute layout coordinates** (the host window space), where
 Godot's `position` is parent-relative. Anchor math is identical (fractions
@@ -124,13 +126,17 @@ remain as the effective-minimum accessors containers measure with.
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 52 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 68 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
 alignment, box/margin/center/grid/flow/panel minimum sizes and sorts,
 aspect-ratio fitting, event firing + dirty propagation, reparenting,
-`MoveChild`, and `SetAnchor/SetOffset` semantics — all passing.
+`MoveChild`, `SetAnchor/SetOffset` semantics, node-path resolution
+(`.`, `..`, absolute), focus neighbors (geometric + explicit paths,
+`focus_next` honoured), focus loss on hide/disable/remove,
+`minimum_size_changed` ancestor propagation, and container
+mouse-entered/exited routing — all passing.
 
 ## Deviations: resolved
 
