@@ -791,8 +791,8 @@ namespace LibRender2.Primitives
                         }
                         GLContainer root = FocusSearchRoot();
                         if (root == null) return null;
-                        double centerX = Location.X + Size.X * 0.5;
-                        double centerY = Location.Y + Size.Y * 0.5;
+                        double centerX = GlobalLocation.X + Size.X * 0.5;
+                        double centerY = GlobalLocation.Y + Size.Y * 0.5;
                         GLControl best = null;
                         double bestScore = double.MaxValue;
                         List<GLControl> focusable = root.FocusableControls();
@@ -800,8 +800,8 @@ namespace LibRender2.Primitives
                         {
                                 GLControl candidate = focusable[i];
                                 if (ReferenceEquals(candidate, this)) continue;
-                                double dx = (candidate.Location.X + candidate.Size.X * 0.5) - centerX;
-                                double dy = (candidate.Location.Y + candidate.Size.Y * 0.5) - centerY;
+                                double dx = (candidate.GlobalLocation.X + candidate.Size.X * 0.5) - centerX;
+                                double dy = (candidate.GlobalLocation.Y + candidate.Size.Y * 0.5) - centerY;
                                 double primary, perpendicular;
                                 switch (side)
                                 {
@@ -1360,11 +1360,11 @@ namespace LibRender2.Primitives
 
                 }
 
-                /// <summary>Tests whether a given screen point lies within this control's interactive bounds</summary>
+                /// <summary>Tests whether a given screen point lies within this control's interactive bounds (input coordinates are global, so the test runs against GlobalLocation — identical to Location until the storage flip).</summary>
                 public virtual bool HitTest(int x, int y)
                 {
                         return IsVisible && Enabled && MouseFilter != GLMouseFilter.Ignore &&
-                               x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
+                               x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y;
                 }
 
                 /// <summary>Clears transient hover (CurrentlySelected) state from this control</summary>

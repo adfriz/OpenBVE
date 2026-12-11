@@ -254,10 +254,10 @@ namespace LibRender2.Primitives
                                 if (Children[i].ClipToParent && ClipChildren)
                                 {
                                         // Skip drawing children which lie entirely outside this container's bounds
-                                        if (Children[i].Location.X + Children[i].Size.X < Location.X ||
-                                            Children[i].Location.X > Location.X + Size.X ||
-                                            Children[i].Location.Y + Children[i].Size.Y < Location.Y ||
-                                            Children[i].Location.Y > Location.Y + Size.Y)
+                                        if (Children[i].GlobalLocation.X + Children[i].Size.X < GlobalLocation.X ||
+                                            Children[i].GlobalLocation.X > GlobalLocation.X + Size.X ||
+                                            Children[i].GlobalLocation.Y + Children[i].Size.Y < GlobalLocation.Y ||
+                                            Children[i].GlobalLocation.Y > GlobalLocation.Y + Size.Y)
                                         {
                                                 continue;
                                         }
@@ -273,7 +273,7 @@ namespace LibRender2.Primitives
                         for (int i = 0; i < Children.Count; i++)
                         {
                                 if (!Children[i].IsVisible) continue;
-                                if (Children[i].UseAnchors || Children[i].HasSyncedOffsets) Children[i].ApplyAnchors(Location, Size);
+                                if (Children[i].UseAnchors || Children[i].HasSyncedOffsets) Children[i].ApplyAnchors(GlobalLocation, Size);
                                 Children[i].PerformLayout();
                         }
                         ClearLayoutDirty();
@@ -284,7 +284,7 @@ namespace LibRender2.Primitives
                 {
                         if (!IsVisible || !Enabled || MouseFilter == GLMouseFilter.Ignore) return false;
                         if (MouseFilter == GLMouseFilter.Stop &&
-                            x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y) return true;
+                            x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y) return true;
                         for (int i = 0; i < Children.Count; i++)
                         {
                                 if (Children[i].HitTest(x, y)) return true;

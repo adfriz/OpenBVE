@@ -96,8 +96,8 @@ namespace LibRender2.Primitives
                         set => SelectTab(value);
                 }
 
-                private float HeaderY => (float)(Location.Y + (ShowBackButton ? BackRowHeight + BackGap : 0f));
-                private Vector2 ContentLocation => new Vector2(Location.X, HeaderY + TabHeaderHeight);
+                private float HeaderY => (float)(GlobalLocation.Y + (ShowBackButton ? BackRowHeight + BackGap : 0f));
+                private Vector2 ContentLocation => new Vector2(GlobalLocation.X, HeaderY + TabHeaderHeight);
                 private Vector2 ContentSize => new Vector2(Size.X, Size.Y - TabHeaderHeight - (ShowBackButton ? BackRowHeight + BackGap : 0f));
 
                 /// <summary>Measures each tab title for content-sized (Blender-style) header layout</summary>
@@ -132,7 +132,7 @@ namespace LibRender2.Primitives
                 private int TabAtX(float x)
                 {
                         float[] widths = GetTabWidths();
-                        float cx = (float)Location.X;
+                        float cx = (float)GlobalLocation.X;
                         for (int i = 0; i < widths.Length; i++)
                         {
                                 if (x >= cx && x <= cx + widths[i]) return i;
@@ -145,19 +145,19 @@ namespace LibRender2.Primitives
                 private void DrawBackRow()
                 {
                         float hitW = BackHitWidth();
-                        Vector2 backLoc = new Vector2(Location.X, Location.Y);
+                        Vector2 backLoc = new Vector2(GlobalLocation.X, GlobalLocation.Y);
                         if (hoveredBack)
                         {
                                 Renderer.Rectangle.DrawRounded(null, backLoc, new Vector2(hitW, BackRowHeight), 6f, HoverTabColor);
                         }
                         var icon = Renderer.SidebarCollapseTexture;
-                        float iconY = (float)(Location.Y + (BackRowHeight - 16) / 2);
+                        float iconY = (float)(GlobalLocation.Y + (BackRowHeight - 16) / 2);
                         if (icon != null)
                         {
                                 Renderer.Rectangle.Draw(icon, new Vector2(backLoc.X + 12, iconY), new Vector2(16.0, 16.0), Color128.White);
                         }
                         Vector2 textSize = Renderer.Fonts.NormalFont.MeasureString("Back");
-                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, "Back", new Vector2(backLoc.X + 12 + 16 + 8, (float)(Location.Y + (BackRowHeight - textSize.Y) / 2f)), TextAlignment.TopLeft, Color128.White);
+                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, "Back", new Vector2(backLoc.X + 12 + 16 + 8, (float)(GlobalLocation.Y + (BackRowHeight - textSize.Y) / 2f)), TextAlignment.TopLeft, Color128.White);
                 }
 
                 /// <summary>Width of the clickable back row content (chevron + label + padding)</summary>
@@ -201,7 +201,7 @@ namespace LibRender2.Primitives
                         if (ShowTabHeader)
                         {
                                 float[] tabWidths = GetTabWidths();
-                                float tabX = (float)Location.X;
+                                float tabX = (float)GlobalLocation.X;
                                 for (int i = 0; i < TabTitles.Count; i++)
                                 {
                                         Vector2 headerLoc = new Vector2(tabX, HeaderY);
@@ -255,11 +255,11 @@ namespace LibRender2.Primitives
 
                         hoveredTab = -1;
                         hoveredBack = false;
-                        if (ShowBackButton && x >= Location.X && x <= Location.X + BackHitWidth() && y >= Location.Y && y <= Location.Y + BackRowHeight)
+                        if (ShowBackButton && x >= GlobalLocation.X && x <= GlobalLocation.X + BackHitWidth() && y >= GlobalLocation.Y && y <= GlobalLocation.Y + BackRowHeight)
                         {
                                 hoveredBack = true;
                         }
-                        else if (ShowTabHeader && x >= Location.X && x <= Location.X + Size.X && y >= HeaderY && y <= HeaderY + TabHeaderHeight)
+                        else if (ShowTabHeader && x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= HeaderY && y <= HeaderY + TabHeaderHeight)
                         {
                                 hoveredTab = TabAtX(x);
                         }
@@ -271,12 +271,12 @@ namespace LibRender2.Primitives
                 {
                         if (!IsVisible || TabTitles.Count == 0) return;
 
-                        if (ShowBackButton && x >= Location.X && x <= Location.X + BackHitWidth() && y >= Location.Y && y <= Location.Y + BackRowHeight)
+                        if (ShowBackButton && x >= GlobalLocation.X && x <= GlobalLocation.X + BackHitWidth() && y >= GlobalLocation.Y && y <= GlobalLocation.Y + BackRowHeight)
                         {
                                 BackClicked?.Invoke(this, EventArgs.Empty);
                                 return;
                         }
-                        if (ShowTabHeader && x >= Location.X && x <= Location.X + Size.X && y >= HeaderY && y <= HeaderY + TabHeaderHeight)
+                        if (ShowTabHeader && x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= HeaderY && y <= HeaderY + TabHeaderHeight)
                         {
                                 int clickedTab = TabAtX(x);
                                 if (clickedTab >= 0 && clickedTab < TabTitles.Count)

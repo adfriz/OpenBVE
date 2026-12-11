@@ -285,23 +285,23 @@ namespace LibRender2.Primitives
 			double maxX = System.Math.Max(0.0, Renderer.Screen.Width - Size.X);
 			double maxY = System.Math.Max(0.0, Renderer.Screen.Height - Size.Y);
 			Location = new Vector2(
-				(float)OpenTK.MathHelper.Clamp(Location.X, 0.0, maxX),
-				(float)OpenTK.MathHelper.Clamp(Location.Y, 0.0, maxY));
+				(float)OpenTK.MathHelper.Clamp(GlobalLocation.X, 0.0, maxX),
+				(float)OpenTK.MathHelper.Clamp(GlobalLocation.Y, 0.0, maxY));
 		}
 
 		private bool IsOnTitleBar(int x, int y)
 		{
-			return x >= Location.X && x <= Location.X + Size.X &&
-			       y >= Location.Y && y <= Location.Y + TitleHeight;
+			return x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X &&
+			       y >= GlobalLocation.Y && y <= GlobalLocation.Y + TitleHeight;
 		}
 
 		private ResizeEdge HitTestEdges(int x, int y)
 		{
 			if (!Resizable || !IsVisible || maximized || minimized) return ResizeEdge.None;
-			double left = Location.X;
-			double top = Location.Y;
-			double right = Location.X + Size.X;
-			double bottom = Location.Y + Size.Y;
+			double left = GlobalLocation.X;
+			double top = GlobalLocation.Y;
+			double right = GlobalLocation.X + Size.X;
+			double bottom = GlobalLocation.Y + Size.Y;
 			// Godot-style: only a narrow strip just inside each edge is a resize handle.
 			// Anything outside the window (plus that strip) is never a resize handle.
 			if (x < left - ResizeZone || x > right + ResizeZone ||
@@ -402,37 +402,37 @@ namespace LibRender2.Primitives
 				// window. UVs are top-left origin to match the rectangle shader, and the
 				// capture is flipped vertically in GLBackdropBlur.Capture.
 				Vector2 screen = new Vector2(Renderer.Screen.Width, Renderer.Screen.Height);
-				Vector2 offset = new Vector2(Location.X / screen.X, Location.Y / screen.Y);
+				Vector2 offset = new Vector2(GlobalLocation.X / screen.X, GlobalLocation.Y / screen.Y);
 				Vector2 scale = new Vector2(Size.X / screen.X, Size.Y / screen.Y);
-				Renderer.Rectangle.DrawRaw(GLBackdropBlur.TextureName, Location, Size, radius, Color128.White, offset, scale);
-				Renderer.Rectangle.Draw(null, Location, Size, GLTheme.FrostTint);
+				Renderer.Rectangle.DrawRaw(GLBackdropBlur.TextureName, GlobalLocation, Size, radius, Color128.White, offset, scale);
+				Renderer.Rectangle.Draw(null, GlobalLocation, Size, GLTheme.FrostTint);
 				panel.A *= 1f - GLTheme.BackdropBlur;
 			}
 			if (ShadowStrength > 0f)
 			{
-				Renderer.Rectangle.DrawShadow(Location, Size, radius, GLTheme.ShadowColor,
+				Renderer.Rectangle.DrawShadow(GlobalLocation, Size, radius, GLTheme.ShadowColor,
 					GLTheme.ShadowOffsetX, GLTheme.ShadowOffsetY, GLTheme.ShadowBlur, GLTheme.ShadowAlpha * ShadowStrength);
 			}
-			Renderer.Rectangle.DrawStyled(null, Location, Size, radius, panel, GLTheme.PanelGradient,
+			Renderer.Rectangle.DrawStyled(null, GlobalLocation, Size, radius, panel, GLTheme.PanelGradient,
 				new Vector2(0f, GLTheme.GradientStrength), GLTheme.ControlBorder, GLTheme.PanelBorderWidth);
-			Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + TitleHeight - 1f), new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, GlobalLocation.Y + TitleHeight - 1f), new Vector2(Size.X, 1f), GLTheme.ControlBorder);
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Title,
-				new Vector2(Location.X + Margin, Location.Y + 2f), TextAlignment.TopLeft, GLTheme.Accent);
+				new Vector2(GlobalLocation.X + Margin, GlobalLocation.Y + 2f), TextAlignment.TopLeft, GLTheme.Accent);
 			if (hoveredEdges != ResizeEdge.None)
 			{
 				Color128 highlight = new Color128(GLTheme.Accent.R, GLTheme.Accent.G, GLTheme.Accent.B, 0.55f);
-				if ((hoveredEdges & ResizeEdge.Left) != 0) Renderer.Rectangle.Draw(null, Location, new Vector2(3f, Size.Y), highlight);
-				if ((hoveredEdges & ResizeEdge.Right) != 0) Renderer.Rectangle.Draw(null, new Vector2(Location.X + Size.X - 3f, Location.Y), new Vector2(3f, Size.Y), highlight);
-				if ((hoveredEdges & ResizeEdge.Top) != 0) Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 3f), highlight);
-				if ((hoveredEdges & ResizeEdge.Bottom) != 0) Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + Size.Y - 3f), new Vector2(Size.X, 3f), highlight);
+				if ((hoveredEdges & ResizeEdge.Left) != 0) Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(3f, Size.Y), highlight);
+				if ((hoveredEdges & ResizeEdge.Right) != 0) Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X + Size.X - 3f, GlobalLocation.Y), new Vector2(3f, Size.Y), highlight);
+				if ((hoveredEdges & ResizeEdge.Top) != 0) Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 3f), highlight);
+				if ((hoveredEdges & ResizeEdge.Bottom) != 0) Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, GlobalLocation.Y + Size.Y - 3f), new Vector2(Size.X, 3f), highlight);
 			}
 			if (!minimized) DrawContent();
 			base.Draw();
 			DrawFocusRing();
 			if (Resizable)
 			{
-				float gx = (float)(Location.X + Size.X - GripSize);
-				float gy = (float)(Location.Y + Size.Y - GripSize);
+				float gx = (float)(GlobalLocation.X + Size.X - GripSize);
+				float gy = (float)(GlobalLocation.Y + Size.Y - GripSize);
 				Renderer.Rectangle.Draw(null, new Vector2(gx + 3f, gy + GripSize - 4f), new Vector2(GripSize - 6f, 1f), GLTheme.Accent);
 				Renderer.Rectangle.Draw(null, new Vector2(gx + GripSize - 4f, gy + 3f), new Vector2(1f, GripSize - 6f), GLTheme.Accent);
 			}
@@ -483,18 +483,18 @@ namespace LibRender2.Primitives
 			{
 				drag.Begin(x, y, 0.0);
 				activeEdges = edges;
-				startLeft = Location.X;
-				startTop = Location.Y;
-				startRight = Location.X + Size.X;
-				startBottom = Location.Y + Size.Y;
+				startLeft = GlobalLocation.X;
+				startTop = GlobalLocation.Y;
+				startRight = GlobalLocation.X + Size.X;
+				startBottom = GlobalLocation.Y + Size.Y;
 				UpdateCursor(x, y);
 				return;
 			}
 			if (Movable && IsOnTitleBar(x, y))
 			{
 				drag.Begin(x, y, 0.0);
-				dragOffsetX = x - Location.X;
-				dragOffsetY = y - Location.Y;
+				dragOffsetX = x - GlobalLocation.X;
+				dragOffsetY = y - GlobalLocation.Y;
 				return;
 			}
 			if (minimized) return;

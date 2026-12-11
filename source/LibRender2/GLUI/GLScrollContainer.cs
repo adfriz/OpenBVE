@@ -100,10 +100,12 @@ namespace LibRender2.Primitives
 
                 /// <summary>The top of the scrollable viewport</summary>
                 public double ViewportTop => Location.Y + Padding;
+                /// <summary>Viewport top in global coordinates (for drawing/input; ViewportTop stays container-local for child culling).</summary>
+                public double GlobalViewportTop => GlobalLocation.Y + Padding;
                 /// <summary>The height of the scrollable viewport</summary>
                 public double ViewportHeight => System.Math.Max(0.0, Size.Y - Padding * 2);
                 /// <summary>The X co-ordinate of the scrollbar</summary>
-                private double ScrollbarX => Location.X + Size.X - ScrollbarWidth;
+                private double ScrollbarX => GlobalLocation.X + Size.X - ScrollbarWidth;
                 /// <summary>The height of the scrollbar handle</summary>
                 private double HandleHeight => ContentHeight <= 0 ? ViewportHeight : System.Math.Max(24.0, ViewportHeight * (ViewportHeight / ContentHeight));
 
@@ -154,8 +156,8 @@ namespace LibRender2.Primitives
 			if (wasScissored) GL.GetInteger(GetPName.ScissorBox, previous);
 			try
 			{
-				int x = (int)System.Math.Floor(Location.X);
-				int y = (int)System.Math.Floor(Renderer.Screen.Height - (Location.Y + Padding + ViewportHeight));
+				int x = (int)System.Math.Floor(GlobalLocation.X);
+				int y = (int)System.Math.Floor(Renderer.Screen.Height - (GlobalLocation.Y + Padding + ViewportHeight));
 				int w = (int)System.Math.Ceiling(Size.X);
 				int h = (int)System.Math.Ceiling(ViewportHeight);
 				if (wasScissored)
@@ -189,7 +191,7 @@ namespace LibRender2.Primitives
                                 GLControl child = Children[i];
                                 if (child == null || !child.IsVisible) continue;
                                 Renderer.Rectangle.Draw(null,
-                                        new Vector2((float)(Location.X + Padding), (float)child.Location.Y),
+                                        new Vector2((float)(GlobalLocation.X + Padding), (float)child.GlobalLocation.Y),
                                         new Vector2(child.Size.X, child.Size.Y), StripeColor);
                         }
                 }
@@ -198,9 +200,9 @@ namespace LibRender2.Primitives
                 {
                         if (MaxScroll <= 0) return;
                         float sx = (float)ScrollbarX;
-                        Renderer.Rectangle.Draw(null, new Vector2(sx, (float)ViewportTop), new Vector2(ScrollbarWidth, (float)ViewportHeight), ScrollbarTrackColor);
+                        Renderer.Rectangle.Draw(null, new Vector2(sx, (float)GlobalViewportTop), new Vector2(ScrollbarWidth, (float)ViewportHeight), ScrollbarTrackColor);
                         float handleHeight = (float)HandleHeight;
-                        float handleY = (float)(ViewportTop + (ScrollOffset / MaxScroll) * (ViewportHeight - HandleHeight));
+                        float handleY = (float)(GlobalViewportTop + (ScrollOffset / MaxScroll) * (ViewportHeight - HandleHeight));
                         Renderer.Rectangle.Draw(null, new Vector2(sx, handleY), new Vector2(ScrollbarWidth, handleHeight), ScrollbarHandleColor);
                 }
 
@@ -251,7 +253,7 @@ namespace LibRender2.Primitives
 
                 private bool IsOnScrollbar(int x, int y)
                 {
-                        return MaxScroll > 0 && x >= ScrollbarX && x <= ScrollbarX + ScrollbarWidth && y >= ViewportTop && y <= ViewportTop + ViewportHeight;
+                        return MaxScroll > 0 && x >= ScrollbarX && x <= ScrollbarX + ScrollbarWidth && y >= GlobalViewportTop && y <= GlobalViewportTop + ViewportHeight;
                 }
 
                 public override void MouseDown(int x, int y)

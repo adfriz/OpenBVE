@@ -206,7 +206,11 @@ rects with identical globals) — all passing.
   Scroll, Split and TabContainer sorts all converted (each sort binds
   parents first via `BindChildren()` so local assignment resolves against
   the right parent; verified by the headless harness under offset parents
-  with global rects unchanged); (3) storage flip:
+  with global rects unchanged); core global-intent reads (hit testing,
+  focus-neighbour centres, plain-sort anchor parent rect, TabContainer
+  header/draw reads, ScrollContainer draw/input viewport math, GLWindow
+  frame/drag reads) pre-converted to `GlobalLocation` — identical today,
+  correct after the flip; (3) storage flip:
   `Location` becomes the local rect, `GlobalLocation` sums the parent
   chain, leaf `Draw()` code switches to `GlobalLocation`, input routing
   converts at the root only. Step (3) is a single mechanical pass that
