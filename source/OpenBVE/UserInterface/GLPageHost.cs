@@ -39,7 +39,7 @@ namespace OpenBve {
 		private static bool sharedReady;
 		private static bool sharedFailed;
 		private static readonly List<GLPageHost> registeredHosts = new List<GLPageHost>();
-		private static GLContainer compositeRoot;
+		private static GLHBoxContainer compositeRoot;
 		private static GLPageHost activeHost;
 		private static GLPageHost sidebarHost;
 		private static GLControl currentPageChild;
@@ -157,6 +157,14 @@ namespace OpenBve {
 			}
 		}
 
+		/// <summary>Sizes the sidebar slot in the composite HBox: fixed width (SidebarWidth at the current DPI scale), full height.</summary>
+		private static void ApplySidebarSizing(GLControl sidebarRootControl, Vector2 scale) {
+			double width = SidebarWidth * scale.X;
+			sidebarRootControl.CustomMinimumSize = new Vector2(width, sidebarRootControl.CustomMinimumSize.Y);
+			sidebarRootControl.CustomMaximumSize = new Vector2(width, sidebarRootControl.CustomMaximumSize.Y);
+			sidebarRootControl.SizeFlagsVertical = GLSizeFlags.Fill;
+		}
+
 		private void SwapCompositeChild() {
 			if (compositeRoot == null) {
 				return;
@@ -166,26 +174,19 @@ namespace OpenBve {
 				return;
 			}
 			if (currentPageChild != null) {
-				compositeRoot.Children.Remove(currentPageChild);
+				compositeRoot.RemoveChild(currentPageChild);
 			}
 			currentPageChild = root;
 			if (root != null) {
-				compositeRoot.Children.Add(root);
+				GLUI.ExpandHorizontal(root);
+				root.MinSize = new Vector2(0.0, 0.0);
+				root.SizeFlagsVertical = GLSizeFlags.Fill;
+				compositeRoot.AddChild(root);
 			}
 			needsRedraw = true;
 		}
 
 		/// <summary>Creates the shared renderer on the window context and builds sidebar + active page.</summary>
-		/// <summary>Plain container used as the window root: children keep the rects the coordinator assigns.</summary>
-		private sealed class CompositeRoot : GLContainer {
-			public CompositeRoot(BaseRenderer renderer) : base(renderer) {
-			}
-
-			public override void Draw() {
-				base.Draw();
-			}
-		}
-
 		internal static void InitializeShared() {
 			if (sharedReady || sharedFailed || window == null) {
 				return;
@@ -208,13 +209,16 @@ namespace OpenBve {
 				}
 				sharedRenderer.Initialize();
 				sharedReady = true;
-				compositeRoot = new CompositeRoot(sharedRenderer);
+				// Composite root is an HBox: fixed-width sidebar slot + expanding page slot
+				// (Godot window-root layout; the coordinator no longer assigns child rects).
+				compositeRoot = new GLHBoxContainer(sharedRenderer) { Spacing = 0f };
 				compositeRoot.IsVisible = true;
 				if (sidebarHost != null) {
 					sidebarHost.EnsureBuilt();
 					GLControl sidebarRootControl = sidebarHost.Root;
 					if (sidebarRootControl != null && !sidebarHost.Failed) {
-						compositeRoot.Children.Add(sidebarRootControl);
+						ApplySidebarSizing(sidebarRootControl, sharedRenderer.ScaleFactor);
+						compositeRoot.AddChild(sidebarRootControl);
 					}
 				}
 				if (activeHost != null) {
@@ -465,16 +469,12 @@ namespace OpenBve {
 					sidebarHost.beforeDraw?.Invoke();
 					GLControl sidebarRootControl = sidebarHost.Root;
 					if (sidebarRootControl != null && sidebarRootControl.IsVisible) {
-						sidebarRootControl.Location = new Vector2(0.0, 0.0);
-						sidebarRootControl.Size = new Vector2(SidebarWidth * scale.X, fullLayout.Y);
+						// Sidebar slot width follows the DPI scale; the HBox assigns the rect.
+						ApplySidebarSizing(sidebarRootControl, scale);
 					}
 				}
 				if (activeHost != null && !ReferenceEquals(activeHost, sidebarHost)) {
 					activeHost.beforeDraw?.Invoke();
-				}
-				if (currentPageChild != null) {
-					currentPageChild.Location = new Vector2(SidebarWidth * scale.X, 0.0);
-					currentPageChild.Size = contentLayout;
 				}
 				compositeRoot.Location = new Vector2(0.0, 0.0);
 				compositeRoot.Size = fullLayout;

@@ -1,7 +1,6 @@
 ﻿using System;
 using LibRender2;
 using LibRender2.Primitives;
-using OpenBveApi.Graphics;
 using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
@@ -11,8 +10,14 @@ namespace OpenBve {
 	/// Modal bug-report panel (GL port of the former formBugReport): problem
 	/// description entry, log viewers and save-to-desktop. File/zip work is
 	/// raised as events; the formMain host owns it.
+	/// Pure container composition: CenterContainer root -> PanelContainer card ->
+	/// Margin -> VBox (title, wrapped description, log rows, expanding description
+	/// box, button row). The root sort only clamps the card size to the window.
 	/// </summary>
-	internal sealed class GLBugReportPanel : GLContainer {
+	internal sealed class GLBugReportPanel : GLCenterContainer {
+		private readonly GLPanelContainer card;
+		private readonly GLLabel titleLabel;
+		private readonly GLLabel descriptionLabel;
 		private readonly GLLabel viewLogLabel;
 		private readonly GLButton viewLogButton;
 		private readonly GLLabel viewCrashLabel;
@@ -31,38 +36,77 @@ namespace OpenBve {
 		/// <summary>Raised when the panel closes.</summary>
 		public EventHandler Closed;
 
-		private readonly BaseRenderer renderer;
-		private string wrappedDescription = string.Empty;
-		private string wrappedForSource;
-		private float wrappedForWidth = -1f;
-		private float descriptionY;
-		private Vector2 panelLocation;
-		private Vector2 panelSize;
 		private bool closedRaised;
+		private readonly BaseRenderer renderer;
 
 		public GLBugReportPanel(BaseRenderer renderer) : base(renderer) {
 			this.renderer = renderer;
 			IsVisible = false;
-			viewLogLabel = new GLLabel(renderer) { Text = BugText("bug_report", "view_log") };
-			viewLogButton = new GLButton(renderer) { Text = BugText("bug_report", "view_log_button") };
-			viewCrashLabel = new GLLabel(renderer) { Text = BugText("bug_report", "view_crash_log") };
-			viewCrashButton = new GLButton(renderer) { Text = BugText("bug_report", "view_log_button") };
-			enterLabel = new GLLabel(renderer) { Text = BugText("bug_report", "enter_description") };
-			descriptionBox = new GLMultilineTextbox(renderer);
-			saveButton = new GLButton(renderer) { Text = BugText("bug_report", "save") };
-			closeButton = new GLButton(renderer) { Text = BugText("packages", "button_cancel") };
+
+			card = new GLPanelContainer(renderer) { Padding = 0f, Name = "Card" };
+			AddChild(card);
+			GLMarginContainer margin = new GLMarginContainer(renderer)
+			{
+				MarginLeft = 16f, MarginTop = 12f, MarginRight = 16f, MarginBottom = 16f, Name = "Margin"
+			};
+			card.AddChild(margin);
+			GLVBoxContainer column = GLUI.Column(renderer, 8f);
+			column.Name = "Column";
+			margin.AddChild(column);
+
+			titleLabel = GLUI.Label(renderer, BugText("bug_report", "title"));
+			titleLabel.TextColor = GLTheme.Accent;
+			column.AddChild(titleLabel);
+
+			descriptionLabel = GLUI.Label(renderer, BugText("bug_report", "description"));
+			descriptionLabel.AutowrapMode = GLTextAutowrapMode.Word;
+			descriptionLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(descriptionLabel);
+
+			viewLogLabel = GLUI.Label(renderer, BugText("bug_report", "view_log"));
+			viewLogButton = new GLButton(renderer) { Text = BugText("bug_report", "view_log_button"), Size = new Vector2(120, 30) };
 			viewLogButton.OnClick += (sender, e) => ViewLogRequested?.Invoke(this, EventArgs.Empty);
+			LogRow(renderer, column, viewLogLabel, viewLogButton);
+
+			viewCrashLabel = GLUI.Label(renderer, BugText("bug_report", "view_crash_log"));
+			viewCrashButton = new GLButton(renderer) { Text = BugText("bug_report", "view_log_button"), Size = new Vector2(120, 30) };
 			viewCrashButton.OnClick += (sender, e) => ViewCrashLogRequested?.Invoke(this, EventArgs.Empty);
-			saveButton.OnClick += (sender, e) => SaveRequested?.Invoke(this, EventArgs.Empty);
+			LogRow(renderer, column, viewCrashLabel, viewCrashButton);
+
+			enterLabel = GLUI.Label(renderer, BugText("bug_report", "enter_description"));
+			enterLabel.Size = new Vector2(400, 24);
+			enterLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(enterLabel);
+
+			descriptionBox = new GLMultilineTextbox(renderer);
+			descriptionBox.CustomMinimumSize = new Vector2(0.0, 80.0);
+			descriptionBox.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			GLUI.ExpandVertical(descriptionBox);
+			column.AddChild(descriptionBox);
+
+			GLHBoxContainer buttonRow = GLUI.Row(renderer, 8f);
+			buttonRow.Name = "ButtonRow";
+			column.AddChild(buttonRow);
+			GLSpacer spacer = GLUI.Spacer(renderer, 1, 1);
+			GLUI.ExpandHorizontal(spacer);
+			buttonRow.AddChild(spacer);
+			closeButton = new GLButton(renderer) { Text = BugText("packages", "button_cancel"), Size = new Vector2(90, 30) };
 			closeButton.OnClick += (sender, e) => ClosePanel();
-			Children.Add(viewLogLabel);
-			Children.Add(viewLogButton);
-			Children.Add(viewCrashLabel);
-			Children.Add(viewCrashButton);
-			Children.Add(enterLabel);
-			Children.Add(descriptionBox);
-			Children.Add(saveButton);
-			Children.Add(closeButton);
+			buttonRow.AddChild(closeButton);
+			saveButton = new GLButton(renderer) { Text = BugText("bug_report", "save"), Size = new Vector2(130, 30) };
+			saveButton.OnClick += (sender, e) => SaveRequested?.Invoke(this, EventArgs.Empty);
+			buttonRow.AddChild(saveButton);
+		}
+
+		private static void LogRow(BaseRenderer renderer, GLVBoxContainer column, GLLabel label, GLButton button)
+		{
+			GLHBoxContainer row = GLUI.Row(renderer, 8f);
+			label.Size = new Vector2(300, 24);
+			label.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			GLUI.ExpandHorizontal(label);
+			row.AddChild(label);
+			row.AddChild(button);
+			column.AddChild(row);
 		}
 
 		private static string BugText(string section, string key) {
@@ -75,6 +119,7 @@ namespace OpenBve {
 		public void Show() {
 			closedRaised = false;
 			IsVisible = true;
+			QueueSort();
 			PerformLayout();
 		}
 
@@ -99,47 +144,19 @@ namespace OpenBve {
 			}
 		}
 
+		/// <summary>Root sort: clamp the card to the legacy modal size, refresh localized texts, then let CenterContainer centre it.</summary>
 		public override void PerformLayout() {
 			if (!IsVisible) return;
+			string description = BugText("bug_report", "description");
+			if (descriptionLabel.Text != description) descriptionLabel.Text = description;
 			double width = System.Math.Min(Size.X - 80.0, 680.0);
 			double height = System.Math.Min(Size.Y - 80.0, 480.0);
 			if (width < 300.0) width = 300.0;
 			if (height < 260.0) height = 260.0;
 			if (Size.X > 40.0 && width > Size.X - 16.0) width = System.Math.Max(220.0, Size.X - 16.0);
 			if (Size.Y > 40.0 && height > Size.Y - 16.0) height = System.Math.Max(200.0, Size.Y - 16.0);
-			panelSize = new Vector2((float)width, (float)height);
-			panelLocation = new Vector2((float)(Location.X + (Size.X - width) / 2.0), (float)(Location.Y + (Size.Y - height) / 2.0));
-
-			float x = (float)(panelLocation.X + 16f);
-			float w = (float)(width - 32.0);
-			float y = (float)(panelLocation.Y + 44f);
-			descriptionY = y;
-			string descSource = BugText("bug_report", "description");
-			if (wrappedForWidth != w || wrappedForSource != descSource) {
-				wrappedDescription = GLTextUtils.Wrap(renderer.Fonts.NormalFont, descSource, w);
-				wrappedForSource = descSource;
-				wrappedForWidth = w;
-			}
-			y += wrappedDescription.Split('\n').Length * (renderer.Fonts.NormalFont.FontSize + 4f) + 10f;
-			viewLogLabel.Location = new Vector2(x, y + 6f);
-			viewLogLabel.Size = new Vector2(w - 130f, 24f);
-			viewLogButton.Location = new Vector2(panelLocation.X + (float)width - 16f - 120f, y);
-			viewLogButton.Size = new Vector2(120f, 30f);
-			y += 40f;
-			viewCrashLabel.Location = new Vector2(x, y + 6f);
-			viewCrashLabel.Size = new Vector2(w - 130f, 24f);
-			viewCrashButton.Location = new Vector2(panelLocation.X + (float)width - 16f - 120f, y);
-			viewCrashButton.Size = new Vector2(120f, 30f);
-			y += 40f;
-			enterLabel.Location = new Vector2(x, y);
-			enterLabel.Size = new Vector2(w, 24f);
-			y += 28f;
-			descriptionBox.Location = new Vector2(x, y);
-			descriptionBox.Size = new Vector2(w, (float)(panelLocation.Y + height - 58.0 - y));
-			saveButton.Location = new Vector2(panelLocation.X + (float)width - 16f - 130f, (float)(panelLocation.Y + height - 46.0));
-			saveButton.Size = new Vector2(130f, 30f);
-			closeButton.Location = new Vector2(panelLocation.X + (float)width - 16f - 228f, (float)(panelLocation.Y + height - 46.0));
-			closeButton.Size = new Vector2(90f, 30f);
+			card.CustomMinimumSize = new Vector2((float)width, (float)height);
+			card.CustomMaximumSize = new Vector2((float)System.Math.Max(220.0, Size.X - 16.0), (float)System.Math.Max(200.0, Size.Y - 16.0));
 			base.PerformLayout();
 		}
 
@@ -147,13 +164,7 @@ namespace OpenBve {
 			if (!IsVisible) return;
 			PerformLayout();
 			renderer.Rectangle.Draw(null, Location, Size, new OpenBveApi.Colors.Color128(0f, 0f, 0f, 0.65f));
-			renderer.Rectangle.DrawRounded(null, panelLocation, panelSize, (float)GLTheme.PanelRadius, GLTheme.PanelBackground);
-			renderer.OpenGlString.Draw(renderer.Fonts.NormalFont, BugText("bug_report", "title"),
-				new Vector2(panelLocation.X + 16f, panelLocation.Y + 14f), TextAlignment.TopLeft, GLTheme.Accent);
-			GLTextUtils.DrawMultiline(renderer.OpenGlString, renderer.Fonts.NormalFont, wrappedDescription,
-				new Vector2(panelLocation.X + 16f, descriptionY), renderer.Fonts.NormalFont.FontSize + 4f, GLTheme.Text);
 			base.Draw();
-			DrawFocusRing();
 		}
 	}
 }
