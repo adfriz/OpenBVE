@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -32,13 +32,14 @@ namespace OpenBve {
 		// save path persists); joystick/keyboard grab polling runs from the
 		// form timer tick. Device icons are dropped (assignment text describes
 		// the method); the joystick visualisation is GLJoystickView.
-		private OpenTK.GLControl glControlsControl;
-		private NewRenderer glControlsRenderer;
+		private GLPageHost glControlsHost;
+		private OpenTK.GLControl glControlsControl => glControlsHost?.Control;
+		private NewRenderer glControlsRenderer => glControlsHost?.Renderer;
 		private GLPanelContainer glControlsRoot;
 		private GLControlsPanel glControlsPanel;
 		private GLJoystickView glJoystickView;
-		private bool glControlsReady;
-		private bool glControlsFailed;
+		private bool glControlsReady => glControlsHost != null && glControlsHost.Ready;
+		private bool glControlsFailed => glControlsHost != null && glControlsHost.Failed;
 		private bool glUpdatingControls;
 		private bool glKeyGrab;
 		private bool glJoystickGrab;
@@ -52,93 +53,13 @@ namespace OpenBve {
 		}
 
 		private void SetupGLControlsPage() {
-			try {
-				glControlsRenderer = new NewRenderer(Program.CurrentHost, Interface.CurrentOptions, Program.FileSystem);
-				glControlsRenderer.Screen.Width = panelControls.Width;
-				glControlsRenderer.Screen.Height = panelControls.Height;
-
-				glControlsControl = new OpenTK.GLControl {
-					Dock = DockStyle.Fill,
-					VSync = false,
-					BackColor = Color.Gray
-				};
-				glControlsControl.Load += GlControlsControlLoad;
-				glControlsControl.Paint += GlControlsControlPaint;
-				int ScaleX(int x) => (int)(x * glControlsRenderer.ScaleFactor.X);
-				int ScaleY(int y) => (int)(y * glControlsRenderer.ScaleFactor.Y);
-				glControlsControl.MouseDown += (s, e) => {
-					if (e.Button == MouseButtons.Left && glControlsReady) {
-						glControlsControl.Focus();
-						glControlsRoot.MouseDown(ScaleX(e.X), ScaleY(e.Y));
-						glControlsControl.Invalidate();
-					}
-				};
-				glControlsControl.MouseMove += (s, e) => {
-					if (glControlsReady) {
-						glControlsRoot.MouseMove(ScaleX(e.X), ScaleY(e.Y));
-						glControlsControl.Invalidate();
-					}
-				};
-				glControlsControl.MouseUp += (s, e) => {
-					if (e.Button == MouseButtons.Left && glControlsReady) {
-						glControlsRoot.MouseUp(ScaleX(e.X), ScaleY(e.Y));
-						glControlsControl.Invalidate();
-					}
-				};
-				glControlsControl.MouseWheel += (s, e) => {
-					if (glControlsReady) {
-						glControlsRoot.MouseWheel(e.Delta / 120);
-						glControlsControl.Invalidate();
-					}
-				};
-				glControlsControl.TabStop = false;
-				glControlsControl.PreviewKeyDown += (s, e) => {
-					if (!glControlsReady) return;
-					if (e.KeyCode == Keys.Tab) {
-						if (e.Shift) glControlsRoot.MoveFocusPrevious();
-						else glControlsRoot.MoveFocusNext();
-						e.IsInputKey = true;
-						glControlsControl.Invalidate();
-					}
-				};
-				glControlsControl.KeyDown += (s, e) => {
-					if (!glControlsReady || e.KeyCode == Keys.Tab) return;
-					OpenTK.Input.Key? key = WinFormsKeyToOpenTK(e.KeyCode);
-					if (key != null) {
-						GLControl.FocusedControl?.KeyDown(key.Value);
-						glControlsControl.Invalidate();
-					}
-				};
-				glControlsControl.Resize += (s, e) => glControlsControl.Invalidate();
-				for (int i = panelControls.Controls.Count - 1; i >= 0; i--) {
-					panelControls.Controls.RemoveAt(i);
-				}
-				panelControls.Controls.Add(glControlsControl);
-				glControlsControl.BringToFront();
-				Closed += GlControlsOnClosed;
-			} catch (Exception ex) {
-				FailGLControlsPage(ex);
-			}
-		}
-
-		private void GlControlsControlLoad(object sender, EventArgs e) {
-			try {
-				glControlsControl.MakeCurrent();
-				if (Program.Renderer.TextureManager == null) {
-					ConstructorInfo ctor = typeof(TextureManager).GetConstructor(
-						BindingFlags.NonPublic | BindingFlags.Instance, null,
-						new[] {typeof(OpenBveApi.Hosts.HostInterface), typeof(BaseRenderer)}, null);
-					Program.Renderer.TextureManager = (TextureManager)ctor.Invoke(new object[] {Program.CurrentHost, Program.Renderer});
-				}
-				EnsureGLPlugins();
-				glControlsRenderer.Initialize();
-				BuildGLControlsPage();
+			glControlsHost = new GLPageHost(panelControls, "controls page",
+				"The OpenGL controls page could not be initialised, so controls cannot be customised.",
+				renderer => {
+					BuildGLControlsPage(renderer);
 				PopulateGLControlsPage();
-				glControlsReady = true;
-				glControlsControl.Invalidate();
-			} catch (Exception ex) {
-				FailGLControlsPage(ex);
-			}
+				}, () => glControlsRoot, ensurePlugins: () => EnsureGLPlugins());
+			glControlsHost.Setup();
 		}
 
 		private Texture GetGLDeviceTexture(Image image) {
@@ -160,8 +81,7 @@ namespace OpenBve {
 			}
 		}
 
-		private void BuildGLControlsPage() {
-			BaseRenderer renderer = glControlsRenderer;
+		private void BuildGLControlsPage(BaseRenderer renderer) {
 
 			glControlsRoot = GLUI.PanelContainer(renderer, panelControls.Width, panelControls.Height, 0f);
 			glControlsRoot.Location = new Vector2(0, 0);
@@ -814,82 +734,6 @@ namespace OpenBve {
 				return t;
 			}
 			return Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_invalid"});
-		}
-
-		private void GlControlsControlPaint(object sender, PaintEventArgs e) {
-			if (!glControlsReady || glControlsFailed) {
-				return;
-			}
-			try {
-				glControlsControl.MakeCurrent();
-				int pw = glControlsControl.ClientSize.Width;
-				int ph = glControlsControl.ClientSize.Height;
-				if (pw <= 0 || ph <= 0) {
-					return;
-				}
-				float scale = (float)glControlsRenderer.ScaleFactor.X;
-				int layoutWidth = (int)(pw * scale);
-				int layoutHeight = (int)(ph * scale);
-				if (glControlsRenderer.Screen.Width != layoutWidth || glControlsRenderer.Screen.Height != layoutHeight) {
-					glControlsRenderer.Screen.Width = layoutWidth;
-					glControlsRenderer.Screen.Height = layoutHeight;
-					glControlsRenderer.Rectangle.Update();
-					glControlsRenderer.OpenGlString.Update();
-				}
-				GL.Viewport(0, 0, pw, ph);
-				Color128 bg = GLTheme.PanelBackground;
-				GL.ClearColor(bg.R, bg.G, bg.B, bg.A);
-				GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
-
-				BaseRenderer renderer = glControlsRenderer;
-				renderer.PushMatrix(MatrixMode.Projection);
-				Matrix4D.CreateOrthographicOffCenter(0.0f, layoutWidth, layoutHeight, 0.0f, -1.0f, 1.0f, out renderer.CurrentProjectionMatrix);
-				renderer.PushMatrix(MatrixMode.Modelview);
-				renderer.CurrentViewMatrix = Matrix4D.Identity;
-
-				glControlsRoot.Size = new Vector2(layoutWidth, layoutHeight);
-				glControlsRoot.Draw();
-
-				renderer.PopMatrix(MatrixMode.Modelview);
-				renderer.PopMatrix(MatrixMode.Projection);
-				glControlsControl.SwapBuffers();
-			} catch (Exception ex) {
-				FailGLControlsPage(ex);
-			}
-		}
-
-		private void FailGLControlsPage(Exception ex) {
-			if (glControlsFailed) {
-				return;
-			}
-			glControlsFailed = true;
-			glControlsReady = false;
-			try {
-				Program.FileSystem.AppendToLogFile("GLUI controls page failed: " + ex);
-			} catch {
-				// ignored
-			}
-			if (glControlsControl != null) {
-				glControlsControl.Visible = false;
-			}
-			try {
-				MessageBox.Show("The OpenGL controls page could not be initialised, so controls cannot be customised.\n\n" + ex.Message,
-					"OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
-			} catch {
-				// ignored
-			}
-		}
-
-		private void GlControlsOnClosed(object sender, EventArgs e) {
-			try {
-				if (glControlsRenderer != null && glControlsControl != null && !glControlsControl.IsDisposed) {
-					glControlsControl.MakeCurrent();
-					glControlsRenderer.VisibilityThreadShouldRun = false;
-					glControlsRenderer.DeInitialize();
-				}
-			} catch {
-				// The GL context may already be gone; nothing useful to do.
-			}
 		}
 	}
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -32,12 +32,13 @@ namespace OpenBve {
 		// no WinForms fallback). Every control writes through to
 		// Interface.CurrentOptions on change (seeded from it at populate), so
 		// the form-closing save path no longer reads option controls.
-		private OpenTK.GLControl glOptionsControl;
-		private NewRenderer glOptionsRenderer;
+		private GLPageHost glOptionsHost;
+		private OpenTK.GLControl glOptionsControl => glOptionsHost?.Control;
+		private NewRenderer glOptionsRenderer => glOptionsHost?.Renderer;
 		private GLPanelContainer glOptionsRoot;
 		private GLOptionsPanel glOptionsPanel;
-		private bool glOptionsReady;
-		private bool glOptionsFailed;
+		private bool glOptionsReady => glOptionsHost != null && glOptionsHost.Ready;
+		private bool glOptionsFailed => glOptionsHost != null && glOptionsHost.Failed;
 		private bool glUpdatingOptions;
 		private ToneMappingLook[] toneMapLookList = new ToneMappingLook[0];
 		private UpscalerQuality[] upscalerQualityList = new UpscalerQuality[0];
@@ -50,94 +51,16 @@ namespace OpenBve {
 		}
 
 		private void SetupGLOptionsPage() {
-			try {
-				glOptionsRenderer = new NewRenderer(Program.CurrentHost, Interface.CurrentOptions, Program.FileSystem);
-				glOptionsRenderer.Screen.Width = panelOptions.Width;
-				glOptionsRenderer.Screen.Height = panelOptions.Height;
-
-				glOptionsControl = new OpenTK.GLControl {
-					Dock = DockStyle.Fill,
-					VSync = false,
-					BackColor = Color.Gray
-				};
-				glOptionsControl.Load += GlOptionsControlLoad;
-				glOptionsControl.Paint += GlOptionsControlPaint;
-				int ScaleX(int x) => (int)(x * glOptionsRenderer.ScaleFactor.X);
-				int ScaleY(int y) => (int)(y * glOptionsRenderer.ScaleFactor.Y);
-				glOptionsControl.MouseDown += (s, e) => {
-					if (e.Button == MouseButtons.Left && glOptionsReady) {
-						glOptionsControl.Focus();
-						glOptionsRoot.MouseDown(ScaleX(e.X), ScaleY(e.Y));
-						glOptionsControl.Invalidate();
-					}
-				};
-				glOptionsControl.MouseMove += (s, e) => {
-					if (glOptionsReady) {
-						glOptionsRoot.MouseMove(ScaleX(e.X), ScaleY(e.Y));
-						glOptionsControl.Invalidate();
-					}
-				};
-				glOptionsControl.MouseUp += (s, e) => {
-					if (e.Button == MouseButtons.Left && glOptionsReady) {
-						glOptionsRoot.MouseUp(ScaleX(e.X), ScaleY(e.Y));
-						glOptionsControl.Invalidate();
-					}
-				};
-				glOptionsControl.MouseWheel += (s, e) => {
-					if (glOptionsReady) {
-						glOptionsRoot.MouseWheel(e.Delta / 120);
-						glOptionsControl.Invalidate();
-					}
-				};
-				glOptionsControl.TabStop = false;
-				glOptionsControl.PreviewKeyDown += (s, e) => {
-					if (!glOptionsReady) return;
-					if (e.KeyCode == System.Windows.Forms.Keys.Tab) {
-						if (e.Shift) glOptionsRoot.MoveFocusPrevious();
-						else glOptionsRoot.MoveFocusNext();
-						e.IsInputKey = true;
-						glOptionsControl.Invalidate();
-					}
-				};
-				glOptionsControl.KeyDown += (s, e) => {
-					if (!glOptionsReady || e.KeyCode == System.Windows.Forms.Keys.Tab) return;
-					OpenTK.Input.Key? key = WinFormsKeyToOpenTK(e.KeyCode);
-					if (key != null) {
-						GLControl.FocusedControl?.KeyDown(key.Value);
-						glOptionsControl.Invalidate();
-					}
-				};
-				glOptionsControl.Resize += (s, e) => glOptionsControl.Invalidate();
-				for (int i = panelOptions.Controls.Count - 1; i >= 0; i--) {
-					panelOptions.Controls.RemoveAt(i);
-				}
-				panelOptions.Controls.Add(glOptionsControl);
-				glOptionsControl.BringToFront();
-				Closed += GlOptionsOnClosed;
-			} catch (Exception ex) {
-				FailGLOptionsPage(ex);
-			}
-		}
-
-		private void GlOptionsControlLoad(object sender, EventArgs e) {
-			try {
-				glOptionsControl.MakeCurrent();
-				if (Program.Renderer.TextureManager == null) {
-					ConstructorInfo ctor = typeof(TextureManager).GetConstructor(
-						BindingFlags.NonPublic | BindingFlags.Instance, null,
-						new[] {typeof(OpenBveApi.Hosts.HostInterface), typeof(BaseRenderer)}, null);
-				Program.Renderer.TextureManager = (TextureManager)ctor.Invoke(new object[] {Program.CurrentHost, Program.Renderer});
-				}
-				EnsureGLPlugins();
-				glOptionsRenderer.Initialize();
-				BuildGLOptionsPage();
+			glOptionsHost = new GLPageHost(panelOptions, "options page",
+				"The OpenGL options page could not be initialised, so options cannot be changed.",
+				renderer => {
+					BuildGLOptionsPage(renderer);
 				PopulateGLSettingsPage();
-				glOptionsReady = true;
-				glOptionsControl.Invalidate();
-			} catch (Exception ex) {
-				FailGLOptionsPage(ex);
-			}
+				}, () => glOptionsRoot, ensurePlugins: () => EnsureGLPlugins());
+			glOptionsHost.Setup();
 		}
+
+
 
 		private Texture GetGLOptionsTexture(Image image) {
 			if (image == null) {
@@ -167,8 +90,7 @@ namespace OpenBve {
 			return text == keys[keys.Length - 1] ? fallback : text;
 		}
 
-		private void BuildGLOptionsPage() {
-			BaseRenderer renderer = glOptionsRenderer;
+		private void BuildGLOptionsPage(BaseRenderer renderer) {
 
 			glOptionsRoot = GLUI.PanelContainer(renderer, panelOptions.Width, panelOptions.Height, 0f);
 			glOptionsRoot.Location = new Vector2(0, 0);
@@ -1096,82 +1018,6 @@ namespace OpenBve {
 				panel.LoadInAdvanceCheck.Enabled = false;
 			} else {
 				panel.LoadInAdvanceCheck.Enabled = true;
-			}
-		}
-
-		private void GlOptionsControlPaint(object sender, PaintEventArgs e) {
-			if (!glOptionsReady || glOptionsFailed) {
-				return;
-			}
-			try {
-				glOptionsControl.MakeCurrent();
-				int pw = glOptionsControl.ClientSize.Width;
-				int ph = glOptionsControl.ClientSize.Height;
-				if (pw <= 0 || ph <= 0) {
-					return;
-				}
-				float scale = (float)glOptionsRenderer.ScaleFactor.X;
-				int layoutWidth = (int)(pw * scale);
-				int layoutHeight = (int)(ph * scale);
-				if (glOptionsRenderer.Screen.Width != layoutWidth || glOptionsRenderer.Screen.Height != layoutHeight) {
-					glOptionsRenderer.Screen.Width = layoutWidth;
-					glOptionsRenderer.Screen.Height = layoutHeight;
-					glOptionsRenderer.Rectangle.Update();
-					glOptionsRenderer.OpenGlString.Update();
-				}
-				GL.Viewport(0, 0, pw, ph);
-				Color128 bg = GLTheme.PanelBackground;
-				GL.ClearColor(bg.R, bg.G, bg.B, bg.A);
-				GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
-
-				BaseRenderer renderer = glOptionsRenderer;
-				renderer.PushMatrix(MatrixMode.Projection);
-				Matrix4D.CreateOrthographicOffCenter(0.0f, layoutWidth, layoutHeight, 0.0f, -1.0f, 1.0f, out renderer.CurrentProjectionMatrix);
-				renderer.PushMatrix(MatrixMode.Modelview);
-				renderer.CurrentViewMatrix = Matrix4D.Identity;
-
-				glOptionsRoot.Size = new Vector2(layoutWidth, layoutHeight);
-				glOptionsRoot.Draw();
-
-				renderer.PopMatrix(MatrixMode.Modelview);
-				renderer.PopMatrix(MatrixMode.Projection);
-				glOptionsControl.SwapBuffers();
-			} catch (Exception ex) {
-				FailGLOptionsPage(ex);
-			}
-		}
-
-		private void FailGLOptionsPage(Exception ex) {
-			if (glOptionsFailed) {
-				return;
-			}
-			glOptionsFailed = true;
-			glOptionsReady = false;
-			try {
-				Program.FileSystem.AppendToLogFile("GLUI options page failed: " + ex);
-			} catch {
-				// ignored
-			}
-			if (glOptionsControl != null) {
-				glOptionsControl.Visible = false;
-			}
-			try {
-				MessageBox.Show("The OpenGL options page could not be initialised, so options cannot be changed.\n\n" + ex.Message,
-					"OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
-			} catch {
-				// ignored
-			}
-		}
-
-		private void GlOptionsOnClosed(object sender, EventArgs e) {
-			try {
-				if (glOptionsRenderer != null && glOptionsControl != null && !glOptionsControl.IsDisposed) {
-					glOptionsControl.MakeCurrent();
-					glOptionsRenderer.VisibilityThreadShouldRun = false;
-					glOptionsRenderer.DeInitialize();
-				}
-			} catch {
-				// The GL context may already be gone; nothing useful to do.
 			}
 		}
 	}

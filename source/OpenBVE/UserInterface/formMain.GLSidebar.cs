@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Reflection;
 using System.Windows.Forms;
@@ -22,12 +22,13 @@ namespace OpenBve {
 		// navigation state (glNavPage); there are no WinForms radios to
 		// mirror and no WinForms fallback (the legacy left-column controls
 		// were purged from the designer).
-		private OpenTK.GLControl glSidebarControl;
-		private NewRenderer glSidebarRenderer;
+		private GLPageHost glSidebarHost;
+		private OpenTK.GLControl glSidebarControl => glSidebarHost?.Control;
+		private NewRenderer glSidebarRenderer => glSidebarHost?.Renderer;
 		private GLNavigationSidebar glSidebar;
 		private Bitmap glLogoBitmap;
-		private bool glSidebarReady;
-		private bool glSidebarFailed;
+		private bool glSidebarReady => glSidebarHost != null && glSidebarHost.Ready;
+		private bool glSidebarFailed => glSidebarHost != null && glSidebarHost.Failed;
 
 		/// <summary>Current launcher page: 0 Start, 1 Review, 2 Controls, 3 Options, 4 Packages.</summary>
 		private int glNavPage;
@@ -42,73 +43,26 @@ namespace OpenBve {
 		}
 
 		private void SetupGLSidebar() {
-			try {
-				glSidebarRenderer = new NewRenderer(Program.CurrentHost, Interface.CurrentOptions, Program.FileSystem);
-				glSidebarRenderer.Screen.Width = (int)GlSidebarWidth;
-				glSidebarRenderer.Screen.Height = 661;
-
-				glSidebarControl = new OpenTK.GLControl {
-					Dock = DockStyle.Left,
-					Width = 160,
-					VSync = false,
-					BackColor = Color.Gray
-				};
-				glSidebarControl.Load += GlSidebarControlLoad;
-				glSidebarControl.Paint += GlSidebarControlPaint;
-				float MouseScale() => (float)(GlSidebarWidth * glSidebarRenderer.ScaleFactor.X / Math.Max(1, glSidebarControl.ClientSize.Width));
-				int ScaleX(int x) => (int)(x * MouseScale());
-				int ScaleY(int y) => (int)(y * MouseScale());
-				glSidebarControl.MouseDown += (s, e) => {
-					if (e.Button == MouseButtons.Left && glSidebarReady) {
-						glSidebar.MouseDown(ScaleX(e.X), ScaleY(e.Y));
-						glSidebarControl.Invalidate();
-					}
-				};
-				glSidebarControl.MouseMove += (s, e) => {
-					if (glSidebarReady) {
-						glSidebar.MouseMove(ScaleX(e.X), ScaleY(e.Y));
-						glSidebarControl.Invalidate();
-					}
-				};
-				glSidebarControl.MouseUp += (s, e) => {
-					if (e.Button == MouseButtons.Left && glSidebarReady) {
-						glSidebar.MouseUp(ScaleX(e.X), ScaleY(e.Y));
-						glSidebarControl.Invalidate();
-					}
-				};
-				glSidebarControl.Resize += (s, e) => glSidebarControl.Invalidate();
-				Controls.Add(glSidebarControl);
-				glSidebarControl.BringToFront();
-				Closed += GlSidebarOnClosed;
-			} catch (Exception ex) {
-				FailGLSidebar(ex);
-			}
+			glSidebarHost = new GLPageHost(this, "side panel",
+				"The OpenGL side panel could not be initialised, so launcher pages cannot be selected.",
+				BuildGLSidebar, () => glSidebar,
+				beforeDraw: SyncGLSidebar, clearParent: false, forwardKeyboard: false, dockWidth: 160,
+				mouseScaleOverride: () => (float)(GlSidebarWidth * glSidebarRenderer.ScaleFactor.X / Math.Max(1, glSidebarControl.ClientSize.Width)),
+				layoutSizeOverride: (pw, ph) => {
+					float scale = (float)glSidebarRenderer.ScaleFactor.X;
+					float logicalHeight = ph * GlSidebarWidth / pw;
+					return new Vector2(GlSidebarWidth * scale, logicalHeight * scale);
+				});
+			glSidebarHost.Setup();
 		}
 
-		private void GlSidebarControlLoad(object sender, EventArgs e) {
-			try {
-				glSidebarControl.MakeCurrent();
-				if (Program.Renderer.TextureManager == null) {
-					ConstructorInfo ctor = typeof(TextureManager).GetConstructor(
-						BindingFlags.NonPublic | BindingFlags.Instance, null,
-						new[] {typeof(OpenBveApi.Hosts.HostInterface), typeof(BaseRenderer)}, null);
-					Program.Renderer.TextureManager = (TextureManager)ctor.Invoke(new object[] {Program.CurrentHost, Program.Renderer});
-				}
-				glSidebarRenderer.Initialize();
-				BuildGLSidebar();
-				glSidebarReady = true;
-				glSidebarControl.Invalidate();
-			} catch (Exception ex) {
-				FailGLSidebar(ex);
-			}
-		}
+
 
 		private static string GLNavText(string key) {
 			return Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel", key});
 		}
 
-		private void BuildGLSidebar() {
-			BaseRenderer renderer = glSidebarRenderer;
+		private void BuildGLSidebar(BaseRenderer renderer) {
 			float logicalHeight = GetGLSidebarLogicalHeight();
 
 			glSidebar = GLUI.NavigationSidebar(renderer, GlSidebarWidth, logicalHeight);
@@ -233,86 +187,6 @@ namespace OpenBve {
 					break;
 			}
 			glSidebarControl?.Invalidate();
-		}
-
-		private void GlSidebarControlPaint(object sender, PaintEventArgs e) {
-			if (!glSidebarReady || glSidebarFailed) {
-				return;
-			}
-			try {
-				glSidebarControl.MakeCurrent();
-				int pw = glSidebarControl.ClientSize.Width;
-				int ph = glSidebarControl.ClientSize.Height;
-				if (pw <= 0 || ph <= 0) {
-					return;
-				}
-				float logicalHeight = ph * GlSidebarWidth / pw;
-				float scale = (float)glSidebarRenderer.ScaleFactor.X;
-				float layoutWidth = GlSidebarWidth * scale;
-				float layoutHeight = logicalHeight * scale;
-				if (glSidebarRenderer.Screen.Width != (int)layoutWidth || glSidebarRenderer.Screen.Height != (int)layoutHeight) {
-					glSidebarRenderer.Screen.Width = (int)layoutWidth;
-					glSidebarRenderer.Screen.Height = (int)layoutHeight;
-					glSidebarRenderer.Rectangle.Update();
-					glSidebarRenderer.OpenGlString.Update();
-				}
-				GL.Viewport(0, 0, pw, ph);
-				Color128 bg = GLTheme.PanelBackground;
-				GL.ClearColor(bg.R, bg.G, bg.B, bg.A);
-				GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
-
-				BaseRenderer renderer = glSidebarRenderer;
-				renderer.PushMatrix(MatrixMode.Projection);
-				Matrix4D.CreateOrthographicOffCenter(0.0f, layoutWidth, layoutHeight, 0.0f, -1.0f, 1.0f, out renderer.CurrentProjectionMatrix);
-				renderer.PushMatrix(MatrixMode.Modelview);
-				renderer.CurrentViewMatrix = Matrix4D.Identity;
-
-				glSidebar.Size = new Vector2(layoutWidth, layoutHeight);
-				SyncGLSidebar();
-				glSidebar.PerformLayout();
-				glSidebar.Draw();
-
-				renderer.PopMatrix(MatrixMode.Modelview);
-				renderer.PopMatrix(MatrixMode.Projection);
-				glSidebarControl.SwapBuffers();
-			} catch (Exception ex) {
-				FailGLSidebar(ex);
-			}
-		}
-
-		private void FailGLSidebar(Exception ex) {
-			if (glSidebarFailed) {
-				return;
-			}
-			glSidebarFailed = true;
-			glSidebarReady = false;
-			try {
-				Program.FileSystem.AppendToLogFile("GL side panel failed: " + ex);
-			} catch {
-				// ignored
-			}
-			if (glSidebarControl != null) {
-				glSidebarControl.Visible = false;
-			}
-			// No WinForms fallback: the side panel is GLUI-only, so surface the failure.
-			try {
-				MessageBox.Show("The OpenGL side panel could not be initialised, so launcher pages cannot be selected.\n\n" + ex.Message,
-					"OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
-			} catch {
-				// ignored
-			}
-		}
-
-		private void GlSidebarOnClosed(object sender, EventArgs e) {
-			try {
-				if (glSidebarRenderer != null && glSidebarControl != null && !glSidebarControl.IsDisposed) {
-					glSidebarControl.MakeCurrent();
-					glSidebarRenderer.VisibilityThreadShouldRun = false;
-					glSidebarRenderer.DeInitialize();
-				}
-			} catch {
-				// The GL context may already be gone; nothing useful to do.
-			}
 		}
 	}
 }

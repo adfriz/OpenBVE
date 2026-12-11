@@ -34,12 +34,13 @@ namespace OpenBve {
 		// folder/input/version) remain WinForms dialogs, as with other pages.
 		// Drag-and-drop onto the install panel is not forwarded by GLControl
 		// and is dropped (the Select button covers the same flow).
-		private OpenTK.GLControl glPackagesControl;
-		private NewRenderer glPackagesRenderer;
+		private GLPageHost glPackagesHost;
+		private OpenTK.GLControl glPackagesControl => glPackagesHost?.Control;
+		private NewRenderer glPackagesRenderer => glPackagesHost?.Renderer;
 		private GLPanelContainer glPackagesRoot;
 		private GLPackagesPanel glPackagesPanel;
-		private bool glPackagesReady;
-		private bool glPackagesFailed;
+		private bool glPackagesReady => glPackagesHost != null && glPackagesHost.Ready;
+		private bool glPackagesFailed => glPackagesHost != null && glPackagesHost.Failed;
 		private bool glUpdatingPackages;
 		private readonly Dictionary<Image, Texture> glPackagesIconCache = new Dictionary<Image, Texture>();
 		private readonly List<Bitmap> glPackagesBitmaps = new List<Bitmap>();
@@ -68,107 +69,26 @@ namespace OpenBve {
 		}
 
 		private void SetupGLPackagesPage() {
-			try {
-				glPackagesRenderer = new NewRenderer(Program.CurrentHost, Interface.CurrentOptions, Program.FileSystem);
-				glPackagesRenderer.Screen.Width = panelPackages.Width;
-				glPackagesRenderer.Screen.Height = panelPackages.Height;
-
-				glPackagesControl = new OpenTK.GLControl {
-					Dock = DockStyle.Fill,
-					VSync = false,
-					BackColor = Color.Gray
-				};
-				glPackagesControl.Load += GlPackagesControlLoad;
-				glPackagesControl.Paint += GlPackagesControlPaint;
-				int ScaleX(int x) => (int)(x * glPackagesRenderer.ScaleFactor.X);
-				int ScaleY(int y) => (int)(y * glPackagesRenderer.ScaleFactor.Y);
-				glPackagesControl.MouseDown += (s, e) => {
-					if (e.Button == MouseButtons.Left && glPackagesReady) {
-						glPackagesControl.Focus();
-						int mx = ScaleX(e.X);
-						int my = ScaleY(e.Y);
-						if (currentOperation == PackageOperation.Creating && glPackagesPanel.InstallPanel.IsVisible && IsInRect(mx, my, glPackagesPanel.PackageImage)) {
-							OnGLPackageImageClicked();
-						}
-						glPackagesRoot.MouseDown(mx, my);
-						glPackagesControl.Invalidate();
+			glPackagesHost = new GLPageHost(panelPackages, "packages page",
+				"The OpenGL package page could not be initialised, so packages cannot be managed.",
+				renderer => {
+					BuildGLPackagesPage(renderer);
+				PopulateGLPackagesPage();
+				ResetInstallerPanels();
+				if (glNavPage == 4) RefreshGLPackagesAfterShow();
+				}, () => glPackagesRoot, ensurePlugins: () => EnsureGLPlugins(), mouseDownHook: (x, y) => {
+					if (currentOperation == PackageOperation.Creating && glPackagesPanel.InstallPanel.IsVisible && IsInRect(x, y, glPackagesPanel.PackageImage)) {
+						OnGLPackageImageClicked();
 					}
-				};
-				glPackagesControl.MouseMove += (s, e) => {
-					if (glPackagesReady) {
-						glPackagesRoot.MouseMove(ScaleX(e.X), ScaleY(e.Y));
-						glPackagesControl.Invalidate();
-					}
-				};
-				glPackagesControl.MouseUp += (s, e) => {
-					if (e.Button == MouseButtons.Left && glPackagesReady) {
-						glPackagesRoot.MouseUp(ScaleX(e.X), ScaleY(e.Y));
-						glPackagesControl.Invalidate();
-					}
-				};
-				glPackagesControl.MouseWheel += (s, e) => {
-					if (glPackagesReady) {
-						glPackagesRoot.MouseWheel(e.Delta / 120);
-						glPackagesControl.Invalidate();
-					}
-				};
-				glPackagesControl.TabStop = false;
-				glPackagesControl.PreviewKeyDown += (s, e) => {
-					if (!glPackagesReady) return;
-					if (e.KeyCode == Keys.Tab) {
-						if (e.Shift) glPackagesRoot.MoveFocusPrevious();
-						else glPackagesRoot.MoveFocusNext();
-						e.IsInputKey = true;
-						glPackagesControl.Invalidate();
-					}
-				};
-				glPackagesControl.KeyDown += (s, e) => {
-					if (!glPackagesReady || e.KeyCode == Keys.Tab) return;
-					OpenTK.Input.Key? key = WinFormsKeyToOpenTK(e.KeyCode);
-					if (key != null) {
-						GLControl.FocusedControl?.KeyDown(key.Value);
-						glPackagesControl.Invalidate();
-					}
-				};
-				glPackagesControl.Resize += (s, e) => glPackagesControl.Invalidate();
-				for (int i = panelPackages.Controls.Count - 1; i >= 0; i--) {
-					panelPackages.Controls.RemoveAt(i);
-				}
-				panelPackages.Controls.Add(glPackagesControl);
-				glPackagesControl.BringToFront();
-				Closed += GlPackagesOnClosed;
-			} catch (Exception ex) {
-				FailGLPackagesPage(ex);
-			}
+				});
+			glPackagesHost.Setup();
 		}
+
 
 		private static bool IsInRect(int x, int y, GLControl control) {
 			return x > control.Location.X && x < control.Location.X + control.Size.X && y > control.Location.Y && y < control.Location.Y + control.Size.Y;
 		}
 
-		private void GlPackagesControlLoad(object sender, EventArgs e) {
-			try {
-				glPackagesControl.MakeCurrent();
-				if (Program.Renderer.TextureManager == null) {
-					ConstructorInfo ctor = typeof(TextureManager).GetConstructor(
-						BindingFlags.NonPublic | BindingFlags.Instance, null,
-						new[] {typeof(OpenBveApi.Hosts.HostInterface), typeof(BaseRenderer)}, null);
-					Program.Renderer.TextureManager = (TextureManager)ctor.Invoke(new object[] {Program.CurrentHost, Program.Renderer});
-				}
-				EnsureGLPlugins();
-				glPackagesRenderer.Initialize();
-				BuildGLPackagesPage();
-				PopulateGLPackagesPage();
-				ResetInstallerPanels();
-				glPackagesReady = true;
-				if (glNavPage == 4) {
-					RefreshGLPackagesAfterShow();
-				}
-				glPackagesControl.Invalidate();
-			} catch (Exception ex) {
-				FailGLPackagesPage(ex);
-			}
-		}
 
 		private Texture GetGLPackagesTexture(Image image) {
 			if (image == null) {
@@ -219,8 +139,7 @@ namespace OpenBve {
 			return Translations.GetInterfaceString(HostApplication.OpenBve, keys);
 		}
 
-		private void BuildGLPackagesPage() {
-			BaseRenderer renderer = glPackagesRenderer;
+		private void BuildGLPackagesPage(BaseRenderer renderer) {
 
 			glPackagesRoot = GLUI.PanelContainer(renderer, panelPackages.Width, panelPackages.Height, 0f);
 			glPackagesRoot.Location = new Vector2(0, 0);
@@ -1572,82 +1491,6 @@ namespace OpenBve {
 				MessageBox.Show(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "creation_version_invalid"}));
 			}
 			return result;
-		}
-
-		private void GlPackagesControlPaint(object sender, PaintEventArgs e) {
-			if (!glPackagesReady || glPackagesFailed) {
-				return;
-			}
-			try {
-				glPackagesControl.MakeCurrent();
-				int pw = glPackagesControl.ClientSize.Width;
-				int ph = glPackagesControl.ClientSize.Height;
-				if (pw <= 0 || ph <= 0) {
-					return;
-				}
-				float scale = (float)glPackagesRenderer.ScaleFactor.X;
-				int layoutWidth = (int)(pw * scale);
-				int layoutHeight = (int)(ph * scale);
-				if (glPackagesRenderer.Screen.Width != layoutWidth || glPackagesRenderer.Screen.Height != layoutHeight) {
-					glPackagesRenderer.Screen.Width = layoutWidth;
-					glPackagesRenderer.Screen.Height = layoutHeight;
-					glPackagesRenderer.Rectangle.Update();
-					glPackagesRenderer.OpenGlString.Update();
-				}
-				GL.Viewport(0, 0, pw, ph);
-				Color128 bg = GLTheme.PanelBackground;
-				GL.ClearColor(bg.R, bg.G, bg.B, bg.A);
-				GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
-
-				BaseRenderer renderer = glPackagesRenderer;
-				renderer.PushMatrix(MatrixMode.Projection);
-				Matrix4D.CreateOrthographicOffCenter(0.0f, layoutWidth, layoutHeight, 0.0f, -1.0f, 1.0f, out renderer.CurrentProjectionMatrix);
-				renderer.PushMatrix(MatrixMode.Modelview);
-				renderer.CurrentViewMatrix = Matrix4D.Identity;
-
-				glPackagesRoot.Size = new Vector2(layoutWidth, layoutHeight);
-				glPackagesRoot.Draw();
-
-				renderer.PopMatrix(MatrixMode.Modelview);
-				renderer.PopMatrix(MatrixMode.Projection);
-				glPackagesControl.SwapBuffers();
-			} catch (Exception ex) {
-				FailGLPackagesPage(ex);
-			}
-		}
-
-		private void FailGLPackagesPage(Exception ex) {
-			if (glPackagesFailed) {
-				return;
-			}
-			glPackagesFailed = true;
-			glPackagesReady = false;
-			try {
-				Program.FileSystem.AppendToLogFile("GLUI packages page failed: " + ex);
-			} catch {
-				// ignored
-			}
-			if (glPackagesControl != null) {
-				glPackagesControl.Visible = false;
-			}
-			try {
-				MessageBox.Show("The OpenGL package page could not be initialised, so packages cannot be managed.\n\n" + ex.Message,
-					"OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
-			} catch {
-				// ignored
-			}
-		}
-
-		private void GlPackagesOnClosed(object sender, EventArgs e) {
-			try {
-				if (glPackagesRenderer != null && glPackagesControl != null && !glPackagesControl.IsDisposed) {
-					glPackagesControl.MakeCurrent();
-					glPackagesRenderer.VisibilityThreadShouldRun = false;
-					glPackagesRenderer.DeInitialize();
-				}
-			} catch {
-				// The GL context may already be gone; nothing useful to do.
-			}
 		}
 	}
 }

@@ -309,6 +309,7 @@
       <DependentUpon>formMain.cs</DependentUpon>
     </Compile>
     <Compile Include="UserInterface\GLJoystickView.cs" />
+    <Compile Include="UserInterface\GLPageHost.cs" />
     <Compile Include="UserInterface\formMain.GLSidebar.cs">
       <DependentUpon>formMain.cs</DependentUpon>
     </Compile>

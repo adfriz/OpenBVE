@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -32,8 +32,9 @@ namespace OpenBve {
 		// handling all live here; strings come from Translations directly, initial
 		// folders from options, and the legacy WinForms start controls are removed
 		// from panelStart at setup.
-		private OpenTK.GLControl glStartControl;
-		private NewRenderer glStartRenderer;
+		private GLPageHost glStartHost;
+		private OpenTK.GLControl glStartControl => glStartHost?.Control;
+		private NewRenderer glStartRenderer => glStartHost?.Renderer;
 		private GLPanelContainer glStartRoot;
 		// Composed GLUI prefabs (LibRender2/GLUI): toolbar, route/train details, footer.
 		// The gl* control fields below are aliases to the components' child controls.
@@ -91,8 +92,8 @@ namespace OpenBve {
 		private GLLabel glModeLabel;
 		private GLDropdown glModeDropdown;
 		private GLButton glStartButton;
-		private bool glStartReady;
-		private bool glStartFailed;
+		private bool glStartReady => glStartHost != null && glStartHost.Ready;
+		private bool glStartFailed => glStartHost != null && glStartHost.Failed;
 
 		// Native GL start-page state
 		private string glRouteFolder;
@@ -157,105 +158,18 @@ namespace OpenBve {
 		}
 
 		private void SetupGLStartPage() {
-			try {
-				glStartRenderer = new NewRenderer(Program.CurrentHost, Interface.CurrentOptions, Program.FileSystem);
-				glStartRenderer.Screen.Width = panelStart.Width;
-				glStartRenderer.Screen.Height = panelStart.Height;
-
-				glStartControl = new OpenTK.GLControl {
-					Dock = DockStyle.Fill,
-					VSync = false,
-					BackColor = Color.Gray
-				};
-				glStartControl.Load += GlStartControlLoad;
-				glStartControl.Paint += GlStartControlPaint;
-				// Layout runs in units scaled by the display factor (fonts are sized by
-				// the same factor); mouse coords arrive in surface pixels.
-				int ScaleX(int x) => (int)(x * glStartRenderer.ScaleFactor.X);
-				int ScaleY(int y) => (int)(y * glStartRenderer.ScaleFactor.Y);
-				glStartControl.MouseDown += (s, e) => {
-					if (e.Button == MouseButtons.Left && glStartReady) {
-						glStartControl.Focus();
-						glStartRoot.MouseDown(ScaleX(e.X), ScaleY(e.Y));
-						glStartControl.Invalidate();
-					}
-				};
-				glStartControl.MouseMove += (s, e) => {
-					if (glStartReady) {
-						glStartRoot.MouseMove(ScaleX(e.X), ScaleY(e.Y));
-						glStartControl.Invalidate();
-					}
-				};
-				glStartControl.MouseUp += (s, e) => {
-					if (e.Button == MouseButtons.Left && glStartReady) {
-						glStartRoot.MouseUp(ScaleX(e.X), ScaleY(e.Y));
-						glStartControl.Invalidate();
-					}
-				};
-				glStartControl.MouseWheel += (s, e) => {
-					if (glStartReady) {
-						glStartRoot.MouseWheel(e.Delta / 120);
-						glStartControl.Invalidate();
-					}
-				};
-				// Keyboard forwarding (search boxes, list navigation): WinForms host -> GLUI focused control.
-				glStartControl.TabStop = false;
-				glStartControl.PreviewKeyDown += (s, e) => {
-					if (!glStartReady) return;
-					if (e.KeyCode == Keys.Tab) {
-						if (e.Shift) glStartRoot.MoveFocusPrevious();
-						else glStartRoot.MoveFocusNext();
-						e.IsInputKey = true;
-						glStartControl.Invalidate();
-					}
-				};
-				glStartControl.KeyDown += (s, e) => {
-					if (!glStartReady || e.KeyCode == Keys.Tab) return;
-					OpenTK.Input.Key? key = WinFormsKeyToOpenTK(e.KeyCode);
-					if (key != null) {
-						GLControl.FocusedControl?.KeyDown(key.Value);
-						glStartControl.Invalidate();
-					}
-				};
-				glStartControl.Resize += (s, e) => glStartControl.Invalidate();
-				// GLUI-only start page: the legacy WinForms start controls are removed from
-				// the panel outright (not merely hidden), so there is no WinForms fallback
-				// to fall back to and no hidden-control state for the GL page to mirror.
-				for (int i = panelStart.Controls.Count - 1; i >= 0; i--) {
-					panelStart.Controls.RemoveAt(i);
-				}
-				panelStart.Controls.Add(glStartControl);
-				glStartControl.BringToFront();
-				Closed += GlStartOnClosed;
-			} catch (Exception ex) {
-				FailGLStartPage(ex);
-			}
-		}
-
-		private void GlStartControlLoad(object sender, EventArgs e) {
-			try {
-				glStartControl.MakeCurrent();
-				if (Program.Renderer.TextureManager == null) {
-					ConstructorInfo ctor = typeof(TextureManager).GetConstructor(
-						BindingFlags.NonPublic | BindingFlags.Instance, null,
-						new[] {typeof(OpenBveApi.Hosts.HostInterface), typeof(BaseRenderer)}, null);
-					Program.Renderer.TextureManager = (TextureManager)ctor.Invoke(new object[] {Program.CurrentHost, Program.Renderer});
-				}
-				// Renderer.Initialize registers textures, which needs the texture plugins loaded.
-				// (The deleted WinForms population chain used to load them as a side effect.)
-				EnsureGLPlugins();
-				glStartRenderer.Initialize();
-				BuildGLStartPage();
+			glStartHost = new GLPageHost(panelStart, "start page",
+				"The OpenGL start page could not be initialised, so no route or train can be selected.",
+				renderer => {
+					BuildGLStartPage(renderer);
 				PopulateGLStartPage(initial: true);
-				glStartReady = true;
-				glStartControl.Invalidate();
-			} catch (Exception ex) {
-				FailGLStartPage(ex);
-			}
+				}, () => glStartRoot, ensurePlugins: () => EnsureGLPlugins(), beforeDraw: ApplyGLStartPageState);
+			glStartHost.Setup();
 		}
 
-		private void BuildGLStartPage() {
-			BaseRenderer renderer = glStartRenderer;
+
+
+		private void BuildGLStartPage(BaseRenderer renderer) {
 
 			// Fully composed GLUI prefabs: root panel container (fills its child) ->
 			// vertical box stack of toolbar / route section / train row / footer.
@@ -459,7 +373,7 @@ namespace OpenBve {
 		}
 
 		/// <summary>Maps the WinForms host key to the OpenTK key GLUI controls expect.</summary>
-		private static OpenTK.Input.Key? WinFormsKeyToOpenTK(Keys key) {
+		internal static OpenTK.Input.Key? WinFormsKeyToOpenTK(Keys key) {
 			if (key >= Keys.A && key <= Keys.Z) return (OpenTK.Input.Key)((int)OpenTK.Input.Key.A + (int)(key - Keys.A));
 			if (key >= Keys.D0 && key <= Keys.D9) return (OpenTK.Input.Key)((int)OpenTK.Input.Key.Number0 + (int)(key - Keys.D0));
 			if (key >= Keys.NumPad0 && key <= Keys.NumPad9) return (OpenTK.Input.Key)((int)OpenTK.Input.Key.Keypad0 + (int)(key - Keys.NumPad0));
@@ -1584,86 +1498,6 @@ namespace OpenBve {
 				wrapped.Add(remaining);
 			}
 			return string.Join("\n", wrapped);
-		}
-
-		private void GlStartControlPaint(object sender, PaintEventArgs e) {
-			if (!glStartReady || glStartFailed) {
-				return;
-			}
-			try {
-				glStartControl.MakeCurrent();
-				int pw = glStartControl.ClientSize.Width;
-				int ph = glStartControl.ClientSize.Height;
-				if (pw <= 0 || ph <= 0) {
-					return;
-				}
-				float scale = (float)glStartRenderer.ScaleFactor.X;
-				int layoutWidth = (int)(pw * scale);
-				int layoutHeight = (int)(ph * scale);
-				if (glStartRenderer.Screen.Width != layoutWidth || glStartRenderer.Screen.Height != layoutHeight) {
-					glStartRenderer.Screen.Width = layoutWidth;
-					glStartRenderer.Screen.Height = layoutHeight;
-					glStartRenderer.Rectangle.Update();
-					glStartRenderer.OpenGlString.Update();
-				}
-				GL.Viewport(0, 0, pw, ph);
-				Color128 bg = GLTheme.PanelBackground;
-				GL.ClearColor(bg.R, bg.G, bg.B, bg.A);
-				GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
-
-				BaseRenderer renderer = glStartRenderer;
-				renderer.PushMatrix(MatrixMode.Projection);
-				Matrix4D.CreateOrthographicOffCenter(0.0f, layoutWidth, layoutHeight, 0.0f, -1.0f, 1.0f, out renderer.CurrentProjectionMatrix);
-				renderer.PushMatrix(MatrixMode.Modelview);
-				renderer.CurrentViewMatrix = Matrix4D.Identity;
-
-				glStartRoot.Size = new Vector2(layoutWidth, layoutHeight);
-				ApplyGLStartPageState();
-				// Layout is fully container/prefab-driven: Draw runs PerformLayout down the tree.
-				glStartRoot.Draw();
-
-				renderer.PopMatrix(MatrixMode.Modelview);
-				renderer.PopMatrix(MatrixMode.Projection);
-				glStartControl.SwapBuffers();
-			} catch (Exception ex) {
-				FailGLStartPage(ex);
-			}
-		}
-
-		private void FailGLStartPage(Exception ex) {
-			if (glStartFailed) {
-				return;
-			}
-			glStartFailed = true;
-			glStartReady = false;
-			try {
-				Program.FileSystem.AppendToLogFile("GLUI start page failed: " + ex);
-			} catch {
-				// ignored
-			}
-			if (glStartControl != null) {
-				glStartControl.Visible = false;
-			}
-			// No WinForms fallback: the start page is GLUI-only, so surface the failure
-			// instead of silently reviving the removed legacy controls.
-			try {
-				MessageBox.Show("The OpenGL start page could not be initialised, so no route or train can be selected.\n\n" + ex.Message,
-					"OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
-			} catch {
-				// ignored
-			}
-		}
-
-		private void GlStartOnClosed(object sender, EventArgs e) {
-			try {
-				if (glStartRenderer != null && glStartControl != null && !glStartControl.IsDisposed) {
-					glStartControl.MakeCurrent();
-					glStartRenderer.VisibilityThreadShouldRun = false;
-					glStartRenderer.DeInitialize();
-				}
-			} catch {
-				// The GL context may already be gone; nothing useful to do.
-			}
 		}
 	}
 }

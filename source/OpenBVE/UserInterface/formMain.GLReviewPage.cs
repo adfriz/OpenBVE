@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Globalization;
 using System.Reflection;
@@ -24,115 +24,29 @@ namespace OpenBve {
 		// Conditions, rating and score-log values are read from the game log
 		// state populated by Interface.LoadLogs(); exports keep the native
 		// SaveFileDialog (dialogs are not page content).
-		private OpenTK.GLControl glReviewControl;
-		private NewRenderer glReviewRenderer;
+		private GLPageHost glReviewHost;
+		private OpenTK.GLControl glReviewControl => glReviewHost?.Control;
+		private NewRenderer glReviewRenderer => glReviewHost?.Renderer;
 		private GLPanelContainer glReviewRoot;
 		private GLReviewPanel glReviewPanel;
-		private bool glReviewReady;
-		private bool glReviewFailed;
+		private bool glReviewReady => glReviewHost != null && glReviewHost.Ready;
+		private bool glReviewFailed => glReviewHost != null && glReviewHost.Failed;
 
 		private void GlReviewPageOnLoad(object sender, EventArgs e) {
 			SetupGLReviewPage();
 		}
 
 		private void SetupGLReviewPage() {
-			try {
-				glReviewRenderer = new NewRenderer(Program.CurrentHost, Interface.CurrentOptions, Program.FileSystem);
-				glReviewRenderer.Screen.Width = panelReview.Width;
-				glReviewRenderer.Screen.Height = panelReview.Height;
-
-				glReviewControl = new OpenTK.GLControl {
-					Dock = DockStyle.Fill,
-					VSync = false,
-					BackColor = Color.Gray
-				};
-				glReviewControl.Load += GlReviewControlLoad;
-				glReviewControl.Paint += GlReviewControlPaint;
-				// Layout runs in units scaled by the display factor (fonts are sized by
-				// the same factor); mouse coords arrive in surface pixels.
-				int ScaleX(int x) => (int)(x * glReviewRenderer.ScaleFactor.X);
-				int ScaleY(int y) => (int)(y * glReviewRenderer.ScaleFactor.Y);
-				glReviewControl.MouseDown += (s, e) => {
-					if (e.Button == MouseButtons.Left && glReviewReady) {
-						glReviewControl.Focus();
-						glReviewRoot.MouseDown(ScaleX(e.X), ScaleY(e.Y));
-						glReviewControl.Invalidate();
-					}
-				};
-				glReviewControl.MouseMove += (s, e) => {
-					if (glReviewReady) {
-						glReviewRoot.MouseMove(ScaleX(e.X), ScaleY(e.Y));
-						glReviewControl.Invalidate();
-					}
-				};
-				glReviewControl.MouseUp += (s, e) => {
-					if (e.Button == MouseButtons.Left && glReviewReady) {
-						glReviewRoot.MouseUp(ScaleX(e.X), ScaleY(e.Y));
-						glReviewControl.Invalidate();
-					}
-				};
-				glReviewControl.MouseWheel += (s, e) => {
-					if (glReviewReady) {
-						glReviewRoot.MouseWheel(e.Delta / 120);
-						glReviewControl.Invalidate();
-					}
-				};
-				// Keyboard forwarding (dropdown, table navigation): WinForms host -> GLUI focused control.
-				glReviewControl.TabStop = false;
-				glReviewControl.PreviewKeyDown += (s, e) => {
-					if (!glReviewReady) return;
-					if (e.KeyCode == Keys.Tab) {
-						if (e.Shift) glReviewRoot.MoveFocusPrevious();
-						else glReviewRoot.MoveFocusNext();
-						e.IsInputKey = true;
-						glReviewControl.Invalidate();
-					}
-				};
-				glReviewControl.KeyDown += (s, e) => {
-					if (!glReviewReady || e.KeyCode == Keys.Tab) return;
-					OpenTK.Input.Key? key = WinFormsKeyToOpenTK(e.KeyCode);
-					if (key != null) {
-						GLControl.FocusedControl?.KeyDown(key.Value);
-						glReviewControl.Invalidate();
-					}
-				};
-				glReviewControl.Resize += (s, e) => glReviewControl.Invalidate();
-				// GLUI-only review page: the legacy WinForms review controls are removed
-				// from the panel outright; there is no WinForms fallback to revive.
-				for (int i = panelReview.Controls.Count - 1; i >= 0; i--) {
-					panelReview.Controls.RemoveAt(i);
-				}
-				panelReview.Controls.Add(glReviewControl);
-				glReviewControl.BringToFront();
-				Closed += GlReviewOnClosed;
-			} catch (Exception ex) {
-				FailGLReviewPage(ex);
-			}
-		}
-
-		private void GlReviewControlLoad(object sender, EventArgs e) {
-			try {
-				glReviewControl.MakeCurrent();
-				if (Program.Renderer.TextureManager == null) {
-					ConstructorInfo ctor = typeof(TextureManager).GetConstructor(
-						BindingFlags.NonPublic | BindingFlags.Instance, null,
-						new[] {typeof(OpenBveApi.Hosts.HostInterface), typeof(BaseRenderer)}, null);
-					Program.Renderer.TextureManager = (TextureManager)ctor.Invoke(new object[] {Program.CurrentHost, Program.Renderer});
-				}
-				// Renderer.Initialize registers textures, which needs the texture plugins loaded.
-				EnsureGLPlugins();
-				glReviewRenderer.Initialize();
-				BuildGLReviewPage();
+			glReviewHost = new GLPageHost(panelReview, "review page",
+				"The OpenGL review page could not be initialised, so the last game cannot be reviewed.",
+				renderer => {
+					BuildGLReviewPage(renderer);
 				PopulateGLReviewPage();
-				glReviewReady = true;
-				glReviewControl.Invalidate();
-			} catch (Exception ex) {
-				FailGLReviewPage(ex);
-			}
+				}, () => glReviewRoot, ensurePlugins: () => EnsureGLPlugins());
+			glReviewHost.Setup();
 		}
 
-		private void BuildGLReviewPage() {
-			BaseRenderer renderer = glReviewRenderer;
+		private void BuildGLReviewPage(BaseRenderer renderer) {
 
 			glReviewRoot = GLUI.PanelContainer(renderer, panelReview.Width, panelReview.Height, 0f);
 			glReviewRoot.Location = new Vector2(0, 0);
@@ -288,85 +202,6 @@ namespace OpenBve {
 				} catch (Exception ex) {
 					MessageBox.Show(ex.Message, Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Hand);
 				}
-			}
-		}
-
-		private void GlReviewControlPaint(object sender, PaintEventArgs e) {
-			if (!glReviewReady || glReviewFailed) {
-				return;
-			}
-			try {
-				glReviewControl.MakeCurrent();
-				int pw = glReviewControl.ClientSize.Width;
-				int ph = glReviewControl.ClientSize.Height;
-				if (pw <= 0 || ph <= 0) {
-					return;
-				}
-				float scale = (float)glReviewRenderer.ScaleFactor.X;
-				int layoutWidth = (int)(pw * scale);
-				int layoutHeight = (int)(ph * scale);
-				if (glReviewRenderer.Screen.Width != layoutWidth || glReviewRenderer.Screen.Height != layoutHeight) {
-					glReviewRenderer.Screen.Width = layoutWidth;
-					glReviewRenderer.Screen.Height = layoutHeight;
-					glReviewRenderer.Rectangle.Update();
-					glReviewRenderer.OpenGlString.Update();
-				}
-				GL.Viewport(0, 0, pw, ph);
-				Color128 bg = GLTheme.PanelBackground;
-				GL.ClearColor(bg.R, bg.G, bg.B, bg.A);
-				GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
-
-				BaseRenderer renderer = glReviewRenderer;
-				renderer.PushMatrix(MatrixMode.Projection);
-				Matrix4D.CreateOrthographicOffCenter(0.0f, layoutWidth, layoutHeight, 0.0f, -1.0f, 1.0f, out renderer.CurrentProjectionMatrix);
-				renderer.PushMatrix(MatrixMode.Modelview);
-				renderer.CurrentViewMatrix = Matrix4D.Identity;
-
-				glReviewRoot.Size = new Vector2(layoutWidth, layoutHeight);
-				// Layout is fully container/prefab-driven: Draw runs PerformLayout down the tree.
-				glReviewRoot.Draw();
-
-				renderer.PopMatrix(MatrixMode.Modelview);
-				renderer.PopMatrix(MatrixMode.Projection);
-				glReviewControl.SwapBuffers();
-			} catch (Exception ex) {
-				FailGLReviewPage(ex);
-			}
-		}
-
-		private void FailGLReviewPage(Exception ex) {
-			if (glReviewFailed) {
-				return;
-			}
-			glReviewFailed = true;
-			glReviewReady = false;
-			try {
-				Program.FileSystem.AppendToLogFile("GLUI review page failed: " + ex);
-			} catch {
-				// ignored
-			}
-			if (glReviewControl != null) {
-				glReviewControl.Visible = false;
-			}
-			// No WinForms fallback: the review page is GLUI-only, so surface the failure
-			// instead of silently reviving the removed legacy controls.
-			try {
-				MessageBox.Show("The OpenGL review page could not be initialised, so the last game cannot be reviewed.\n\n" + ex.Message,
-					"OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
-			} catch {
-				// ignored
-			}
-		}
-
-		private void GlReviewOnClosed(object sender, EventArgs e) {
-			try {
-				if (glReviewRenderer != null && glReviewControl != null && !glReviewControl.IsDisposed) {
-					glReviewControl.MakeCurrent();
-					glReviewRenderer.VisibilityThreadShouldRun = false;
-					glReviewRenderer.DeInitialize();
-				}
-			} catch {
-				// The GL context may already be gone; nothing useful to do.
 			}
 		}
 	}
