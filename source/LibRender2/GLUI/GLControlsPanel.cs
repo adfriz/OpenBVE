@@ -9,8 +9,11 @@ namespace LibRender2.Primitives
 	/// option, keyboard modifiers / joystick assignment + grab) and the
 	/// attached-joysticks panel slot. The host sets texts/values, wires
 	/// events and adds its joystick visualisation into <see cref="JoysticksPanel"/>.
+	/// Pure container composition: MarginContainer root -> VBox of rows; the table
+	/// and joystick panel share the flexible height by stretch ratio, buttons size
+	/// from their label minimums. No custom layout code.
 	/// </summary>
-	public class GLControlsPanel : GLContainer
+	public class GLControlsPanel : GLMarginContainer
 	{
 		public readonly GLLabel Title;
 		public readonly GLTableView ControlsTable;
@@ -42,75 +45,172 @@ namespace LibRender2.Primitives
 
 		public GLControlsPanel(BaseRenderer renderer) : base(renderer)
 		{
-			IsVisible = true;
+			MarginLeft = 12f;
+			MarginTop = 12f;
+			MarginRight = 12f;
+			MarginBottom = 12f;
 			Size = new Vector2(800, 620);
+
+			GLVBoxContainer column = GLUI.Column(renderer, 6f);
+			column.Name = "Column";
+			AddChild(column);
 
 			Title = GLUI.Label(renderer, string.Empty);
 			Title.TextColor = GLTheme.Accent;
-			Children.Add(Title);
+			Title.Size = new Vector2(800, 26);
+			Title.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(Title);
 
 			ControlsTable = GLUI.Table(renderer, 600, 220);
-			Children.Add(ControlsTable);
+			ControlsTable.CustomMinimumSize = new Vector2(0.0, 110.0);
+			ControlsTable.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			GLUI.ExpandVertical(ControlsTable, 52f);
+			column.AddChild(ControlsTable);
 
-			AddButton = GLUI.Button(renderer, string.Empty, null);
-			RemoveButton = GLUI.Button(renderer, string.Empty, null);
-			ImportButton = GLUI.Button(renderer, string.Empty, null);
-			ExportButton = GLUI.Button(renderer, string.Empty, null);
-			ResetButton = GLUI.Button(renderer, string.Empty, null);
-			UpButton = GLUI.Button(renderer, string.Empty, null);
-			DownButton = GLUI.Button(renderer, string.Empty, null);
-			Children.Add(AddButton);
-			Children.Add(RemoveButton);
-			Children.Add(ImportButton);
-			Children.Add(ExportButton);
-			Children.Add(ResetButton);
-			Children.Add(UpButton);
-			Children.Add(DownButton);
+			// Button band: Add/Remove/Import/Export left, Up/Down right, Reset second row.
+			// Button widths fit their label minimums (no fixed widths to overflow).
+			GLVBoxContainer buttonBand = GLUI.Column(renderer, 4f);
+			buttonBand.Name = "ButtonBand";
+			buttonBand.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(buttonBand);
+			GLHBoxContainer buttonRow1 = GLUI.Row(renderer, 8f);
+			buttonBand.AddChild(buttonRow1);
+			AddButton = FitButton(renderer, buttonRow1);
+			RemoveButton = FitButton(renderer, buttonRow1);
+			ImportButton = FitButton(renderer, buttonRow1);
+			ExportButton = FitButton(renderer, buttonRow1);
+			GLSpacer buttonSpacer = GLUI.Spacer(renderer, 1f, 1f);
+			GLUI.ExpandHorizontal(buttonSpacer);
+			buttonRow1.AddChild(buttonSpacer);
+			UpButton = FitButton(renderer, buttonRow1);
+			DownButton = FitButton(renderer, buttonRow1);
+			GLHBoxContainer buttonRow2 = GLUI.Row(renderer, 8f);
+			buttonBand.AddChild(buttonRow2);
+			ResetButton = FitButton(renderer, buttonRow2);
 
 			SelectionHeader = GLUI.Section(renderer, string.Empty);
-			Children.Add(SelectionHeader);
+			SelectionHeader.Size = new Vector2(800, 22);
+			SelectionHeader.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(SelectionHeader);
 
+			// Editor: two halves (command/keyboard left, option/joystick right).
+			GLVBoxContainer editor = GLUI.Column(renderer, 6f);
+			editor.Name = "Editor";
+			editor.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(editor);
+
+			GLHBoxContainer editorRow1 = GLUI.Row(renderer, 16f);
+			editor.AddChild(editorRow1);
+			GLHBoxContainer commandGroup = GLUI.Row(renderer, 8f);
+			GLUI.ExpandHorizontal(commandGroup);
+			editorRow1.AddChild(commandGroup);
 			CommandLabel = CaptionLabel(renderer);
-			Children.Add(CommandLabel);
+			CommandLabel.Size = new Vector2(90, 20);
+			CommandLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			commandGroup.AddChild(CommandLabel);
 			CommandDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			Children.Add(CommandDropdown);
+			CommandDropdown.Size = new Vector2(110, 24);
+			GLUI.ExpandHorizontal(CommandDropdown);
+			commandGroup.AddChild(CommandDropdown);
+			GLHBoxContainer optionGroup = GLUI.Row(renderer, 8f);
+			editorRow1.AddChild(optionGroup);
 			CommandOptionLabel = CaptionLabel(renderer);
-			Children.Add(CommandOptionLabel);
+			CommandOptionLabel.Size = new Vector2(118, 20);
+			CommandOptionLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			optionGroup.AddChild(CommandOptionLabel);
 			CommandOptionNumber = GLUI.Number(renderer, 0, 0, 100, 1, "0", true);
-			Children.Add(CommandOptionNumber);
+			CommandOptionNumber.Size = new Vector2(90, 24);
+			optionGroup.AddChild(CommandOptionNumber);
 
+			GLHBoxContainer editorRow2 = GLUI.Row(renderer, 8f);
+			editor.AddChild(editorRow2);
 			KeyboardRadio = GLUI.RadioButton(renderer, string.Empty, "controlmethod", false);
+			KeyboardRadio.Size = new Vector2(220, 24);
+			editorRow2.AddChild(KeyboardRadio);
+			GLSpacer radioSpacer = GLUI.Spacer(renderer, 1f, 1f);
+			GLUI.ExpandHorizontal(radioSpacer);
+			editorRow2.AddChild(radioSpacer);
 			JoystickRadio = GLUI.RadioButton(renderer, string.Empty, "controlmethod", false);
-			Children.Add(KeyboardRadio);
-			Children.Add(JoystickRadio);
+			JoystickRadio.Size = new Vector2(220, 24);
+			editorRow2.AddChild(JoystickRadio);
+			GLSpacer radioSpacer2 = GLUI.Spacer(renderer, 1f, 1f);
+			GLUI.ExpandHorizontal(radioSpacer2);
+			editorRow2.AddChild(radioSpacer2);
 
+			GLHBoxContainer editorRow3 = GLUI.Row(renderer, 16f);
+			editor.AddChild(editorRow3);
+			GLHBoxContainer keyGroup = GLUI.Row(renderer, 8f);
+			GLUI.ExpandHorizontal(keyGroup);
+			editorRow3.AddChild(keyGroup);
 			KeyboardKeyLabel = CaptionLabel(renderer);
-			Children.Add(KeyboardKeyLabel);
+			KeyboardKeyLabel.Size = new Vector2(80, 20);
+			KeyboardKeyLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			keyGroup.AddChild(KeyboardKeyLabel);
 			KeyboardKeyDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			Children.Add(KeyboardKeyDropdown);
-			ModifierLabel = CaptionLabel(renderer);
-			Children.Add(ModifierLabel);
-			ShiftCheck = GLUI.CheckBox(renderer, string.Empty, false);
-			Children.Add(ShiftCheck);
-			CtrlCheck = GLUI.CheckBox(renderer, string.Empty, false);
-			Children.Add(CtrlCheck);
-			AltCheck = GLUI.CheckBox(renderer, string.Empty, false);
-			Children.Add(AltCheck);
-
+			KeyboardKeyDropdown.Size = new Vector2(110, 24);
+			GLUI.ExpandHorizontal(KeyboardKeyDropdown);
+			keyGroup.AddChild(KeyboardKeyDropdown);
+			GLHBoxContainer joystickGroup = GLUI.Row(renderer, 8f);
+			GLUI.ExpandHorizontal(joystickGroup);
+			editorRow3.AddChild(joystickGroup);
 			JoystickAssignmentCaption = CaptionLabel(renderer);
-			Children.Add(JoystickAssignmentCaption);
+			JoystickAssignmentCaption.Size = new Vector2(110, 20);
+			JoystickAssignmentCaption.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			joystickGroup.AddChild(JoystickAssignmentCaption);
 			JoystickAssignmentValue = GLUI.Label(renderer, string.Empty);
 			JoystickAssignmentValue.TextColor = GLTheme.Text;
-			Children.Add(JoystickAssignmentValue);
+			JoystickAssignmentValue.Size = new Vector2(100, 20);
+			JoystickAssignmentValue.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			GLUI.ExpandHorizontal(JoystickAssignmentValue);
+			joystickGroup.AddChild(JoystickAssignmentValue);
+
+			GLHBoxContainer editorRow4 = GLUI.Row(renderer, 16f);
+			editor.AddChild(editorRow4);
+			GLHBoxContainer modifierGroup = GLUI.Row(renderer, 8f);
+			editorRow4.AddChild(modifierGroup);
+			ModifierLabel = CaptionLabel(renderer);
+			ModifierLabel.Size = new Vector2(92, 20);
+			ModifierLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			modifierGroup.AddChild(ModifierLabel);
+			ShiftCheck = FitCheckBox(renderer, modifierGroup);
+			CtrlCheck = FitCheckBox(renderer, modifierGroup);
+			AltCheck = FitCheckBox(renderer, modifierGroup);
 			GrabButton = GLUI.Button(renderer, string.Empty, null);
 			GrabButton.TruncateText = true;
-			Children.Add(GrabButton);
+			GrabButton.Size = new Vector2(100, 28);
+			GLUI.ExpandHorizontal(GrabButton);
+			editorRow4.AddChild(GrabButton);
 
 			JoysticksHeader = GLUI.Section(renderer, string.Empty);
-			Children.Add(JoysticksHeader);
+			JoysticksHeader.Size = new Vector2(800, 22);
+			JoysticksHeader.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(JoysticksHeader);
+
 			JoysticksPanel = GLUI.PanelContainer(renderer, 600, 140, 4f);
 			JoysticksPanel.CornerRadius = 0f;
-			Children.Add(JoysticksPanel);
+			JoysticksPanel.CustomMinimumSize = new Vector2(0.0, 90.0);
+			JoysticksPanel.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			GLUI.ExpandVertical(JoysticksPanel, 48f);
+			column.AddChild(JoysticksPanel);
+		}
+
+		/// <summary>Button whose width fits its label minimum (zero own width, so the row allocates the intrinsic size).</summary>
+		private static GLButton FitButton(BaseRenderer renderer, GLHBoxContainer row)
+		{
+			GLButton button = GLUI.Button(renderer, string.Empty, null);
+			button.Size = new Vector2(0f, 28f);
+			row.AddChild(button);
+			return button;
+		}
+
+		/// <summary>Checkbox whose width fits its label minimum.</summary>
+		private static GLCheckBox FitCheckBox(BaseRenderer renderer, GLHBoxContainer row)
+		{
+			GLCheckBox check = GLUI.CheckBox(renderer, string.Empty, false);
+			check.Size = new Vector2(0f, 24f);
+			check.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+			row.AddChild(check);
+			return check;
 		}
 
 		private static GLLabel CaptionLabel(BaseRenderer renderer)
@@ -118,107 +218,6 @@ namespace LibRender2.Primitives
 			GLLabel label = GLUI.Label(renderer, string.Empty);
 			label.TextColor = GLTheme.DimmedText;
 			return label;
-		}
-
-		public override void PerformLayout()
-		{
-			const float margin = 12f;
-			const float rowH = 24f;
-			float x = (float)Location.X + margin;
-			float y = (float)Location.Y + margin;
-			float w = (float)Size.X - 2f * margin;
-			float bottom = (float)Location.Y + (float)Size.Y - margin;
-
-			Title.Location = new Vector2(x, y);
-			Title.Size = new Vector2(w, 26f);
-			y += 30f;
-
-			// Flexible band: table and joystick view share what the fixed rows leave.
-			const float buttonsH = 62f;
-			const float editorH = 158f;
-			const float headersH = 26f + 8f;
-			float flexH = Math.Max(220f, bottom - y - buttonsH - 10f - headersH - editorH - 10f - headersH - 8f);
-			float tableH = Math.Max(110f, flexH * 0.52f);
-			ControlsTable.Location = new Vector2(x, y);
-			ControlsTable.Size = new Vector2(w, tableH);
-			y += tableH + 10f;
-
-			// Button band: Add/Remove/Import/Export left, Up/Down right, Reset second row.
-			// Widths fit the label text (AutoSize) so long/localised captions
-			// never overflow a fixed-width button.
-			const float btnH = 28f;
-			AddButton.AutoSize();
-			RemoveButton.AutoSize();
-			ImportButton.AutoSize();
-			ExportButton.AutoSize();
-			UpButton.AutoSize();
-			DownButton.AutoSize();
-			ResetButton.AutoSize();
-			float bx = x;
-			AddButton.Location = new Vector2(bx, y);
-			bx += (float)AddButton.Size.X + 8f;
-			RemoveButton.Location = new Vector2(bx, y);
-			bx += (float)RemoveButton.Size.X + 8f;
-			ImportButton.Location = new Vector2(bx, y);
-			bx += (float)ImportButton.Size.X + 8f;
-			ExportButton.Location = new Vector2(bx, y);
-			DownButton.Location = new Vector2(x + w - (float)DownButton.Size.X, y);
-			UpButton.Location = new Vector2((float)DownButton.Location.X - 8f - (float)UpButton.Size.X, y);
-			ResetButton.Location = new Vector2(x, y + btnH + 4f);
-			y += buttonsH + 16f;
-
-			SelectionHeader.Location = new Vector2(x, y);
-			SelectionHeader.Size = new Vector2(w, 22f);
-			y += 26f;
-
-			// Editor row 1: command (left) and option (right).
-			float halfW = (w - 16f) / 2f;
-			float rightX = x + halfW + 16f;
-			float optionX = rightX;
-			CommandLabel.Location = new Vector2(x, y + 3f);
-			CommandLabel.Size = new Vector2(90f, 20f);
-			CommandDropdown.Location = new Vector2(x + 98f, y);
-			CommandDropdown.Size = new Vector2(Math.Max(110f, optionX - x - 106f), rowH);
-			CommandOptionLabel.Location = new Vector2(optionX, y + 3f);
-			CommandOptionLabel.Size = new Vector2(118f, 20f);
-			CommandOptionNumber.Location = new Vector2(optionX + 126f, y);
-			CommandOptionNumber.Size = new Vector2(90f, rowH);
-			y += rowH + 6f;
-
-			// Editor row 2: method radios, aligned over their halves.
-			KeyboardRadio.Location = new Vector2(x, y);
-			KeyboardRadio.Size = new Vector2(220f, rowH);
-			JoystickRadio.Location = new Vector2(rightX, y);
-			JoystickRadio.Size = new Vector2(220f, rowH);
-			y += rowH + 6f;
-			KeyboardKeyLabel.Location = new Vector2(x, y + 3f);
-			KeyboardKeyLabel.Size = new Vector2(80f, 20f);
-			KeyboardKeyDropdown.Location = new Vector2(x + 88f, y);
-			KeyboardKeyDropdown.Size = new Vector2(halfW - 88f, rowH);
-			JoystickAssignmentCaption.Location = new Vector2(rightX, y + 3f);
-			JoystickAssignmentCaption.Size = new Vector2(110f, 20f);
-			JoystickAssignmentValue.Location = new Vector2(rightX + 118f, y + 3f);
-			JoystickAssignmentValue.Size = new Vector2(halfW - 118f, 20f);
-			y += rowH + 6f;
-			ModifierLabel.Location = new Vector2(x, y + 3f);
-			ModifierLabel.Size = new Vector2(92f, 20f);
-			ShiftCheck.AutoSize();
-			ShiftCheck.Location = new Vector2(x + 100f, y);
-			CtrlCheck.AutoSize();
-			CtrlCheck.Location = new Vector2((float)ShiftCheck.Location.X + (float)ShiftCheck.Size.X + 8f, y);
-			AltCheck.AutoSize();
-			AltCheck.Location = new Vector2((float)CtrlCheck.Location.X + (float)CtrlCheck.Size.X + 8f, y);
-			GrabButton.Location = new Vector2(rightX, y);
-			GrabButton.Size = new Vector2(halfW, 28f);
-			y += 34f;
-
-			JoysticksHeader.Location = new Vector2(x, y);
-			JoysticksHeader.Size = new Vector2(w, 22f);
-			y += 26f;
-			JoysticksPanel.Location = new Vector2(x, y);
-			JoysticksPanel.Size = new Vector2(w, Math.Max(90f, bottom - y));
-
-			base.PerformLayout();
 		}
 	}
 }
