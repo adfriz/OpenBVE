@@ -1,0 +1,148 @@
+# GLUI is a Godot-style Control tree
+
+GLUI follows Godot 4's UI model: a tree of `Control` nodes. A node either
+places its children with **anchors + offsets** (when its parent is a plain
+control) or gives that job to a **Container**, which owns its children's
+rects during its sort. Leaf controls only draw themselves and report a
+minimum size. Composite prefabs (the launcher pages and dialogs) are plain
+container compositions built in their constructors — no prefab overrides
+layout to place siblings by hand.
+
+References (Godot 4 stable docs):
+
+- Size and anchors: <https://docs.godotengine.org/en/stable/tutorials/ui/size_and_anchors.html>
+- Containers: <https://docs.godotengine.org/en/stable/tutorials/ui/gui_containers.html>
+- Control API: <https://docs.godotengine.org/en/stable/classes/class_control.html>
+
+## Core (`GLControl` / `GLContainer`)
+
+| Godot | GLUI |
+| --- | --- |
+| `anchor_left/top/right/bottom` | `AnchorLeft/Top/Right/Bottom` properties |
+| `offset_left/top/right/bottom` | `OffsetLeft/Top/Right/Bottom` properties |
+| `set_anchor/set_offset/set_anchor_and_offset` | `SetAnchor/SetOffset/SetAnchorAndOffset` (+ `GetAnchor/GetOffset`) |
+| `set_anchors_preset` | `SetAnchorsPreset(preset, keepOffsets)` |
+| `set_offsets_preset(preset, resize_mode, margin)` | `SetOffsetsPreset(preset, mode, margin)` |
+| `set_anchors_and_offsets_preset` | `SetAnchorsAndOffsetsPreset` (also `GLUI.Preset(...)`) |
+| `LayoutPreset` (16 values, same order) | `GLLayoutPreset` (same values/order) |
+| `LayoutPresetMode` (MinSize/KeepWidth/KeepHeight/KeepSize) | `GLLayoutPresetMode` (same values) |
+| `grow_horizontal/vertical` (`Begin=0, End=1, Both=2`) | `GrowHorizontal/GrowVertical : GLGrowDirection` |
+| `set_grow_direction_preset` | `SetGrowDirectionPreset` |
+| `position` / `size` setters sync offsets | `Location/Position`, `Size`, `SetPosition/SetSize`, `Begin/End` |
+| `custom_minimum_size` | `CustomMinimumSize` (legacy `MinSize` is an alias for the same storage) |
+| `custom_maximum_size` | `CustomMaximumSize` (negative axis = unlimited) |
+| `_get_minimum_size()` virtual | `GetMinimumSize()` virtual (leaves: text/texture metrics; containers: computed from children) |
+| `_get_maximum_size()` virtual | `GetMaximumSize()` virtual |
+| `get_combined_minimum_size()` | `GetCombinedMinimumSize()` = max(custom, intrinsic) |
+| `get_combined_maximum_size()` | `GetCombinedMaximumSize()` |
+| `get_bound_minimum_size()` | `GetBoundMinimumSize()` (combined min clamped by combined max) |
+| `update_minimum_size()` | `UpdateMinimumSize()` (marks ancestors dirty + `MinimumSizeChanged`) |
+| `reset_size()` | `ResetSize()` |
+| `size_flags_horizontal/vertical` bitfield | `SizeFlagsHorizontal/Vertical : GLSizeFlags` (`Fill=1, Expand=2, ShrinkCenter=4, ShrinkEnd=8, ExpandFill=3`, `ShrinkBegin=0`) |
+| `size_flags_stretch_ratio` | `StretchRatio` / `SizeFlagsStretchRatio` |
+| `visible` | `Visible` / `IsVisible` (property; fires `VisibilityChanged`, re-sorts parent) |
+| signals `resized`, `minimum_size_changed`, `maximum_size_changed`, `size_flags_changed`, `mouse_entered/exited`, `focus_entered/exited` | same-named `EventHandler` fields |
+| `grab_focus()` / `release_focus()` / `has_focus` | `GrabFocus()/ReleaseFocus()/HasFocus` (fires focus signals, syncs `KeyboardFocused`) |
+| `mouse_filter` Stop/Pass/Ignore | `MouseFilter : GLMouseFilter` (same semantics) |
+| `add_theme_color_override(name, color)` + remove/has | `AddThemeColorOverride/RemoveThemeColorOverride/HasThemeColorOverride` (backed by `GLStyle`, resolved up the ancestor chain like a Godot theme) |
+| `queue_sort()` / `NOTIFICATION_SORT_CHILDREN` | `GLContainer.QueueSort()` marks the subtree layout-dirty; sorts run in `PerformLayout` |
+| `fit_child_in_rect()` | `FitChildInRect()` (custom container sorts) |
+| `add_child/remove_child/get_child/get_children/get_child_count/move_child` | `AddChild/RemoveChild/GetChild/GetChildren/GetChildCount/MoveChild` (+ reparenting `Add`, `HasChild`, `FindChild`, `GLUI.GetNode(path)`) |
+| `get_node()` paths | `GetPath()`, `GLUI.GetNode(root, "A/B/C")` |
+
+Rects are **absolute layout coordinates** (the host window space), where
+Godot's `position` is parent-relative. Anchor math is identical (fractions
+of the parent rect plus pixel offsets); only the origin convention differs,
+because every GLUI container computes absolute rects for the single host
+window. `GlobalPosition` therefore equals `Position`.
+
+Layout invalidation follows Godot: changing size, visibility, minimum size,
+maximum size, size flags, anchors or offsets marks the control and every
+ancestor layout-dirty (`IsLayoutDirty`); containers re-sort on the next
+`PerformLayout` (hosts call it during draw/input, so the launcher stays
+dirty-only with no idle repaint loop).
+
+## Containers (all override `_get_minimum_size` and sort children by flags)
+
+| Godot | GLUI | Notes |
+| --- | --- | --- |
+| `HBoxContainer`/`VBoxContainer` (+`BoxContainer.alignment`) | `GLHBoxContainer`/`GLVBoxContainer`/`GLBoxContainer.Alignment` | main-axis expand by stretch ratio; expand-without-fill keeps base size aligned by shrink flags; rects clamped to combined maximum size |
+| `MarginContainer` | `GLMarginContainer` | theme-constant margins are fields here; fill/shrink flags honoured per child |
+| `CenterContainer` | `GLCenterContainer` | centres each child at its effective minimum, clamped by maximum |
+| `GridContainer` | `GLGridContainer` | per-column/row minimums; spare width to expanding columns (else equal shares when `StretchCellWidth`) |
+| `HFlowContainer`/`VFlowContainer` | `GLHFlowContainer`/`GLVFlowContainer` (`GLFlowContainer`) | wraps at the flow-axis limit |
+| `PanelContainer` | `GLPanelContainer` | draws its background StyleBox itself; content fills the inset rect respecting flags/minimum |
+| `AspectRatioContainer` | `GLAspectRatioContainer` | `Mode` Fill/WidthControlsHeight/HeightControlsWidth/Cover + explicit `Ratio` (0 = derive from child minimum) |
+| `ScrollContainer` | `GLScrollContainer` | single-child Godot usage is the norm; this implementation also stacks multiple legacy children. Child height fits its effective minimum. |
+| `HSplitContainer`/`VSplitContainer` | `GLHSplitContainer`/`GLVSplitContainer` (`GLSplitContainer`) | draggable divider, `SplitPosition` fraction |
+| `TabContainer` | `GLTabContainer` | children are tab contents; `CurrentTab`, `TabChanged` |
+| — (viewport root) | `GLAnchorRoot` | root rect follows the renderer screen; anchored children follow resizes |
+
+Size flags work the Godot way on both axes: **Fill** takes the allocated
+rect, **Expand** shares spare space by stretch ratio, **ShrinkBegin/Center/End**
+aligns a minimum-size rect inside the allocation. The legacy
+`GLSizeFlag` enum (`None/Fill/Expand/ShrinkCenter/ShrinkEnd`) is kept in
+sync both ways (`Expand` ⇄ `ExpandFill`), so existing prefab code keeps
+working — new code should prefer the bitfield forms (`GLSizeFlags`,
+`GLUI.ExpandHorizontal/ExpandVertical/FillHorizontal/FillVertical`,
+`control.SetSizeFlags(...)`).
+
+## Leaves report intrinsic minimum sizes
+
+`GetMinimumSize()` overrides: `GLLabel` (measured text; with
+`AutowrapMode` the wrapped height at the current width — Godot
+`Label.autowrap_mode`), `GLButton` (text + padding), `GLCheckBox`/
+`GLRadioButton` (box + gap + text), `GLToggle`, `GLDropdown`,
+`GLNumericUpDown`, `GLColorPicker`, `GLScrubControl` (their former
+`DesiredWidth` formulas), `GLTextureRect` (texture size, per-axis under
+`ExpandMode` like Godot's `expand_mode`), `GLSpacer` (its configured size —
+Godot's empty-Control-with-custom-minimum idiom). `DesiredWidth/Height`
+remain as the effective-minimum accessors containers measure with.
+
+## Building a reusable prefab (the rules)
+
+1. Pick a root container node for the prefab (`GLVBoxContainer`,
+   `GLPanelContainer`, `GLMarginContainer`, …) and build the child tree in
+   the constructor with `AddChild`. Expose the interesting children as
+   fields/properties for the host to wire.
+2. Size children with **custom minimum sizes** and **size flags**
+   (`GLUI.ExpandHorizontal`, `SizeFlagsHorizontal = GLSizeFlags.Fill`, …).
+   Data-dependent sizes (from a texture, a window size) are set on the
+   control (`CustomMinimumSize`, `Ratio`) when the data changes — never by
+   assigning sibling rects in a layout override.
+3. A container's own `PerformLayout` (sort) is the only place child rects
+   are assigned. Composite prefabs must not override it to place siblings;
+   the remaining overrides in modal roots only clamp the card's custom
+   min/max size to the window (the Godot `_ready`/`NOTIFICATION_RESIZED`
+   idiom) and sync tab visibility state.
+4. Popups (dropdown lists, menus, the save overlay) are top-level windows:
+   they are positioned by the host/viewport, drawn last, and routed input
+   first — they are not box-container children.
+
+## Verified behaviour
+
+Headless harness (null renderer, no window) exercising the built
+`LibRender2.dll`: 47 checks covering presets (FullRect/Center/TopRight +
+resizes), grow directions, combined/bound minimums, legacy↔bitfield flag
+sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
+alignment, box/margin/center/grid/flow/panel minimum sizes and sorts,
+aspect-ratio fitting, event firing + dirty propagation, reparenting,
+`MoveChild`, and `SetAnchor/SetOffset` semantics — all passing.
+
+## Known deviations (deliberate, for host compatibility)
+
+- Coordinates are absolute host-window units (see above).
+- Default size flags are `None` (legacy), not Godot's default `Fill`;
+  prefabs set flags explicitly. `Size` setters do not clamp to the minimum
+  (containers clamp during their sort, like `fit_child_in_rect`).
+- Anchors are opt-in (`UseAnchors`, set by presets/`SetAnchors*`) because
+  legacy host code places some children by direct rect assignment;
+  container children ignore anchors entirely, as in Godot.
+- `GLScrollContainer` stacks multiple children (Godot allows one); the
+  options pages use the single-child form.
+- `GLMenuControls` (in-game menu label fitting) still measures rows and
+  stamps sizes as a fitting pass before the row containers sort; it is a
+  measuring helper, not sibling placement, and predates the container
+  prefabs.
+- Modal top-level overlays (save dialog escaping the message-log window,
+  launcher overlay stack) are positioned by their host window adapter.
