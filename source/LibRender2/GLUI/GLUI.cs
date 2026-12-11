@@ -624,6 +624,12 @@ namespace LibRender2.Primitives
 			return new GLOptionsPanel(renderer) { Size = new Vector2(width, height) };
 		}
 
+		/// <summary>Composed package-management page: list and install/create wizard panels.</summary>
+		public static GLPackagesPanel PackagesPanel(BaseRenderer renderer, float width, float height)
+		{
+			return new GLPackagesPanel(renderer) { Size = new Vector2(width, height) };
+		}
+
 		/// <summary>Plain texture rectangle (for example a preview image).</summary>
 		public static GLTextureRect TextureRect(BaseRenderer renderer, float width, float height)
 		{

@@ -35,6 +35,7 @@ namespace OpenBve {
 			Load += GlReviewPageOnLoad;
 			Load += GlControlsPageOnLoad;
 			Load += GlOptionsPageOnLoad;
+			Load += GlPackagesPageOnLoad;
 		}
 
 		public sealed override string Text
@@ -232,6 +233,8 @@ namespace OpenBve {
 			}
 			
 			radiobuttonStart_CheckedChanged(this, EventArgs.Empty); // Mono mucks up the button colors and selections if non-default color and we don't reset them
+			//Load languages last to ensure that everything is populated
+			ApplyLanguage();
 		}
 
 
@@ -268,130 +271,8 @@ namespace OpenBve {
 			PopulateGLSettingsPage();
 			// Review-pane localisation now lives in the GLUI review page (PopulateGLReviewPage).
 			// Controls-page localisation now lives in the GLUI controls page (PopulateGLControlsPage).
-			/*
-			 * Localisation for strings in package management display
-			 * 
-			 */
-			//Navigation buttons
-			buttonBack.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","button_back"});
-			buttonCreatePackage.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","button_create"});
-			buttonBack2.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","button_back"});
-			buttonNext.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","button_next"});
-			buttonCancel.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","button_cancel"});
-			buttonProceedAnyway1.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","button_install"});
-			buttonCancel2.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","button_cancel"});
-			buttonCreateProceed.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","button_next"});
-			buttonAbort.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","button_abort"});
-			buttonProceedAnyway.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","button_ignore"});
-			//Main display tab
-			labelPackagesTitle.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","title"});
-			labelInstalledPackages.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list"});
-			labelPackageListType.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_type"});
-			buttonInstallPackage.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","install_button"});
-			buttonUninstallPackage.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","uninstall_button"});
-			createPackageButton.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_button"});
-			comboBoxPackageType.Items[0] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","type_route"});
-			comboBoxPackageType.Items[1] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","type_train"});
-			comboBoxPackageType.Items[2] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","type_other"});
-			routeName.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_name"});
-			routeVersion.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_version"});
-			routeAuthor.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_author"});
-			routeWebsite.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_website"});
-			//Creation tab 1
-			labelPackageCreationHeader.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_header"});
-			SaveFileNameButton.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_saveas_button"});
-			labelSaveAs.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_saveas_label"});
-			labelDependanciesNextStep.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_dependancies_nextstep"});
-			newPackageClearSelectionButton.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_clearselection"});
-			addPackageItemsButton.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_additems"});
-			labelSelectFiles.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_selecteditems"});
-			labelNewGUID.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_new_guid"});
-			dataGridViewTextBoxColumn21.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_name"});
-			dataGridViewTextBoxColumn22.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_version"});
-			dataGridViewTextBoxColumn23.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_author"});
-			dataGridViewTextBoxColumn24.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_website"});
-			//Replace package panel of creation tab
-			replacePackageButton.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","replace_select"});
-			packageToReplaceLabel.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","replace_choose"});
-			//New package panel
-			radioButtonQ2Other.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","type_other"});
-			radioButtonQ2Route.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","type_route"});
-			radioButtonQ2Train.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","type_train"});
-			labelPackageType.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","type_select"});
-			labelReplacePackage.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_replace"});
-			radioButtonQ1Yes.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_yes"});
-			radioButtonQ1No.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_no"});
-			//Please wait tab
-			labelPleaseWait.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","processing"});
-			labelProgressFile.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","unknown_file"});
-			//Missing dependancies tab
-			/*
-			 * NOTE: THIS TAB IS MULTI-FUNCTIONAL, AND MAY BE UPDATED AT RUNTIME
-			 * REMEMBER TO RESET AFTERWARDS
-			 * 
-			 */
-			labelMissingDependanciesText1.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","install_dependancies_unmet"});
-			labelMissingDependanciesText2.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","shownlist"});
-			labelDependancyErrorHeader.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","install_dependancies_unmet_header"});
-			//Install tab
-			/*
-			 * NOTE: THIS TAB IS MULTI-FUNCTIONAL, AND THE HEADER MAY BE UPDATED AT RUNTIME
-			 * REMEMBER TO RESET AFTERWARDS
-			 * 
-			 */
-			labelPackageName.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","install_name"});
-			labelPackageAuthor.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","install_author"});
-			labelPackageVersion.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","install_version"});
-			labelPackageWebsite.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","install_website"});
-			labelPackageDescription.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","install_description"});
-
-			//Add dependancies panel
-			labelDependanciesHeader.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_dependancies"});
-			labelInstalledDependancies.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list"});
-			labelSelectedDependencies.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","selected"});
-			labelDependancyType.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_type"});
-			comboBoxDependancyType.Items[0] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","type_route"});
-			comboBoxDependancyType.Items[1] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","type_train"});
-			comboBoxDependancyType.Items[2] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","type_other"});
-			buttonDepends.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_dependancies_add"});
-			buttonReccomends.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_reccommends_add"});
-			dataGridViewTextBoxColumn13.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_name"});
-			dataGridViewTextBoxColumn14.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_version"});
-			dataGridViewTextBoxColumn15.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_author"});
-			dataGridViewTextBoxColumn16.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_website"});
-			dataGridViewTextBoxColumn1.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_name"});
-			dataGridViewTextBoxColumn2.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_minimum"});
-			dataGridViewTextBoxColumn3.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_maximum"});
-			dataGridViewTextBoxColumn4.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_packagetype"});
-			buttonRemove.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_dependancies_remove"});
-			labelNoDependencyReminder.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","creation_dependancies_skip_if_none"});
-			website.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_website"});
-			//Version Error panel
-			labelBrokenDependancies.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","install_dependancies_broken"});
-			labelNewVersion.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","version_new"});
-			labelCurrentVersion.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","version_current"});
-			dataGridViewTextBoxColumn5.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_name"});
-			dataGridViewTextBoxColumn6.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_maximum"});
-			dataGridViewTextBoxColumn7.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_minimum"});
-			dataGridViewTextBoxColumn8.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_author"});
-			website.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_website"});
-			groupBoxVersionErrorAction.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","error_action"});
-			radioButtonOverwrite.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","error_overwrite"});
-			radioButtonReplace.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","error_replace"});
-			// *** labelVersionError.Text is set dynamically at runtime ***
-			labelVersionErrorHeader.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","install_version_error"});
-			dataGridViewTextBoxColumn9.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_name"});
-			dataGridViewTextBoxColumn10.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_version"});
-			dataGridViewTextBoxColumn11.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_author"});
-			dataGridViewTextBoxColumn12.HeaderText = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","list_website"});
-			//Please Wait panel
-			labelPleaseWait.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages","processing"});
-			//Success panel
-			// *** Multi-functional, all labels set at runtime ***
-			//Uninstall result panel
-			// *** All labels set at runtime ***
-
-			
+			// Package-management localisation now lives in the GLUI packages page.
+			PopulateGLPackagesPage();
 		}
 
 
@@ -615,7 +496,10 @@ namespace OpenBve {
 			{
 				glOptionsControl?.Focus();
 			}
-			//TODO: Needs focus changing when packages tab is selected
+			else if (radioButtonPackages.Checked)
+			{
+				glPackagesControl?.Focus();
+			}
 			formMain_Resize(null, null);
 			if (WindowState != FormWindowState.Maximized)
 			{
@@ -722,20 +606,12 @@ namespace OpenBve {
 			panelControls.Visible = false;
 			panelPackages.Visible = true;
 			UpdatePanelColor();
-			//Load packages & rest panel states
-			if (radioButtonPackages.Checked)
+			//Load packages & reset panel states (GLUI packages page)
+			if (glPackagesReady && radioButtonPackages.Checked)
 			{
-				ResetInstallerPanels();
-				if (Database.LoadDatabase(Program.FileSystem.PackageDatabaseFolder, currentDatabaseFile, out string[] errorMessage))
-				{
-					PopulatePackageList(Database.currentDatabase.InstalledRoutes, dataGridViewPackages, true, false, false);
-				}
-				if (errorMessage.Length != 0)
-				{
-					MessageBox.Show(Translations.GetInterfaceString(HostApplication.OpenBve, errorMessage));
-				}
-				comboBoxPackageType.SelectedIndex = 0;
+				RefreshGLPackagesAfterShow();
 			}
+			glPackagesControl?.Focus();
 		}
 
 		private void UpdatePanelColor() {
@@ -768,7 +644,7 @@ namespace OpenBve {
 			}
 
 			if (panelPackages.Visible) {
-				panelPanels.BackColor = labelPackagesTitle.BackColor;
+				panelPanels.BackColor = panelPackages.BackColor;
 				radioButtonPackages.BackColor = Color.White;
 			} else {
 				radioButtonPackages.BackColor = Color.LightGray;
@@ -1025,10 +901,6 @@ namespace OpenBve {
 
 
 
-		private void panelPackageInstall_DragEnter(object sender, DragEventArgs e)
-		{
-			if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy;
-		}
 
 		private void textboxTrainDescription_LinkClicked(object sender, LinkClickedEventArgs e)
 		{

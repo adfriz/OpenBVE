@@ -315,9 +315,8 @@
     <Compile Include="UserInterface\formMain.GLStartPage.cs">
       <DependentUpon>formMain.cs</DependentUpon>
     </Compile>
-    <Compile Include="UserInterface\formMain.Packages.cs">
+    <Compile Include="UserInterface\formMain.GLPackagesPage.cs">
       <DependentUpon>formMain.cs</DependentUpon>
-      <SubType>Form</SubType>
     </Compile>
     <Compile Include="UserInterface\formMain.cs">
       <SubType>Form</SubType>

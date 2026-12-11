@@ -184,6 +184,7 @@
     <Compile Include="GLUI\GLReviewPanel.cs" />
     <Compile Include="GLUI\GLControlsPanel.cs" />
     <Compile Include="GLUI\GLOptionsPanel.cs" />
+    <Compile Include="GLUI\GLPackagesPanel.cs" />
     <Compile Include="GLUI\GLEditableComboBox.cs" />
     <Compile Include="GLUI\GLDirectoryBrowser.cs" />
     <Compile Include="GLUI\GLTextField.cs" />
