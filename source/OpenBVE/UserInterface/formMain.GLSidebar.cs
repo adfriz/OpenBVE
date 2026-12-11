@@ -136,54 +136,39 @@ namespace OpenBve {
 				return;
 			}
 			glNavPage = page;
+			// Populate/refresh BEFORE flipping visibility: populating while the
+			// page is already shown leaves the blank WinForms panel exposed
+			// until the UI thread pumps its first GL paint (visible flash).
 			switch (page) {
 				case 0:
-					panelStart.Visible = true;
-					panelReview.Visible = false;
-					panelControls.Visible = false;
-					panelOptions.Visible = false;
-					panelPackages.Visible = false;
 					if (glStartReady) PopulateGLStartPage();
 					break;
 				case 1:
-					panelReview.Visible = true;
-					panelStart.Visible = false;
-					panelControls.Visible = false;
-					panelOptions.Visible = false;
-					panelPackages.Visible = false;
 					if (glReviewReady) PopulateGLReviewPage();
-					glReviewControl?.Focus();
 					break;
 				case 2:
-					panelControls.Visible = true;
-					panelStart.Visible = false;
-					panelReview.Visible = false;
-					panelOptions.Visible = false;
-					panelPackages.Visible = false;
 					if (glControlsReady) PopulateGLControlsPage();
-					glControlsControl?.Focus();
 					break;
 				case 3:
-					panelOptions.Visible = true;
-					panelStart.Visible = false;
-					panelReview.Visible = false;
-					panelControls.Visible = false;
-					panelPackages.Visible = false;
 					if (glOptionsReady) {
 						PopulateGLSettingsPage();
 						glOptionsPanel.SetPage(0);
 					}
-					glOptionsControl?.Focus();
 					break;
 				default:
-					panelPackages.Visible = true;
-					panelStart.Visible = false;
-					panelReview.Visible = false;
-					panelControls.Visible = false;
-					panelOptions.Visible = false;
 					if (glPackagesReady) RefreshGLPackagesAfterShow();
-					glPackagesControl?.Focus();
 					break;
+			}
+			panelStart.Visible = page == 0;
+			panelReview.Visible = page == 1;
+			panelControls.Visible = page == 2;
+			panelOptions.Visible = page == 3;
+			panelPackages.Visible = page == 4;
+			switch (page) {
+				case 1: glReviewControl?.Focus(); break;
+				case 2: glControlsControl?.Focus(); break;
+				case 3: glOptionsControl?.Focus(); break;
+				case 4: glPackagesControl?.Focus(); break;
 			}
 			glSidebarControl?.Invalidate();
 		}

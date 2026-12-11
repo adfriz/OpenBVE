@@ -39,6 +39,9 @@ namespace OpenBve {
 		private GLOptionsPanel glOptionsPanel;
 		private bool glOptionsReady => glOptionsHost != null && glOptionsHost.Ready;
 		private bool glUpdatingOptions;
+		// Font/cursor/language/input-device lists are expensive to build (font
+		// enumeration, plugin loading); build once, refresh texts/values per populate.
+		private bool glOptionsListsBuilt;
 		private ToneMappingLook[] toneMapLookList = new ToneMappingLook[0];
 		private UpscalerQuality[] upscalerQualityList = new UpscalerQuality[0];
 		private readonly List<string> glFontNames = new List<string>();
@@ -628,6 +631,7 @@ namespace OpenBve {
 			try {
 				PopulateGLSettingsTexts(panel);
 				PopulateGLSettingsValues(panel);
+				glOptionsListsBuilt = true;
 			} finally {
 				glUpdatingOptions = false;
 			}
@@ -796,9 +800,11 @@ namespace OpenBve {
 			panel.UpscalerDropdown.Items.Add(GLOptionsTextFallback("Off", "options", "upscaler_mode_off"));
 			panel.UpscalerDropdown.Items.Add(GLOptionsTextFallback("Qualcomm SGSR v1", "options", "upscaler_mode_sgsr1"));
 			panel.UpscalerDropdown.Items.Add(GLOptionsTextFallback("AMD FSR 1.0", "options", "upscaler_mode_fsr1"));
-			PopulateGLLanguages(panel);
-			PopulateGLCursors(panel);
-			PopulateGLFonts(panel);
+			if (!glOptionsListsBuilt) {
+				PopulateGLLanguages(panel);
+				PopulateGLCursors(panel);
+				PopulateGLFonts(panel);
+			}
 		}
 
 		private static void SetGLItems(GLDropdown dropdown, params string[] items) {
@@ -980,7 +986,7 @@ namespace OpenBve {
 			panel.OtherDirectoryField.Text = Program.FileSystem.OtherInstallationDirectory;
 			panel.MSTSDirectoryField.Text = Program.FileSystem.MSTSDirectory;
 			OnGLInterpolationChanged();
-			ListGLInputDevicePlugins();
+			if (!glOptionsListsBuilt) ListGLInputDevicePlugins();
 			UpdateGLLanguageFlag();
 		}
 
