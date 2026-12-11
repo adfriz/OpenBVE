@@ -117,7 +117,10 @@ namespace LibRender2.Primitives
                                 if (child == null) continue;
                                 if (StretchChildren)
                                 {
-                                        child.Size = new Vector2((float)innerWidth, child.Size.Y);
+                                        // Godot ScrollContainer fits its child to its minimum size; the
+                                        // height never drops below the child's effective minimum height.
+                                        double childH = System.Math.Max(child.Size.Y, child.GetEffectiveMinimumSize().Y);
+                                        child.Size = new Vector2((float)innerWidth, (float)childH);
                                 }
                                 child.Location = new Vector2(Location.X + Padding, Location.Y + Padding + y - ScrollOffset);
                                 y += child.Size.Y + Spacing;

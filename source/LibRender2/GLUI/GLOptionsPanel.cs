@@ -12,9 +12,9 @@ namespace LibRender2.Primitives
 	/// category tab bar (Display/Graphics/Input/Simulation/Packages) and one scrollable
 	/// page per category with its sections grouped under it.
 	/// The host seeds every control from the current options, sets texts
-	/// and wires events/write-through handlers. Page contents lay out in
-	/// two columns (capped like the legacy resize logic) relative to the
-	/// scroll container's offset location.
+	/// and wires events/write-through handlers. Page contents are single
+	/// centred VBox columns (capped at MaxContentW) inside scroll containers;
+	/// all rects come from the containers.
 	/// </summary>
 	public class GLOptionsPanel : GLContainer
 	{
@@ -234,7 +234,7 @@ namespace LibRender2.Primitives
 		public readonly GLCheckBox BlackBoxCheck;
 		public readonly GLCheckBox LoadingSwayCheck;
 
-		/// <summary>Section card that stretches its inner box container to the card rect at layout time.</summary>
+		/// <summary>Section card whose inner box container is anchored full-rect (the plain container base layout stretches it to the card, no custom sort).</summary>
 		private sealed class SectionPanel : GLPanel
 		{
 			internal GLVBoxContainer InnerBox;
@@ -243,20 +243,16 @@ namespace LibRender2.Primitives
 			{
 			}
 
-			public override void PerformLayout()
-			{
-				if (InnerBox != null)
-				{
-					InnerBox.Location = Location;
-					InnerBox.Size = Size;
-				}
-				base.PerformLayout();
-			}
-
 			public override float DesiredHeight => InnerBox != null ? InnerBox.DesiredHeight : (float)Size.Y;
 		}
 
-		private sealed class PageContent : GLContainer
+		/// <summary>
+		/// Scrollable page surface: a CenterContainer that centres the page column at
+		/// up to MaxContentW wide and its measured natural height. Its sort only sets
+		/// the column's custom minimum size from the available width (Godot idiom for
+		/// capped centred content); CenterContainer assigns the column rect.
+		/// </summary>
+		private sealed class PageContent : GLCenterContainer
 		{
 			internal GLOptionsPanel Owner;
 			internal int PageIndex;
@@ -270,7 +266,15 @@ namespace LibRender2.Primitives
 
 			public override void PerformLayout()
 			{
-				Owner.LayoutPageContent(this);
+				float naturalH = Owner.pageHeights[PageIndex];
+				CustomMinimumSize = new Vector2(0.0, naturalH);
+				if (Children.Count > 0)
+				{
+					GLControl root = Children[0];
+					float w = System.Math.Min((float)Size.X, MaxContentW);
+					root.CustomMinimumSize = new Vector2(w, naturalH);
+					root.CustomMaximumSize = new Vector2(MaxContentW, -1.0);
+				}
 				base.PerformLayout();
 			}
 		}
@@ -304,7 +308,7 @@ namespace LibRender2.Primitives
 				GLVBoxContainer column = GLUI.Column(renderer, 12f);
 				pageLeftCols[i] = column;
 				pageRoots[i] = column;
-				PageContents[i].Children.Add(pageRoots[i]);
+				PageContents[i].AddChild(pageRoots[i]);
 			}
 
 			// Language selector is a normal settings section card (Display tab);
@@ -314,12 +318,18 @@ namespace LibRender2.Primitives
 			LanguageDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			LanguageFlag = new GLTextureRect(renderer);
 			{
-				GLHBoxContainer languageRow = MakeRow(RowH, LanguageDropdown, LanguageFlag);
+				// Flag slot: aspect container clamped to 24..40px wide, 20px tall; the
+				// texture ratio (from its minimum size) drives the fit inside the slot.
+				GLAspectRatioContainer flagSlot = new GLAspectRatioContainer(renderer) { Mode = GLAspectMode.Fill };
+				flagSlot.CustomMinimumSize = new Vector2(24.0, 20.0);
+				flagSlot.CustomMaximumSize = new Vector2(40.0, 20.0);
+				flagSlot.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
+				flagSlot.AddChild(LanguageFlag);
+				GLHBoxContainer languageRow = MakeRow(RowH, LanguageDropdown, flagSlot);
 				LanguageDropdown.Size = new Vector2(200f, RowH);
 				GLUI.ExpandHorizontal(LanguageDropdown);
 				LanguageDropdown.MinSize = new Vector2(120f, RowH);
 				LanguageDropdown.SizeFlagVertical = GLSizeFlag.Fill;
-				LanguageFlag.Size = new Vector2(32f, 20f);
 				AddRow(LanguageSection, languageRow, RowH);
 				FinishSection(LanguageSection);
 			}
@@ -714,6 +724,7 @@ namespace LibRender2.Primitives
 			panel.SetThemeBackground(() => GLTheme.CardBackground);
 			GLVBoxContainer box = GLUI.Column(renderer, 4f);
 			box.Padding = 8f;
+			box.SetAnchors(0f, 0f, 1f, 1f);
 			panel.InnerBox = box;
 			panel.Children.Add(box);
 			sectionBoxes[panel] = box;
@@ -731,6 +742,7 @@ namespace LibRender2.Primitives
 			panel.SetThemeBackground(() => GLTheme.CardBackground);
 			GLVBoxContainer box = GLUI.Column(renderer, 4f);
 			box.Padding = 8f;
+			box.SetAnchors(0f, 0f, 1f, 1f);
 			panel.InnerBox = box;
 			panel.Children.Add(box);
 			sectionBoxes[panel] = box;
@@ -792,8 +804,8 @@ namespace LibRender2.Primitives
 			}
 			else if (control is GLTabBar)
 			{
-				// Segmented bars wrap their tabs (category-pill style); the
-				// fit step in LayoutPageContent sizes them to PreferredWidth.
+				// Segmented bars wrap their tabs (category-pill style) and size
+				// themselves to PreferredWidth in SetTabs (FitContent mode).
 				control.Size = new Vector2(200f, SegH);
 			}
 			else
@@ -855,26 +867,6 @@ namespace LibRender2.Primitives
 			{
 				pageHeights[i] = pageLeftCols[i].DesiredHeight;
 			}
-		}
-
-		/// <summary>Sizes a page root centred at up to <see cref="MaxContentW"/> wide at its natural height
-		/// (cards stacked from the top with the column's even spacing), fits label/check widths, then lets
-		/// containers lay out.</summary>
-		private void LayoutPageContent(PageContent content)
-		{
-			float availW = (float)content.Size.X;
-			float w = availW > MaxContentW ? MaxContentW : availW;
-			float h = pageHeights[content.PageIndex];
-			GLControl root = pageRoots[content.PageIndex];
-			root.Location = new Vector2((float)content.Location.X + Math.Max(0f, (availW - w) / 2f), (float)content.Location.Y);
-			root.Size = new Vector2(w, h);
-			if (content.PageIndex == 0 && LanguageFlag.Texture != null && LanguageFlag.Texture.Height > 0)
-			{
-				float flagH = 20f;
-				float flagW = Math.Max(24f, Math.Min(40f, flagH * LanguageFlag.Texture.Width / LanguageFlag.Texture.Height));
-				LanguageFlag.Size = new Vector2(flagW, flagH);
-			}
-			content.Size = new Vector2(availW, h);
 		}
 
 		/// <summary>Creates a segmented tab bar styled like the category pill (dark track, inset tabs).</summary>

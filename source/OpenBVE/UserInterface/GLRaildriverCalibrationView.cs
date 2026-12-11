@@ -19,11 +19,18 @@ namespace OpenBve {
 	/// device image, Back/Next stepping through min/max capture per axis.
 	/// Stage logic is ported 1:1, including the close-time calibration
 	/// normalisation the old FormClosing handler applied.
+	/// Layout is pure container composition: CenterContainer root ->
+	/// PanelContainer card -> Margin -> VBox (aspect-fitted image area,
+	/// autowrap instruction label, button row); the root sort only clamps
+	/// the card size to the window.
 	/// </summary>
-	internal sealed class GLRaildriverCalibrationView : GLContainer {
+	internal sealed class GLRaildriverCalibrationView : GLCenterContainer {
 		private readonly BaseRenderer renderer;
 		private readonly Func<Image, Texture> textureProvider;
+		private readonly GLPanelContainer card;
+		private readonly GLAspectRatioContainer imageArea;
 		private readonly GLTextureRect imageRect;
+		private readonly GLLabel instructionLabel;
 		private readonly GLButton previousButton;
 		private readonly GLButton nextButton;
 		private readonly GLButton closeButton;
@@ -33,13 +40,6 @@ namespace OpenBve {
 		private int calibrationStage;
 		private bool closedRaised;
 
-		private Vector2 panelLocation;
-		private Vector2 panelSize;
-		private string instructionText = string.Empty;
-		private string wrappedInstruction = string.Empty;
-		private string wrappedForSource;
-		private float wrappedForWidth = -1f;
-
 		/// <summary>Raised when the wizard closes (after calibration finalisation).</summary>
 		public EventHandler Closed;
 
@@ -48,17 +48,45 @@ namespace OpenBve {
 			this.textureProvider = textureProvider;
 			IsVisible = false;
 			main = (Bitmap)ImageExtensions.FromFile(Path.CombineFile(Program.FileSystem.DataFolder, "Menu\\raildriver.png"));
-			imageRect = new GLTextureRect(renderer);
-			previousButton = new GLButton(renderer) { Text = CalibrationText("packages", "button_back"), Enabled = false };
-			nextButton = new GLButton(renderer) { Text = CalibrationText("packages", "button_next") };
-			closeButton = new GLButton(renderer) { Text = CalibrationText("packages", "button_cancel") };
-			nextButton.OnClick += (sender, e) => OnNextClicked();
+			card = new GLPanelContainer(renderer) { Padding = 0f, Name = "Card" };
+			AddChild(card);
+			GLMarginContainer margin = new GLMarginContainer(renderer)
+			{
+				MarginLeft = 16f, MarginTop = 16f, MarginRight = 16f, MarginBottom = 16f, Name = "Margin"
+			};
+			card.AddChild(margin);
+			GLVBoxContainer column = GLUI.Column(renderer, 8f);
+			column.Name = "Column";
+			margin.AddChild(column);
+
+			imageArea = new GLAspectRatioContainer(renderer) { Mode = GLAspectMode.Fill, Name = "ImageArea" };
+			imageArea.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			GLUI.ExpandVertical(imageArea);
+			column.AddChild(imageArea);
+			imageRect = new GLTextureRect(renderer) { ExpandMode = GLTextureExpandMode.IgnoreSize };
+			imageArea.AddChild(imageRect);
+
+			instructionLabel = GLUI.Label(renderer, string.Empty);
+			instructionLabel.AutowrapMode = GLTextAutowrapMode.Word;
+			instructionLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(instructionLabel);
+
+			GLHBoxContainer buttonRow = GLUI.Row(renderer, 8f);
+			buttonRow.Name = "ButtonRow";
+			buttonRow.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(buttonRow);
+			previousButton = new GLButton(renderer) { Text = CalibrationText("packages", "button_back"), Enabled = false, Size = new Vector2(100, 30) };
 			previousButton.OnClick += (sender, e) => OnPreviousClicked();
+			buttonRow.AddChild(previousButton);
+			GLSpacer spacer = GLUI.Spacer(renderer, 1, 1);
+			GLUI.ExpandHorizontal(spacer);
+			buttonRow.AddChild(spacer);
+			closeButton = new GLButton(renderer) { Text = CalibrationText("packages", "button_cancel"), Size = new Vector2(100, 30) };
 			closeButton.OnClick += (sender, e) => ClosePanel();
-			Children.Add(imageRect);
-			Children.Add(previousButton);
-			Children.Add(nextButton);
-			Children.Add(closeButton);
+			buttonRow.AddChild(closeButton);
+			nextButton = new GLButton(renderer) { Text = CalibrationText("packages", "button_next"), Size = new Vector2(100, 30) };
+			nextButton.OnClick += (sender, e) => OnNextClicked();
+			buttonRow.AddChild(nextButton);
 		}
 
 		private static string CalibrationText(string section, string key) {
@@ -69,11 +97,10 @@ namespace OpenBve {
 			calibrationStage = 0;
 			previousButton.Enabled = false;
 			nextButton.Text = CalibrationText("packages", "button_next");
-			instructionText = CalibrationText("raildriver", "calibration_start");
-			wrappedForWidth = -1f;
-			imageRect.Texture = textureProvider != null ? textureProvider(main) : null;
+			SetStageImage(main, CalibrationText("raildriver", "calibration_start"));
 			closedRaised = false;
 			IsVisible = true;
+			QueueSort();
 			PerformLayout();
 		}
 
@@ -180,8 +207,12 @@ namespace OpenBve {
 				modified = bitmap;
 			}
 			imageRect.Texture = textureProvider != null ? textureProvider(bitmap) : null;
-			instructionText = instruction;
-			wrappedForWidth = -1f;
+			if (bitmap != null && bitmap.Width > 0 && bitmap.Height > 0)
+			{
+				imageArea.Ratio = (float)bitmap.Width / bitmap.Height;
+			}
+			instructionLabel.Text = instruction ?? string.Empty;
+			QueueSort();
 		}
 
 		private Bitmap Annotated(int x, int y, int w, int h, string arrowFile, int arrowX, int arrowY) {
@@ -249,6 +280,7 @@ namespace OpenBve {
 			}
 		}
 
+		/// <summary>Root sort: clamp the card to the legacy modal size, then let CenterContainer centre it.</summary>
 		public override void PerformLayout() {
 			if (!IsVisible) return;
 			double width = System.Math.Min(Size.X - 60.0, 880.0);
@@ -257,37 +289,8 @@ namespace OpenBve {
 			if (height < 280.0) height = 280.0;
 			if (Size.X > 40.0 && width > Size.X - 16.0) width = System.Math.Max(240.0, Size.X - 16.0);
 			if (Size.Y > 40.0 && height > Size.Y - 16.0) height = System.Math.Max(220.0, Size.Y - 16.0);
-			panelSize = new Vector2((float)width, (float)height);
-			panelLocation = new Vector2((float)(Location.X + (Size.X - width) / 2.0), (float)(Location.Y + (Size.Y - height) / 2.0));
-
-			float innerWidth = (float)(width - 32.0);
-			if (wrappedForWidth != innerWidth || wrappedForSource != instructionText) {
-				wrappedInstruction = GLTextUtils.Wrap(renderer.Fonts.NormalFont, instructionText, innerWidth);
-				wrappedForSource = instructionText;
-				wrappedForWidth = innerWidth;
-			}
-
-			float imageTop = (float)(panelLocation.Y + 16f);
-			float imageHeight = (float)(height - 16.0 - 64.0 - 58.0);
-			Texture tex = imageRect.Texture;
-			if (tex != null && tex.Width > 0 && tex.Height > 0 && imageHeight > 0f) {
-				float scale = System.Math.Min(innerWidth / tex.Width, imageHeight / tex.Height);
-				float w = tex.Width * scale;
-				float h = tex.Height * scale;
-				imageRect.IsVisible = true;
-				imageRect.Location = new Vector2(panelLocation.X + ((float)width - w) / 2f, imageTop + (imageHeight - h) / 2f);
-				imageRect.Size = new Vector2(w, h);
-			} else {
-				imageRect.IsVisible = false;
-			}
-
-			float buttonsY = (float)(panelLocation.Y + (float)height - 46f);
-			previousButton.Location = new Vector2(panelLocation.X + 16f, buttonsY);
-			previousButton.Size = new Vector2(100f, 30f);
-			nextButton.Location = new Vector2(panelLocation.X + (float)width - 16f - 100f, buttonsY);
-			nextButton.Size = new Vector2(100f, 30f);
-			closeButton.Location = new Vector2(panelLocation.X + (float)width - 16f - 208f, buttonsY);
-			closeButton.Size = new Vector2(100f, 30f);
+			card.CustomMinimumSize = new Vector2((float)width, (float)height);
+			card.CustomMaximumSize = new Vector2((float)System.Math.Max(240.0, Size.X - 16.0), (float)System.Math.Max(220.0, Size.Y - 16.0));
 			base.PerformLayout();
 		}
 
@@ -295,12 +298,7 @@ namespace OpenBve {
 			if (!IsVisible) return;
 			PerformLayout();
 			renderer.Rectangle.Draw(null, Location, Size, new Color128(0f, 0f, 0f, 0.65f));
-			renderer.Rectangle.DrawRounded(null, panelLocation, panelSize, (float)GLTheme.PanelRadius, GLTheme.PanelBackground);
-			float instructionY = (float)(panelLocation.Y + panelSize.Y - 58f - (renderer.Fonts.NormalFont.FontSize + 4f) * System.Math.Max(1, wrappedInstruction.Split('\n').Length));
-			GLTextUtils.DrawMultiline(renderer.OpenGlString, renderer.Fonts.NormalFont, wrappedInstruction,
-				new Vector2(panelLocation.X + 16f, instructionY), renderer.Fonts.NormalFont.FontSize + 4f, GLTheme.Text);
 			base.Draw();
-			DrawFocusRing();
 		}
 	}
 }
