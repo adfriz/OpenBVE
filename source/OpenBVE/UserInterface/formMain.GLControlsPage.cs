@@ -723,9 +723,9 @@ namespace OpenBve {
 						InputDevicePlugin.AvailablePlugins[p].Config(this);
 					} else if (InputDevicePlugin.AvailablePluginInfos[p].Status == InputDevicePlugin.PluginInfo.PluginStatus.Disable) {
 						InputDevicePlugin.CallPluginLoad(p, Program.CurrentHost);
-						UpdateInputDeviceListViewItem(listviewInputDevice.Items[p], p, true);
-						if (listviewInputDevice.SelectedIndices.Contains(p)) {
-							UpdateInputDeviceComponent(InputDevicePlugin.AvailablePluginInfos[p].Status);
+						UpdateGLInputDeviceRow(p);
+						if (glOptionsPanel != null && glOptionsPanel.InputTable.SelectedIndex == p) {
+							UpdateGLInputDeviceComponent(InputDevicePlugin.AvailablePluginInfos[p].Status);
 						}
 						InputDevicePlugin.AvailablePlugins[p].Config(this);
 					}

@@ -618,6 +618,12 @@ namespace LibRender2.Primitives
 			return new GLControlsPanel(renderer) { Size = new Vector2(width, height) };
 		}
 
+		/// <summary>Composed options page: four scrollable sub-pages of settings sections.</summary>
+		public static GLOptionsPanel OptionsPanel(BaseRenderer renderer, float width, float height)
+		{
+			return new GLOptionsPanel(renderer) { Size = new Vector2(width, height) };
+		}
+
 		/// <summary>Plain texture rectangle (for example a preview image).</summary>
 		public static GLTextureRect TextureRect(BaseRenderer renderer, float width, float height)
 		{

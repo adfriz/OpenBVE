@@ -170,6 +170,49 @@ namespace OpenBveApi.Interface {
 
 		internal static readonly Dictionary<string, NewLanguage> AvailableNewLanguages = new Dictionary<string, NewLanguage>();
 
+		/// <summary>Number of loaded languages (for GLUI hosts, which cannot access the internal table).</summary>
+		public static int LanguageCount => AvailableNewLanguages.Count;
+
+		/// <summary>Display name (or code) of the language at an index, mirroring ListLanguages order.</summary>
+		public static string GetLanguageDisplayName(int index)
+		{
+			KeyValuePair<string, NewLanguage> kvp = AvailableNewLanguages.ElementAt(index);
+			return string.IsNullOrEmpty(kvp.Value.Name) ? kvp.Key : kvp.Value.Name;
+		}
+
+		/// <summary>Index of a language code, or -1 (mirrors ListLanguages selection).</summary>
+		public static int GetLanguageIndex(string code)
+		{
+			int i = 0;
+			foreach (KeyValuePair<string, NewLanguage> kvp in AvailableNewLanguages)
+			{
+				if (kvp.Key == code) return i;
+				i++;
+			}
+			return -1;
+		}
+
+		/// <summary>Language code at an index (mirrors SelectedLanguage resolution).</summary>
+		public static string GetLanguageCodeAt(int index)
+		{
+			return AvailableNewLanguages.ElementAt(index).Value.Code;
+		}
+
+		/// <summary>Flag image path for a language code, falling back to unknown.png.</summary>
+		public static string GetLanguageFlagPath(string flagFolder, string code)
+		{
+			string languageImage = Path.CombineFile(flagFolder, "unknown.png");
+			if (AvailableNewLanguages.TryGetValue(code, out NewLanguage language) && !string.IsNullOrEmpty(language.Flag))
+			{
+				languageImage = Path.CombineFile(flagFolder, language.Flag);
+			}
+			if (!File.Exists(languageImage))
+			{
+				languageImage = Path.CombineFile(flagFolder, "unknown.png");
+			}
+			return languageImage;
+		}
+
 
 	}
 }

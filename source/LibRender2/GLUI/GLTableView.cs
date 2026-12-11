@@ -27,6 +27,12 @@ namespace LibRender2.Primitives
 		/// <summary>Raised when <see cref="SelectedIndex"/> changes.</summary>
 		public EventHandler SelectionChanged;
 
+		/// <summary>Raised when the already-selected row is clicked again quickly (double-click).</summary>
+		public EventHandler ItemActivated;
+
+		private int lastClickIndex = -1;
+		private int lastClickTime;
+
 		/// <summary>Selected row index, or -1 for none. Setting it scrolls the row into view.</summary>
 		public int SelectedIndex
 		{
@@ -156,7 +162,17 @@ namespace LibRender2.Primitives
 			if (!IsVisible || !Enabled) return;
 			FocusedControl = this;
 			int index = IndexAt(y);
-			if (index >= 0) SelectedIndex = index;
+			if (index >= 0)
+			{
+				int now = Environment.TickCount;
+				if (index == lastClickIndex && index == selected && now - lastClickTime < 600)
+				{
+					ItemActivated?.Invoke(this, EventArgs.Empty);
+				}
+				lastClickIndex = index;
+				lastClickTime = now;
+				SelectedIndex = index;
+			}
 		}
 
 		public override void MouseWheel(int delta)

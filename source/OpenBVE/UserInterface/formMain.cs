@@ -34,6 +34,7 @@ namespace OpenBve {
 			Load += GlStartPageOnLoad;
 			Load += GlReviewPageOnLoad;
 			Load += GlControlsPageOnLoad;
+			Load += GlOptionsPageOnLoad;
 		}
 
 		public sealed override string Text
@@ -211,197 +212,6 @@ namespace OpenBve {
 				radiobuttonReview.Enabled = false;
 			}
 			// controls (list + editor are populated by the GLUI controls page)
-			// options
-			if (Interface.CurrentOptions.FullscreenMode)
-			{
-				radiobuttonFullscreen.Checked = true;
-			}
-			else {
-				radiobuttonWindow.Checked = true;
-			}
-			comboboxVSync.Items.Clear();
-			comboboxVSync.Items.Add("");
-			comboboxVSync.Items.Add("");
-			comboboxVSync.SelectedIndex = Interface.CurrentOptions.VerticalSynchronization ? 1 : 0;
-			// Map FPSLimit value to combo index: 0=Unlimited, 1=30, 2=60, 3=120, 4=240
-			switch (Interface.CurrentOptions.FPSLimit)
-			{
-				case 30: comboBoxFPSLimit.SelectedIndex = 1; break;
-				case 60: comboBoxFPSLimit.SelectedIndex = 2; break;
-				case 120: comboBoxFPSLimit.SelectedIndex = 3; break;
-				case 240: comboBoxFPSLimit.SelectedIndex = 4; break;
-				default: comboBoxFPSLimit.SelectedIndex = 0; break;
-			}
-			UpdateFPSLimitEnabled();
-			switch (Interface.CurrentOptions.UserInterfaceFolder)
-			{
-				case "Slim":
-					trackBarHUDSize.Value = 0;
-					break;
-				case "Default":
-					trackBarHUDSize.Value = 1;
-					break;
-				case "Large":
-					trackBarHUDSize.Value = 2;
-					break;
-				default:
-					trackBarHUDSize.Value = 1;
-					break;
-			}
-			updownWindowWidth.Value = Interface.CurrentOptions.WindowWidth;
-			updownWindowHeight.Value = Interface.CurrentOptions.WindowHeight;
-			updownFullscreenWidth.Value = Interface.CurrentOptions.FullscreenWidth;
-			updownFullscreenHeight.Value = Interface.CurrentOptions.FullscreenHeight;
-			comboboxFullscreenBits.Items.Clear();
-			comboboxFullscreenBits.Items.Add("16");
-			comboboxFullscreenBits.Items.Add("32");
-			comboboxFullscreenBits.SelectedIndex = Interface.CurrentOptions.FullscreenBits == 16 ? 0 : 1;
-			comboboxInterpolation.Items.Clear();
-			comboboxInterpolation.Items.AddRange(new object[] { "", "", "", "", "", "" });
-			if ((int)Interface.CurrentOptions.Interpolation >= 0 & (int)Interface.CurrentOptions.Interpolation < comboboxInterpolation.Items.Count)
-			{
-				comboboxInterpolation.SelectedIndex = (int)Interface.CurrentOptions.Interpolation;
-			}
-			else {
-				comboboxInterpolation.SelectedIndex = 3;
-			}
-			comboBoxTimeTableDisplayMode.Items.Clear();
-			comboBoxTimeTableDisplayMode.Items.AddRange(new object[] { "", "", "", "" });
-			if ((int)Interface.CurrentOptions.TimeTableStyle >= 0 & (int)Interface.CurrentOptions.TimeTableStyle < comboBoxTimeTableDisplayMode.Items.Count)
-			{
-				comboBoxTimeTableDisplayMode.SelectedIndex = (int)Interface.CurrentOptions.TimeTableStyle;
-			}
-			else
-			{
-				comboBoxTimeTableDisplayMode.SelectedIndex = 1;
-			}
-			if (Interface.CurrentOptions.AnisotropicFilteringMaximum <= 0)
-			{
-				labelAnisotropic.Enabled = false;
-				updownAnisotropic.Enabled = false;
-				updownAnisotropic.Minimum = 0;
-				updownAnisotropic.Maximum = 0;
-			}
-			else {
-				updownAnisotropic.Minimum = 1;
-				updownAnisotropic.Maximum = Interface.CurrentOptions.AnisotropicFilteringMaximum;
-				if (Interface.CurrentOptions.AnisotropicFilteringLevel >= updownAnisotropic.Minimum & Interface.CurrentOptions.AnisotropicFilteringLevel <= updownAnisotropic.Maximum)
-				{
-					updownAnisotropic.Value = Interface.CurrentOptions.AnisotropicFilteringLevel;
-				}
-				else {
-					updownAnisotropic.Value = updownAnisotropic.Minimum;
-				}
-			}
-			updownAntiAliasing.Value = Interface.CurrentOptions.AntiAliasingLevel;
-			updownDistance.Value = Interface.CurrentOptions.ViewingDistance;
-			updownNearClipScenery.Value = (decimal)Interface.CurrentOptions.NearClipScenery;
-			updownNearClipCab.Value = (decimal)Interface.CurrentOptions.NearClipCab;
-			updownNearClipBase.Value = (decimal)Interface.CurrentOptions.NearClipBase;
-			comboboxMotionBlur.Items.Clear();
-			comboboxMotionBlur.Items.AddRange(new object[] { "", "", "", "" });
-			comboboxMotionBlur.SelectedIndex = (int)Interface.CurrentOptions.MotionBlur;
-			trackbarTransparency.Value = (int)Interface.CurrentOptions.TransparencyMode;
-			comboboxInstancedAlpha.SelectedIndex = Interface.CurrentOptions.InstancedAlpha;
-			updownTimeAccelerationFactor.Value = Interface.CurrentOptions.TimeAccelerationFactor > updownTimeAccelerationFactor.Maximum ? updownTimeAccelerationFactor.Maximum : Interface.CurrentOptions.TimeAccelerationFactor;
-			checkboxToppling.Checked = Interface.CurrentOptions.Toppling;
-			checkboxCollisions.Checked = Interface.CurrentOptions.Collisions;
-			checkboxDerailments.Checked = Interface.CurrentOptions.Derailments;
-			checkBoxLoadInAdvance.Checked = Interface.CurrentOptions.LoadInAdvance;
-			checkBoxUnloadTextures.Checked = Interface.CurrentOptions.UnloadUnusedTextures;
-			// Shadow Resolution
-			switch (Interface.CurrentOptions.ShadowResolution)
-			{
-				case ShadowMapResolution.Off:    comboboxShadowResolution.SelectedIndex = 0; break;
-				case ShadowMapResolution.Low:    comboboxShadowResolution.SelectedIndex = 1; break;
-				case ShadowMapResolution.Medium: comboboxShadowResolution.SelectedIndex = 2; break;
-				case ShadowMapResolution.High:   comboboxShadowResolution.SelectedIndex = 3; break;
-				case ShadowMapResolution.Ultra:  comboboxShadowResolution.SelectedIndex = 4; break;
-				default: comboboxShadowResolution.SelectedIndex = 3; break;
-			}
-			// Shadow Distance
-			switch (Interface.CurrentOptions.ShadowDrawDistance)
-			{
-				case ShadowDistance.Near:    comboboxShadowDistance.SelectedIndex = 0; break;
-				case ShadowDistance.Medium:  comboboxShadowDistance.SelectedIndex = 1; break;
-				case ShadowDistance.Far:     comboboxShadowDistance.SelectedIndex = 2; break;
-				case ShadowDistance.VeryFar: comboboxShadowDistance.SelectedIndex = 3; break;
-				case ShadowDistance.ViewingDistance: comboboxShadowDistance.SelectedIndex = 4; break;
-				default: comboboxShadowDistance.SelectedIndex = 1; break;
-			}
-			// Shadow Cascades
-			switch (Interface.CurrentOptions.ShadowCascades)
-			{
-				case ShadowCascadeCount.Two:   comboboxShadowCascades.SelectedIndex = 0; break;
-				case ShadowCascadeCount.Three: comboboxShadowCascades.SelectedIndex = 1; break;
-				case ShadowCascadeCount.Four:  comboboxShadowCascades.SelectedIndex = 2; break;
-				default: comboboxShadowCascades.SelectedIndex = 1; break;
-			}
-			// Shadow Strength
-			trackbarShadowStrength.Value = (int)(Interface.CurrentOptions.ShadowStrength * 100.0);
-			labelShadowStrengthValue.Text = trackbarShadowStrength.Value + @"%";
-			updownShadowBias.Value = (decimal)Interface.CurrentOptions.ShadowBias;
-			updownShadowNormalBias.Value = (decimal)Interface.CurrentOptions.ShadowNormalBias;
-			checkboxShadowFilterCascades.Checked = Interface.CurrentOptions.ShadowFilterCascades;
-			checkboxShadowAutoCascadeResolution.Checked = Interface.CurrentOptions.ShadowAutoCascadeResolution;
-			checkboxShadowHighPrecision.Checked = Interface.CurrentOptions.ShadowHighPrecision;
-			checkboxShadowSmooth.Checked = Interface.CurrentOptions.ShadowSmooth;
-			// Map filter radius to preset: Low=1.0, Medium=1.5, High=2.5
-			if (Interface.CurrentOptions.ShadowFilterRadius < 1.25) comboboxShadowFilterRadius.SelectedIndex = 0;
-			else if (Interface.CurrentOptions.ShadowFilterRadius < 2.0) comboboxShadowFilterRadius.SelectedIndex = 1;
-			else comboboxShadowFilterRadius.SelectedIndex = 2;
-			updownShadowLightAngle.Value = (decimal)System.Math.Max(0.0, System.Math.Min(10.0, Interface.CurrentOptions.ShadowLightAngle));
-			checkboxRealisticSky.Checked = Interface.CurrentOptions.RealisticSky;
-			checkboxSkyAmbient.Checked = Interface.CurrentOptions.UseSkyAmbientLight;
-			comboboxToneMap.SelectedIndex = (int)Interface.CurrentOptions.ToneMapOperator;
-			RefreshToneMapLooks();
-			// Upscaler
-			// Setting the mode combobox populates the quality list with the
-			// vendor-recommended presets of the selected upscaler and syncs the
-			// sharpness slider (see comboboxUpscaler_SelectedIndexChanged)
-			comboboxUpscaler.SelectedIndex = UpscalerUi.IndexOf(Interface.CurrentOptions.UpscalerMode);
-			checkboxUpscalerDenoise.Checked = Interface.CurrentOptions.UpscalerDenoise;
-			// Enable/disable shadow sub-controls based on resolution setting
-			bool shadowEnabled = Interface.CurrentOptions.ShadowResolution != ShadowMapResolution.Off;
-			comboboxShadowDistance.Enabled = shadowEnabled;
-			comboboxShadowCascades.Enabled = shadowEnabled;
-			checkboxShadowFilterCascades.Enabled = shadowEnabled;
-			checkboxShadowAutoCascadeResolution.Enabled = shadowEnabled;
-			checkboxShadowHighPrecision.Enabled = shadowEnabled;
-			checkboxShadowSmooth.Enabled = shadowEnabled;
-			bool softnessEnabled = shadowEnabled && checkboxShadowSmooth.Checked;
-			labelShadowSoftness.Enabled = softnessEnabled;
-			comboboxShadowFilterRadius.Enabled = softnessEnabled;
-			labelShadowLightAngle.Enabled = softnessEnabled;
-			updownShadowLightAngle.Enabled = softnessEnabled;
-			trackbarShadowStrength.Enabled = shadowEnabled;
-			updownShadowBias.Enabled = shadowEnabled;
-			updownShadowNormalBias.Enabled = shadowEnabled;
-			checkboxBlackBox.Checked = Interface.CurrentOptions.BlackBox;
-			checkBoxLoadingSway.Checked = Interface.CurrentOptions.LoadingSway;
-			checkBoxTransparencyFix.Checked = Interface.CurrentOptions.OldTransparencyMode;
-			checkBoxHacks.Checked = Interface.CurrentOptions.EnableBveTsHacks;
-			checkboxJoysticksUsed.Checked = Interface.CurrentOptions.UseJoysticks;
-			checkBoxEBAxis.Checked = Interface.CurrentOptions.AllowAxisEB;
-			{
-				double a = (trackbarJoystickAxisThreshold.Maximum - trackbarJoystickAxisThreshold.Minimum) * Interface.CurrentOptions.JoystickAxisThreshold + trackbarJoystickAxisThreshold.Minimum;
-				int b = (int)Math.Round(a);
-				if (b < trackbarJoystickAxisThreshold.Minimum) b = trackbarJoystickAxisThreshold.Minimum;
-				if (b > trackbarJoystickAxisThreshold.Maximum) b = trackbarJoystickAxisThreshold.Maximum;
-				trackbarJoystickAxisThreshold.Value = b;
-			}
-			updownSoundNumber.Value = Interface.CurrentOptions.SoundNumber;
-			checkboxWarningMessages.Checked = Interface.CurrentOptions.ShowWarningMessages;
-			checkboxErrorMessages.Checked = Interface.CurrentOptions.ShowErrorMessages;
-			comboBoxCompressionFormat.SelectedIndex = (int)Interface.CurrentOptions.packageCompressionType;
-			comboBoxRailDriverUnits.SelectedIndex = Interface.CurrentOptions.RailDriverMPH ? 0 : 1;
-			checkBoxEnableKiosk.Checked = Interface.CurrentOptions.KioskMode;
-			numericUpDownKioskTimeout.Value = (decimal)Interface.CurrentOptions.KioskModeTimer;
-			checkBoxAccessibility.Checked = Interface.CurrentOptions.Accessibility;
-			checkboxCameraInteriorTransition.Checked = Interface.CurrentOptions.CameraInteriorTransition;
-			checkboxCameraExteriorTransition.Checked = Interface.CurrentOptions.CameraExteriorTransition;
-			updownCameraTransitionSpeed.Value = (decimal)Interface.CurrentOptions.CameraTransitionSpeed;
-			ListInputDevicePlugins();
 			// lists (score log is populated by the GLUI review page)
 			if (glReviewReady) PopulateGLReviewPage();
 			// result
@@ -409,14 +219,8 @@ namespace OpenBve {
 
 			Manipulation.ProgressChanged += OnWorkerProgressChanged;
 			Manipulation.ProblemReport += OnWorkerReportsProblem;
-			updownTimeAccelerationFactor.ValueChanged += updownTimeAccelerationFactor_ValueChanged;
-			comboBoxXparser.SelectedIndex = (int)Interface.CurrentOptions.CurrentXParser;
-			comboBoxObjparser.SelectedIndex = (int)Interface.CurrentOptions.CurrentObjParser;
 			//Load languages last to ensure that everything is populated
 			Translations.CurrentLanguageCode = Interface.CurrentOptions.LanguageCode;
-			Translations.ListLanguages(comboboxLanguages);
-			Cursors.ListCursors(comboboxCursor);
-			checkBoxPanel2Extended.Checked = Interface.CurrentOptions.Panel2ExtendedMode;
 			LoadCompatibilitySignalSets();
 			try
 			{
@@ -428,108 +232,8 @@ namespace OpenBve {
 			}
 			
 			radiobuttonStart_CheckedChanged(this, EventArgs.Empty); // Mono mucks up the button colors and selections if non-default color and we don't reset them
-			string defaultFont = comboBoxFont.Font.Name;
-			
-			List<FontFamily> fonts = FontFamily.Families.ToList();
-			List<string> addedFonts = new List<string>();
-			for (int i = fonts.Count - 1; i > 0; i--)
-			{
-				
-				if ((Program.CurrentHost.Platform == HostPlatform.WINE && Fonts.BlockedFonts.Any(f => fonts[i].Name.StartsWith(f))) || (Program.CurrentHost.Platform != HostPlatform.WINE && Fonts.BlockedFonts.Contains(fonts[i].Name)))
-				{
-					fonts.RemoveAt(i);
-					continue;
-				}
-
-				if (Program.CurrentHost.Platform == HostPlatform.WINE && fonts[i].Name.StartsWith("Noto") && !fonts[i].Name.EndsWith("Regular"))
-				{
-					// Dump the bold, italic and stuff from Wine
-					fonts.RemoveAt(i);
-					continue;
-				}
-
-				if (fonts[i].Name.IndexOf("MathJax", 0, StringComparison.OrdinalIgnoreCase) != -1)
-				{
-					// Cross-platform browser Math fonts, useless for general use
-					fonts.RemoveAt(i);
-					continue;
-				}
-				/*
-				 * Under Mono, different font weights are returned as a separate font
-				 * Only use the first one, otherwise our list becomes absolutely massive
-				 *
-				 * We have no way to tell these apart (yuck), but the regular weight seems to be returned first normally
-				 *
-				 * Also avoids duplicates elsewhere, if someone has been installing multiple copies
-				 *
-				 * BUG: for some reason, the *first* Mono font box entry is glitched. We'll assume that this is another unavoidable oddity at present
-				 */
-				if (addedFonts.Contains(fonts[i].Name))
-				{
-					fonts.RemoveAt(i);
-					continue;
-				}
-				addedFonts.Add(fonts[i].Name);
-			}
-			// Fonts can be returned in a random order (no idea why)- sort, ignoring the period that some seem to add at the front
-			fonts.Sort((x, y) => string.Compare(x.Name.TrimStart('.'), y.Name.TrimStart('.'), StringComparison.InvariantCultureIgnoreCase));
-			comboBoxFont.DataSource = fonts;
-			comboBoxFont.DrawMode = DrawMode.OwnerDrawFixed;
-			for (int i = 0; i < comboBoxFont.Items.Count; i++)
-			{
-				if (fonts[i].Name == defaultFont)
-				{
-					comboBoxFont.SelectedIndex = i;
-					break;
-				}
-			}
-			panelOptionsPage2.Visible = false;
-			panelOptionsPage3.Visible = false; // Deliberately hide, as changing font can glitch this into visibility
-			panelOptionsPage4.Visible = false;
-			comboBoxFont.DrawItem += comboBoxFont_DrawItem;
 		}
 
-		private void comboBoxFont_SelectedIndexChanged(object sender, EventArgs e)
-		{
-			if (comboBoxFont.Items[comboBoxFont.SelectedIndex] is FontFamily font)
-			{
-				string oldFont = Interface.CurrentOptions.Font;
-				try
-				{
-					SetFont(Controls, font.Name);
-					Interface.CurrentOptions.Font = font.Name;
-					Program.Renderer.Fonts = new Fonts(Program.CurrentHost, Program.Renderer, font.Name);
-				}
-				catch
-				{
-					// setting the font failed, so roll back
-					MessageBox.Show(@"Failed to set font " + font.Name, Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"program","title"}), MessageBoxButtons.OK, MessageBoxIcon.Warning);
-					SetFont(Controls, oldFont);
-					Interface.CurrentOptions.Font = oldFont;
-					Program.Renderer.Fonts = new Fonts(Program.CurrentHost, Program.Renderer, oldFont);
-				}
-				
-			}
-			
-		}
-
-		private void comboBoxFont_DrawItem(object sender, DrawItemEventArgs e)
-		{
-			var comboBox = (ComboBox)sender;
-			var fontFamily = (FontFamily)comboBox.Items[e.Index];
-			var fallback = false;
-			Font font;
-			try {
-				font = new Font(fontFamily, comboBox.Font.SizeInPoints);
-			} catch {
-				// Fallback to render the font name with current font
-				font = new Font(Interface.CurrentOptions.Font, comboBox.Font.SizeInPoints);
-				fallback = true;
-			}
-
-			e.DrawBackground();
-			e.Graphics.DrawString((fallback ? fontFamily.Name : font.Name), font, (fallback ? Brushes.Red : Brushes.Black), e.Bounds.X, e.Bounds.Y);
-		}
 
 		public static void SetFont(Control.ControlCollection controls, string fontName)
 		{
@@ -560,243 +264,8 @@ namespace OpenBve {
 			linkLabelCheckUpdates.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates"});
 			linkLabelReportBug.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","reportbug"});
 			aboutLabel.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","about"});
-			/*
-			 * Localisation for strings in the options pane
-			 */
-			labelOptionsTitle.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","title"});
-			//Basic display mode settings
-			groupboxDisplayMode.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_mode"});
-			radiobuttonWindow.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_mode_window"});
-			radiobuttonFullscreen.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_mode_fullscreen"});
-			labelVSync.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_vsync"});
-			comboboxVSync.Items[0] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_vsync_off"});
-			comboboxVSync.Items[1] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_vsync_on"});
-			labelFPSLimit.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_fpslimit"});
-			comboBoxFPSLimit.Items[0] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_fpslimit_unlimited"});
-			labelHUDScale.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","hud_size"});
-			labelHUDSmall.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","hud_size_small"});
-			labelHUDNormal.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","hud_size_normal"});
-			labelHUDLarge.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","hud_size_large"});
-			labelFontName.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","font"});
-			//Windowed Mode
-			groupboxWindow.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_window"});
-			labelWindowWidth.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_window_width"});
-			labelWindowHeight.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_window_height"});
-			//Fullscreen
-			groupboxFullscreen.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_fullscreen"});
-			labelFullscreenWidth.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_fullscreen_width"});
-			labelFullscreenHeight.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_fullscreen_height"});
-			labelFullscreenBits.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","display_fullscreen_bits"});
-			//Interpolation, AA and AF
-			groupboxInterpolation.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_interpolation"});
-			labelInterpolation.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_interpolation_mode"});
-			comboboxInterpolation.Items[0] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_interpolation_mode_nearest"});
-			comboboxInterpolation.Items[1] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_interpolation_mode_bilinear"});
-			comboboxInterpolation.Items[2] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_interpolation_mode_nearestmipmap"});
-			comboboxInterpolation.Items[3] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_interpolation_mode_bilinearmipmap"});
-			comboboxInterpolation.Items[4] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_interpolation_mode_trilinearmipmap"});
-			comboboxInterpolation.Items[5] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_interpolation_mode_anisotropic"});
-			labelAnisotropic.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_interpolation_anisotropic_level"});
-			labelAntiAliasing.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_interpolation_antialiasing_level"});
-			labelTransparency.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_interpolation_transparency"});
-			labelTransparencyPerformance.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_interpolation_transparency_sharp"});
-			labelTransparencyQuality.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_interpolation_transparency_smooth"});
-			groupboxDistance.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_distance"});
-			//Viewing distance and motion blur
-			labelDistance.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_distance_viewingdistance"});
-			labelDistanceUnit.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_distance_viewingdistance_meters"});
-			labelNearClipScenery.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_distance_nearclip_scenery"});
-			labelNearClipCab.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_distance_nearclip_cab"});
-			labelNearClipBase.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_distance_nearclip_base"});
-			labelMotionBlur.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_distance_motionblur"});
-			comboboxMotionBlur.Items[0] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_distance_motionblur_none"});
-			comboboxMotionBlur.Items[1] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_distance_motionblur_low"});
-			comboboxMotionBlur.Items[2] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_distance_motionblur_medium"});
-			comboboxMotionBlur.Items[3] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","quality_distance_motionblur_high"});
-			//Shadows
-			groupboxShadows.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_header" });
-			labelShadowResolution.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_resolution" });
-			labelShadowDistance.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_distance" });
-			labelShadowCascades.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_cascades" });
-			labelShadowStrength.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_strength" });
-			labelShadowBias.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_bias" });
-			if (labelShadowBias.Text == "shadows_bias")
-			{
-				labelShadowBias.Text = "Shadow Bias:";
-			}
-			labelShadowNormalBias.Text = "Normal Bias:";
-
-
-			// Combobox items (shadow resolution)
-			comboboxShadowResolution.Items[0] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_resolution_off" });
-			comboboxShadowResolution.Items[1] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_resolution_low" });
-			comboboxShadowResolution.Items[2] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_resolution_medium" });
-			comboboxShadowResolution.Items[3] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_resolution_high" });
-			comboboxShadowResolution.Items[4] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_resolution_ultra" });
-
-			// Combobox items (shadow distance)
-			comboboxShadowDistance.Items[0] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_distance_near" });
-			comboboxShadowDistance.Items[1] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_distance_medium" });
-			comboboxShadowDistance.Items[2] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_distance_far" });
-			comboboxShadowDistance.Items[3] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_distance_veryfar" });
-			comboboxShadowDistance.Items[4] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_distance_viewingdistance" });
-
-			// Combobox items (shadow cascades)
-			comboboxShadowCascades.Items[0] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_cascades_2" });
-			comboboxShadowCascades.Items[1] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_cascades_3" });
-			comboboxShadowCascades.Items[2] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "shadows_cascades_4" });
-
-			// Upscaler
-			labelUpscaler.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "upscaler_mode" });
-			if (labelUpscaler.Text == "upscaler_mode")
-			{
-				labelUpscaler.Text = "Upscaler:";
-			}
-			labelUpscalerQuality.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "upscaler_quality" });
-			if (labelUpscalerQuality.Text == "upscaler_quality")
-			{
-				labelUpscalerQuality.Text = "Quality:";
-			}
-			labelUpscalerSharpness.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "upscaler_sharpness" });
-			if (labelUpscalerSharpness.Text == "upscaler_sharpness")
-			{
-				labelUpscalerSharpness.Text = "Sharpness:";
-			}
-			checkboxUpscalerDenoise.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "upscaler_denoise" });
-			if (checkboxUpscalerDenoise.Text == "upscaler_denoise")
-			{
-				checkboxUpscalerDenoise.Text = "Denoiser (FSR 1.0)";
-			}
-			labelUpscalerInfo.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "upscaler_info" });
-			if (labelUpscalerInfo.Text == "upscaler_info")
-			{
-				labelUpscalerInfo.Text = "Renders the world at a lower internal resolution and upscales it to the window. HUD and menus are always drawn at native resolution.";
-			}
-			if (comboboxUpscaler.Items.Count == 3)
-			{
-				comboboxUpscaler.Items[0] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "upscaler_mode_off" });
-				if (comboboxUpscaler.Items[0] as string == "upscaler_mode_off")
-				{
-					comboboxUpscaler.Items[0] = "Off";
-				}
-				comboboxUpscaler.Items[1] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "upscaler_mode_sgsr1" });
-				if (comboboxUpscaler.Items[1] as string == "upscaler_mode_sgsr1")
-				{
-					comboboxUpscaler.Items[1] = "Qualcomm SGSR v1";
-				}
-				comboboxUpscaler.Items[2] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "upscaler_mode_fsr1" });
-				if (comboboxUpscaler.Items[2] as string == "upscaler_mode_fsr1")
-				{
-					comboboxUpscaler.Items[2] = "AMD FSR 1.0";
-				}
-			}
-			// The quality preset labels follow the naming of the selected upscaler's
-			// vendor, so they are refreshed from the current mode's preset list
-			if (comboboxUpscalerQuality.Items.Count == upscalerQualityList.Length)
-			{
-				for (int i = 0; i < upscalerQualityList.Length; i++)
-				{
-					comboboxUpscalerQuality.Items[i] = GetUpscalerQualityLabel(upscalerQualityList[i]);
-				}
-			}
-			//Simulation
-			groupboxSimulation.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","misc_simulation"});
-			groupboxCamera.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","camera"});
-			checkboxCameraInteriorTransition.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","camera_interior_transition"});
-			checkboxCameraExteriorTransition.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","camera_exterior_transition"});
-			labelCameraTransitionSpeed.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","camera_transition_duration"});
-			checkboxToppling.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","misc_simulation_toppling"});
-			checkboxCollisions.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","misc_simulation_collisions"});
-			checkboxDerailments.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","misc_simulation_derailments"});
-			checkboxBlackBox.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","misc_simulation_blackbox"});
-			checkBoxLoadingSway.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","misc_simulation_loadingsway"});
-			//Controls
-			groupboxControls.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","misc_controls"});
-			checkboxJoysticksUsed.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","misc_controls_joysticks"});
-			checkBoxEBAxis.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","misc_controls_ebaxis"});
-			labelJoystickAxisThreshold.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","misc_controls_threshold"});
-			//Sound
-			groupboxSound.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","misc_sound"});
-			labelSoundNumber.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","misc_sound_number"});
-			//Verbosity
-			groupboxVerbosity.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","verbosity"});
-			checkboxWarningMessages.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","verbosity_warningmessages"});
-			checkboxErrorMessages.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","verbosity_errormessages"});
-			checkBoxAccessibility.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","verbosity_accessibilityaids"});
-			//Advanced Options
-			groupBoxAdvancedOptions.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","advanced"});
-			checkBoxLoadInAdvance.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","advanced_load_advance"});
-			checkBoxUnloadTextures.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","advanced_unload_textures"});
-			labelTimeAcceleration.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","advanced_timefactor"});
-			labelCursor.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","advanced_cursor"});
-			//Other Options
-			groupBoxOther.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","other"});
-			labelTimeTableDisplayMode.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","other_timetable_mode"});
-			comboBoxTimeTableDisplayMode.Items[0] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","other_timetable_mode_none"});
-			comboBoxTimeTableDisplayMode.Items[1] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","other_timetable_mode_default"});
-			comboBoxTimeTableDisplayMode.Items[2] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","other_timetable_mode_autogenerated"});
-			comboBoxTimeTableDisplayMode.Items[3] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","other_timetable_mode_prefercustom"});
-			//Options Page
-			buttonOptionsPrevious.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","page_previous"});
-			buttonOptionsNext.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","page_next"});
-			checkBoxPanel2Extended.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","panel2_extended"});
-			/*
-			 * Options Page 2
-			 */
-			//Package directories
-			groupBoxPackageOptions.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","packages"});
-			buttonSetRouteDirectory.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","package_choose"});
-			buttonTrainInstallationDirectory.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","package_choose"});
-			buttonOtherDirectory.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","package_choose"});
-			textBoxRouteDirectory.Text = Program.FileSystem.RouteInstallationDirectory;
-			textBoxTrainDirectory.Text = Program.FileSystem.TrainInstallationDirectory;
-			textBoxOtherDirectory.Text = Program.FileSystem.OtherInstallationDirectory;
-			textBoxMSTSTrainsetDirectory.Text = Program.FileSystem.MSTSDirectory;
-			labelRouteInstallDirectory.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","package_route_directory"});
-			labelTrainInstallDirectory.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","package_train_directory"});
-			labelOtherInstallDirectory.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","package_other_directory"});
-			label1.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "options", "package_msts_directory" });
-			labelPackageCompression.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","package_compression"});
-			comboBoxCompressionFormat.Items.Clear();
-			comboBoxCompressionFormat.Items.Add("Zip");
-			comboBoxCompressionFormat.Items.Add("Tar.GZ");
-			comboBoxCompressionFormat.Items.Add("BZ2");
-			//Kiosk Mode
-			groupBoxKioskMode.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","kiosk_mode"});
-			checkBoxEnableKiosk.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","kiosk_mode_enable"});
-			labelKioskTimeout.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","kiosk_mode_timer"});
-			labelRailDriverSpeedUnits.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"raildriver","speedunits"});
-			comboBoxRailDriverUnits.Items[0] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"raildriver","milesperhour"});
-			comboBoxRailDriverUnits.Items[1] = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"raildriver","kilometersperhour"});
-			labelRailDriverCalibration.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"raildriver","setcalibration"});
-			buttonRailDriverCalibration.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"raildriver","launch"});
-			checkBoxTransparencyFix.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","transparencyfix"});
-			checkBoxHacks.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","hacks_enable"});
-			//Object Parser Options
-			groupBoxObjectParser.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","object_parser"});
-			labelXparser.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","xobject_parser"});
-			labelObjparser.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","objobject_parser"});
-			//Input Device
-			groupBoxInputDevice.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","input_device_plugin"});
-			labelInputDevice.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","input_device_plugin_warning"});
-			listviewInputDevice.Columns[0].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","input_device_plugin_name"});
-			listviewInputDevice.Columns[1].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","input_device_plugin_status"});
-			listviewInputDevice.Columns[2].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","input_device_plugin_version"});
-			listviewInputDevice.Columns[3].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","input_device_plugin_provider"});
-			listviewInputDevice.Columns[4].Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","input_device_plugin_file_name"});
-			{
-				listviewInputDevice.Items.Clear();
-				ListViewItem[] Items = new ListViewItem[InputDevicePlugin.AvailablePluginInfos.Count];
-				for (int i = 0; i < Items.Length; i++)
-				{
-					Items[i] = new ListViewItem(new[] { "", "", "", "", "" });
-					UpdateInputDeviceListViewItem(Items[i], i, false);
-				}
-				listviewInputDevice.Items.AddRange(Items);
-				listviewInputDevice.AutoResizeColumns(ColumnHeaderAutoResizeStyle.None);
-			}
-			checkBoxInputDeviceEnable.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","input_device_plugin_switch"});
-			buttonInputDeviceConfig.Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"options","input_device_plugin_config"});
+			// Options-pane localisation now lives in the GLUI options page.
+			PopulateGLSettingsPage();
 			// Review-pane localisation now lives in the GLUI review page (PopulateGLReviewPage).
 			// Controls-page localisation now lives in the GLUI controls page (PopulateGLControlsPage).
 			/*
@@ -923,235 +392,31 @@ namespace OpenBve {
 			// *** All labels set at runtime ***
 
 			
-			//HACK- WHY IS THIS NEEDED???
-			if (panelOptionsPage3.Visible)
-			{
-				panelOptionsPage3.Hide();
-				panelOptionsPage3.Show();
-			}
-			else if (panelOptionsPage2.Visible)
-			{
-				panelOptionsPage2.Hide();
-				panelOptionsPage3.Hide();
-				panelOptionsPage2.Show();
-			}
-			else
-			{
-				panelOptionsPage2.Hide();
-				panelOptionsPage3.Hide();
-			}
-
-
-			
-			ApplyToolTips();
 		}
 
-		/// <summary>Applies tooltips to the various controls on the form</summary>
-		private void ApplyToolTips()
-		{
-			SetToolTip("vsync", labelVSync, comboboxVSync);
-			SetToolTip("interpolation", labelInterpolation, comboboxInterpolation);
-			SetToolTip("anisotropic", labelAnisotropic, updownAnisotropic);
-			SetToolTip("antialiasing", labelAntiAliasing, updownAntiAliasing);
-			SetToolTip("transparency", labelTransparency, trackbarTransparency);
-			SetToolTip("viewingdistance", labelDistance, updownDistance);
-			SetToolTip("motionblur", labelMotionBlur, comboboxMotionBlur);
-			SetToolTip("fpslimit", labelFPSLimit, comboBoxFPSLimit);
-		}
-
-		/// <summary>Sets the tooltip for one or more controls using a translation key</summary>
-		/// <param name="key">The translation key in the 'tooltips' group</param>
-		/// <param name="controls">The controls to apply the tooltip to</param>
-		private void SetToolTip(string key, params Control[] controls)
-		{
-			string text = WordWrap(Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "tooltips", key }));
-			foreach (Control control in controls)
-			{
-				toolTip.SetToolTip(control, text);
-			}
-		}
-
-		/// <summary>Wraps long tooltips onto multiple lines so they do not stretch across the screen.</summary>
-		/// <remarks>Works on all platforms: explicit line breaks are honoured by both the native Windows tooltip and Mono's tooltip renderer.</remarks>
-		private static string WordWrap(string text)
-		{
-			if (string.IsNullOrEmpty(text))
-			{
-				return text;
-			}
-			const int maxWidth = 400;
-			Font font = SystemFonts.DefaultFont;
-			var lines = new List<string>();
-			foreach (string line in text.Split('\n'))
-			{
-				string current = string.Empty;
-				foreach (string word in line.TrimEnd('\r').Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
-				{
-					string candidate = current.Length == 0 ? word : current + " " + word;
-					if (current.Length == 0 || TextRenderer.MeasureText(candidate, font).Width <= maxWidth)
-					{
-						current = candidate;
-					}
-					else
-					{
-						lines.Add(current);
-						current = word;
-					}
-				}
-				if (current.Length > 0)
-				{
-					lines.Add(current);
-				}
-			}
-			return string.Join(Environment.NewLine, lines);
-		}
 
 		// form closing
 		private void formMain_FormClosing()
 		{
-			Interface.CurrentOptions.FullscreenMode = radiobuttonFullscreen.Checked;
-			Interface.CurrentOptions.VerticalSynchronization = comboboxVSync.SelectedIndex == 1;
-			// Map combo index to FPSLimit value
-			int[] fpsPresets = { 0, 30, 60, 120, 240 };
-			Interface.CurrentOptions.FPSLimit = comboBoxFPSLimit.SelectedIndex >= 0 ? fpsPresets[comboBoxFPSLimit.SelectedIndex] : 0;
-			Interface.CurrentOptions.WindowWidth = (int)Math.Round(updownWindowWidth.Value);
-			Interface.CurrentOptions.WindowHeight = (int)Math.Round(updownWindowHeight.Value);
-			Interface.CurrentOptions.FullscreenWidth = (int)Math.Round(updownFullscreenWidth.Value);
-			Interface.CurrentOptions.FullscreenHeight = (int)Math.Round(updownFullscreenHeight.Value);
-			Interface.CurrentOptions.FullscreenBits = comboboxFullscreenBits.SelectedIndex == 0 ? 16 : 32;
-			Interface.CurrentOptions.Interpolation = (InterpolationMode)comboboxInterpolation.SelectedIndex;
-			Interface.CurrentOptions.AnisotropicFilteringLevel = (int)Math.Round(updownAnisotropic.Value);
-			Interface.CurrentOptions.AntiAliasingLevel = (int)Math.Round(updownAntiAliasing.Value);
-			Interface.CurrentOptions.TransparencyMode = (TransparencyMode)trackbarTransparency.Value;
-			Interface.CurrentOptions.InstancedAlpha = comboboxInstancedAlpha.SelectedIndex >= 0 ? comboboxInstancedAlpha.SelectedIndex : 1;
-			Interface.CurrentOptions.NearClipScenery = (double)updownNearClipScenery.Value;
-			Interface.CurrentOptions.NearClipCab = (double)updownNearClipCab.Value;
-			Interface.CurrentOptions.NearClipBase = (double)updownNearClipBase.Value;
-			int newViewingDistance = (int)Math.Round(updownDistance.Value);
-			// ensure viewing distance is greater than the near clipping plane to avoid rendering issues
-			double maxNearClip = Math.Max(Interface.CurrentOptions.NearClipScenery, Math.Max(Interface.CurrentOptions.NearClipCab, Interface.CurrentOptions.NearClipBase));
-
-
-			if (newViewingDistance <= maxNearClip)
-			{
-				newViewingDistance = (int)Math.Ceiling(maxNearClip) + 1;
-			}
-			if (newViewingDistance != Interface.CurrentOptions.ViewingDistance)
-			{
-				Interface.CurrentOptions.ViewingDistance = newViewingDistance;
-				Interface.CurrentOptions.QuadTreeLeafSize = Math.Max(50, (int)Math.Ceiling(Interface.CurrentOptions.ViewingDistance / 10.0d) * 10); // quad tree size set to 10% of viewing distance to the nearest 10
-			}
-
-			
-			
-			Interface.CurrentOptions.MotionBlur = (MotionBlurMode)comboboxMotionBlur.SelectedIndex;
-			Interface.CurrentOptions.Toppling = checkboxToppling.Checked;
-			Interface.CurrentOptions.Collisions = checkboxCollisions.Checked;
-			Interface.CurrentOptions.Derailments = checkboxDerailments.Checked;
-			Interface.CurrentOptions.LoadInAdvance = checkBoxLoadInAdvance.Checked;
-			Interface.CurrentOptions.UnloadUnusedTextures = checkBoxUnloadTextures.Checked;
-			Interface.CurrentOptions.OldTransparencyMode = checkBoxTransparencyFix.Checked;
-			Interface.CurrentOptions.EnableBveTsHacks = checkBoxHacks.Checked;
-			// Shadow Resolution
-			switch (comboboxShadowResolution.SelectedIndex)
-			{
-				case 0: Interface.CurrentOptions.ShadowResolution = ShadowMapResolution.Off; break;
-				case 1: Interface.CurrentOptions.ShadowResolution = ShadowMapResolution.Low; break;
-				case 2: Interface.CurrentOptions.ShadowResolution = ShadowMapResolution.Medium; break;
-				case 3: Interface.CurrentOptions.ShadowResolution = ShadowMapResolution.High; break;
-				case 4: Interface.CurrentOptions.ShadowResolution = ShadowMapResolution.Ultra; break;
-			}
-			// Shadow Distance
-			switch (comboboxShadowDistance.SelectedIndex)
-			{
-				case 0: Interface.CurrentOptions.ShadowDrawDistance = ShadowDistance.Near; break;
-				case 1: Interface.CurrentOptions.ShadowDrawDistance = ShadowDistance.Medium; break;
-				case 2: Interface.CurrentOptions.ShadowDrawDistance = ShadowDistance.Far; break;
-				case 3: Interface.CurrentOptions.ShadowDrawDistance = ShadowDistance.VeryFar; break;
-				case 4: Interface.CurrentOptions.ShadowDrawDistance = ShadowDistance.ViewingDistance; break;
-			}
-			// Shadow Cascades
-			switch (comboboxShadowCascades.SelectedIndex)
-			{
-				case 0: Interface.CurrentOptions.ShadowCascades = ShadowCascadeCount.Two; break;
-				case 1: Interface.CurrentOptions.ShadowCascades = ShadowCascadeCount.Three; break;
-				case 2: Interface.CurrentOptions.ShadowCascades = ShadowCascadeCount.Four; break;
-			}
-			// Shadow Strength
-			Interface.CurrentOptions.ShadowStrength = trackbarShadowStrength.Value / 100.0;
-			Interface.CurrentOptions.ShadowBias = (double)updownShadowBias.Value;
-			Interface.CurrentOptions.ShadowNormalBias = (double)updownShadowNormalBias.Value;
-			Interface.CurrentOptions.ShadowFilterCascades = checkboxShadowFilterCascades.Checked;
-			Interface.CurrentOptions.ShadowAutoCascadeResolution = checkboxShadowAutoCascadeResolution.Checked;
-			Interface.CurrentOptions.ShadowHighPrecision = checkboxShadowHighPrecision.Checked;
-			Interface.CurrentOptions.ShadowSmooth = checkboxShadowSmooth.Checked;
-			Interface.CurrentOptions.ShadowFilterRadius = comboboxShadowFilterRadius.SelectedIndex == 0 ? 1.0 : comboboxShadowFilterRadius.SelectedIndex == 2 ? 2.5 : 1.5;
-			Interface.CurrentOptions.ShadowLightAngle = (double)updownShadowLightAngle.Value;
-			Interface.CurrentOptions.RealisticSky = checkboxRealisticSky.Checked;
-			Interface.CurrentOptions.UseSkyAmbientLight = checkboxSkyAmbient.Checked;
-			if (comboboxToneMap.SelectedIndex >= 0)
-			{
-				Interface.CurrentOptions.ToneMapOperator = (ToneMappingOperator)comboboxToneMap.SelectedIndex;
-			}
-			if (comboboxToneMapLook.SelectedIndex >= 0 && comboboxToneMapLook.SelectedIndex < toneMapLookList.Length)
-			{
-				Interface.CurrentOptions.ToneMapLook = toneMapLookList[comboboxToneMapLook.SelectedIndex];
-			}
-			// Upscaler
-			if (comboboxUpscaler.SelectedIndex >= 0)
-			{
-				Interface.CurrentOptions.UpscalerMode = UpscalerUi.ModeAt(comboboxUpscaler.SelectedIndex);
-			}
-			if (comboboxUpscalerQuality.SelectedIndex >= 0 && comboboxUpscalerQuality.SelectedIndex < upscalerQualityList.Length)
-			{
-				Interface.CurrentOptions.UpscalerQuality = upscalerQualityList[comboboxUpscalerQuality.SelectedIndex];
-			}
-			double upscalerSharpnessValue = trackbarUpscalerSharpness.Value / 100.0;
-			if (Interface.CurrentOptions.UpscalerMode == UpscalerMode.Sgsr1)
-			{
-				Interface.CurrentOptions.UpscalerSharpnessSgsr = upscalerSharpnessValue;
-			}
-			else
-			{
-				Interface.CurrentOptions.UpscalerSharpnessFsr = upscalerSharpnessValue;
-			}
-			Interface.CurrentOptions.UpscalerDenoise = checkboxUpscalerDenoise.Checked;
+			// Options are written through by the GLUI options page handlers;
+			// only start-page-owned and derived values remain here.
 			Interface.CurrentOptions.GameMode = glStartReady && glModeDropdown != null && glModeDropdown.SelectedIndex >= 0
 				? (GameMode)glModeDropdown.SelectedIndex
 				: Interface.CurrentOptions.GameMode;
-			Interface.CurrentOptions.BlackBox = checkboxBlackBox.Checked;
-			Interface.CurrentOptions.LoadingSway = checkBoxLoadingSway.Checked;
-			Interface.CurrentOptions.UseJoysticks = checkboxJoysticksUsed.Checked;
-			Interface.CurrentOptions.AllowAxisEB = checkBoxEBAxis.Checked;
-			Interface.CurrentOptions.JoystickAxisThreshold = (trackbarJoystickAxisThreshold.Value - (double)trackbarJoystickAxisThreshold.Minimum) / (trackbarJoystickAxisThreshold.Maximum - trackbarJoystickAxisThreshold.Minimum);
-			Interface.CurrentOptions.SoundNumber = (int)Math.Round(updownSoundNumber.Value);
-			Interface.CurrentOptions.ShowWarningMessages = checkboxWarningMessages.Checked;
-			Interface.CurrentOptions.ShowErrorMessages = checkboxErrorMessages.Checked;
 			Interface.CurrentOptions.RouteFolder = glStartReady && glRouteFolder != null ? glRouteFolder : Interface.CurrentOptions.RouteFolder;
 			Interface.CurrentOptions.TrainFolder = glStartReady && glTrainFolder != null ? glTrainFolder : Interface.CurrentOptions.TrainFolder;
 			Interface.CurrentOptions.MainMenuWidth = WindowState == FormWindowState.Maximized ? -1 : Size.Width;
 			Interface.CurrentOptions.MainMenuHeight = WindowState == FormWindowState.Maximized ? -1 : Size.Height;
-			Interface.CurrentOptions.KioskMode = checkBoxEnableKiosk.Checked;
-			Interface.CurrentOptions.KioskModeTimer = (double)numericUpDownKioskTimeout.Value;
-			Interface.CurrentOptions.CurrentXParser = (XParsers)comboBoxXparser.SelectedIndex;
-			Interface.CurrentOptions.CurrentObjParser = (ObjParsers)comboBoxObjparser.SelectedIndex;
-			Interface.CurrentOptions.Panel2ExtendedMode = checkBoxPanel2Extended.Checked;
-			Interface.CurrentOptions.Accessibility = checkBoxAccessibility.Checked;
-			Interface.CurrentOptions.CameraInteriorTransition = checkboxCameraInteriorTransition.Checked;
-			Interface.CurrentOptions.CameraExteriorTransition = checkboxCameraExteriorTransition.Checked;
-			Interface.CurrentOptions.CameraTransitionSpeed = (double)updownCameraTransitionSpeed.Value;
-			switch (trackBarHUDSize.Value)
+			// Ensure viewing distance exceeds the near clipping plane (values already in CurrentOptions).
 			{
-				case 0:
-					Interface.CurrentOptions.UserInterfaceFolder = "Slim";
-					break;
-				case 1:
-					Interface.CurrentOptions.UserInterfaceFolder = "Default";
-					break;
-				case 2:
-					Interface.CurrentOptions.UserInterfaceFolder = "Large";
-					break;
+				double maxNearClip = Math.Max(Interface.CurrentOptions.NearClipScenery, Math.Max(Interface.CurrentOptions.NearClipCab, Interface.CurrentOptions.NearClipBase));
+				if (Interface.CurrentOptions.ViewingDistance <= maxNearClip)
+				{
+					Interface.CurrentOptions.ViewingDistance = (int)Math.Ceiling(maxNearClip) + 1;
+					Interface.CurrentOptions.QuadTreeLeafSize = Math.Max(50, (int)Math.Ceiling(Interface.CurrentOptions.ViewingDistance / 10.0d) * 10);
+				}
 			}
+
 			if (Result.Start)
 			{
 				// recently used routes
@@ -1328,17 +593,6 @@ namespace OpenBve {
 		// resize
 		private void formMain_Resize(object sender, EventArgs e)
 		{
-			try
-			{
-				int width = Math.Min((panelOptions.Width - 24) / 2, 420);
-				panelOptionsLeft.Width = width;
-				panelOptionsRight.Left = panelOptionsLeft.Left + width + 8;
-				panelOptionsRight.Width = width;
-			}
-			catch
-			{
-				// Ignored
-			}
 
 		}
 
@@ -1359,7 +613,7 @@ namespace OpenBve {
 			}
 			else if (radiobuttonOptions.Checked)
 			{
-				comboboxLanguages.Focus();
+				glOptionsControl?.Focus();
 			}
 			//TODO: Needs focus changing when packages tab is selected
 			formMain_Resize(null, null);
@@ -1449,10 +703,12 @@ namespace OpenBve {
 			panelControls.Visible = false;
 			panelPackages.Visible = false;
 			UpdatePanelColor();
-			if (radiobuttonOptions.Checked)
+			if (glOptionsReady)
 			{
-				SetOptionsPage(0);
+				PopulateGLSettingsPage();
+				glOptionsPanel.SetPage(0);
 			}
+			glOptionsControl?.Focus();
 		}
 		private void radioButtonPackages_CheckedChanged(object sender, EventArgs e)
 		{
@@ -1505,7 +761,7 @@ namespace OpenBve {
 			}
 
 			if (panelOptions.Visible) {
-				panelPanels.BackColor = labelOptionsTitle.BackColor;
+				panelPanels.BackColor = panelOptions.BackColor;
 				radiobuttonOptions.BackColor = Color.White;
 			} else {
 				radiobuttonOptions.BackColor = Color.LightGray;
@@ -1648,33 +904,6 @@ namespace OpenBve {
 			}
 		}
 
-		private void checkBoxLoadInAdvance_CheckedChanged(object sender, EventArgs e)
-		{
-			if (checkBoxLoadInAdvance.Checked)
-			{
-				//Load in advance negates unloading textures...
-				checkBoxUnloadTextures.Checked = false;
-				checkBoxUnloadTextures.Enabled = false;
-			}
-			else
-			{
-				checkBoxUnloadTextures.Enabled = true;
-			}
-		}
-
-		private void checkBoxUnloadTextures_CheckedChanged(object sender, EventArgs e)
-		{
-			if (checkBoxUnloadTextures.Checked)
-			{
-				//If we use display lists, a stale texture reference may remain in the GPU, resulting in untextured faces
-				checkBoxLoadInAdvance.Checked = false;
-				checkBoxLoadInAdvance.Enabled = false;
-			}
-			else
-			{
-				checkBoxLoadInAdvance.Enabled = true;
-			}
-		}
 
 		private void CheckForUpdate()
 		{
@@ -1783,105 +1012,10 @@ namespace OpenBve {
 			CheckForUpdate();
 		}
 
-		private Control[][] optionsPages;
-		private int currentOptionsPage = 0;
 
-		private void SetOptionsPage(int pageIndex)
-		{
-			if (optionsPages == null)
-			{
-				optionsPages = new[] {
-					new Control[] { panelOptionsLeft, panelOptionsRight },
-					new Control[] { panelOptionsPage2 },
-					new Control[] { panelOptionsPage3 },
-					new Control[] { panelOptionsPage4 }
-				};
-			}
-			currentOptionsPage = pageIndex;
-			for (int i = 0; i < optionsPages.Length; i++)
-			{
-				for (int j = 0; j < optionsPages[i].Length; j++)
-				{
-					optionsPages[i][j].Visible = (i == pageIndex);
-				}
-			}
-			buttonOptionsPrevious.Enabled = (currentOptionsPage > 0);
-			buttonOptionsNext.Enabled = (currentOptionsPage < optionsPages.Length - 1);
 
-			if (panelOptionsPage2.Visible)
-			{
-				//HACK: Column Header in list view won't appear in Mono without resizing it...
-				listviewInputDevice.AutoResizeColumns(ColumnHeaderAutoResizeStyle.None);
-			}
-		}
 
-		private void buttonOptionsPrevious_Click(object sender, EventArgs e)
-		{
-			if (currentOptionsPage > 0)
-			{
-				SetOptionsPage(currentOptionsPage - 1);
-			}
-		}
 
-		private void buttonOptionsNext_Click(object sender, EventArgs e)
-		{
-			if (currentOptionsPage < optionsPages.Length - 1)
-			{
-				SetOptionsPage(currentOptionsPage + 1);
-			}
-		}
-
-		private void buttonSetRouteDirectory_Click(object sender, EventArgs e)
-		{
-			using (var folderSelectDialog = new FolderBrowserDialog())
-			{
-				if (folderSelectDialog.ShowDialog() == DialogResult.OK)
-				{
-					Program.FileSystem.RouteInstallationDirectory = folderSelectDialog.SelectedPath;
-					textBoxRouteDirectory.Text = folderSelectDialog.SelectedPath;
-				}
-			}
-		}
-
-		private void buttonTrainInstallationDirectory_Click(object sender, EventArgs e)
-		{
-			using (var folderSelectDialog = new FolderBrowserDialog())
-			{
-				if (folderSelectDialog.ShowDialog() == DialogResult.OK)
-				{
-					Program.FileSystem.TrainInstallationDirectory = folderSelectDialog.SelectedPath;
-					textBoxTrainDirectory.Text = folderSelectDialog.SelectedPath;
-				}
-			}
-		}
-
-		private void buttonOtherDirectory_Click(object sender, EventArgs e)
-		{
-			using (var folderSelectDialog = new FolderBrowserDialog())
-			{
-				if (folderSelectDialog.ShowDialog() == DialogResult.OK)
-				{
-					Program.FileSystem.OtherInstallationDirectory = folderSelectDialog.SelectedPath;
-					textBoxOtherDirectory.Text = folderSelectDialog.SelectedPath;
-				}
-			}
-		}
-
-		private void comboBoxCompressionFormat_SelectedIndexChanged(object sender, EventArgs e)
-		{
-			switch (comboBoxCompressionFormat.SelectedIndex)
-			{
-				case 0:
-					Interface.CurrentOptions.packageCompressionType = CompressionType.Zip;
-					break;
-				case 1:
-					Interface.CurrentOptions.packageCompressionType = CompressionType.TarGZ;
-					break;
-				case 2:
-					Interface.CurrentOptions.packageCompressionType = CompressionType.BZ2;
-					break;
-			}
-		}
 
 		private void linkLabelReportBug_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
 		{
@@ -1889,26 +1023,7 @@ namespace OpenBve {
 			bugReportForm.ShowDialog();
 		}
 
-		private void comboBoxRailDriverUnits_SelectedIndexChanged(object sender, EventArgs e)
-		{
-			switch (comboBoxRailDriverUnits.SelectedIndex)
-			{
-				case 0:
-					Interface.CurrentOptions.RailDriverMPH = true;
-					break;
-				case 1:
-					Interface.CurrentOptions.RailDriverMPH = false;
-					break;
-			}
-		}
 
-		private void buttonRailDriverCalibration_Click(object sender, EventArgs e)
-		{
-			using (FormRaildriverCalibration f = new FormRaildriverCalibration())
-			{
-				f.ShowDialog();
-			}
-		}
 
 		private void panelPackageInstall_DragEnter(object sender, DragEventArgs e)
 		{
@@ -1920,16 +1035,5 @@ namespace OpenBve {
 			Process.Start(e.LinkText);
 		}
 
-		private void buttonMSTSTrainsetDirectory_Click(object sender, EventArgs e)
-		{
-			using (var folderSelectDialog = new FolderBrowserDialog())
-			{
-				if (folderSelectDialog.ShowDialog() == DialogResult.OK)
-				{
-					Program.FileSystem.MSTSDirectory = folderSelectDialog.SelectedPath;
-					textBoxMSTSTrainsetDirectory.Text = folderSelectDialog.SelectedPath;
-				}
-			}
-		}
 	}
 }
