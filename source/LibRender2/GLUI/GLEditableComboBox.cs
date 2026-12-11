@@ -74,14 +74,14 @@ namespace LibRender2.Primitives
 			AddChild(arrow);
 		}
 
-		private double ListTop => Location.Y + Size.Y + 2;
+		private double ListTop => GlobalLocation.Y + Size.Y + 2;
 
 		private double ListHeight => System.Math.Min(items.Count * ItemHeight, MaxListHeight);
 
 		private bool IsInList(int x, int y)
 		{
 			return listOpen && items.Count > 0 &&
-			       x >= Location.X && x <= Location.X + Size.X &&
+			       x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X &&
 			       y >= ListTop && y <= ListTop + ListHeight;
 		}
 
@@ -97,7 +97,7 @@ namespace LibRender2.Primitives
 			if (!IsVisible) return;
 			base.Draw();
 			if (!listOpen || items.Count == 0) return;
-			float x = (float)Location.X;
+			float x = (float)GlobalLocation.X;
 			float y = (float)ListTop;
 			float width = (float)Size.X;
 			float height = (float)ListHeight;
@@ -136,7 +136,7 @@ namespace LibRender2.Primitives
 				return;
 			}
 			base.MouseDown(x, y);
-			if (listOpen && (x < Location.X || x > Location.X + Size.X || y < Location.Y || y > Location.Y + Size.Y + ListHeight + 2))
+			if (listOpen && (x < GlobalLocation.X || x > GlobalLocation.X + Size.X || y < GlobalLocation.Y || y > GlobalLocation.Y + Size.Y + ListHeight + 2))
 			{
 				listOpen = false;
 			}

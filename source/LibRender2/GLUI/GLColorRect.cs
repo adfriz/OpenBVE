@@ -27,7 +27,7 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			Renderer.Rectangle.Draw(null, Location, Size, Color);
+			Renderer.Rectangle.Draw(null, GlobalLocation, Size, Color);
 		}
 	}
 }

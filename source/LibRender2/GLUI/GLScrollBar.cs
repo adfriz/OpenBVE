@@ -60,14 +60,14 @@ namespace LibRender2.Primitives
 		}
 
 		private double TrackStart => Orientation == GLScrollBarOrientation.Horizontal
-			? Location.X
-			: Location.Y;
+			? GlobalLocation.X
+			: GlobalLocation.Y;
 
 		private double TrackLength => Orientation == GLScrollBarOrientation.Horizontal ? Size.X : Size.Y;
 
 		private Vector2 TrackLocation => Orientation == GLScrollBarOrientation.Horizontal
-			? new Vector2(Location.X, Location.Y + (float)System.Math.Max(0.0, (Size.Y - Thickness) * 0.5))
-			: new Vector2(Location.X + (float)System.Math.Max(0.0, (Size.X - Thickness) * 0.5), Location.Y);
+			? new Vector2(GlobalLocation.X, GlobalLocation.Y + (float)System.Math.Max(0.0, (Size.Y - Thickness) * 0.5))
+			: new Vector2(GlobalLocation.X + (float)System.Math.Max(0.0, (Size.X - Thickness) * 0.5), GlobalLocation.Y);
 
 		private Vector2 TrackSize => Orientation == GLScrollBarOrientation.Horizontal
 			? new Vector2(Size.X, Thickness)

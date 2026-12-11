@@ -115,7 +115,7 @@ namespace LibRender2.Primitives
 
 		public override void Draw()
 		{
-			Renderer.Rectangle.Draw(Texture, Location, Size, BackgroundColor); //Draw the backing rectangle first
+			Renderer.Rectangle.Draw(Texture, GlobalLocation, Size, BackgroundColor); //Draw the backing rectangle first
 			if (string.IsNullOrEmpty(Text))
 			{
 				return;
@@ -125,7 +125,7 @@ namespace LibRender2.Primitives
 			if (splitString.Count == 1)
 			{
 				//DRAW SINGLE LINE
-				Renderer.OpenGlString.Draw(myFont, Text, new Vector2(Location.X + Border, Location.Y + Border), TextAlignment.TopLeft, myFontColor);
+				Renderer.OpenGlString.Draw(myFont, Text, new Vector2(GlobalLocation.X + Border, GlobalLocation.Y + Border), TextAlignment.TopLeft, myFontColor);
 				CanScroll = false;
 			}
 			else
@@ -138,14 +138,14 @@ namespace LibRender2.Primitives
 				CanScroll = maxFittingLines < splitString.Count;
 				if (CanScroll)
 				{
-					Renderer.Rectangle.Draw(null, new Vector2(Location.X + Size.X - 12, Location.Y + 2), new Vector2(8, Size.Y - 4), Color128.Grey); //Backing rectangle
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X + Size.X - 12, GlobalLocation.Y + 2), new Vector2(8, Size.Y - 4), Color128.Grey); //Backing rectangle
 				}
 				//DRAW SPLIT LINES
 				int currentLine = topLine;
 				int bottomLine = Math.Min(maxFittingLines, splitString.Count);
 				for (int i = 0; i < bottomLine; i++)
 				{
-					Renderer.OpenGlString.Draw(myFont, splitString[currentLine], new Vector2(Location.X + Border, Location.Y + Border + myFont.FontSize * i), TextAlignment.TopLeft, myFontColor);
+					Renderer.OpenGlString.Draw(myFont, splitString[currentLine], new Vector2(GlobalLocation.X + Border, GlobalLocation.Y + Border + myFont.FontSize * i), TextAlignment.TopLeft, myFontColor);
 					currentLine++;
 				}
 
@@ -153,7 +153,7 @@ namespace LibRender2.Primitives
 				{
 					double scrollBarHeight = (Size.Y - 4) * maxFittingLines / splitString.Count;
 					double percentageScroll = topLine / (double)(splitString.Count - maxFittingLines);
-					Renderer.Rectangle.Draw(null, new Vector2(Location.X + Size.X - 13, Location.Y + (Size.Y - scrollBarHeight) * percentageScroll), new Vector2(10, scrollBarHeight), myScrollbarColor);
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X + Size.X - 13, GlobalLocation.Y + (Size.Y - scrollBarHeight) * percentageScroll), new Vector2(10, scrollBarHeight), myScrollbarColor);
 				}
 
 			}
@@ -161,7 +161,7 @@ namespace LibRender2.Primitives
 
 		public override void MouseMove(int x, int y)
 		{
-			if (x > Location.X && x < Location.X + Size.X && y > Location.Y && y < Location.Y + Size.Y)
+			if (x > GlobalLocation.X && x < GlobalLocation.X + Size.X && y > GlobalLocation.Y && y < GlobalLocation.Y + Size.Y)
 			{
 				CurrentlySelected = true;
 				Renderer.SetCursor(CanScroll ? AvailableCursors.ScrollCursor : OpenTK.MouseCursor.Default); 

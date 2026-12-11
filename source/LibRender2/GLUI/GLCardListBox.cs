@@ -143,19 +143,19 @@ namespace LibRender2.Primitives
 			int column = index % columns;
 			float cardWidth = CardWidthActual;
 			point = new Vector2(
-				(float)(Location.X + Padding + column * (cardWidth + CardSpacing)),
-				(float)(Location.Y + Padding + row * (CardHeight + CardSpacing)));
+				(float)(GlobalLocation.X + Padding + column * (cardWidth + CardSpacing)),
+				(float)(GlobalLocation.Y + Padding + row * (CardHeight + CardSpacing)));
 			size = new Vector2(cardWidth, CardHeight);
 		}
 
 		private int IndexAt(int x, int y)
 		{
-			if (x < Location.X || x > Location.X + Size.X) return -1;
-			if (y < Location.Y + Padding || y > Location.Y + Size.Y - Padding) return -1;
+			if (x < GlobalLocation.X || x > GlobalLocation.X + Size.X) return -1;
+			if (y < GlobalLocation.Y + Padding || y > GlobalLocation.Y + Size.Y - Padding) return -1;
 			int columns = Columns;
 			float cardWidth = CardWidthActual;
-			float localX = x - (float)(Location.X + Padding);
-			float localY = y - (float)(Location.Y + Padding);
+			float localX = x - (float)(GlobalLocation.X + Padding);
+			float localY = y - (float)(GlobalLocation.Y + Padding);
 			int column = (int)(localX / (cardWidth + CardSpacing));
 			int rowOffset = (int)(localY / (CardHeight + CardSpacing));
 			if (column < 0 || column >= columns) return -1;
@@ -169,8 +169,8 @@ namespace LibRender2.Primitives
 		private bool IsOnScrollbar(int x, int y)
 		{
 			return TotalRows > VisibleRows &&
-			       x >= Location.X + Size.X - ScrollbarWidth && x <= Location.X + Size.X &&
-			       y >= Location.Y && y <= Location.Y + Size.Y;
+			       x >= GlobalLocation.X + Size.X - ScrollbarWidth && x <= GlobalLocation.X + Size.X &&
+			       y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y;
 		}
 
 		private string Truncate(string text, OpenGlFont font, float maxWidth)
@@ -188,8 +188,8 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			Renderer.Rectangle.Draw(null, Location, Size, BackgroundColor);
-			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, GlobalLocation, Size, BackgroundColor);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
 			OpenGlFont titleFont = Renderer.Fonts.NormalFont;
 			OpenGlFont lineFont = Renderer.Fonts.SmallFont;
 			float cardWidth = CardWidthActual;
@@ -262,12 +262,12 @@ namespace LibRender2.Primitives
 		private void DrawScrollbar()
 		{
 			if (TotalRows <= VisibleRows) return;
-			float x = (float)(Location.X + Size.X - ScrollbarWidth);
+			float x = (float)(GlobalLocation.X + Size.X - ScrollbarWidth);
 			float height = (float)Size.Y;
-			Renderer.Rectangle.Draw(null, new Vector2(x, Location.Y), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
+			Renderer.Rectangle.Draw(null, new Vector2(x, GlobalLocation.Y), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
 			float handleHeight = System.Math.Max(16f, height * VisibleRows / TotalRows);
-			float handleY = (float)(Location.Y + scrollRow / (double)System.Math.Max(1, TotalRows - VisibleRows) * (height - handleHeight));
-			Renderer.Rectangle.Draw(null, new Vector2(x, Location.Y + handleY - Location.Y), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
+			float handleY = (float)(GlobalLocation.Y + scrollRow / (double)System.Math.Max(1, TotalRows - VisibleRows) * (height - handleHeight));
+			Renderer.Rectangle.Draw(null, new Vector2(x, GlobalLocation.Y + handleY - GlobalLocation.Y), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
 		}
 
 		public override void MouseMove(int x, int y)

@@ -31,9 +31,9 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			Renderer.Rectangle.DrawRounded(null, Location, Size, (float)(Size.Y / 2.0), BadgeColor);
+			Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, (float)(Size.Y / 2.0), BadgeColor);
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text,
-				new Vector2(Location.X + Padding, Location.Y + (float)(Size.Y - Renderer.Fonts.NormalFont.FontSize) / 2f),
+				new Vector2(GlobalLocation.X + Padding, GlobalLocation.Y + (float)(Size.Y - Renderer.Fonts.NormalFont.FontSize) / 2f),
 				TextAlignment.TopLeft, GLTheme.Text);
 			DrawFocusRing();
 		}

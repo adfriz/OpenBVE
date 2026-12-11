@@ -32,10 +32,10 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text,
-				new Vector2(Location.X, Location.Y + 2f), TextAlignment.TopLeft, TextColor);
+				new Vector2(GlobalLocation.X, GlobalLocation.Y + 2f), TextAlignment.TopLeft, TextColor);
 			float labelWidth = GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, Text);
-			double lineY = Location.Y + Size.Y * 0.5;
-			Renderer.Rectangle.Draw(null, new Vector2(Location.X + labelWidth + 10f, lineY),
+			double lineY = GlobalLocation.Y + Size.Y * 0.5;
+			Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X + labelWidth + 10f, lineY),
 				new Vector2(System.Math.Max(0f, Size.X - labelWidth - 10f), 1f), RuleColor);
 		}
 

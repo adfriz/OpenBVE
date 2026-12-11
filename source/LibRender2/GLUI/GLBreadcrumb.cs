@@ -53,8 +53,8 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			Measure();
-			float x = (float)Location.X + 4f;
-			float y = (float)Location.Y + 4f;
+			float x = (float)GlobalLocation.X + 4f;
+			float y = (float)GlobalLocation.Y + 4f;
 			for (int i = 0; i < segments.Count; i++)
 			{
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, segments[i], new Vector2(x, y),
@@ -74,7 +74,7 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible || !Enabled) return;
 			Measure();
-			float local = (float)(x - Location.X - 4f);
+			float local = (float)(x - GlobalLocation.X - 4f);
 			for (int i = 0; i < segments.Count; i++)
 			{
 				float width = GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, segments[i]);

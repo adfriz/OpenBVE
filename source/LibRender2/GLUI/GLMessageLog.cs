@@ -284,8 +284,8 @@ namespace LibRender2.Primitives
 		protected override void DrawContent()
 		{
 			if (string.IsNullOrEmpty(status)) return;
-			float x = (float)(copyButton.Location.X + copyButton.Size.X + 16f);
-			float maxWidth = (float)(Location.X + Size.X - Margin - x);
+			float x = (float)(copyButton.GlobalLocation.X + copyButton.Size.X + 16f);
+			float maxWidth = (float)(GlobalLocation.X + Size.X - Margin - x);
 			if (maxWidth <= 0f) return;
 			var font = Renderer.Fonts.NormalFont;
 			string glyph = statusSeverity == StatusSeverity.Success ? "[OK] " : "[!] ";
@@ -294,7 +294,7 @@ namespace LibRender2.Primitives
 				: StyleColor(GLStyleKey.LogError, () => GLTheme.LogError);
 			string text = GLTextUtils.Truncate(font, glyph + status, maxWidth);
 			Renderer.OpenGlString.Draw(font, text,
-				new Vector2(x, Location.Y + Size.Y - ButtonRowHeight - Margin + 6f),
+				new Vector2(x, GlobalLocation.Y + Size.Y - ButtonRowHeight - Margin + 6f),
 				TextAlignment.TopLeft, color);
 		}
 

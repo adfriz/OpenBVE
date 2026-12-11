@@ -54,7 +54,7 @@ namespace LibRender2.Primitives
 		{
 			if (BackgroundColor.A > 0.001f)
 			{
-				Renderer.Rectangle.DrawRounded(null, Location, Size, BarCornerRadius, BackgroundColor);
+				Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, BarCornerRadius, BackgroundColor);
 			}
 			base.Draw();
 		}

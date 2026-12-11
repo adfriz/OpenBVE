@@ -90,16 +90,16 @@ namespace LibRender2.Primitives
 		}
 
 		/// <summary>Whether the pointer is vertically inside the scrollable area</summary>
-		private bool PointerInList => pointerY >= ViewportTop && pointerY <= ViewportTop + ViewportHeight;
+		private bool PointerInList => pointerY >= GlobalViewportTop && pointerY <= GlobalViewportTop + ViewportHeight;
 
 		/// <summary>Y of the line separating the item above the slot from the one below it</summary>
 		private double TargetIndicatorY()
 		{
 			List<GLControl> items = Items();
-			if (items.Count == 0) return ViewportTop;
-			if (insertIndex < items.Count) return items[insertIndex].Location.Y - Spacing * 0.5;
+			if (items.Count == 0) return GlobalViewportTop;
+			if (insertIndex < items.Count) return items[insertIndex].GlobalLocation.Y - Spacing * 0.5;
 			GLControl last = items[items.Count - 1];
-			return last.Location.Y + last.Size.Y + Spacing * 0.5;
+			return last.GlobalLocation.Y + last.Size.Y + Spacing * 0.5;
 		}
 
 		/// <summary>Finds the hovered slot by comparing the pointer with each item's middle</summary>
@@ -109,7 +109,7 @@ namespace LibRender2.Primitives
 			int slot = items.Count;
 			for (int i = 0; i < items.Count; i++)
 			{
-				if (pointerY < items[i].Location.Y + items[i].Size.Y * 0.5)
+				if (pointerY < items[i].GlobalLocation.Y + items[i].Size.Y * 0.5)
 				{
 					slot = i;
 					break;
@@ -143,8 +143,8 @@ namespace LibRender2.Primitives
 				draggedIndex = i;
 				pointerX = ghostX = x;
 				pointerY = ghostY = y;
-				grabOffsetX = x - item.Location.X;
-				grabOffsetY = y - item.Location.Y;
+				grabOffsetX = x - item.GlobalLocation.X;
+				grabOffsetY = y - item.GlobalLocation.Y;
 				insertIndex = i;
 				indicatorY = TargetIndicatorY();
 				grabAlpha = 0.0;
@@ -236,7 +236,7 @@ namespace LibRender2.Primitives
 		{
 			base.Draw(); // items and scrollbar first, drag overlay last
 
-			float innerLeft = (float)(Location.X + Padding);
+			float innerLeft = (float)(GlobalLocation.X + Padding);
 			float innerWidth = (float)Math.Max(0.0, Size.X - Padding * 2f - ScrollbarWidth - 4f);
 
 			if (dropFlashAlpha > 0.0)
@@ -248,7 +248,7 @@ namespace LibRender2.Primitives
 
 			if (dragged.IsVisible)
 			{
-				Renderer.Rectangle.Draw(null, dragged.Location, new Vector2(dragged.Size.X, GLTheme.RowHeight), GLTheme.WithAlpha(Color128.Black, 0.4f * ga));
+				Renderer.Rectangle.Draw(null, dragged.GlobalLocation, new Vector2(dragged.Size.X, GLTheme.RowHeight), GLTheme.WithAlpha(Color128.Black, 0.4f * ga));
 			}
 
 			float ia = (float)indicatorAlpha * (PointerInList ? 1f : 0.25f);

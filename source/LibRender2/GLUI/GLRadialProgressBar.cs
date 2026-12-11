@@ -52,8 +52,8 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			float cx = (float)(Location.X + Size.X * 0.5);
-			float cy = (float)(Location.Y + Size.Y * 0.5);
+			float cx = (float)(GlobalLocation.X + Size.X * 0.5);
+			float cy = (float)(GlobalLocation.Y + Size.Y * 0.5);
 			float radius = Radius;
 			if (radius <= 0f || Thickness <= 0f) return;
 

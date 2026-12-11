@@ -96,17 +96,17 @@ namespace LibRender2.Primitives
 
 		private int IndexAt(int x, int y)
 		{
-			if (x < Location.X || x > Location.X + Size.X) return -1;
-			if (y < Location.Y + Padding || y > Location.Y + Size.Y - Padding) return -1;
-			int index = scroll + (int)((y - Location.Y - Padding) / RowHeight);
+			if (x < GlobalLocation.X || x > GlobalLocation.X + Size.X) return -1;
+			if (y < GlobalLocation.Y + Padding || y > GlobalLocation.Y + Size.Y - Padding) return -1;
+			int index = scroll + (int)((y - GlobalLocation.Y - Padding) / RowHeight);
 			return index >= 0 && index < items.Count && index < scroll + VisibleRows ? index : -1;
 		}
 
 		private bool IsOnScrollbar(int x, int y)
 		{
 			return items.Count > VisibleRows &&
-			       x >= Location.X + Size.X - ScrollbarWidth && x <= Location.X + Size.X &&
-			       y >= Location.Y && y <= Location.Y + Size.Y;
+			       x >= GlobalLocation.X + Size.X - ScrollbarWidth && x <= GlobalLocation.X + Size.X &&
+			       y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y;
 		}
 
 		private string Truncate(string text, float maxWidth)
@@ -124,27 +124,27 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			Renderer.Rectangle.Draw(null, Location, Size, BackgroundColor);
-			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, GlobalLocation, Size, BackgroundColor);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
 			for (int i = scroll; i < items.Count && i < scroll + VisibleRows; i++)
 			{
-				float y = (float)(Location.Y + Padding + (i - scroll) * RowHeight);
+				float y = (float)(GlobalLocation.Y + Padding + (i - scroll) * RowHeight);
 				Item item = items[i];
 				if (i == selected)
 				{
-					Renderer.Rectangle.Draw(null, new Vector2(Location.X, y - 1f), new Vector2(RowWidth, RowHeight), GLTheme.ControlHover);
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y - 1f), new Vector2(RowWidth, RowHeight), GLTheme.ControlHover);
 				}
 				else if (i == hovered)
 				{
-					Renderer.Rectangle.Draw(null, new Vector2(Location.X, y - 1f), new Vector2(RowWidth, RowHeight), GLTheme.ControlBackground);
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y - 1f), new Vector2(RowWidth, RowHeight), GLTheme.ControlBackground);
 				}
-				float textX = (float)(Location.X + Padding);
+				float textX = (float)(GlobalLocation.X + Padding);
 				if (item.Icon != null)
 				{
 					Renderer.Rectangle.Draw(item.Icon, new Vector2(textX, y), new Vector2(IconSize, IconSize), Color128.White);
 					textX += IconSize + 6f;
 				}
-				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(item.Text, RowWidth - (textX - (float)(Location.X + Padding))),
+				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(item.Text, RowWidth - (textX - (float)(GlobalLocation.X + Padding))),
 					new Vector2(textX, y), TextAlignment.TopLeft, GLTheme.Text);
 			}
 			DrawScrollbar();
@@ -154,11 +154,11 @@ namespace LibRender2.Primitives
 		private void DrawScrollbar()
 		{
 			if (items.Count <= VisibleRows) return;
-			float x = (float)(Location.X + Size.X - ScrollbarWidth);
+			float x = (float)(GlobalLocation.X + Size.X - ScrollbarWidth);
 			float height = (float)Size.Y;
-			Renderer.Rectangle.Draw(null, new Vector2(x, Location.Y), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
+			Renderer.Rectangle.Draw(null, new Vector2(x, GlobalLocation.Y), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
 			float handleHeight = System.Math.Max(16f, height * VisibleRows / items.Count);
-			float handleY = (float)(Location.Y + scroll / (double)System.Math.Max(1, items.Count - VisibleRows) * (height - handleHeight));
+			float handleY = (float)(GlobalLocation.Y + scroll / (double)System.Math.Max(1, items.Count - VisibleRows) * (height - handleHeight));
 			Renderer.Rectangle.Draw(null, new Vector2(x, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
 		}
 

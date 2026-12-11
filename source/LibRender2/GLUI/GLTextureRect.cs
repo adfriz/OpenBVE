@@ -45,7 +45,7 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible || Texture == null) return;
-			Renderer.Rectangle.Draw(Texture, Location, Size, BackgroundColor);
+			Renderer.Rectangle.Draw(Texture, GlobalLocation, Size, BackgroundColor);
 		}
 
 		public override void MouseDown(int x, int y)

@@ -56,25 +56,25 @@ namespace LibRender2.Primitives
                 {
                         if (!IsVisible) return;
                         bool dimmed = !Enabled;
-                        double centerY = Location.Y + Size.Y / 2.0 - 2.0;
+                        double centerY = GlobalLocation.Y + Size.Y / 2.0 - 2.0;
                         double trackWidth = TrackWidth();
                         // Draw track background
                         Color128 trackBg = dimmed ? GLTheme.PanelBackground : BackgroundColor;
-                        Renderer.Rectangle.Draw(null, new Vector2(Location.X, centerY), new Vector2(trackWidth, 4.0), trackBg);
+                        Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, centerY), new Vector2(trackWidth, 4.0), trackBg);
                         // Draw filled portion
                         double ratio = Ratio;
                         double fillWidth = ratio * trackWidth;
                         Color128 fillColor = dimmed ? new Color128(0.4f, 0.4f, 0.4f, 1f) : GLTheme.Accent;
-                        Renderer.Rectangle.Draw(null, new Vector2(Location.X, centerY), new Vector2(fillWidth, 4.0), fillColor);
+                        Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, centerY), new Vector2(fillWidth, 4.0), fillColor);
                         // Draw knob
-                        double knobX = Location.X + ratio * (trackWidth - 12.0);
+                        double knobX = GlobalLocation.X + ratio * (trackWidth - 12.0);
                         Color128 knobColor = dimmed ? new Color128(0.35f, 0.35f, 0.35f, 1f)
                                 : drag.Active ? GLTheme.AccentHover : GLTheme.AccentPress;
-                        Renderer.Rectangle.Draw(null, new Vector2(knobX, Location.Y + 2.0), new Vector2(12.0, Size.Y - 4.0), knobColor);
+                        Renderer.Rectangle.Draw(null, new Vector2(knobX, GlobalLocation.Y + 2.0), new Vector2(12.0, Size.Y - 4.0), knobColor);
                         if (ShowValue)
                         {
                                 Color128 valueColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
-                                Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Value.ToString(ValueFormat), new Vector2((float)(Location.X + trackWidth + 4.0), Location.Y + 2), TextAlignment.TopLeft, valueColor);
+                                Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Value.ToString(ValueFormat), new Vector2((float)(GlobalLocation.X + trackWidth + 4.0), GlobalLocation.Y + 2), TextAlignment.TopLeft, valueColor);
                         }
 
                         if (!dimmed) DrawFocusRing();
@@ -99,13 +99,13 @@ namespace LibRender2.Primitives
                 public override void MouseMove(int x, int y)
                 {
                         if (!IsVisible) return;
-                        CurrentlySelected = (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y);
+                        CurrentlySelected = (x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y);
                         drag.SyncButton();
                         if (!drag.Active) IsPressed = false;
                         if (drag.Active)
                         {
                                 double trackWidth = TrackWidth();
-                                double localX = OpenTK.MathHelper.Clamp(x - Location.X - 6.0, 0.0, trackWidth - 12.0);
+                                double localX = OpenTK.MathHelper.Clamp(x - GlobalLocation.X - 6.0, 0.0, trackWidth - 12.0);
                                 double r = localX / (trackWidth - 12.0);
                                 SetValue(MinValue + r * Range);
                         }
@@ -114,7 +114,7 @@ namespace LibRender2.Primitives
                 public override void MouseDown(int x, int y)
                 {
                         if (!IsVisible || !Enabled) return;
-                        if (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y)
+                        if (x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y)
                         {
                                 drag.Begin(x, y, Value);
                                 IsPressed = true;

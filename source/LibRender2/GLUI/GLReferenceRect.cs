@@ -36,8 +36,8 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible || BorderThickness <= 0f) return;
 			float t = BorderThickness;
-			float x = (float)Location.X;
-			float y = (float)Location.Y;
+			float x = (float)GlobalLocation.X;
+			float y = (float)GlobalLocation.Y;
 
 			DrawOutline(new Vector2(x, y), Size, t, BorderColor);
 

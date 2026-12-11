@@ -14,16 +14,16 @@ namespace LibRender2.Primitives
 		private bool IsOnClear(int x, int y)
 		{
 			return !string.IsNullOrEmpty(Text) &&
-			       x >= Location.X + Size.X - 22 && x <= Location.X + Size.X - 4 &&
-			       y >= Location.Y + 4 && y <= Location.Y + Size.Y - 4;
+			       x >= GlobalLocation.X + Size.X - 22 && x <= GlobalLocation.X + Size.X - 4 &&
+			       y >= GlobalLocation.Y + 4 && y <= GlobalLocation.Y + Size.Y - 4;
 		}
 
 		public override void Draw()
 		{
 			base.Draw();
 			if (string.IsNullOrEmpty(Text)) return;
-			float x = (float)(Location.X + Size.X - 18);
-			float y = (float)(Location.Y + Size.Y / 2.0);
+			float x = (float)(GlobalLocation.X + Size.X - 18);
+			float y = (float)(GlobalLocation.Y + Size.Y / 2.0);
 			Renderer.Rectangle.Draw(null, new Vector2(x, y - 4f), new Vector2(8f, 1.5f), GLTheme.DimmedText);
 			Renderer.Rectangle.Draw(null, new Vector2(x, y + 4f), new Vector2(8f, 1.5f), GLTheme.DimmedText);
 		}

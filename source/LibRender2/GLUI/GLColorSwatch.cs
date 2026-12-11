@@ -35,12 +35,12 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			float width = System.Math.Min(SwatchWidth, (float)Size.X);
-			Renderer.Rectangle.DrawRounded(null, Location, new Vector2(width, (float)Size.Y), 3f, Color);
-			Renderer.Rectangle.Draw(null, Location, new Vector2(width, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.DrawRounded(null, GlobalLocation, new Vector2(width, (float)Size.Y), 3f, Color);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(width, 1f), GLTheme.ControlBorder);
 			if (ShowLabel && width + 8f < Size.X && !string.IsNullOrEmpty(Label))
 			{
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(Label, (float)(Size.X - width - 8f)),
-					new Vector2(Location.X + width + 8f, Location.Y + 4f), TextAlignment.TopLeft, GLTheme.Text);
+					new Vector2(GlobalLocation.X + width + 8f, GlobalLocation.Y + 4f), TextAlignment.TopLeft, GLTheme.Text);
 			}
 			if (CurrentlySelected) DrawFocusRing();
 		}

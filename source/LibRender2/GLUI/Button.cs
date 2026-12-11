@@ -1,4 +1,4 @@
-﻿//Simplified BSD License (BSD-2-Clause)
+//Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2023, Christopher Lees, The OpenBVE Project
 //
@@ -72,17 +72,17 @@ namespace LibRender2.Primitives
 			{
 				return;
 			}
-			Renderer.Rectangle.Draw(Texture, Location, Size, BackgroundColor);
+			Renderer.Rectangle.Draw(Texture, GlobalLocation, Size, BackgroundColor);
 			if (CurrentlySelected && Enabled)
 			{
-				Renderer.Rectangle.Draw(Texture, Location + Size * 0.1, Size - (Size * 0.2), HighlightColor);
+				Renderer.Rectangle.Draw(Texture, GlobalLocation + Size * 0.1, Size - (Size * 0.2), HighlightColor);
 			}
-			Renderer.OpenGlString.Draw(Font, Text, Location + (Size * 0.15), TextAlignment.TopLeft, Enabled ?  EnabledTextColor : DisabledTextColor);
+			Renderer.OpenGlString.Draw(Font, Text, GlobalLocation + (Size * 0.15), TextAlignment.TopLeft, Enabled ?  EnabledTextColor : DisabledTextColor);
 		}
 
 		public override void MouseMove(int x, int y)
 		{
-			CurrentlySelected = x > Location.X && x < Location.X + Size.X && y > Location.Y && y < Location.Y + Size.Y;
+			CurrentlySelected = x > GlobalLocation.X && x < GlobalLocation.X + Size.X && y > GlobalLocation.Y && y < GlobalLocation.Y + Size.Y;
 		}
 
 		public override void MouseDown(int x, int y)

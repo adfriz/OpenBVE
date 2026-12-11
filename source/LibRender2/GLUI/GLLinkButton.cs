@@ -38,21 +38,21 @@ namespace LibRender2.Primitives
                                 color = HoverColor;
                         }
                         OpenGlFont font = Font ?? Renderer.Fonts.NormalFont;
-                        Renderer.OpenGlString.Draw(font, Text, Location, TextAlignment.TopLeft, color);
+                        Renderer.OpenGlString.Draw(font, Text, GlobalLocation, TextAlignment.TopLeft, color);
                         Vector2 textSize = font.MeasureString(Text);
-                        Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + textSize.Y), new Vector2(textSize.X, 1f), color);
+                        Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, GlobalLocation.Y + textSize.Y), new Vector2(textSize.X, 1f), color);
                 }
 
                 public override void MouseMove(int x, int y)
                 {
                         if (!IsVisible) return;
-                        CurrentlySelected = (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y);
+                        CurrentlySelected = (x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y);
                 }
 
                 public override void MouseDown(int x, int y)
                 {
                         if (!IsVisible) return;
-                        if (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y)
+                        if (x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y)
                         {
                                 IsPressed = true;
                         }
@@ -61,7 +61,7 @@ namespace LibRender2.Primitives
                 public override void MouseUp(int x, int y)
                 {
                         if (!IsVisible) return;
-                        if (IsPressed && x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y)
+                        if (IsPressed && x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y)
                         {
                                 OnClick?.Invoke(this, EventArgs.Empty);
                         }

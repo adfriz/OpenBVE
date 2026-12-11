@@ -19,12 +19,12 @@ namespace LibRender2.Primitives
                 {
                         if (!IsVisible) return;
                         // Draw track background
-                        Renderer.Rectangle.Draw(null, Location, Size, TrackColor);
+                        Renderer.Rectangle.Draw(null, GlobalLocation, Size, TrackColor);
                         // Draw fill
                         double fillWidth = Size.X * Ratio;
                         if (fillWidth > 0)
                         {
-                                Renderer.Rectangle.Draw(null, Location, new Vector2(fillWidth, Size.Y), FillColor);
+                                Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(fillWidth, Size.Y), FillColor);
                         }
                 }
         }

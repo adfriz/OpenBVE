@@ -71,8 +71,8 @@ namespace LibRender2.Primitives
                         // Draw toggle switch track, right-aligned within the control's bounds
                         Color128 track = dimmed ? GLTheme.DisabledColor
                                 : CurrentlySelected ? GLTheme.ControlHover : TrackColor;
-                        float trackX = (float)(Location.X + Size.X - TrackWidth);
-                        float trackY = (float)(Location.Y + (Size.Y - TrackHeight) / 2.0);
+                        float trackX = (float)(GlobalLocation.X + Size.X - TrackWidth);
+                        float trackY = (float)(GlobalLocation.Y + (Size.Y - TrackHeight) / 2.0);
                         Renderer.Rectangle.DrawRounded(null, new Vector2(trackX, trackY), new Vector2(TrackWidth, TrackHeight), TrackHeight / 2f, track);
 
                         // Draw knob
@@ -86,7 +86,7 @@ namespace LibRender2.Primitives
                         if (!string.IsNullOrEmpty(Text))
                         {
                                 Color128 labelColor = dimmed ? GLTheme.DimmedText : TextColor;
-                                Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text, new Vector2(Location.X + TrackWidth + 8f, Location.Y + 1), TextAlignment.TopLeft, labelColor);
+                                Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text, new Vector2(GlobalLocation.X + TrackWidth + 8f, GlobalLocation.Y + 1), TextAlignment.TopLeft, labelColor);
                         }
 
                         if (!dimmed) DrawFocusRing();
@@ -110,13 +110,13 @@ namespace LibRender2.Primitives
                 public override void MouseMove(int x, int y)
                 {
                         if (!IsVisible) return;
-                        CurrentlySelected = (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y);
+                        CurrentlySelected = (x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y);
                 }
 
                 public override void MouseDown(int x, int y)
                 {
                         if (!IsVisible || !Enabled) return;
-                        if (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y)
+                        if (x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y)
                         {
                                 IsPressed = true;
                         }
@@ -125,7 +125,7 @@ namespace LibRender2.Primitives
                 public override void MouseUp(int x, int y)
                 {
                         if (!IsVisible) return;
-                        if (IsPressed && x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y)
+                        if (IsPressed && x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y)
                         {
                                 Checked = !Checked;
                                 ValueChanged?.Invoke(this, EventArgs.Empty);

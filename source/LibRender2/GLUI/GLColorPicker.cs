@@ -204,10 +204,10 @@ namespace LibRender2.Primitives
                 private void OverlayGeometry(out Vector2 overlayLoc, out Vector2 overlaySize)
                 {
                         float w = PopupW, h = PopupH;
-                        float ox = (float)(Location.X + Size.X - w);
+                        float ox = (float)(GlobalLocation.X + Size.X - w);
                         if (ox < 0) ox = 0;
-                        float oy = (float)(Location.Y + Size.Y + 2);
-                        if (oy + h > Renderer.Screen.Height) oy = (float)(Location.Y - h - 2);
+                        float oy = (float)(GlobalLocation.Y + Size.Y + 2);
+                        if (oy + h > Renderer.Screen.Height) oy = (float)(GlobalLocation.Y - h - 2);
                         if (oy < 0) oy = 0;
                         overlayLoc = new Vector2(ox, oy);
                         overlaySize = new Vector2(w, h);
@@ -343,18 +343,18 @@ namespace LibRender2.Primitives
                         // Draw main box
                         Color128 boxBg = dimmed ? GLTheme.PanelBackground
                                 : Expanded ? GLTheme.ControlHover : BackgroundColor;
-                        Renderer.Rectangle.DrawRounded(null, Location, Size, 6f, boxBg);
+                        Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, 6f, boxBg);
                         // Draw border
                         Color128 border = dimmed ? GLTheme.ControlBorder : GLTheme.Accent;
-                        Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X, 1.0), 6f, border);
+                        Renderer.Rectangle.DrawRounded(null, GlobalLocation, new Vector2(Size.X, 1.0), 6f, border);
                         // Draw swatch
-                        float swatchY = (float)(Location.Y + (Size.Y - 18) / 2);
+                        float swatchY = (float)(GlobalLocation.Y + (Size.Y - 18) / 2);
                         Color128 swatchColor = dimmed ? GLTheme.ControlBorder : ToColor128(SelectedColor);
-                        Renderer.Rectangle.DrawRounded(null, new Vector2(Location.X + 8, swatchY), new Vector2(22, 18), 3f, swatchColor);
+                        Renderer.Rectangle.DrawRounded(null, new Vector2(GlobalLocation.X + 8, swatchY), new Vector2(22, 18), 3f, swatchColor);
                         // Draw arrow indicator
                         Color128 arrowColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
-                        float arrowX = (float)(Location.X + Size.X - 18);
-                        float arrowY = (float)(Location.Y + (Size.Y - 5) / 2);
+                        float arrowX = (float)(GlobalLocation.X + Size.X - 18);
+                        float arrowY = (float)(GlobalLocation.Y + (Size.Y - 5) / 2);
                         if (Expanded)
                         {
                                 Renderer.Rectangle.Draw(null, new Vector2(arrowX + 4, arrowY), new Vector2(1, 1), arrowColor);
@@ -373,7 +373,7 @@ namespace LibRender2.Primitives
                         }
 
                         Color128 textColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
-                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, ToHex(SelectedColor), new Vector2(Location.X + 8 + 22 + 6, Location.Y + 2), TextAlignment.TopLeft, textColor);
+                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, ToHex(SelectedColor), new Vector2(GlobalLocation.X + 8 + 22 + 6, GlobalLocation.Y + 2), TextAlignment.TopLeft, textColor);
 
                         if (!dimmed) DrawFocusRing();
                 }
@@ -470,7 +470,7 @@ namespace LibRender2.Primitives
                 public override bool HitTest(int x, int y)
                 {
                         if (!IsVisible || !Enabled) return false;
-                        if (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y) return true;
+                        if (x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y) return true;
                         if (Expanded && IsInOverlay(x, y)) return true;
                         return false;
                 }
@@ -519,7 +519,7 @@ namespace LibRender2.Primitives
                 public override void MouseMove(int x, int y)
                 {
                         if (!IsVisible) return;
-                        CurrentlySelected = (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y);
+                        CurrentlySelected = (x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y);
                         if (draggingWheel)
                         {
                                 SetFromWheel(x, y);
@@ -581,7 +581,7 @@ namespace LibRender2.Primitives
                                         }
                                 }
                         }
-                        if (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y)
+                        if (x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y)
                         {
                                 OnActivate();
                         }

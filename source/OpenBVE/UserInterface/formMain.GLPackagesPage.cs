@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -81,7 +81,7 @@ namespace OpenBve {
 
 
 		private static bool IsInRect(int x, int y, GLControl control) {
-			return x > control.Location.X && x < control.Location.X + control.Size.X && y > control.Location.Y && y < control.Location.Y + control.Size.Y;
+			return x > control.GlobalLocation.X && x < control.GlobalLocation.X + control.Size.X && y > control.GlobalLocation.Y && y < control.GlobalLocation.Y + control.Size.Y;
 		}
 
 

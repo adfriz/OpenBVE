@@ -24,8 +24,8 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			double y = Location.Y + (Size.Y - Thickness) * 0.5;
-			Renderer.Rectangle.Draw(null, new Vector2(Location.X, y), new Vector2(Size.X, Thickness), Color);
+			double y = GlobalLocation.Y + (Size.Y - Thickness) * 0.5;
+			Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y), new Vector2(Size.X, Thickness), Color);
 		}
 
 		public override bool HitTest(int x, int y)

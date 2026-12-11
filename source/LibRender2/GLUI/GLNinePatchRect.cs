@@ -49,14 +49,14 @@ namespace LibRender2.Primitives
 			float v2 = (textureHeight - bottom) / textureHeight;
 			float v3 = 1f;
 
-			float x0 = (float)Location.X;
+			float x0 = (float)GlobalLocation.X;
 			float x1 = x0 + left;
-			float x2 = (float)(Location.X + Size.X) - right;
-			float x3 = (float)(Location.X + Size.X);
-			float y0 = (float)Location.Y;
+			float x2 = (float)(GlobalLocation.X + Size.X) - right;
+			float x3 = (float)(GlobalLocation.X + Size.X);
+			float y0 = (float)GlobalLocation.Y;
 			float y1 = y0 + top;
-			float y2 = (float)(Location.Y + Size.Y) - bottom;
-			float y3 = (float)(Location.Y + Size.Y);
+			float y2 = (float)(GlobalLocation.Y + Size.Y) - bottom;
+			float y3 = (float)(GlobalLocation.Y + Size.Y);
 
 			DrawPatch(textureName, x0, y0, x1 - x0, y1 - y0, u0, v0, u1, v1);
 			DrawPatch(textureName, x1, y0, x2 - x1, y1 - y0, u1, v0, u2, v1);

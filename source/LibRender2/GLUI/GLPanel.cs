@@ -34,7 +34,7 @@ namespace LibRender2.Primitives
 		public void DrawBackground()
 		{
 			if (!IsVisible) return;
-			GLPanelPainter.Draw(Renderer, Texture, Location, Size, BackgroundColor, BorderColor,
+			GLPanelPainter.Draw(Renderer, Texture, GlobalLocation, Size, BackgroundColor, BorderColor,
 				CornerRadius, BorderThickness, DropShadow ? 1f : 0f);
 		}
 

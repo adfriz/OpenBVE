@@ -36,10 +36,10 @@ namespace LibRender2.Primitives
 			if (!IsVisible || string.IsNullOrEmpty(Text)) return;
 			float width = GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, Text) + Padding * 2f;
 			float height = Renderer.Fonts.NormalFont.FontSize + Padding * 2f;
-			Renderer.Rectangle.DrawRounded(null, Location, new Vector2(width, height), 4f, BackgroundColor);
-			Renderer.Rectangle.Draw(null, Location, new Vector2(width, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.DrawRounded(null, GlobalLocation, new Vector2(width, height), 4f, BackgroundColor);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(width, 1f), GLTheme.ControlBorder);
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text,
-				new Vector2(Location.X + Padding, Location.Y + Padding), TextAlignment.TopLeft, GLTheme.Text);
+				new Vector2(GlobalLocation.X + Padding, GlobalLocation.Y + Padding), TextAlignment.TopLeft, GLTheme.Text);
 		}
 	}
 }

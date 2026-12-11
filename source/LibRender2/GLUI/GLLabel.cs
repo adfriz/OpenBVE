@@ -113,21 +113,21 @@ namespace LibRender2.Primitives
                         // Draw background only if it has opacity
                         if (BackgroundColor.A > 0.01f)
                         {
-                                Renderer.Rectangle.Draw(null, Location, Size, BackgroundColor);
+                                Renderer.Rectangle.Draw(null, GlobalLocation, Size, BackgroundColor);
                         }
                         if (autowrapMode != GLTextAutowrapMode.Off)
                         {
                                 string wrapped = WrappedText((float)Size.X);
-                                GLTextUtils.DrawMultiline(Renderer.OpenGlString, Font, wrapped, Location, LineHeight, TextColor);
+                                GLTextUtils.DrawMultiline(Renderer.OpenGlString, Font, wrapped, GlobalLocation, LineHeight, TextColor);
                                 return;
                         }
                         string toDraw = GLTextUtils.Truncate(Font, Text, (float)Size.X);
-                        float textY = (float)Location.Y;
+                        float textY = (float)GlobalLocation.Y;
                         if (Alignment == TextAlignment.TopLeft)
                         {
                                 textY += (float)(Size.Y - GLTextUtils.MeasureHeight(Font, toDraw)) * 0.5f;
                         }
-                        Renderer.OpenGlString.Draw(Font, toDraw, new Vector2(Location.X, textY), Alignment, TextColor);
+                        Renderer.OpenGlString.Draw(Font, toDraw, new Vector2(GlobalLocation.X, textY), Alignment, TextColor);
                 }
 
                 /// <summary>Godot Label minimum size: measured text (stable line height for empty text) plus padding. With autowrap on, the width is the longest word and the height is the wrapped line count at the current width (falling back to the natural width), so containers can allocate wrapped height.</summary>

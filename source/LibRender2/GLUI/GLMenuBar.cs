@@ -37,9 +37,9 @@ namespace LibRender2.Primitives
 
 		private int IndexAt(int x, int y)
 		{
-			if (y < Location.Y || y > Location.Y + Size.Y) return -1;
-			if (x < Location.X || x >= Location.X + ItemWidth * entries.Count) return -1;
-			return (int)((x - Location.X) / ItemWidth);
+			if (y < GlobalLocation.Y || y > GlobalLocation.Y + Size.Y) return -1;
+			if (x < GlobalLocation.X || x >= GlobalLocation.X + ItemWidth * entries.Count) return -1;
+			return (int)((x - GlobalLocation.X) / ItemWidth);
 		}
 
 		private void Close()
@@ -52,23 +52,23 @@ namespace LibRender2.Primitives
 		{
 			Close();
 			openIndex = index;
-			entries[index].Popup.Show((int)(Location.X + index * ItemWidth), (int)(Location.Y + Size.Y));
+			entries[index].Popup.Show((int)(GlobalLocation.X + index * ItemWidth), (int)(GlobalLocation.Y + Size.Y));
 		}
 
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			Renderer.Rectangle.Draw(null, Location, Size, GLTheme.PanelBackground);
-			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, GlobalLocation, Size, GLTheme.PanelBackground);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
 			for (int i = 0; i < entries.Count; i++)
 			{
 				if (i == openIndex || i == hoverIndex)
 				{
-					Renderer.Rectangle.Draw(null, new Vector2(Location.X + i * ItemWidth, Location.Y),
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X + i * ItemWidth, GlobalLocation.Y),
 						new Vector2(ItemWidth, (float)Size.Y), GLTheme.ControlHover);
 				}
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, entries[i].Title,
-					new Vector2(Location.X + i * ItemWidth + 8f, Location.Y + 5f),
+					new Vector2(GlobalLocation.X + i * ItemWidth + 8f, GlobalLocation.Y + 5f),
 					TextAlignment.TopLeft, GLTheme.Text);
 			}
 			base.Draw();

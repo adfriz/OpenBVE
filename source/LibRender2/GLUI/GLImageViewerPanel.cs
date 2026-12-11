@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
@@ -272,7 +272,7 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			PerformLayout();
-			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, ExportVisible ? Size.Y - 112f : Size.Y), new Color128(0f, 0f, 0f, 0.65f));
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, ExportVisible ? Size.Y - 112f : Size.Y), new Color128(0f, 0f, 0f, 0.65f));
 			base.Draw();
 		}
 	}

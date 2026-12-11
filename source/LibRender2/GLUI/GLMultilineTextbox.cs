@@ -87,20 +87,20 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			Renderer.Rectangle.Draw(null, Location, Size, BackgroundColor);
-			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, GlobalLocation, Size, BackgroundColor);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
 			for (int i = scroll; i < lines.Count && i < scroll + VisibleLines; i++)
 			{
-				float y = (float)(Location.Y + Padding + (i - scroll) * LineHeight);
+				float y = (float)(GlobalLocation.Y + Padding + (i - scroll) * LineHeight);
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(lines[i]),
-					new Vector2(Location.X + Padding, y), TextAlignment.TopLeft, GLTheme.Text);
+					new Vector2(GlobalLocation.X + Padding, y), TextAlignment.TopLeft, GLTheme.Text);
 			}
 			if (FocusedControl == this && !ReadOnly)
 			{
 				ClampCaret();
 				float caretX = GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, lines[caretLine].Substring(0, caretColumn));
-				float caretY = (float)(Location.Y + Padding + (caretLine - scroll) * LineHeight);
-				Renderer.Rectangle.Draw(null, new Vector2(Location.X + Padding + caretX, caretY), new Vector2(1.5f, LineHeight), GLTheme.Accent);
+				float caretY = (float)(GlobalLocation.Y + Padding + (caretLine - scroll) * LineHeight);
+				Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X + Padding + caretX, caretY), new Vector2(1.5f, LineHeight), GLTheme.Accent);
 			}
 			DrawScrollbar();
 			DrawFocusRing();
@@ -109,11 +109,11 @@ namespace LibRender2.Primitives
 		private void DrawScrollbar()
 		{
 			if (lines.Count <= VisibleLines) return;
-			float x = (float)(Location.X + Size.X - ScrollbarWidth);
+			float x = (float)(GlobalLocation.X + Size.X - ScrollbarWidth);
 			float height = (float)Size.Y;
-			Renderer.Rectangle.Draw(null, new Vector2(x, Location.Y), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
+			Renderer.Rectangle.Draw(null, new Vector2(x, GlobalLocation.Y), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
 			float handleHeight = System.Math.Max(16f, height * VisibleLines / lines.Count);
-			float handleY = (float)(Location.Y + scroll / (double)System.Math.Max(1, lines.Count - VisibleLines) * (height - handleHeight));
+			float handleY = (float)(GlobalLocation.Y + scroll / (double)System.Math.Max(1, lines.Count - VisibleLines) * (height - handleHeight));
 			Renderer.Rectangle.Draw(null, new Vector2(x, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
 		}
 
@@ -122,9 +122,9 @@ namespace LibRender2.Primitives
 			if (!IsVisible || !Enabled) return;
 			FocusedControl = this;
 			if (ReadOnly) return;
-			caretLine = OpenTK.MathHelper.Clamp(scroll + (int)((y - Location.Y - Padding) / LineHeight), 0, lines.Count - 1);
+			caretLine = OpenTK.MathHelper.Clamp(scroll + (int)((y - GlobalLocation.Y - Padding) / LineHeight), 0, lines.Count - 1);
 			string current = lines[caretLine];
-			float target = (float)(x - Location.X - Padding);
+			float target = (float)(x - GlobalLocation.X - Padding);
 			caretColumn = current.Length;
 			for (int i = 1; i <= current.Length; i++)
 			{

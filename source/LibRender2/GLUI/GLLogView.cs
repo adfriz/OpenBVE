@@ -204,24 +204,24 @@ namespace LibRender2.Primitives
 
 		private int IndexAt(int y)
 		{
-			float bottom = (float)(Location.Y + Size.Y - Padding - (NeedsHorizontalScroll ? HorizontalScrollbarHeight : 0f));
-			if (y < Location.Y + Padding || y > bottom) return -1;
-			int index = scroll + (int)((y - Location.Y - Padding) / LineHeight);
+			float bottom = (float)(GlobalLocation.Y + Size.Y - Padding - (NeedsHorizontalScroll ? HorizontalScrollbarHeight : 0f));
+			if (y < GlobalLocation.Y + Padding || y > bottom) return -1;
+			int index = scroll + (int)((y - GlobalLocation.Y - Padding) / LineHeight);
 			return index >= 0 && index < lines.Count && index < scroll + VisibleLines ? index : -1;
 		}
 
 		private bool IsOnScrollbar(int x, int y)
 		{
 			return HasVerticalScrollbar &&
-			       x >= Location.X + Size.X - ScrollbarHitWidth && x <= Location.X + Size.X &&
-			       y >= Location.Y && y <= Location.Y + ContentHeight;
+			       x >= GlobalLocation.X + Size.X - ScrollbarHitWidth && x <= GlobalLocation.X + Size.X &&
+			       y >= GlobalLocation.Y && y <= GlobalLocation.Y + ContentHeight;
 		}
 
 		private bool IsOnHorizontalScrollbar(int x, int y)
 		{
 			return NeedsHorizontalScroll &&
-			       y >= Location.Y + Size.Y - HorizontalScrollbarHitHeight && y <= Location.Y + Size.Y &&
-			       x >= Location.X && x <= Location.X + Size.X - (HasVerticalScrollbar ? ScrollbarWidth : 0f);
+			       y >= GlobalLocation.Y + Size.Y - HorizontalScrollbarHitHeight && y <= GlobalLocation.Y + Size.Y &&
+			       x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X - (HasVerticalScrollbar ? ScrollbarWidth : 0f);
 		}
 
 		private void SetVerticalFromPointer(int y)
@@ -229,7 +229,7 @@ namespace LibRender2.Primitives
 			float height = ContentHeight;
 			float handleHeight = System.Math.Max(16f, height * VisibleLines / System.Math.Max(1, lines.Count));
 			float usable = System.Math.Max(1f, height - handleHeight);
-			float ratio = (float)((y - Location.Y - handleHeight / 2f) / usable);
+			float ratio = (float)((y - GlobalLocation.Y - handleHeight / 2f) / usable);
 			ratio = OpenTK.MathHelper.Clamp(ratio, 0f, 1f);
 			scroll = (int)(ratio * System.Math.Max(0, lines.Count - VisibleLines));
 			ClampScroll();
@@ -240,7 +240,7 @@ namespace LibRender2.Primitives
 			float trackWidth = (float)(Size.X - (HasVerticalScrollbar ? ScrollbarWidth : 0f));
 			float handleWidth = System.Math.Max(24f, trackWidth * TextWidth / System.Math.Max(1f, MaxLineWidth));
 			float usable = System.Math.Max(1f, trackWidth - handleWidth);
-			float ratio = (float)((x - Location.X - handleWidth / 2f) / usable);
+			float ratio = (float)((x - GlobalLocation.X - handleWidth / 2f) / usable);
 			ratio = OpenTK.MathHelper.Clamp(ratio, 0f, 1f);
 			horizontalScroll = (float)(ratio * System.Math.Max(0f, MaxLineWidth - TextWidth));
 			ClampHorizontal();
@@ -250,30 +250,30 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			ClampScroll();
-			Renderer.Rectangle.Draw(null, Location, Size, BackgroundColor);
-			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
+			Renderer.Rectangle.Draw(null, GlobalLocation, Size, BackgroundColor);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
 			for (int i = scroll; i < lines.Count && i < scroll + VisibleLines; i++)
 			{
-				float y = (float)(Location.Y + Padding + (i - scroll) * LineHeight);
+				float y = (float)(GlobalLocation.Y + Padding + (i - scroll) * LineHeight);
 				if (ZebraStriping && StripeColor.A > 0.001f && (i % 2) == (System.Math.Abs(StripeStartIndex) % 2))
 				{
-					Renderer.Rectangle.Draw(null, new Vector2(Location.X, y - 1f),
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y - 1f),
 						new Vector2((float)(Size.X - (HasVerticalScrollbar ? ScrollbarWidth : 0f)), LineHeight), StripeColor);
 				}
 				if (HighlightSelection && i == selected)
 				{
 					// Selection keeps its own token and a shape marker, so it never reads as hover
 					float rowWidth = (float)(Size.X - (HasVerticalScrollbar ? ScrollbarWidth : 0));
-					Renderer.Rectangle.Draw(null, new Vector2(Location.X, y - 1f), new Vector2(rowWidth, LineHeight),
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y - 1f), new Vector2(rowWidth, LineHeight),
 						StyleColor(GLStyleKey.LogSelection, () => GLTheme.LogSelection));
-					Renderer.Rectangle.Draw(null, new Vector2(Location.X, y - 1f), new Vector2(3f, LineHeight),
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y - 1f), new Vector2(3f, LineHeight),
 						StyleColor(GLStyleKey.LogSelectionMarker, () => GLTheme.LogSelectionMarker));
 				}
 				Color128 textColor = LineColorResolver != null
 					? LineColorResolver(i)
 					: (i < lineColors.Count ? lineColors[i] : GLTheme.Text);
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, VisibleText(lines[i]),
-					new Vector2(Location.X + Padding, y), TextAlignment.TopLeft, textColor);
+					new Vector2(GlobalLocation.X + Padding, y), TextAlignment.TopLeft, textColor);
 			}
 			DrawScrollbar();
 			DrawHorizontalScrollbar();
@@ -292,22 +292,22 @@ namespace LibRender2.Primitives
 		private void DrawScrollbar()
 		{
 			if (lines.Count <= VisibleLines) return;
-			float x = (float)(Location.X + Size.X - ScrollbarWidth);
+			float x = (float)(GlobalLocation.X + Size.X - ScrollbarWidth);
 			float height = ContentHeight;
-			Renderer.Rectangle.Draw(null, new Vector2(x, Location.Y), new Vector2(ScrollbarWidth, height), StyleColor(GLStyleKey.ScrollbarTrack, () => GLTheme.ScrollbarTrack));
+			Renderer.Rectangle.Draw(null, new Vector2(x, GlobalLocation.Y), new Vector2(ScrollbarWidth, height), StyleColor(GLStyleKey.ScrollbarTrack, () => GLTheme.ScrollbarTrack));
 			float handleHeight = System.Math.Max(16f, height * VisibleLines / lines.Count);
-			float handleY = (float)(Location.Y + scroll / (double)System.Math.Max(1, lines.Count - VisibleLines) * (height - handleHeight));
+			float handleY = (float)(GlobalLocation.Y + scroll / (double)System.Math.Max(1, lines.Count - VisibleLines) * (height - handleHeight));
 			Renderer.Rectangle.Draw(null, new Vector2(x, handleY), new Vector2(ScrollbarWidth, handleHeight), ScrollbarHandleColor(true));
 		}
 
 		private void DrawHorizontalScrollbar()
 		{
 			if (!NeedsHorizontalScroll) return;
-			float y = (float)(Location.Y + Size.Y - HorizontalScrollbarHeight);
+			float y = (float)(GlobalLocation.Y + Size.Y - HorizontalScrollbarHeight);
 			float trackWidth = (float)(Size.X - (HasVerticalScrollbar ? ScrollbarWidth : 0f));
-			Renderer.Rectangle.Draw(null, new Vector2(Location.X, y), new Vector2(trackWidth, HorizontalScrollbarHeight), StyleColor(GLStyleKey.ScrollbarTrack, () => GLTheme.ScrollbarTrack));
+			Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y), new Vector2(trackWidth, HorizontalScrollbarHeight), StyleColor(GLStyleKey.ScrollbarTrack, () => GLTheme.ScrollbarTrack));
 			float handleWidth = System.Math.Max(24f, trackWidth * TextWidth / System.Math.Max(1f, MaxLineWidth));
-			float handleX = (float)(Location.X + horizontalScroll / System.Math.Max(1f, MaxLineWidth - TextWidth) * (trackWidth - handleWidth));
+			float handleX = (float)(GlobalLocation.X + horizontalScroll / System.Math.Max(1f, MaxLineWidth - TextWidth) * (trackWidth - handleWidth));
 			Renderer.Rectangle.Draw(null, new Vector2(handleX, y), new Vector2(handleWidth, HorizontalScrollbarHeight), ScrollbarHandleColor(false));
 		}
 

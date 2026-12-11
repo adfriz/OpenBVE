@@ -72,7 +72,7 @@ namespace LibRender2.Primitives
 
 		private int CaretAt(int x)
 		{
-			float local = (float)(x - Location.X - Border) + scrollX;
+			float local = (float)(x - GlobalLocation.X - Border) + scrollX;
 			if (local <= 0f) return 0;
 			for (int i = 1; i <= text.Length; i++)
 			{
@@ -107,12 +107,12 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			Renderer.Rectangle.DrawRounded(null, Location, Size, GLTheme.PanelRadius, BackgroundColor);
-			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, GLTheme.PanelRadius, BackgroundColor);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
 
 			bool empty = string.IsNullOrEmpty(text);
-			float x = (float)(Location.X + Border) - scrollX;
-			float y = (float)(Location.Y + 4f);
+			float x = (float)(GlobalLocation.X + Border) - scrollX;
+			float y = (float)(GlobalLocation.Y + 4f);
 			if (HasSelection && !empty)
 			{
 				float start = MeasurePrefix(SelectionMin);

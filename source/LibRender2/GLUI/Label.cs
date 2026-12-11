@@ -54,12 +54,12 @@ namespace LibRender2.Primitives
 			if (!IsVisible) return;
 			if (BackgroundColor.A > 0.001f)
 			{
-				Renderer.Rectangle.Draw(Texture, Location, Size, BackgroundColor);
+				Renderer.Rectangle.Draw(Texture, GlobalLocation, Size, BackgroundColor);
 			}
 			// Truncate with an ellipsis so long labels never spill over the adjacent control
 			string toDraw = GLTextUtils.Truncate(Font, Text, (float)Size.X);
-			float textY = (float)(Location.Y + (Size.Y - GLTextUtils.MeasureHeight(Font, toDraw)) / 2.0f);
-			Renderer.OpenGlString.Draw(Font, toDraw, new Vector2(Location.X, textY), TextAlignment.TopLeft, TextColor);
+			float textY = (float)(GlobalLocation.Y + (Size.Y - GLTextUtils.MeasureHeight(Font, toDraw)) / 2.0f);
+			Renderer.OpenGlString.Draw(Font, toDraw, new Vector2(GlobalLocation.X, textY), TextAlignment.TopLeft, TextColor);
 		}
 	}
 }

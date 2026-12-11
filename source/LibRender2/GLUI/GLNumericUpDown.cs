@@ -55,19 +55,19 @@ namespace LibRender2.Primitives
                         bool dimmed = !Enabled;
                         Color128 fieldBg = dimmed ? GLTheme.PanelBackground
                                 : IsPressed ? GLTheme.ControlHover : BackgroundColor;
-                        Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X - 34, Size.Y), 6f, fieldBg);
+                        Renderer.Rectangle.DrawRounded(null, GlobalLocation, new Vector2(Size.X - 34, Size.Y), 6f, fieldBg);
 
                         // Draw active/edit border
                         Color128 borderColor = dimmed ? GLTheme.ControlBorder
                                 : IsEditing ? Color128.Orange : GLTheme.Accent;
-                        Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X - 34, 1.0), 4f, borderColor);
+                        Renderer.Rectangle.DrawRounded(null, GlobalLocation, new Vector2(Size.X - 34, 1.0), 4f, borderColor);
 
                         string textToDraw = IsEditing ? currentInputString + "|" : Value.ToString(ValueFormat);
                         Color128 numTextColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
-                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, textToDraw, new Vector2(Location.X + 8, Location.Y + 2), TextAlignment.TopLeft, numTextColor);
+                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, textToDraw, new Vector2(GlobalLocation.X + 8, GlobalLocation.Y + 2), TextAlignment.TopLeft, numTextColor);
 
-                        Vector2 upLoc = new Vector2(Location.X + Size.X - 32, Location.Y);
-                        Vector2 downLoc = new Vector2(Location.X + Size.X - 16, Location.Y);
+                        Vector2 upLoc = new Vector2(GlobalLocation.X + Size.X - 32, GlobalLocation.Y);
+                        Vector2 downLoc = new Vector2(GlobalLocation.X + Size.X - 16, GlobalLocation.Y);
 
                         // Draw Up (+) button
                         Color128 upBg = dimmed ? GLTheme.PanelBackground : upPressed ? Color128.Orange : GLTheme.ControlHover;
@@ -110,14 +110,14 @@ namespace LibRender2.Primitives
                 public override void MouseMove(int x, int y)
                 {
                         if (!IsVisible) return;
-                        CurrentlySelected = (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y);
+                        CurrentlySelected = (x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y);
                 }
 
                 public override void MouseDown(int x, int y)
                 {
                         if (!IsVisible || !Enabled) return;
-                        Vector2 upLoc = new Vector2(Location.X + Size.X - 32, Location.Y);
-                        Vector2 downLoc = new Vector2(Location.X + Size.X - 16, Location.Y);
+                        Vector2 upLoc = new Vector2(GlobalLocation.X + Size.X - 32, GlobalLocation.Y);
+                        Vector2 downLoc = new Vector2(GlobalLocation.X + Size.X - 16, GlobalLocation.Y);
 
                         if (x >= upLoc.X && x <= upLoc.X + 15 && y >= upLoc.Y && y <= upLoc.Y + Size.Y)
                         {
@@ -137,7 +137,7 @@ namespace LibRender2.Primitives
                                 ValueChanged?.Invoke(this, EventArgs.Empty);
                                 OnClick?.Invoke(this, EventArgs.Empty);
                         }
-                        else if (x >= Location.X && x < Location.X + Size.X - 32 && y >= Location.Y && y <= Location.Y + Size.Y)
+                        else if (x >= GlobalLocation.X && x < GlobalLocation.X + Size.X - 32 && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y)
                         {
                                 if (!IsEditing)
                                 {

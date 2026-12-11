@@ -190,19 +190,19 @@ namespace LibRender2.Primitives
 
                         if (DropShadow && ShadowAlpha > 0f)
                         {
-                                Renderer.Rectangle.DrawShadow(Location, Size, CornerRadius, ShadowColor,
+                                Renderer.Rectangle.DrawShadow(GlobalLocation, Size, CornerRadius, ShadowColor,
                                         ShadowOffsetX, ShadowOffsetY, ShadowBlur, ShadowAlpha);
                         }
 
-                        if (CornerRadius > 0f) Renderer.Rectangle.DrawRounded(null, Location, Size, CornerRadius, background);
-                        else Renderer.Rectangle.Draw(null, Location, Size, background);
+                        if (CornerRadius > 0f) Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, CornerRadius, background);
+                        else Renderer.Rectangle.Draw(null, GlobalLocation, Size, background);
 
                         if (DrawBorder && !Flat && State != GLButtonState.Disabled && BorderThickness > 0f)
                         {
-                                if (BorderTop) Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, BorderThickness), BorderColor);
-                                if (BorderBottom) Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + Size.Y - BorderThickness), new Vector2(Size.X, BorderThickness), BorderColor);
-                                if (BorderLeft) Renderer.Rectangle.Draw(null, Location, new Vector2(BorderThickness, Size.Y), BorderColor);
-                                if (BorderRight) Renderer.Rectangle.Draw(null, new Vector2(Location.X + Size.X - BorderThickness, Location.Y), new Vector2(BorderThickness, Size.Y), BorderColor);
+                                if (BorderTop) Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, BorderThickness), BorderColor);
+                                if (BorderBottom) Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, GlobalLocation.Y + Size.Y - BorderThickness), new Vector2(Size.X, BorderThickness), BorderColor);
+                                if (BorderLeft) Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(BorderThickness, Size.Y), BorderColor);
+                                if (BorderRight) Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X + Size.X - BorderThickness, GlobalLocation.Y), new Vector2(BorderThickness, Size.Y), BorderColor);
                         }
 
                         OpenGlFont font = Font ?? Renderer.Fonts.NormalFont;
@@ -210,7 +210,7 @@ namespace LibRender2.Primitives
                                 ? GLTextUtils.Truncate(font, Text, (float)System.Math.Max(0.0, Size.X - TextPadding * 2f))
                                 : Text;
                         Vector2 textSize = font.MeasureString(label);
-                        Vector2 textPos = new Vector2(Location.X + (Size.X - textSize.X) / 2.0, Location.Y + (Size.Y - textSize.Y) / 2.0);
+                        Vector2 textPos = new Vector2(GlobalLocation.X + (Size.X - textSize.X) / 2.0, GlobalLocation.Y + (Size.Y - textSize.Y) / 2.0);
                         Color128 labelColor = State == GLButtonState.Disabled ? GLTheme.DimmedText : TextColor;
                         // On saturated accent backgrounds the theme text colour can
                         // clash (near-black on mid-blue in the light palette);
@@ -227,14 +227,14 @@ namespace LibRender2.Primitives
                 public override void MouseMove(int x, int y)
                 {
                         if (!IsVisible) return;
-                        CurrentlySelected = Enabled && x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
+                        CurrentlySelected = Enabled && x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y;
                         UpdateState();
                 }
 
                 public override void MouseDown(int x, int y)
                 {
                         if (!IsVisible || !Enabled) return;
-                        if (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y)
+                        if (x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y)
                         {
                                 IsPressed = true;
                                 UpdateState();
@@ -244,7 +244,7 @@ namespace LibRender2.Primitives
                 public override void MouseUp(int x, int y)
                 {
                         if (!IsVisible || !Enabled) return;
-                        bool inside = IsPressed && x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
+                        bool inside = IsPressed && x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y;
                         IsPressed = false;
                         if (inside) Activate();
                         UpdateState();

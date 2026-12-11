@@ -92,8 +92,8 @@ namespace LibRender2.Primitives
 
 		private int IndexAt(int y)
 		{
-			if (y < Location.Y + RowHeight || y > Location.Y + Size.Y) return -1;
-			int index = scroll + (int)((y - Location.Y - RowHeight) / RowHeight);
+			if (y < GlobalLocation.Y + RowHeight || y > GlobalLocation.Y + Size.Y) return -1;
+			int index = scroll + (int)((y - GlobalLocation.Y - RowHeight) / RowHeight);
 			return index >= 0 && index < rows.Count && index < scroll + VisibleRows ? index : -1;
 		}
 
@@ -112,11 +112,11 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			Renderer.Rectangle.Draw(null, Location, Size, BackgroundColor);
-			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, GlobalLocation, Size, BackgroundColor);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
 
-			float x = (float)Location.X;
-			float headerY = (float)Location.Y;
+			float x = (float)GlobalLocation.X;
+			float headerY = (float)GlobalLocation.Y;
 			for (int i = 0; i < columns.Count; i++)
 			{
 				Renderer.Rectangle.Draw(null, new Vector2(x + columns[i].Width - 1f, headerY), new Vector2(1f, Size.Y), GLTheme.ControlBorder);
@@ -127,12 +127,12 @@ namespace LibRender2.Primitives
 
 			for (int row = scroll; row < rows.Count && row < scroll + VisibleRows; row++)
 			{
-				float y = (float)(Location.Y + RowHeight + (row - scroll) * RowHeight);
+				float y = (float)(GlobalLocation.Y + RowHeight + (row - scroll) * RowHeight);
 				if (row == selected)
 				{
-					Renderer.Rectangle.Draw(null, new Vector2(Location.X, y), new Vector2(Size.X - ScrollbarWidth, RowHeight), GLTheme.ControlHover);
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y), new Vector2(Size.X - ScrollbarWidth, RowHeight), GLTheme.ControlHover);
 				}
-				float cellX = (float)Location.X;
+				float cellX = (float)GlobalLocation.X;
 				string[] values = rows[row];
 				for (int col = 0; col < columns.Count; col++)
 				{
@@ -149,11 +149,11 @@ namespace LibRender2.Primitives
 		private void DrawScrollbar()
 		{
 			if (rows.Count <= VisibleRows) return;
-			float sx = (float)(Location.X + Size.X - ScrollbarWidth);
+			float sx = (float)(GlobalLocation.X + Size.X - ScrollbarWidth);
 			float height = (float)Size.Y - RowHeight;
-			Renderer.Rectangle.Draw(null, new Vector2(sx, (float)Location.Y + RowHeight), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
+			Renderer.Rectangle.Draw(null, new Vector2(sx, (float)GlobalLocation.Y + RowHeight), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
 			float handleHeight = System.Math.Max(16f, height * VisibleRows / rows.Count);
-			float handleY = (float)(Location.Y + RowHeight + scroll / (double)System.Math.Max(1, rows.Count - VisibleRows) * (height - handleHeight));
+			float handleY = (float)(GlobalLocation.Y + RowHeight + scroll / (double)System.Math.Max(1, rows.Count - VisibleRows) * (height - handleHeight));
 			Renderer.Rectangle.Draw(null, new Vector2(sx, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
 		}
 

@@ -36,7 +36,7 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			Renderer.Rectangle.Draw(null, Location, Size, TrackColor);
+			Renderer.Rectangle.Draw(null, GlobalLocation, Size, TrackColor);
 
 			if (Range <= 0.0 || Texture == null) return;
 			double ratio = Ratio;
@@ -45,7 +45,7 @@ namespace LibRender2.Primitives
 			Vector2 uvScale = FillMode == GLTextureProgressFillMode.TopToBottom
 				? new Vector2(1f, (float)ratio)
 				: new Vector2((float)ratio, 1f);
-			Renderer.Rectangle.Draw(Texture, Location, Size, BackgroundColor, uvScale);
+			Renderer.Rectangle.Draw(Texture, GlobalLocation, Size, BackgroundColor, uvScale);
 		}
 	}
 }

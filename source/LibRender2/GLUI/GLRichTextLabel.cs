@@ -217,13 +217,13 @@ namespace LibRender2.Primitives
 			double lineHeight = LineHeight;
 			int first = System.Math.Max(0, (int)(ScrollOffset / lineHeight));
 			double firstOffset = ScrollOffset - first * lineHeight;
-			double bottom = Location.Y + Size.Y;
+			double bottom = GlobalLocation.Y + Size.Y;
 
 			for (int i = first; i < visualLines.Count; i++)
 			{
-				float y = (float)(Location.Y + Padding - firstOffset + (i - first) * lineHeight);
+				float y = (float)(GlobalLocation.Y + Padding - firstOffset + (i - first) * lineHeight);
 				if (y > bottom) break;
-				float x = (float)Location.X + Padding;
+				float x = (float)GlobalLocation.X + Padding;
 				List<Span> spans = visualLines[i].Spans;
 				for (int j = 0; j < spans.Count; j++)
 				{

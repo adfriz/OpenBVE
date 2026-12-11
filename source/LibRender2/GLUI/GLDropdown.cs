@@ -49,7 +49,7 @@ namespace LibRender2.Primitives
                 {
                         float itemHeight = 24f;
                         float overlayHeight = Items.Count * itemHeight;
-                        return (Location.Y + Size.Y + overlayHeight) > Renderer.Screen.Height;
+                        return (GlobalLocation.Y + Size.Y + overlayHeight) > Renderer.Screen.Height;
                 }
 
                 public override void Draw()
@@ -59,14 +59,14 @@ namespace LibRender2.Primitives
                         // Draw main box
                         Color128 boxBg = dimmed ? GLTheme.PanelBackground
                                 : Expanded ? GLTheme.ControlHover : BackgroundColor;
-                        Renderer.Rectangle.DrawRounded(null, Location, Size, GLTheme.PanelRadius, boxBg);
+                        Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, GLTheme.PanelRadius, boxBg);
                         // Draw border
                         Color128 border = dimmed ? GLTheme.ControlBorder : GLTheme.Accent;
-                        Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X, 1.0), 4f, border);
+                        Renderer.Rectangle.DrawRounded(null, GlobalLocation, new Vector2(Size.X, 1.0), 4f, border);
                         // Draw arrow indicator
                         Color128 arrowColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
-                        float arrowX = (float)(Location.X + Size.X - 18);
-                        float arrowY = (float)(Location.Y + (Size.Y - 5) / 2);
+                        float arrowX = (float)(GlobalLocation.X + Size.X - 18);
+                        float arrowY = (float)(GlobalLocation.Y + (Size.Y - 5) / 2);
                         if (Expanded)
                         {
                                 Renderer.Rectangle.Draw(null, new Vector2(arrowX + 4, arrowY), new Vector2(1, 1), arrowColor);
@@ -87,7 +87,7 @@ namespace LibRender2.Primitives
                         if (SelectedIndex >= 0 && SelectedIndex < Items.Count)
                         {
                                 Color128 textColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
-                                Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Items[SelectedIndex], new Vector2(Location.X + 8, Location.Y + 2), TextAlignment.TopLeft, textColor);
+                                Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Items[SelectedIndex], new Vector2(GlobalLocation.X + 8, GlobalLocation.Y + 2), TextAlignment.TopLeft, textColor);
                         }
 
                         if (!dimmed) DrawFocusRing();
@@ -96,13 +96,13 @@ namespace LibRender2.Primitives
                 public override bool HitTest(int x, int y)
                 {
                         if (!IsVisible || !Enabled) return false;
-                        if (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y) return true;
+                        if (x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y) return true;
                         if (Expanded && Items.Count > 0)
                         {
                                 float itemHeight = 24f;
                                 float overlayHeight = Items.Count * itemHeight;
                                 bool expandUp = ShouldExpandUpward();
-                                Vector2 overlayLoc = expandUp ? new Vector2(Location.X, Location.Y - overlayHeight) : new Vector2(Location.X, Location.Y + Size.Y);
+                                Vector2 overlayLoc = expandUp ? new Vector2(GlobalLocation.X, GlobalLocation.Y - overlayHeight) : new Vector2(GlobalLocation.X, GlobalLocation.Y + Size.Y);
                                 if (x >= overlayLoc.X && x <= overlayLoc.X + Size.X && y >= overlayLoc.Y && y <= overlayLoc.Y + overlayHeight) return true;
                         }
                         return false;
@@ -147,8 +147,8 @@ namespace LibRender2.Primitives
                         bool expandUp = ShouldExpandUpward();
 
                         Vector2 overlayLoc = expandUp
-                                ? new Vector2(Location.X, Location.Y - overlayHeight)
-                                : new Vector2(Location.X, Location.Y + Size.Y);
+                                ? new Vector2(GlobalLocation.X, GlobalLocation.Y - overlayHeight)
+                                : new Vector2(GlobalLocation.X, GlobalLocation.Y + Size.Y);
 
                         // Draw overlay background
                         Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), GLTheme.PanelRadius, GLTheme.WithAlpha(GLTheme.ControlBackground, 0.95f));
@@ -158,8 +158,8 @@ namespace LibRender2.Primitives
                         for (int i = 0; i < Items.Count; i++)
                         {
                                 Vector2 itemLoc = expandUp
-                                        ? new Vector2(Location.X, Location.Y - overlayHeight + i * itemHeight)
-                                        : new Vector2(Location.X, Location.Y + Size.Y + i * itemHeight);
+                                        ? new Vector2(GlobalLocation.X, GlobalLocation.Y - overlayHeight + i * itemHeight)
+                                        : new Vector2(GlobalLocation.X, GlobalLocation.Y + Size.Y + i * itemHeight);
                                 if (i == SelectedIndex)
                                 {
                                         Renderer.Rectangle.Draw(null, itemLoc, new Vector2(Size.X, itemHeight), Color128.Orange);
@@ -175,7 +175,7 @@ namespace LibRender2.Primitives
                 public override void MouseMove(int x, int y)
                 {
                         if (!IsVisible) return;
-                        CurrentlySelected = (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y);
+                        CurrentlySelected = (x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y);
 
                         if (Expanded)
                         {
@@ -183,8 +183,8 @@ namespace LibRender2.Primitives
                                 float overlayHeight = Items.Count * itemHeight;
                                 bool expandUp = ShouldExpandUpward();
                                 Vector2 overlayLoc = expandUp
-                                        ? new Vector2(Location.X, Location.Y - overlayHeight)
-                                        : new Vector2(Location.X, Location.Y + Size.Y);
+                                        ? new Vector2(GlobalLocation.X, GlobalLocation.Y - overlayHeight)
+                                        : new Vector2(GlobalLocation.X, GlobalLocation.Y + Size.Y);
 
                                 if (x >= overlayLoc.X && x <= overlayLoc.X + Size.X && y >= overlayLoc.Y && y <= overlayLoc.Y + overlayHeight)
                                 {
@@ -205,7 +205,7 @@ namespace LibRender2.Primitives
                 public override void MouseDown(int x, int y)
                 {
                         if (!IsVisible || !Enabled) return;
-                        bool onHeader = x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
+                        bool onHeader = x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y;
 
                         if (onHeader)
                         {
@@ -240,8 +240,8 @@ namespace LibRender2.Primitives
                         float overlayHeight = Items.Count * itemHeight;
                         bool expandUp = ShouldExpandUpward();
                         Vector2 overlayLoc = expandUp
-                                ? new Vector2(Location.X, Location.Y - overlayHeight)
-                                : new Vector2(Location.X, Location.Y + Size.Y);
+                                ? new Vector2(GlobalLocation.X, GlobalLocation.Y - overlayHeight)
+                                : new Vector2(GlobalLocation.X, GlobalLocation.Y + Size.Y);
 
                         if (x >= overlayLoc.X && x <= overlayLoc.X + Size.X && y >= overlayLoc.Y && y <= overlayLoc.Y + overlayHeight)
                         {

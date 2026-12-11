@@ -68,8 +68,8 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			float x = (float)Location.X;
-			float y = (float)Location.Y + (float)(Size.Y - BoxSize) / 2f;
+			float x = (float)GlobalLocation.X;
+			float y = (float)GlobalLocation.Y + (float)(Size.Y - BoxSize) / 2f;
 			Renderer.Rectangle.DrawRounded(null, new Vector2(x, y), new Vector2(BoxSize, BoxSize), 2f, BoxColor);
 			Renderer.Rectangle.Draw(null, new Vector2(x, y), new Vector2(BoxSize, 1f), BorderColor);
 			if (Checked)
@@ -79,7 +79,7 @@ namespace LibRender2.Primitives
 				Renderer.Rectangle.Draw(null, new Vector2(x + 7f, y + 7f), new Vector2(4f, 2f), CheckColor);
 			}
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text,
-				new Vector2(x + BoxSize + 6f, (float)Location.Y + 3f), TextAlignment.TopLeft,
+				new Vector2(x + BoxSize + 6f, (float)GlobalLocation.Y + 3f), TextAlignment.TopLeft,
 				Enabled ? TextColor : GLTheme.DimmedText);
 			DrawFocusRing();
 		}

@@ -150,7 +150,7 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			PerformLayout();
-			Renderer.Rectangle.Draw(null, Location, Size, DimColor);
+			Renderer.Rectangle.Draw(null, GlobalLocation, Size, DimColor);
 			base.Draw();
 		}
 

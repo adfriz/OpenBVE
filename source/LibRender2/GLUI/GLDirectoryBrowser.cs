@@ -260,16 +260,16 @@ namespace LibRender2.Primitives
 
 		private int IndexOfAt(int x, int y)
 		{
-			if (x < Location.X || x > Location.X + Size.X) return -1;
-			if (y < Location.Y + HeaderHeight) return -1;
-			int index = firstVisible + (int)((y - Location.Y - HeaderHeight) / RowHeight);
+			if (x < GlobalLocation.X || x > GlobalLocation.X + Size.X) return -1;
+			if (y < GlobalLocation.Y + HeaderHeight) return -1;
+			int index = firstVisible + (int)((y - GlobalLocation.Y - HeaderHeight) / RowHeight);
 			return index >= 0 && index < entries.Count && index < firstVisible + RowsVisible ? index : -1;
 		}
 
 		private bool IsOnScrollbar(int x, int y)
 		{
-			return entries.Count > RowsVisible && x >= Location.X + Size.X - ScrollbarWidth && x <= Location.X + Size.X &&
-			       y >= Location.Y + HeaderHeight && y <= Location.Y + Size.Y;
+			return entries.Count > RowsVisible && x >= GlobalLocation.X + Size.X - ScrollbarWidth && x <= GlobalLocation.X + Size.X &&
+			       y >= GlobalLocation.Y + HeaderHeight && y <= GlobalLocation.Y + Size.Y;
 		}
 
 		private string Truncate(string text, float maxWidth)
@@ -287,27 +287,27 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			Renderer.Rectangle.Draw(null, Location, Size, BackgroundColor);
-			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, GlobalLocation, Size, BackgroundColor);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(CurrentPath, (float)(Size.X - 12f)),
-				new Vector2(Location.X + 6f, Location.Y + 5f), TextAlignment.TopLeft, GLTheme.Accent);
+				new Vector2(GlobalLocation.X + 6f, GlobalLocation.Y + 5f), TextAlignment.TopLeft, GLTheme.Accent);
 
 			for (int i = firstVisible; i < entries.Count && i < firstVisible + RowsVisible; i++)
 			{
-				float y = (float)(Location.Y + HeaderHeight + (i - firstVisible) * RowHeight);
+				float y = (float)(GlobalLocation.Y + HeaderHeight + (i - firstVisible) * RowHeight);
 				Entry entry = entries[i];
 				if (i == selectedIndex || i == hoveredIndex)
 				{
-					Renderer.Rectangle.Draw(null, new Vector2(Location.X, y), new Vector2(RowWidth, RowHeight),
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y), new Vector2(RowWidth, RowHeight),
 						i == selectedIndex ? GLTheme.ControlHover : GLTheme.ControlBackground);
 				}
 				if (entry.Icon != null)
 				{
-					Renderer.Rectangle.Draw(entry.Icon, new Vector2(Location.X + 4f, y + (RowHeight - IconSize) / 2f),
+					Renderer.Rectangle.Draw(entry.Icon, new Vector2(GlobalLocation.X + 4f, y + (RowHeight - IconSize) / 2f),
 						new Vector2(IconSize, IconSize), Color128.White);
 				}
-				float textX = (float)(Location.X + (entry.Icon == null ? 6f : IconSize + 10f));
-				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(entry.Name, RowWidth - (float)(textX - Location.X) - 6f),
+				float textX = (float)(GlobalLocation.X + (entry.Icon == null ? 6f : IconSize + 10f));
+				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(entry.Name, RowWidth - (float)(textX - GlobalLocation.X) - 6f),
 					new Vector2(textX, y + 4f), TextAlignment.TopLeft, GLTheme.Text);
 			}
 
@@ -318,8 +318,8 @@ namespace LibRender2.Primitives
 		private void DrawScrollbar()
 		{
 			if (entries.Count <= RowsVisible) return;
-			float x = (float)(Location.X + Size.X - ScrollbarWidth);
-			float trackY = (float)(Location.Y + HeaderHeight);
+			float x = (float)(GlobalLocation.X + Size.X - ScrollbarWidth);
+			float trackY = (float)(GlobalLocation.Y + HeaderHeight);
 			float trackHeight = (float)(Size.Y - HeaderHeight);
 			Renderer.Rectangle.Draw(null, new Vector2(x, trackY), new Vector2(ScrollbarWidth, trackHeight), GLTheme.PanelBackground);
 			float handleHeight = System.Math.Max(16f, trackHeight * RowsVisible / entries.Count);

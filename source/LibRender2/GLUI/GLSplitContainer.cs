@@ -60,13 +60,13 @@ namespace LibRender2.Primitives
 		{
 			if (Orientation == GLSplitOrientation.Vertical)
 			{
-				return y >= Location.Y && y <= Location.Y + Size.Y &&
-				       x >= Location.X + DividerOffset - DividerThickness / 2f &&
-				       x <= Location.X + DividerOffset + DividerThickness / 2f;
+				return y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y &&
+				       x >= GlobalLocation.X + DividerOffset - DividerThickness / 2f &&
+				       x <= GlobalLocation.X + DividerOffset + DividerThickness / 2f;
 			}
-			return x >= Location.X && x <= Location.X + Size.X &&
-			       y >= Location.Y + DividerOffset - DividerThickness / 2f &&
-			       y <= Location.Y + DividerOffset + DividerThickness / 2f;
+			return x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X &&
+			       y >= GlobalLocation.Y + DividerOffset - DividerThickness / 2f &&
+			       y <= GlobalLocation.Y + DividerOffset + DividerThickness / 2f;
 		}
 
 		public override void PerformLayout()
@@ -101,12 +101,12 @@ namespace LibRender2.Primitives
 			base.Draw();
 			if (Orientation == GLSplitOrientation.Vertical)
 			{
-				Renderer.Rectangle.Draw(null, new Vector2(Location.X + DividerOffset - DividerThickness / 2f, Location.Y),
+				Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X + DividerOffset - DividerThickness / 2f, GlobalLocation.Y),
 					new Vector2(DividerThickness, (float)Size.Y), GLTheme.ControlBorder);
 			}
 			else
 			{
-				Renderer.Rectangle.Draw(null, new Vector2(Location.X, Location.Y + DividerOffset - DividerThickness / 2f),
+				Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, GlobalLocation.Y + DividerOffset - DividerThickness / 2f),
 					new Vector2((float)Size.X, DividerThickness), GLTheme.ControlBorder);
 			}
 			DrawFocusRing();
@@ -138,7 +138,7 @@ namespace LibRender2.Primitives
 			if (dragging)
 			{
 				double extent = Orientation == GLSplitOrientation.Vertical ? Size.X : Size.Y;
-				double pointer = Orientation == GLSplitOrientation.Vertical ? x - Location.X : y - Location.Y;
+				double pointer = Orientation == GLSplitOrientation.Vertical ? x - GlobalLocation.X : y - GlobalLocation.Y;
 				if (extent > DividerThickness)
 				{
 					SplitPosition = OpenTK.MathHelper.Clamp(pointer / extent, 0.0, 1.0);

@@ -55,7 +55,7 @@ namespace LibRender2.Primitives
 			AddChild(main);
 			arrow = new GLButton(renderer) { Text = "v", Flat = true, Size = new Vector2(arrowWidth, 30), CustomMinimumSize = new Vector2(arrowWidth, 0.0) };
 			arrow.SizeFlagsVertical = GLSizeFlags.Fill;
-			arrow.OnClick += (sender, e) => menu.Show((int)(Location.X + Size.X - ArrowWidth), (int)(Location.Y + Size.Y));
+			arrow.OnClick += (sender, e) => menu.Show((int)(GlobalLocation.X + Size.X - ArrowWidth), (int)(GlobalLocation.Y + Size.Y));
 			AddChild(arrow);
 			menu = new GLContextMenu(renderer);
 		}

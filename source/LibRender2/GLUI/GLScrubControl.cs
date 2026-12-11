@@ -151,7 +151,7 @@ namespace LibRender2.Primitives
 
 		private float TextStartX(string text)
 		{
-			return (float)System.Math.Max(Location.X, Location.X + (Size.X - TextWidth(text)) * 0.5);
+			return (float)System.Math.Max(GlobalLocation.X, GlobalLocation.X + (Size.X - TextWidth(text)) * 0.5);
 		}
 
 		/// <summary>Closest insertion point to a screen X, measured per glyph when a font is available.</summary>
@@ -185,8 +185,8 @@ namespace LibRender2.Primitives
 		{
 			if (!hovered) return false;
 			return left
-				? x >= Location.X && x < Location.X + ArrowWidth
-				: x > Location.X + Size.X - ArrowWidth && x <= Location.X + Size.X;
+				? x >= GlobalLocation.X && x < GlobalLocation.X + ArrowWidth
+				: x > GlobalLocation.X + Size.X - ArrowWidth && x <= GlobalLocation.X + Size.X;
 		}
 
 		public override void SyncPointer()
@@ -205,7 +205,7 @@ namespace LibRender2.Primitives
 		public override void MouseMove(int x, int y)
 		{
 			if (!IsVisible || !Enabled) return;
-			CurrentlySelected = x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
+			CurrentlySelected = x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y;
 			hoveredArrow = InArrowZone(x, true, CurrentlySelected) ? 0 : InArrowZone(x, false, CurrentlySelected) ? 1 : -1;
 			if (selecting)
 			{
@@ -234,7 +234,7 @@ namespace LibRender2.Primitives
 		public override void MouseDown(int x, int y)
 		{
 			if (!IsVisible || !Enabled) return;
-			bool hovered = x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y;
+			bool hovered = x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y;
 			if (!hovered)
 			{
 				CommitEdit();
@@ -395,7 +395,7 @@ namespace LibRender2.Primitives
 
 		private void DrawArrowButton(bool left, GLButtonState state)
 		{
-			double x = left ? Location.X : Location.X + Size.X - ArrowWidth;
+			double x = left ? GlobalLocation.X : GlobalLocation.X + Size.X - ArrowWidth;
 			Color128 background = GLTheme.WithAlpha(GLTheme.Icon, 0.12f);
 			Color128 border = GLTheme.ControlBorder;
 			Color128 arrow = GLTheme.Icon;
@@ -420,9 +420,9 @@ namespace LibRender2.Primitives
 					arrow = GLTheme.Icon;
 					break;
 			}
-			Renderer.Rectangle.DrawRounded(null, new Vector2(x, Location.Y), new Vector2(ArrowWidth, Size.Y), 4f, background);
-			Renderer.Rectangle.DrawRounded(null, new Vector2(x, Location.Y + Size.Y - 1f), new Vector2(ArrowWidth, 1f), 3f, border);
-			DrawArrow(Renderer, left, x + (left ? 4 : 5), Location.Y + (Size.Y - 7) * 0.5, arrow);
+			Renderer.Rectangle.DrawRounded(null, new Vector2(x, GlobalLocation.Y), new Vector2(ArrowWidth, Size.Y), 4f, background);
+			Renderer.Rectangle.DrawRounded(null, new Vector2(x, GlobalLocation.Y + Size.Y - 1f), new Vector2(ArrowWidth, 1f), 3f, border);
+			DrawArrow(Renderer, left, x + (left ? 4 : 5), GlobalLocation.Y + (Size.Y - 7) * 0.5, arrow);
 		}
 
 		public override void Draw()
@@ -430,30 +430,30 @@ namespace LibRender2.Primitives
 			if (!IsVisible) return;
 			bool dimmed = !Enabled;
 			Color128 background = dimmed ? GLTheme.PanelBackground : CurrentlySelected ? GLTheme.ControlHover : BackgroundColor;
-			Renderer.Rectangle.DrawRounded(null, Location, Size, 6f, background);
+			Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, 6f, background);
 
 			if (ShowSlider && !dimmed && Maximum > Minimum)
 			{
 				float ratio = (Value - Minimum) / (Maximum - Minimum);
-				Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X * ratio, Size.Y), 6f,
+				Renderer.Rectangle.DrawRounded(null, GlobalLocation, new Vector2(Size.X * ratio, Size.Y), 6f,
 					GLTheme.WithAlpha(GLTheme.Accent, CurrentlySelected ? 0.45f : 0.35f));
 			}
 
 			Color128 border = dimmed ? GLTheme.ControlBorder
 				: IsEditing ? Color128.Orange
 				: CurrentlySelected ? GLTheme.AccentHover : GLTheme.Accent;
-			Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X, 1f), 4f, border);
+			Renderer.Rectangle.DrawRounded(null, GlobalLocation, new Vector2(Size.X, 1f), 4f, border);
 
 			string text = IsEditing ? input : Value.ToString(ValueFormat, System.Globalization.CultureInfo.CurrentCulture);
 			Color128 textColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
 			float textX = TextStartX(text);
-			float textY = (float)(Location.Y + (Size.Y - GLTextUtils.MeasureHeight(Renderer.Fonts.NormalFont, text)) * 0.5);
+			float textY = (float)(GlobalLocation.Y + (Size.Y - GLTextUtils.MeasureHeight(Renderer.Fonts.NormalFont, text)) * 0.5);
 			if (IsEditing && HasSelection)
 			{
 				var font = Renderer.Fonts.NormalFont;
 				float selectionX = TextStartX(input) + GLTextUtils.MeasureWidth(font, input.Substring(0, SelectionMin));
 				float selectionWidth = GLTextUtils.MeasureWidth(font, input.Substring(SelectionMin, SelectionMax - SelectionMin));
-				Renderer.Rectangle.Draw(null, new Vector2(selectionX, Location.Y + 3f),
+				Renderer.Rectangle.Draw(null, new Vector2(selectionX, GlobalLocation.Y + 3f),
 					new Vector2(selectionWidth, Size.Y - 6f), GLTheme.WithAlpha(GLTheme.Accent, 0.45f));
 			}
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, text,
@@ -461,7 +461,7 @@ namespace LibRender2.Primitives
 
 			if (IsEditing && !HasSelection && CaretVisible)
 			{
-				Renderer.Rectangle.Draw(null, new Vector2(CaretX, Location.Y + 3f),
+				Renderer.Rectangle.Draw(null, new Vector2(CaretX, GlobalLocation.Y + 3f),
 					new Vector2(2f, Size.Y - 6f), GLTheme.AccentHover);
 			}
 

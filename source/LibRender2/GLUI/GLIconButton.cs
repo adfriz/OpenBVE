@@ -51,12 +51,12 @@ namespace LibRender2.Primitives
 			if (!IsVisible || HideIcon) return;
 			if (DrawHoverBackground && (CurrentlySelected || IsPressed))
 			{
-				Renderer.Rectangle.DrawRounded(null, Location, Size, CornerRadius, GLTheme.IconHoverBackground);
+				Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, CornerRadius, GLTheme.IconHoverBackground);
 			}
 			Texture texture = UseAlternate ? AlternateTexture ?? Texture : Texture;
 			if (texture != null)
 			{
-				Vector2 iconLocation = GLTheme.Centered(Location, Size, IconSize, IconSize, OpticalOffset);
+				Vector2 iconLocation = GLTheme.Centered(GlobalLocation, Size, IconSize, IconSize, OpticalOffset);
 				Renderer.Rectangle.Draw(texture, iconLocation, new Vector2(IconSize, IconSize), Tint);
 			}
 			DrawFocusRing();

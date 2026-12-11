@@ -59,7 +59,7 @@ namespace LibRender2.Primitives
 		public bool HandleOutsideClick(int x, int y)
 		{
 			if (!IsVisible) return false;
-			if (x >= Location.X && x <= Location.X + Size.X && y >= Location.Y && y <= Location.Y + Size.Y) return false;
+			if (x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y) return false;
 			Hide();
 			return true;
 		}
@@ -68,7 +68,7 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			PerformLayout();
-			GLPanelPainter.Draw(Renderer, null, Location, Size, BackgroundColor, BorderColor,
+			GLPanelPainter.Draw(Renderer, null, GlobalLocation, Size, BackgroundColor, BorderColor,
 				CornerRadius, BorderThickness, 0f);
 			base.Draw();
 		}
