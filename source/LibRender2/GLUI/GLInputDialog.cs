@@ -1,17 +1,15 @@
 ﻿using System;
-using OpenBveApi.Colors;
 using OpenBveApi.Math;
 
 namespace LibRender2.Primitives
 {
 	/// <summary>
 	/// A reusable modal text-input dialog (one field, or two with labels).
-	/// Pure container composition: CenterContainer root -> PanelContainer card ->
-	/// MarginContainer -> VBox (title, label+field rows, centred button row).
+	/// Library prefab based on <see cref="GLModalDialog"/> with a fixed card
+	/// height per field count.
 	/// </summary>
-	public class GLInputDialog : GLCenterContainer
+	public class GLInputDialog : GLModalDialog
 	{
-		private readonly GLPanelContainer card;
 		private readonly GLLabel titleLabel;
 		private readonly GLLabel labelLabel;
 		private readonly GLLabel secondLabelLabel;
@@ -31,57 +29,43 @@ namespace LibRender2.Primitives
 
 		private bool hasSecond;
 
+		protected override float ModalMaxWidth => 420f;
+		protected override float ModalMinWidth => 220f;
+		protected override float ModalFloorWidth => 160f;
+		protected override float ModalCardHeight => hasSecond ? 208f : 168f;
+		protected override float ModalColumnSpacing => 10f;
+
 		public GLInputDialog(BaseRenderer renderer) : base(renderer)
 		{
-			IsVisible = false;
-
-			card = new GLPanelContainer(renderer) { Padding = 0f, Name = "Card" };
-			AddChild(card);
-			GLMarginContainer margin = new GLMarginContainer(renderer)
-			{
-				MarginLeft = 16f, MarginTop = 12f, MarginRight = 16f, MarginBottom = 16f, Name = "Margin"
-			};
-			card.AddChild(margin);
-			GLVBoxContainer column = GLUI.Column(renderer, 10f);
-			column.Name = "Column";
-			margin.AddChild(column);
-
-			titleLabel = GLUI.Label(renderer, string.Empty);
-			titleLabel.TextColor = GLTheme.Accent;
-			column.AddChild(titleLabel);
+			titleLabel = AddTitle(string.Empty);
 
 			labelLabel = GLUI.Label(renderer, string.Empty);
-			column.AddChild(labelLabel);
+			Column.AddChild(labelLabel);
 
 			input = new GLTextField(renderer);
 			input.Size = new Vector2(200f, 30f);
 			input.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			column.AddChild(input);
+			Column.AddChild(input);
 
 			secondLabelLabel = GLUI.Label(renderer, string.Empty);
 			secondLabelLabel.IsVisible = false;
-			column.AddChild(secondLabelLabel);
+			Column.AddChild(secondLabelLabel);
 
 			secondInput = new GLTextField(renderer);
 			secondInput.Size = new Vector2(200f, 30f);
 			secondInput.SizeFlagsHorizontal = GLSizeFlags.Fill;
 			secondInput.IsVisible = false;
-			column.AddChild(secondInput);
+			Column.AddChild(secondInput);
 
 			GLSpacer filler = GLUI.Spacer(renderer, 1f, 1f);
 			GLUI.ExpandVertical(filler);
-			column.AddChild(filler);
+			Column.AddChild(filler);
 
-			GLHBoxContainer buttonRow = GLUI.Row(renderer, 8f);
-			buttonRow.Alignment = GLBoxAlignment.Center;
-			buttonRow.Name = "ButtonRow";
-			column.AddChild(buttonRow);
 			ok = new GLButton(renderer) { Text = "OK", Size = new Vector2(90f, 30f) };
 			ok.OnClick += (sender, e) => Finish(GLDialogResult.Ok);
-			buttonRow.AddChild(ok);
 			cancel = new GLButton(renderer) { Text = "Cancel", Size = new Vector2(90f, 30f) };
 			cancel.OnClick += (sender, e) => Finish(GLDialogResult.Cancel);
-			buttonRow.AddChild(cancel);
+			AddCenteredButtonRow(8f, ok, cancel);
 		}
 
 		public string InputText
@@ -111,15 +95,8 @@ namespace LibRender2.Primitives
 			cancel.Text = CancelText;
 			secondLabelLabel.IsVisible = hasSecond;
 			secondInput.IsVisible = hasSecond;
-			IsVisible = true;
-			QueueSort();
-			PerformLayout();
+			OpenModal();
 			GLControl.FocusedControl = input;
-		}
-
-		public void Hide()
-		{
-			IsVisible = false;
 		}
 
 		private void Finish(GLDialogResult result)
@@ -138,28 +115,6 @@ namespace LibRender2.Primitives
 			} else {
 				base.KeyDown(key);
 			}
-		}
-
-		/// <summary>Root sort: clamp the card to the legacy modal size, then let CenterContainer centre it.</summary>
-		public override void PerformLayout()
-		{
-			if (!IsVisible) return;
-			double width = System.Math.Min(Size.X - 80.0, 420.0);
-			if (width < 220.0) width = 220.0;
-			if (Size.X > 40.0 && width > Size.X - 16.0) width = System.Math.Max(160.0, Size.X - 16.0);
-			double height = hasSecond ? 208.0 : 168.0;
-			double maxHeight = Size.Y > height + 32.0 ? Size.Y - 32.0 : -1.0;
-			card.CustomMinimumSize = new Vector2((float)width, (float)height);
-			card.CustomMaximumSize = new Vector2((float)width, (float)maxHeight);
-			base.PerformLayout();
-		}
-
-		public override void Draw()
-		{
-			if (!IsVisible) return;
-			PerformLayout();
-			Renderer.Rectangle.Draw(null, Location, Size, new Color128(0f, 0f, 0f, 0.65f));
-			base.Draw();
 		}
 	}
 }

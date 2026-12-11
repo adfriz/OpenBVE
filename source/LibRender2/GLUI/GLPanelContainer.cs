@@ -20,6 +20,8 @@ namespace LibRender2.Primitives
 		public Color128 BorderColor { get => background.BorderColor; set => background.BorderColor = value; }
 		/// <summary>Background colour of the panel (StyleBox fill); follows the theme unless set explicitly.</summary>
 		public Color128 BackgroundColor { get => background.BackgroundColor; set => background.BackgroundColor = value; }
+		/// <summary>Whether the themed background draws a soft drop shadow.</summary>
+		public bool DropShadow { get => background.DropShadow; set => background.DropShadow = value; }
 		/// <summary>Inner margin (StyleBox content margin) around the child.</summary>
 		public float Padding = 8f;
 

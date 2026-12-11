@@ -1,22 +1,18 @@
 ﻿using System;
-using OpenBveApi.Colors;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
 
 namespace LibRender2.Primitives
 {
 	/// <summary>
-	/// Modal About panel: product title, logo, description, scrollable open-source licences and a Close button.
-	/// Pure container composition (Godot prefab style): CenterContainer root -> PanelContainer card ->
-	/// MarginContainer -> VBox (header HBox with logo, wrapped description/header labels, expanding
-	/// licences view, button row). The only custom layout code sets the card's custom minimum size
-	/// from the available window size during the root sort; all child rects come from the containers.
+	/// Modal About panel (library prefab, see <see cref="GLModalDialog"/>): product
+	/// title, logo, description, scrollable open-source licences and a Close button.
+	/// Only the content column is dialog-specific.
 	/// </summary>
-	public class GLAboutPanel : GLCenterContainer
+	public class GLAboutPanel : GLModalDialog
 	{
-		private readonly GLPanelContainer card;
-		private readonly GLTextureRect logo;
 		private readonly GLAspectRatioContainer logoAspect;
+		private readonly GLTextureRect logo;
 		private readonly GLLabel titleLabel;
 		private readonly GLLabel descriptionLabel;
 		private readonly GLLabel licensesHeaderLabel;
@@ -27,33 +23,11 @@ namespace LibRender2.Primitives
 		public string Description = string.Empty;
 		public string LicensesHeader = string.Empty;
 
-		/// <summary>Raised when the panel closes (Close button or Escape).</summary>
-		public EventHandler Closed;
-
 		public GLAboutPanel(BaseRenderer renderer) : base(renderer)
 		{
-			IsVisible = false;
-
-			card = new GLPanelContainer(renderer) { Padding = 0f, Name = "Card" };
-			AddChild(card);
-
-			GLMarginContainer margin = new GLMarginContainer(renderer)
-			{
-				MarginLeft = 16f,
-				MarginTop = 12f,
-				MarginRight = 16f,
-				MarginBottom = 16f,
-				Name = "Margin"
-			};
-			card.AddChild(margin);
-
-			GLVBoxContainer column = GLUI.Column(renderer, 8f);
-			column.Name = "Column";
-			margin.AddChild(column);
-
 			GLHBoxContainer headerRow = GLUI.Row(renderer, 8f);
 			headerRow.Name = "HeaderRow";
-			column.AddChild(headerRow);
+			Column.AddChild(headerRow);
 
 			titleLabel = GLUI.Label(renderer, string.Empty);
 			titleLabel.TextColor = GLTheme.Accent;
@@ -71,29 +45,23 @@ namespace LibRender2.Primitives
 			descriptionLabel = GLUI.Label(renderer, string.Empty);
 			descriptionLabel.AutowrapMode = GLTextAutowrapMode.Word;
 			descriptionLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			column.AddChild(descriptionLabel);
+			Column.AddChild(descriptionLabel);
 
 			licensesHeaderLabel = GLUI.Label(renderer, string.Empty);
 			licensesHeaderLabel.TextColor = GLTheme.Accent;
 			licensesHeaderLabel.AutowrapMode = GLTextAutowrapMode.Word;
 			licensesHeaderLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			column.AddChild(licensesHeaderLabel);
+			Column.AddChild(licensesHeaderLabel);
 
 			licensesView = new GLLogView(renderer);
 			licensesView.CustomMinimumSize = new Vector2(0.0, 80.0);
 			licensesView.SizeFlagsHorizontal = GLSizeFlags.Fill;
 			GLUI.ExpandVertical(licensesView);
-			column.AddChild(licensesView);
+			Column.AddChild(licensesView);
 
-			GLHBoxContainer buttonRow = GLUI.Row(renderer, 0f);
-			buttonRow.Name = "ButtonRow";
-			column.AddChild(buttonRow);
-			GLSpacer spacer = GLUI.Spacer(renderer, 1f, 1f);
-			GLUI.ExpandHorizontal(spacer);
-			buttonRow.AddChild(spacer);
 			closeButton = new GLButton(renderer) { Text = "Close", Size = new Vector2(90f, 30f) };
 			closeButton.OnClick += (sender, e) => ClosePanel();
-			buttonRow.AddChild(closeButton);
+			AddRightButtonRow(0f, closeButton);
 		}
 
 		public Texture LogoTexture
@@ -120,14 +88,9 @@ namespace LibRender2.Primitives
 				}
 				logoAspect.Ratio = (float)value.Width / value.Height;
 				logoAspect.CustomMinimumSize = new Vector2(logoWidth, logoHeight);
-				UpdateLogoSize(logoWidth, logoHeight);
+				logoAspect.Size = new Vector2(logoWidth, logoHeight);
 				QueueSort();
 			}
-		}
-
-		private void UpdateLogoSize(float width, float height)
-		{
-			logoAspect.Size = new Vector2(width, height);
 		}
 
 		public void Show(string title, string description, string licensesHeader, string licensesText, string closeText)
@@ -145,26 +108,7 @@ namespace LibRender2.Primitives
 				string normalized = licensesText.Replace("\r\n", "\n").Replace('\r', '\n');
 				licensesView.AddRange(normalized.Split('\n'));
 			}
-			closedRaised = false;
-			IsVisible = true;
-			QueueSort();
-			PerformLayout();
-		}
-
-		public void Hide()
-		{
-			IsVisible = false;
-		}
-
-		private bool closedRaised;
-
-		private void ClosePanel()
-		{
-			IsVisible = false;
-			if (!closedRaised) {
-				closedRaised = true;
-				Closed?.Invoke(this, EventArgs.Empty);
-			}
+			OpenModal();
 		}
 
 		public override void KeyDown(OpenTK.Input.Key key)
@@ -175,29 +119,6 @@ namespace LibRender2.Primitives
 			} else {
 				base.KeyDown(key);
 			}
-		}
-
-		/// <summary>Root sort: clamp the card's custom minimum/maximum size to the window (legacy modal sizing), then let CenterContainer centre it.</summary>
-		public override void PerformLayout()
-		{
-			if (!IsVisible) return;
-			double width = System.Math.Min(Size.X - 80.0, 680.0);
-			double height = System.Math.Min(Size.Y - 80.0, 560.0);
-			if (width < 280.0) width = 280.0;
-			if (height < 220.0) height = 220.0;
-			if (Size.X > 40.0 && width > Size.X - 16.0) width = System.Math.Max(220.0, Size.X - 16.0);
-			if (Size.Y > 40.0 && height > Size.Y - 16.0) height = System.Math.Max(180.0, Size.Y - 16.0);
-			card.CustomMinimumSize = new Vector2((float)width, (float)height);
-			card.CustomMaximumSize = new Vector2((float)System.Math.Max(220.0, Size.X - 16.0), (float)System.Math.Max(180.0, Size.Y - 16.0));
-			base.PerformLayout();
-		}
-
-		public override void Draw()
-		{
-			if (!IsVisible) return;
-			PerformLayout();
-			Renderer.Rectangle.Draw(null, Location, Size, new Color128(0f, 0f, 0f, 0.65f));
-			base.Draw();
 		}
 	}
 }

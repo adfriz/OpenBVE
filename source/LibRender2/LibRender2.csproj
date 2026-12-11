@@ -179,6 +179,7 @@
     <Compile Include="GLUI\GLWindow.cs" />
     <Compile Include="GLUI\GLBackdropBlur.cs" />
     <Compile Include="GLUI\GLMessageLog.cs" />
+    <Compile Include="GLUI\GLModalDialog.cs" />
     <Compile Include="GLUI\GLIconListBox.cs" />
     <Compile Include="GLUI\GLCardListBox.cs" />
     <Compile Include="GLUI\GLStartToolbar.cs" />

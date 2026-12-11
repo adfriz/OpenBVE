@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using OpenBveApi.Colors;
 using OpenBveApi.Math;
 using Path = OpenBveApi.Path;
 
@@ -14,14 +13,11 @@ namespace LibRender2.Primitives
 	}
 
 	/// <summary>
-	/// A reusable open/save/folder dialog built from a directory browser and a text field.
-	/// Pure container composition: CenterContainer root -> PanelContainer card ->
-	/// Margin -> VBox (title, name field, expanding browser, button row). The root sort
-	/// only clamps the card's custom min/max size to the legacy modal size.
+	/// A reusable open/save/folder dialog built from a directory browser and a text field
+	/// (library prefab, see <see cref="GLModalDialog"/>).
 	/// </summary>
-	public class GLFileDialog : GLCenterContainer
+	public class GLFileDialog : GLModalDialog
 	{
-		private readonly GLPanelContainer card;
 		private readonly GLLabel titleLabel;
 		private readonly GLTextField nameField;
 		private readonly GLDirectoryBrowser browser;
@@ -32,51 +28,36 @@ namespace LibRender2.Primitives
 		public string FileName = string.Empty;
 		public EventHandler<GLDialogResultEventArgs> Result;
 
+		protected override float ModalMaxWidth => 720f;
+		protected override float ModalMaxHeight => 460f;
+		protected override float ModalMinWidth => 320f;
+		protected override float ModalMinHeight => 260f;
+		protected override float ModalFloorWidth => 320f;
+		protected override float ModalFloorHeight => 260f;
+		protected override float ModalMargin => 12f;
+		protected override float ModalMarginTop => 12f;
+		protected override float ModalMarginBottom => 12f;
+
 		public GLFileDialog(BaseRenderer renderer) : base(renderer)
 		{
-			IsVisible = false;
-
-			card = new GLPanelContainer(renderer) { Padding = 0f, Name = "Card" };
-			AddChild(card);
-			GLMarginContainer margin = new GLMarginContainer(renderer)
-			{
-				MarginLeft = 12f, MarginTop = 12f, MarginRight = 12f, MarginBottom = 12f, Name = "Margin"
-			};
-			card.AddChild(margin);
-			GLVBoxContainer column = GLUI.Column(renderer, 8f);
-			column.Name = "Column";
-			margin.AddChild(column);
-
-			titleLabel = GLUI.Label(renderer, string.Empty);
-			titleLabel.TextColor = GLTheme.Accent;
-			titleLabel.CustomMinimumSize = new Vector2(0.0, 20.0);
-			titleLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			column.AddChild(titleLabel);
+			titleLabel = AddTitle(string.Empty);
 
 			nameField = new GLTextField(renderer) { Placeholder = "File name" };
 			nameField.Size = new Vector2(400, 28);
 			nameField.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			column.AddChild(nameField);
+			Column.AddChild(nameField);
 
 			browser = new GLDirectoryBrowser(renderer);
 			browser.CustomMinimumSize = new Vector2(0.0, 120.0);
 			browser.SizeFlagsHorizontal = GLSizeFlags.Fill;
 			GLUI.ExpandVertical(browser);
-			column.AddChild(browser);
+			Column.AddChild(browser);
 
-			GLHBoxContainer buttonRow = GLUI.Row(renderer, 10f);
-			buttonRow.Name = "ButtonRow";
-			buttonRow.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			column.AddChild(buttonRow);
-			GLSpacer spacer = GLUI.Spacer(renderer, 1, 1);
-			GLUI.ExpandHorizontal(spacer);
-			buttonRow.AddChild(spacer);
 			ok = new GLButton(renderer) { Text = "OK", Size = new Vector2(84, 30) };
 			ok.OnClick += (sender, e) => Finish(GLDialogResult.Ok);
-			buttonRow.AddChild(ok);
 			cancel = new GLButton(renderer) { Text = "Cancel", Size = new Vector2(84, 30) };
 			cancel.OnClick += (sender, e) => Finish(GLDialogResult.Cancel);
-			buttonRow.AddChild(cancel);
+			AddRightButtonRow(10f, ok, cancel);
 
 			browser.PathChanged += (sender, e) =>
 			{
@@ -108,14 +89,7 @@ namespace LibRender2.Primitives
 			nameField.Placeholder = mode == GLFileDialogMode.SaveFile ? "File name" : "Path";
 			nameField.Text = mode == GLFileDialogMode.SelectFolder ? (browser.CurrentPath ?? string.Empty) : string.Empty;
 			ok.Text = mode == GLFileDialogMode.SaveFile ? "Save" : "Open";
-			IsVisible = true;
-			QueueSort();
-			PerformLayout();
-		}
-
-		public void Hide()
-		{
-			IsVisible = false;
+			OpenModal();
 		}
 
 		/// <summary>Closes the dialog with a Cancel result.</summary>
@@ -169,26 +143,11 @@ namespace LibRender2.Primitives
 			}
 		}
 
-		/// <summary>Root sort: clamp the card to the legacy modal size, sync the title label, then let CenterContainer centre it.</summary>
-		public override void PerformLayout()
+		/// <summary>Keeps the title label in sync with the public Title field, then applies the standard card clamp.</summary>
+		protected override void ApplyCardSize()
 		{
-			if (!IsVisible) return;
 			if (titleLabel.Text != Title) titleLabel.Text = Title;
-			double width = System.Math.Min(Size.X - 80.0, 720.0);
-			double height = System.Math.Min(Size.Y - 80.0, 460.0);
-			if (width < 320.0) width = 320.0;
-			if (height < 260.0) height = 260.0;
-			card.CustomMinimumSize = new Vector2((float)width, (float)height);
-			card.CustomMaximumSize = new Vector2((float)width, (float)height);
-			base.PerformLayout();
-		}
-
-		public override void Draw()
-		{
-			if (!IsVisible) return;
-			PerformLayout();
-			Renderer.Rectangle.Draw(null, Location, Size, new Color128(0f, 0f, 0f, 0.65f));
-			base.Draw();
+			base.ApplyCardSize();
 		}
 	}
 }

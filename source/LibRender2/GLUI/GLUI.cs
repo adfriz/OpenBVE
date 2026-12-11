@@ -58,6 +58,64 @@ namespace LibRender2.Primitives
 			return label;
 		}
 
+		/// <summary>Accent-coloured heading label (section/dialog titles).</summary>
+		public static GLLabel Heading(BaseRenderer renderer, string text)
+		{
+			GLLabel label = Label(renderer, text);
+			label.TextColor = GLTheme.Accent;
+			return label;
+		}
+
+		/// <summary>Dimmed caption label (field captions).</summary>
+		public static GLLabel Caption(BaseRenderer renderer, string text)
+		{
+			GLLabel label = Label(renderer, text);
+			label.TextColor = GLTheme.DimmedText;
+			return label;
+		}
+
+		/// <summary>Plain value label (read-outs next to captions).</summary>
+		public static GLLabel ValueLabel(BaseRenderer renderer, string text)
+		{
+			GLLabel label = Label(renderer, text);
+			label.TextColor = GLTheme.Text;
+			return label;
+		}
+
+		/// <summary>Horizontal spacer that expands to fill spare space (Godot's expanding empty Control).</summary>
+		public static GLSpacer ExpandSpacer(BaseRenderer renderer, float height = 1f)
+		{
+			GLSpacer spacer = Spacer(renderer, 1f, height);
+			ExpandHorizontal(spacer);
+			return spacer;
+		}
+
+		/// <summary>Row with the given buttons pushed to the right end (expanding spacer first).</summary>
+		public static GLHBoxContainer RightButtonRow(BaseRenderer renderer, float spacing, params GLButton[] buttons)
+		{
+			GLHBoxContainer row = Row(renderer, spacing);
+			row.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			row.AddChild(ExpandSpacer(renderer));
+			if (buttons != null)
+			{
+				for (int i = 0; i < buttons.Length; i++) row.AddChild(buttons[i]);
+			}
+			return row;
+		}
+
+		/// <summary>Row with the given buttons centred as a block (box alignment).</summary>
+		public static GLHBoxContainer CenteredButtonRow(BaseRenderer renderer, float spacing, params GLButton[] buttons)
+		{
+			GLHBoxContainer row = Row(renderer, spacing);
+			row.Alignment = GLBoxAlignment.Center;
+			row.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			if (buttons != null)
+			{
+				for (int i = 0; i < buttons.Length; i++) row.AddChild(buttons[i]);
+			}
+			return row;
+		}
+
 		/// <summary>Godot-style solid colour rectangle.</summary>
 		public static GLColorRect ColorRect(BaseRenderer renderer, Color128 color, float width, float height)
 		{
