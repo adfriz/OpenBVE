@@ -30,10 +30,8 @@ namespace OpenBve {
 		// WinForms fallback). Browsing, preview loading
 		// (RouteInterface.LoadRoutePreview), map/gradient generation and Start
 		// handling all live here; strings come from Translations directly, initial
-		// folders from options, and the legacy WinForms start controls are removed
-		// from panelStart at setup.
+		// folders from options; the host is the shared OT window (GLPageHost).
 		private GLPageHost glStartHost;
-		private OpenTK.GLControl glStartControl => glStartHost?.Control;
 		private NewRenderer glStartRenderer => glStartHost?.Renderer;
 		private GLPanelContainer glStartRoot;
 		// Composed GLUI prefabs (LibRender2/GLUI): toolbar, route/train details, footer.
@@ -110,7 +108,7 @@ namespace OpenBve {
 		}
 
 		private void SetupGLStartPage() {
-			glStartHost = new GLPageHost(panelStart, "start page",
+			glStartHost = new GLPageHost("start page",
 				"The OpenGL start page could not be initialised, so no route or train can be selected.",
 				renderer => {
 					BuildGLStartPage(renderer);
@@ -157,15 +155,15 @@ namespace OpenBve {
 			// Fully composed GLUI prefabs: root panel container (fills its child) ->
 			// vertical box stack of toolbar / route section / train row / footer.
 			// No manual coordinate layout in the host; each prefab lays out its interior.
-			glStartRoot = GLUI.PanelContainer(renderer, panelStart.Width, panelStart.Height, 10f);
+			glStartRoot = GLUI.PanelContainer(renderer, GLContentWidth, GLContentHeight, 10f);
 			glStartRoot.Location = new Vector2(0, 0);
-			glStartRoot.Size = new Vector2(panelStart.Width, panelStart.Height);
+			glStartRoot.Size = new Vector2(GLContentWidth, GLContentHeight);
 			glStartRoot.CornerRadius = 0f;
 
 			GLVBoxContainer column = GLUI.Column(renderer, 10f);
 			glStartRoot.Children.Add(column);
 
-			glToolbar = GLUI.StartToolbar(renderer, panelStart.Width);
+			glToolbar = GLUI.StartToolbar(renderer, GLContentWidth);
 			glToolbar.RefreshClicked += (s, e) => PopulateGLStartPage();
 			column.Children.Add(glToolbar);
 			GLUI.FillVertical(glToolbar);
@@ -255,7 +253,7 @@ namespace OpenBve {
 			};
 
 			// Footer prefab: mode dropdown + Start button.
-			glFooter = GLUI.StartFooter(renderer, panelStart.Width);
+			glFooter = GLUI.StartFooter(renderer, GLContentWidth);
 			glFooter.StartButton.OnClick += (s, e) => StartGLGame();
 			column.Children.Add(glFooter);
 			GLUI.FillVertical(glFooter);
@@ -279,42 +277,6 @@ namespace OpenBve {
 				section.CardList.PreferredCardWidth = large ? 270f : 185f;
 				section.CardList.CardHeight = large ? 84f : 66f;
 				section.CardList.ThumbnailWidth = large ? 60f : 44f;
-			}
-		}
-
-		/// <summary>Maps the WinForms host key to the OpenTK key GLUI controls expect.</summary>
-		internal static OpenTK.Input.Key? WinFormsKeyToOpenTK(Keys key) {
-			if (key >= Keys.A && key <= Keys.Z) return (OpenTK.Input.Key)((int)OpenTK.Input.Key.A + (int)(key - Keys.A));
-			if (key >= Keys.D0 && key <= Keys.D9) return (OpenTK.Input.Key)((int)OpenTK.Input.Key.Number0 + (int)(key - Keys.D0));
-			if (key >= Keys.NumPad0 && key <= Keys.NumPad9) return (OpenTK.Input.Key)((int)OpenTK.Input.Key.Keypad0 + (int)(key - Keys.NumPad0));
-			switch (key) {
-				case Keys.Back: return OpenTK.Input.Key.BackSpace;
-				case Keys.Delete: return OpenTK.Input.Key.Delete;
-				case Keys.Left: return OpenTK.Input.Key.Left;
-				case Keys.Right: return OpenTK.Input.Key.Right;
-				case Keys.Up: return OpenTK.Input.Key.Up;
-				case Keys.Down: return OpenTK.Input.Key.Down;
-				case Keys.Home: return OpenTK.Input.Key.Home;
-				case Keys.End: return OpenTK.Input.Key.End;
-				case Keys.PageUp: return OpenTK.Input.Key.PageUp;
-				case Keys.PageDown: return OpenTK.Input.Key.PageDown;
-				case Keys.Return: return OpenTK.Input.Key.Enter;
-				case Keys.Escape: return OpenTK.Input.Key.Escape;
-				case Keys.Space: return OpenTK.Input.Key.Space;
-				case Keys.OemMinus: return OpenTK.Input.Key.Minus;
-				case Keys.Oemplus: return OpenTK.Input.Key.Plus;
-				case Keys.OemPeriod: return OpenTK.Input.Key.Period;
-				case Keys.Oemcomma: return OpenTK.Input.Key.Comma;
-				case Keys.OemQuestion: return OpenTK.Input.Key.Slash;
-				case Keys.OemPipe: return OpenTK.Input.Key.BackSlash;
-				case Keys.OemSemicolon: return OpenTK.Input.Key.Semicolon;
-				case Keys.OemQuotes: return OpenTK.Input.Key.Quote;
-				case Keys.Divide: return OpenTK.Input.Key.KeypadDivide;
-				case Keys.Multiply: return OpenTK.Input.Key.KeypadMultiply;
-				case Keys.Add: return OpenTK.Input.Key.KeypadPlus;
-				case Keys.Subtract: return OpenTK.Input.Key.KeypadMinus;
-				case Keys.Decimal: return OpenTK.Input.Key.KeypadPeriod;
-				default: return null;
 			}
 		}
 
@@ -1231,7 +1193,6 @@ namespace OpenBve {
 			}
 			Result.Start = true;
 			buttonClose_Click(StartGame, EventArgs.Empty);
-			Application.DoEvents();
 		}
 
 		// ===== per-frame application of native state =====

@@ -183,7 +183,7 @@ namespace LibRender2.Primitives
 				float w = tex.Width * scale;
 				float h = tex.Height * scale;
 				imageRect.IsVisible = true;
-				imageRect.Location = new Vector2((Size.X - w) / 2f, margin + (availHeight - h) / 2f);
+				imageRect.Location = new Vector2(Location.X + (Size.X - w) / 2f, Location.Y + margin + (availHeight - h) / 2f);
 				imageRect.Size = new Vector2(w, h);
 			} else {
 				imageRect.IsVisible = false;
@@ -199,26 +199,26 @@ namespace LibRender2.Primitives
 			exportButton.IsVisible = showExport;
 
 			if (showExport) {
-				float bandY = (float)(Size.Y - exportHeight);
-				widthNumber.Location = new Vector2(62f, bandY + 10f);
+				float bandY = (float)(Location.Y + Size.Y - exportHeight);
+				widthNumber.Location = new Vector2(Location.X + 62f, bandY + 10f);
 				widthNumber.Size = new Vector2(80f, 26f);
-				heightNumber.Location = new Vector2(210f, bandY + 10f);
+				heightNumber.Location = new Vector2(Location.X + 210f, bandY + 10f);
 				heightNumber.Size = new Vector2(80f, 26f);
-				formatDropdown.Location = new Vector2(358f, bandY + 10f);
+				formatDropdown.Location = new Vector2(Location.X + 358f, bandY + 10f);
 				formatDropdown.Size = new Vector2(70f, 26f);
-				transparentCheck.Location = new Vector2(442f, bandY + 12f);
+				transparentCheck.Location = new Vector2(Location.X + 442f, bandY + 12f);
 				transparentCheck.Size = new Vector2(190f, 24f);
-				float browseX = (float)(Size.X - 98f);
-				pathField.Location = new Vector2(62f, bandY + 40f);
+				float browseX = (float)(Location.X + Size.X - 98f);
+				pathField.Location = new Vector2(Location.X + 62f, bandY + 40f);
 				pathField.Size = new Vector2(System.Math.Max(60f, browseX - 70f), 26f);
 				browseButton.Location = new Vector2(browseX, bandY + 39f);
 				browseButton.Size = new Vector2(86f, 26f);
-				exportButton.Location = new Vector2(Size.X - 12f - 90f, Size.Y - 34f);
+				exportButton.Location = new Vector2(Location.X + Size.X - 12f - 90f, Location.Y + Size.Y - 34f);
 				exportButton.Size = new Vector2(90f, 26f);
-				closeButton.Location = new Vector2(Size.X - 12f - 186f, Size.Y - 34f);
+				closeButton.Location = new Vector2(Location.X + Size.X - 12f - 186f, Location.Y + Size.Y - 34f);
 				closeButton.Size = new Vector2(90f, 26f);
 			} else {
-				closeButton.Location = new Vector2(Size.X - 12f - 90f, Size.Y - 40f);
+				closeButton.Location = new Vector2(Location.X + Size.X - 12f - 90f, Location.Y + Size.Y - 40f);
 				closeButton.Size = new Vector2(90f, 30f);
 			}
 			base.PerformLayout();
@@ -230,14 +230,14 @@ namespace LibRender2.Primitives
 			PerformLayout();
 			Renderer.Rectangle.Draw(null, Location, new Vector2(Size.X, ExportVisible ? Size.Y - 112f : Size.Y), new Color128(0f, 0f, 0f, 0.65f));
 			if (ExportVisible) {
-				float bandY = (float)(Size.Y - 112f);
-				GLPanelPainter.Draw(Renderer, null, new Vector2(0f, bandY), new Vector2(Size.X, 112f), GLTheme.PanelBackground,
+				float bandY = (float)(Location.Y + Size.Y - 112f);
+				GLPanelPainter.Draw(Renderer, null, new Vector2(Location.X, bandY), new Vector2(Size.X, 112f), GLTheme.PanelBackground,
 					GLTheme.ControlBorder, 0f, GLTheme.PanelBorderWidth, 1f, GLTheme.PanelOpacity);
 				OpenGlFont font = Renderer.Fonts.NormalFont;
-				Renderer.OpenGlString.Draw(font, "Width", new Vector2(12f, bandY + 14f), TextAlignment.TopLeft, GLTheme.Text);
-				Renderer.OpenGlString.Draw(font, "Height", new Vector2(160f, bandY + 14f), TextAlignment.TopLeft, GLTheme.Text);
-				Renderer.OpenGlString.Draw(font, "Format", new Vector2(308f, bandY + 14f), TextAlignment.TopLeft, GLTheme.Text);
-				Renderer.OpenGlString.Draw(font, "Save to:", new Vector2(12f, bandY + 44f), TextAlignment.TopLeft, GLTheme.Text);
+				Renderer.OpenGlString.Draw(font, "Width", new Vector2(Location.X + 12f, bandY + 14f), TextAlignment.TopLeft, GLTheme.Text);
+				Renderer.OpenGlString.Draw(font, "Height", new Vector2(Location.X + 160f, bandY + 14f), TextAlignment.TopLeft, GLTheme.Text);
+				Renderer.OpenGlString.Draw(font, "Format", new Vector2(Location.X + 308f, bandY + 14f), TextAlignment.TopLeft, GLTheme.Text);
+				Renderer.OpenGlString.Draw(font, "Save to:", new Vector2(Location.X + 12f, bandY + 44f), TextAlignment.TopLeft, GLTheme.Text);
 			}
 			base.Draw();
 			DrawFocusRing();

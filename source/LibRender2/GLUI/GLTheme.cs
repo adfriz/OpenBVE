@@ -19,7 +19,7 @@ namespace LibRender2.Primitives
 		private static readonly Dictionary<string, GLThemePalette> registered =
 			new Dictionary<string, GLThemePalette>(StringComparer.OrdinalIgnoreCase);
 
-		private static GLThemePalette current = defaultPalette;
+		private static GLThemePalette current = lightPalette;
 		private static GLStyle style = new GLStyle();
 
 		static GLTheme()
@@ -32,13 +32,13 @@ namespace LibRender2.Primitives
 		/// <summary>Raised whenever <see cref="Current"/> changes.</summary>
 		public static event EventHandler ThemeChanged;
 
-		/// <summary>The palette currently in use. Assigning null restores the default.</summary>
+		/// <summary>The palette currently in use. Assigning null restores the light (startup) palette.</summary>
 		public static GLThemePalette Current
 		{
 			get => current;
 			set
 			{
-				GLThemePalette next = value ?? defaultPalette;
+				GLThemePalette next = value ?? lightPalette;
 				if (ReferenceEquals(current, next)) return;
 				current = next;
 				ThemeChanged?.Invoke(null, EventArgs.Empty);
@@ -111,10 +111,10 @@ namespace LibRender2.Primitives
 			ThemeChanged?.Invoke(null, EventArgs.Empty);
 		}
 
-		/// <summary>Restores the default palette.</summary>
+		/// <summary>Restores the light palette (the startup default).</summary>
 		public static void Reset()
 		{
-			Current = defaultPalette;
+			Current = lightPalette;
 		}
 
 		public static Color128 Accent => current.Accent;

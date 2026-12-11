@@ -112,6 +112,14 @@ namespace LibRender2.Primitives
                         Size = new Vector2(100, 28);
                 }
 
+                /// <summary>Sizes the button to fit its label (text width plus padding).</summary>
+                public void AutoSize()
+                {
+                        OpenGlFont font = Font ?? Renderer.Fonts.NormalFont;
+                        Vector2 textSize = font.MeasureString(Text ?? string.Empty);
+                        Size = new Vector2((float)textSize.X + 24f, (float)System.Math.Max(Size.Y, textSize.Y + 12.0));
+                }
+
                 /// <summary>Recalculates the state and notifies subscribers when it changes.</summary>
                 public void UpdateState()
                 {
@@ -125,6 +133,26 @@ namespace LibRender2.Primitives
                         if (next == State) return;
                         State = next;
                         StateChanged.Emit(this, State);
+                }
+
+                private static float RelativeLuminance(Color128 color)
+                {
+                        return 0.2126f * Linearize(color.R) + 0.7152f * Linearize(color.G) + 0.0722f * Linearize(color.B);
+                }
+
+                private static float Linearize(float channel)
+                {
+                        float c = System.Math.Max(0f, System.Math.Min(1f, channel));
+                        return c <= 0.04045f ? c / 12.92f : (float)System.Math.Pow((c + 0.055) / 1.055, 2.4);
+                }
+
+                private static float ContrastRatio(Color128 a, Color128 b)
+                {
+                        float la = RelativeLuminance(a);
+                        float lb = RelativeLuminance(b);
+                        float lighter = System.Math.Max(la, lb);
+                        float darker = System.Math.Min(la, lb);
+                        return (lighter + 0.05f) / (darker + 0.05f);
                 }
 
                 private Color128 StateColor()
@@ -175,6 +203,13 @@ namespace LibRender2.Primitives
                         Vector2 textSize = font.MeasureString(label);
                         Vector2 textPos = new Vector2(Location.X + (Size.X - textSize.X) / 2.0, Location.Y + (Size.Y - textSize.Y) / 2.0);
                         Color128 labelColor = State == GLButtonState.Disabled ? GLTheme.DimmedText : TextColor;
+                        // On saturated accent backgrounds the theme text colour can
+                        // clash (near-black on mid-blue in the light palette);
+                        // fall back to white when it contrasts better.
+                        if (State != GLButtonState.Disabled && ContrastRatio(Color128.White, background) > ContrastRatio(labelColor, background))
+                        {
+                                labelColor = new Color128(1f, 1f, 1f, labelColor.A);
+                        }
                         Renderer.OpenGlString.Draw(font, label, textPos, TextAlignment.TopLeft, labelColor);
                         // Draw last so the ring is not covered by the button background
                         if (State != GLButtonState.Disabled) DrawFocusRing();

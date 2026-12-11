@@ -188,7 +188,7 @@ namespace LibRender2.Primitives
 			Icon = new Color128(0.20f, 0.22f, 0.24f, 1f),
 			IconHoverBackground = new Color128(0.85f, 0.88f, 0.91f, 0.85f),
 			GhostBackground = new Color128(0.94f, 0.95f, 0.96f, 0.97f),
-			PanelBackground = new Color128(0.92f, 0.93f, 0.94f, 1f),
+			PanelBackground = new Color128(0.87f, 0.89f, 0.91f, 1f),
 			ControlBackground = new Color128(0.86f, 0.88f, 0.90f, 1f),
 			ControlHover = new Color128(0.78f, 0.82f, 0.86f, 1f),
 			ControlBorder = new Color128(0.68f, 0.71f, 0.74f, 1f),

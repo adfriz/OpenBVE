@@ -23,7 +23,6 @@ namespace OpenBve {
 		// mirror and no WinForms fallback (the legacy left-column controls
 		// were purged from the designer).
 		private GLPageHost glSidebarHost;
-		private OpenTK.GLControl glSidebarControl => glSidebarHost?.Control;
 		private NewRenderer glSidebarRenderer => glSidebarHost?.Renderer;
 		private GLNavigationSidebar glSidebar;
 		private Bitmap glLogoBitmap;
@@ -35,23 +34,17 @@ namespace OpenBve {
 		/// <summary>Review page availability (mirrors the old disabled radio when no game log exists).</summary>
 		private bool glNavReviewEnabled = true;
 
-		private const float GlSidebarWidth = 160f;
+		private static float GlSidebarWidth => GLPageHost.SidebarWidth;
 
 		private void GlSidebarOnLoad(object sender, EventArgs e) {
 			SetupGLSidebar();
 		}
 
 		private void SetupGLSidebar() {
-			glSidebarHost = new GLPageHost(this, "side panel",
+			glSidebarHost = new GLPageHost("side panel",
 				"The OpenGL side panel could not be initialised, so launcher pages cannot be selected.",
 				BuildGLSidebar, () => glSidebar,
-				beforeDraw: SyncGLSidebar, clearParent: false, forwardKeyboard: false, dockWidth: 160,
-				mouseScaleOverride: () => (float)(GlSidebarWidth * glSidebarRenderer.ScaleFactor.X / Math.Max(1, glSidebarControl.ClientSize.Width)),
-				layoutSizeOverride: (pw, ph) => {
-					float scale = (float)glSidebarRenderer.ScaleFactor.X;
-					float logicalHeight = ph * GlSidebarWidth / pw;
-					return new Vector2(GlSidebarWidth * scale, logicalHeight * scale);
-				});
+				beforeDraw: SyncGLSidebar, forwardKeyboard: false, isSidebar: true);
 			glSidebarHost.Setup();
 		}
 
@@ -109,12 +102,9 @@ namespace OpenBve {
 		}
 
 		private float GetGLSidebarLogicalHeight() {
-			int w = glSidebarControl.ClientSize.Width;
-			int h = glSidebarControl.ClientSize.Height;
-			if (w <= 0 || h <= 0) {
-				return 661f;
-			}
-			return h * GlSidebarWidth / w;
+			// The sidebar occupies the full window height (160px-wide strip).
+			Vector2 client = GLPageHost.WindowClientSizePx;
+			return client.Y > 0 ? (float)client.Y : 661f;
 		}
 
 		private void SyncGLSidebar() {
@@ -159,29 +149,17 @@ namespace OpenBve {
 					if (glPackagesReady) RefreshGLPackagesAfterShow();
 					break;
 			}
-			// Switch by z-order instead of hide/show: hiding a GLControl forces
-			// an erase + first-paint cycle on return (visible white blink).
-			// All panels stay visible (stacked at X=160, covered ones simply
-			// do not receive input); the target panel is brought to front.
-			panelStart.Visible = true;
-			panelReview.Visible = true;
-			panelControls.Visible = true;
-			panelOptions.Visible = true;
-			panelPackages.Visible = true;
+			// The single window draws sidebar + active page only, so there is
+			// no erase/z-order cycle: activation swaps the composite child
+			// after the populate above has run (same no-flash ordering).
 			switch (page) {
-				case 0: panelStart.BringToFront(); break;
-				case 1: panelReview.BringToFront(); break;
-				case 2: panelControls.BringToFront(); break;
-				case 3: panelOptions.BringToFront(); break;
-				default: panelPackages.BringToFront(); break;
+				case 0: glStartHost?.Activate(); break;
+				case 1: glReviewHost?.Activate(); break;
+				case 2: glControlsHost?.Activate(); break;
+				case 3: glOptionsHost?.Activate(); break;
+				default: glPackagesHost?.Activate(); break;
 			}
-			switch (page) {
-				case 1: glReviewControl?.Focus(); break;
-				case 2: glControlsControl?.Focus(); break;
-				case 3: glOptionsControl?.Focus(); break;
-				case 4: glPackagesControl?.Focus(); break;
-			}
-			glSidebarControl?.Invalidate();
+			glSidebarHost?.Invalidate();
 		}
 	}
 }

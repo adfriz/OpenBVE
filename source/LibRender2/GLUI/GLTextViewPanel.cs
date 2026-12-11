@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
@@ -80,7 +80,7 @@ namespace LibRender2.Primitives
 			if (Size.X > 40.0 && width > Size.X - 16.0) width = System.Math.Max(200.0, Size.X - 16.0);
 			if (Size.Y > 40.0 && height > Size.Y - 16.0) height = System.Math.Max(160.0, Size.Y - 16.0);
 			panelSize = new Vector2((float)width, (float)height);
-			panelLocation = new Vector2((float)((Size.X - width) / 2.0), (float)((Size.Y - height) / 2.0));
+			panelLocation = new Vector2((float)(Location.X + (Size.X - width) / 2.0), (float)(Location.Y + (Size.Y - height) / 2.0));
 
 			logView.Location = new Vector2(panelLocation.X + 16f, panelLocation.Y + 44f);
 			logView.Size = new Vector2((float)(width - 32.0), (float)(height - 44.0 - 58.0));

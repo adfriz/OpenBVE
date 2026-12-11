@@ -56,14 +56,14 @@ namespace LibRender2.Primitives
                         Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X - 34, 1.0), 4f, borderColor);
 
                         string textToDraw = IsEditing ? currentInputString + "|" : Value.ToString(ValueFormat);
-                        Color128 numTextColor = dimmed ? GLTheme.DimmedText : Color128.White;
+                        Color128 numTextColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
                         Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, textToDraw, new Vector2(Location.X + 8, Location.Y + 2), TextAlignment.TopLeft, numTextColor);
 
                         Vector2 upLoc = new Vector2(Location.X + Size.X - 32, Location.Y);
                         Vector2 downLoc = new Vector2(Location.X + Size.X - 16, Location.Y);
 
                         // Draw Up (+) button
-                        Color128 upBg = dimmed ? new Color128(0.12f, 0.12f, 0.12f, 1f) : upPressed ? Color128.Orange : new Color128(0.25f, 0.25f, 0.25f, 1f);
+                        Color128 upBg = dimmed ? GLTheme.PanelBackground : upPressed ? Color128.Orange : GLTheme.ControlHover;
                         Renderer.Rectangle.Draw(null, upLoc, new Vector2(15, Size.Y), upBg);
                         float plusX = (float)(upLoc.X + (15 - 7) / 2);
                         float plusY = (float)(upLoc.Y + (Size.Y - 7) / 2);
@@ -71,7 +71,7 @@ namespace LibRender2.Primitives
                         Renderer.Rectangle.Draw(null, new Vector2(plusX + 3, plusY), new Vector2(1, 7), numTextColor);
 
                         // Draw Down (-) button
-                        Color128 downBg = dimmed ? new Color128(0.12f, 0.12f, 0.12f, 1f) : downPressed ? Color128.Orange : new Color128(0.25f, 0.25f, 0.25f, 1f);
+                        Color128 downBg = dimmed ? GLTheme.PanelBackground : downPressed ? Color128.Orange : GLTheme.ControlHover;
                         Renderer.Rectangle.Draw(null, downLoc, new Vector2(15, Size.Y), downBg);
                         float minusX = (float)(downLoc.X + (15 - 7) / 2);
                         float minusY = (float)(downLoc.Y + (Size.Y - 1) / 2);

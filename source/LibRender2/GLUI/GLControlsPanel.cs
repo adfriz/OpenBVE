@@ -144,22 +144,27 @@ namespace LibRender2.Primitives
 			y += tableH + 10f;
 
 			// Button band: Add/Remove/Import/Export left, Up/Down right, Reset second row.
-			const float btnW = 110f;
+			// Widths fit the label text (AutoSize) so long/localised captions
+			// never overflow a fixed-width button.
 			const float btnH = 28f;
-			AddButton.Location = new Vector2(x, y);
-			AddButton.Size = new Vector2(btnW, btnH);
-			RemoveButton.Location = new Vector2(x + btnW + 8f, y);
-			RemoveButton.Size = new Vector2(btnW, btnH);
-			ImportButton.Location = new Vector2(x + 2f * (btnW + 8f), y);
-			ImportButton.Size = new Vector2(btnW, btnH);
-			ExportButton.Location = new Vector2(x + 3f * (btnW + 8f), y);
-			ExportButton.Size = new Vector2(btnW, btnH);
-			UpButton.Location = new Vector2(x + w - 2f * btnW - 8f, y);
-			UpButton.Size = new Vector2(btnW, btnH);
-			DownButton.Location = new Vector2(x + w - btnW, y);
-			DownButton.Size = new Vector2(btnW, btnH);
+			AddButton.AutoSize();
+			RemoveButton.AutoSize();
+			ImportButton.AutoSize();
+			ExportButton.AutoSize();
+			UpButton.AutoSize();
+			DownButton.AutoSize();
+			ResetButton.AutoSize();
+			float bx = x;
+			AddButton.Location = new Vector2(bx, y);
+			bx += (float)AddButton.Size.X + 8f;
+			RemoveButton.Location = new Vector2(bx, y);
+			bx += (float)RemoveButton.Size.X + 8f;
+			ImportButton.Location = new Vector2(bx, y);
+			bx += (float)ImportButton.Size.X + 8f;
+			ExportButton.Location = new Vector2(bx, y);
+			DownButton.Location = new Vector2(x + w - (float)DownButton.Size.X, y);
+			UpButton.Location = new Vector2((float)DownButton.Location.X - 8f - (float)UpButton.Size.X, y);
 			ResetButton.Location = new Vector2(x, y + btnH + 4f);
-			ResetButton.Size = new Vector2(btnW, btnH);
 			y += buttonsH + 16f;
 
 			SelectionHeader.Location = new Vector2(x, y);

@@ -27,7 +27,7 @@ namespace LibRender2.Primitives
                         IsVisible = true;
                         MaxValue = 100.0;
                         Size = new Vector2(160, 20);
-                        BackgroundColor = new Color128(0.2f, 0.2f, 0.2f, 1f);
+                        SetThemeBackground(() => GLTheme.ControlBackground);
                 }
 
                 /// <summary>Sliders need enough length to drag precisely</summary>
@@ -64,16 +64,16 @@ namespace LibRender2.Primitives
                         // Draw filled portion
                         double ratio = Ratio;
                         double fillWidth = ratio * trackWidth;
-                        Color128 fillColor = dimmed ? new Color128(0.4f, 0.4f, 0.4f, 1f) : Color128.Orange;
+                        Color128 fillColor = dimmed ? new Color128(0.4f, 0.4f, 0.4f, 1f) : GLTheme.Accent;
                         Renderer.Rectangle.Draw(null, new Vector2(Location.X, centerY), new Vector2(fillWidth, 4.0), fillColor);
                         // Draw knob
                         double knobX = Location.X + ratio * (trackWidth - 12.0);
                         Color128 knobColor = dimmed ? new Color128(0.35f, 0.35f, 0.35f, 1f)
-                                : drag.Active ? new Color128(1.0f, 0.7f, 0.2f, 1f) : Color128.Orange;
+                                : drag.Active ? GLTheme.AccentHover : GLTheme.AccentPress;
                         Renderer.Rectangle.Draw(null, new Vector2(knobX, Location.Y + 2.0), new Vector2(12.0, Size.Y - 4.0), knobColor);
                         if (ShowValue)
                         {
-                                Color128 valueColor = dimmed ? GLTheme.DimmedText : Color128.White;
+                                Color128 valueColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
                                 Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Value.ToString(ValueFormat), new Vector2((float)(Location.X + trackWidth + 4.0), Location.Y + 2), TextAlignment.TopLeft, valueColor);
                         }
 

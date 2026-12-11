@@ -192,7 +192,9 @@ namespace OpenBve {
 					// axes + buttons row
 					u = x;
 					v = y + h + 8f;
-					float axesH = (float)Size.Y - (v - (float)Location.Y) - 2f;
+					// Fixed visual height: the panel can be much taller than the
+					// visualisation, and axes/buttons must not stretch with it.
+					float axesH = Math.Max(0f, Math.Min(96f, (float)Size.Y - (v - (float)Location.Y) - 2f));
 					for (int j = 0; j < joystick.AxisCount(); j++) {
 						float r = (float)joystick.GetAxis(j);
 						float r0 = r < 0.0f ? r : 0.0f;
@@ -220,7 +222,7 @@ namespace OpenBve {
 						u += 24f;
 					}
 
-					float btnG = 0.5f * ((float)Size.Y - (v - (float)Location.Y) - 10f);
+					float btnG = Math.Max(0f, Math.Min(56f, 0.5f * ((float)Size.Y - (v - (float)Location.Y) - 10f)));
 					for (int j = 0; j < joystick.ButtonCount(); j++) {
 						bool pressed = joystick.GetButton(j) != 0;
 						float dv = (j & 1) * (btnG + 8f);

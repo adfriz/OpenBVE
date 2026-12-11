@@ -405,16 +405,16 @@ namespace LibRender2.Primitives
 				case GLButtonState.Hover:
 					background = GLTheme.WithAlpha(GLTheme.Accent, 0.45f);
 					border = GLTheme.AccentHover;
-					arrow = Color128.White;
+					arrow = GLTheme.Icon;
 					break;
 				case GLButtonState.Pressed:
 					background = GLTheme.WithAlpha(GLTheme.AccentPress, 0.5f);
-					arrow = Color128.White;
+					arrow = GLTheme.Icon;
 					break;
 				case GLButtonState.HoverPressed:
 					background = GLTheme.WithAlpha(GLTheme.AccentPress, 0.65f);
 					border = GLTheme.AccentHover;
-					arrow = Color128.White;
+					arrow = GLTheme.Icon;
 					break;
 			}
 			Renderer.Rectangle.DrawRounded(null, new Vector2(x, Location.Y), new Vector2(ArrowWidth, Size.Y), 4f, background);
@@ -442,7 +442,7 @@ namespace LibRender2.Primitives
 			Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X, 1f), 4f, border);
 
 			string text = IsEditing ? input : Value.ToString(ValueFormat, System.Globalization.CultureInfo.CurrentCulture);
-			Color128 textColor = dimmed ? GLTheme.DimmedText : Color128.White;
+			Color128 textColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
 			float textX = TextStartX(text);
 			float textY = (float)(Location.Y + (Size.Y - GLTextUtils.MeasureHeight(Renderer.Fonts.NormalFont, text)) * 0.5);
 			if (IsEditing && HasSelection)

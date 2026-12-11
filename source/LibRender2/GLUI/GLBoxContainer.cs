@@ -130,6 +130,25 @@ namespace LibRender2.Primitives
                         }
                 }
 
+                /// <summary>Natural height: vertical boxes sum visible children (+spacing/padding); horizontal boxes take the tallest child.</summary>
+                public override float DesiredHeight
+                {
+                        get
+                        {
+                                double result = Padding * 2.0;
+                                bool horizontal = Direction == BoxDirection.Horizontal;
+                                int visible = 0;
+                                for (int i = 0; i < Children.Count; i++)
+                                {
+                                        if (!Children[i].IsVisible) continue;
+                                        float childH = Children[i].DesiredHeight;
+                                        result = horizontal ? System.Math.Max(result, Padding * 2.0 + childH) : result + childH + (visible > 0 ? Spacing : 0.0);
+                                        visible++;
+                                }
+                                return (float)result;
+                        }
+                }
+
                 public override void Draw()
                 {
                         if (!IsVisible) return;

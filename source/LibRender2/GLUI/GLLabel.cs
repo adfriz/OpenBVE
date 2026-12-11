@@ -8,8 +8,30 @@ namespace LibRender2.Primitives
         /// <summary>A text label widget for the GL control system</summary>
         public class GLLabel : GLControl
         {
-                public string Text = "";
-                public Color128 TextColor = Color128.White;
+                private string text = "";
+        /// <summary>Caption text. Setting it grows MinSize (and Size, when the size follows the minimum) to fit the text.</summary>
+        public string Text
+        {
+            get => text;
+            set
+            {
+                text = value ?? string.Empty;
+                if (Font != null)
+                {
+                    float w = GLTextUtils.MeasureWidth(Font, text) + 10f;
+                    bool growSize = Size.X <= MinSize.X;
+                    if (w > MinSize.X) MinSize = new Vector2(w, MinSize.Y);
+                    if (growSize && w > Size.X) Size = new Vector2(w, Size.Y);
+                }
+            }
+        }
+                private Color128? textColor;
+                /// <summary>Label colour; defaults to the theme text colour when not set explicitly.</summary>
+                public Color128 TextColor
+                {
+                        get => textColor ?? GLTheme.Text;
+                        set => textColor = value;
+                }
                 /// <summary>The font used to measure and draw the text</summary>
                 public OpenGlFont Font;
                 /// <summary>Text alignment within the label's bounds</summary>

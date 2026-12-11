@@ -304,7 +304,7 @@ namespace LibRender2.Primitives
 				if (entry.Icon != null)
 				{
 					Renderer.Rectangle.Draw(entry.Icon, new Vector2(Location.X + 4f, y + (RowHeight - IconSize) / 2f),
-						new Vector2(IconSize, IconSize), GLTheme.Icon);
+						new Vector2(IconSize, IconSize), Color128.White);
 				}
 				float textX = (float)(Location.X + (entry.Icon == null ? 6f : IconSize + 10f));
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(entry.Name, RowWidth - (float)(textX - Location.X) - 6f),

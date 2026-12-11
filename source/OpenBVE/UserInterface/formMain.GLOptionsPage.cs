@@ -32,7 +32,6 @@ namespace OpenBve {
 		// Interface.CurrentOptions on change (seeded from it at populate), so
 		// the form-closing save path no longer reads option controls.
 		private GLPageHost glOptionsHost;
-		private OpenTK.GLControl glOptionsControl => glOptionsHost?.Control;
 		private NewRenderer glOptionsRenderer => glOptionsHost?.Renderer;
 		private GLPanelContainer glOptionsRoot;
 		private GLOptionsPanel glOptionsPanel;
@@ -50,7 +49,7 @@ namespace OpenBve {
 		}
 
 		private void SetupGLOptionsPage() {
-			glOptionsHost = new GLPageHost(panelOptions, "options page",
+			glOptionsHost = new GLPageHost("options page",
 				"The OpenGL options page could not be initialised, so options cannot be changed.",
 				renderer => {
 					BuildGLOptionsPage(renderer);
@@ -66,37 +65,47 @@ namespace OpenBve {
 			return Translations.GetInterfaceString(HostApplication.OpenBve, keys);
 		}
 
+		private Texture LoadGLTabIcon(string fileName) {
+			Image image = LoadImage(Program.FileSystem.GetDataFolder("Menu"), fileName);
+			return image == null ? null : glOptionsHost.GetTexture(image);
+		}
+
 		private static string GLOptionsTextFallback(string fallback, params string[] keys) {
 			string text = GLOptionsText(keys);
-			return text == keys[keys.Length - 1] ? fallback : text;
+			// Missing keys resolve to an empty string (or the key itself in
+			// source-only files); both mean "use the fallback".
+			return string.IsNullOrEmpty(text) || text == keys[keys.Length - 1] ? fallback : text;
 		}
 
 		private void BuildGLOptionsPage(BaseRenderer renderer) {
 
-			glOptionsRoot = GLUI.PanelContainer(renderer, panelOptions.Width, panelOptions.Height, 0f);
+			glOptionsRoot = GLUI.PanelContainer(renderer, GLContentWidth, GLContentHeight, 0f);
 			glOptionsRoot.Location = new Vector2(0, 0);
-			glOptionsRoot.Size = new Vector2(panelOptions.Width, panelOptions.Height);
+			glOptionsRoot.Size = new Vector2(GLContentWidth, GLContentHeight);
 			glOptionsRoot.CornerRadius = 0f;
 
-			glOptionsPanel = GLUI.OptionsPanel(renderer, panelOptions.Width, panelOptions.Height);
+			glOptionsPanel = GLUI.OptionsPanel(renderer, GLContentWidth, GLContentHeight);
 			GLOptionsPanel panel = glOptionsPanel;
 			glOptionsRoot.Children.Add(panel);
+			panel.SetCategoryIcons(new[] {
+				LoadGLTabIcon("options_display.png"),
+				LoadGLTabIcon("options_graphics.png"),
+				LoadGLTabIcon("options_input.png"),
+				LoadGLTabIcon("options_simulation.png"),
+				LoadGLTabIcon("options_packages.png")
+			});
 
-			panel.PreviousButton.OnClick += (s, e) => panel.SetPage(panel.CurrentPage - 1);
-			panel.NextButton.OnClick += (s, e) => panel.SetPage(panel.CurrentPage + 1);
 			panel.LanguageDropdown.SelectionChanged += (s, e) => OnGLLanguageChanged();
-			panel.WindowRadio.OnCheckedChanged += (s, e) => { if (panel.WindowRadio.Checked && !glUpdatingOptions) Interface.CurrentOptions.FullscreenMode = false; };
-			panel.FullscreenRadio.OnCheckedChanged += (s, e) => { if (panel.FullscreenRadio.Checked && !glUpdatingOptions) Interface.CurrentOptions.FullscreenMode = true; };
-			panel.VSyncDropdown.SelectionChanged += (s, e) => OnGLVSyncChanged();
-			panel.FPSLimitDropdown.SelectionChanged += (s, e) => {
+			panel.DisplayModeTabs.TabChanged += (s, idx) => { if (!glUpdatingOptions) Interface.CurrentOptions.FullscreenMode = idx == 1; };
+			panel.VSyncTabs.TabChanged += (s, idx) => OnGLVSyncChanged();
+			panel.FPSTabs.TabChanged += (s, idx) => {
 				if (glUpdatingOptions) return;
 				int[] presets = { 0, 30, 60, 120, 240 };
-				int idx = panel.FPSLimitDropdown.SelectedIndex;
-				Interface.CurrentOptions.FPSLimit = idx >= 0 ? presets[idx] : 0;
+				Interface.CurrentOptions.FPSLimit = idx >= 0 && idx < presets.Length ? presets[idx] : 0;
 			};
-			panel.HUDSlider.ValueChanged += (s, e) => {
+			panel.HUDTabs.TabChanged += (s, idx) => {
 				if (glUpdatingOptions) return;
-				switch ((int)Math.Round(panel.HUDSlider.Value)) {
+				switch (idx) {
 					case 0: Interface.CurrentOptions.UserInterfaceFolder = "Slim"; break;
 					case 1: Interface.CurrentOptions.UserInterfaceFolder = "Default"; break;
 					case 2: Interface.CurrentOptions.UserInterfaceFolder = "Large"; break;
@@ -139,7 +148,7 @@ namespace OpenBve {
 			panel.KioskTimeoutNumber.ValueChanged += (s, e) => { if (!glUpdatingOptions) Interface.CurrentOptions.KioskModeTimer = panel.KioskTimeoutNumber.Value; };
 			panel.SoundNumberNumber.ValueChanged += (s, e) => { if (!glUpdatingOptions) Interface.CurrentOptions.SoundNumber = (int)Math.Round(panel.SoundNumberNumber.Value); };
 
-			panel.UpscalerDropdown.SelectionChanged += (s, e) => OnGLUpscalerChanged();
+			panel.UpscalerTabs.TabChanged += (s, idx) => OnGLUpscalerChanged();
 			panel.UpscalerQualityDropdown.SelectionChanged += (s, e) => {
 				if (glUpdatingOptions) return;
 				int idx = panel.UpscalerQualityDropdown.SelectedIndex;
@@ -226,7 +235,7 @@ namespace OpenBve {
 			panel.InputDeviceEnableCheck.OnCheckedChanged += (s, e) => OnGLInputDeviceEnableChanged();
 			panel.InputDeviceConfigButton.OnClick += (s, e) => {
 				int idx = panel.InputTable.SelectedIndex;
-				if (idx >= 0) InputDevicePlugin.CallPluginConfig(this, idx);
+				if (idx >= 0) InputDevicePlugin.CallPluginConfig(GLConfigOwner, idx);
 			};
 			panel.RouteDirectoryButton.OnClick += (s, e) => BrowseGLDirectory(path => { Program.FileSystem.RouteInstallationDirectory = path; panel.RouteDirectoryField.Text = path; });
 			panel.TrainDirectoryButton.OnClick += (s, e) => BrowseGLDirectory(path => { Program.FileSystem.TrainInstallationDirectory = path; panel.TrainDirectoryField.Text = path; });
@@ -281,19 +290,22 @@ namespace OpenBve {
 				image = null;
 			}
 			glOptionsPanel.LanguageFlag.Texture = glOptionsHost.GetTexture(image);
-			glOptionsControl?.Invalidate();
+			glOptionsHost?.Invalidate();
 		}
 
 		private void OnGLVSyncChanged() {
 			UpdateGLFPSLimitEnabled();
 			if (!glUpdatingOptions) {
-				Interface.CurrentOptions.VerticalSynchronization = glOptionsPanel.VSyncDropdown.SelectedIndex == 1;
+				Interface.CurrentOptions.VerticalSynchronization = glOptionsPanel.VSyncTabs.SelectedTab == 1;
 			}
 		}
 
 		private void UpdateGLFPSLimitEnabled() {
-			bool vsyncEnabled = glOptionsPanel.VSyncDropdown.SelectedIndex == 1;
-			glOptionsPanel.FPSLimitDropdown.Enabled = !vsyncEnabled;
+			bool vsyncEnabled = glOptionsPanel.VSyncTabs.SelectedTab == 1;
+			for (int i = 0; i < glOptionsPanel.FPSTabs.Tabs.Length; i++)
+			{
+				glOptionsPanel.FPSTabs.Tabs[i].Enabled = !vsyncEnabled;
+			}
 		}
 
 		private void OnGLFontChanged() {
@@ -471,8 +483,8 @@ namespace OpenBve {
 		private void OnGLUpscalerChanged() {
 			if (glUpdatingOptions) return;
 			GLOptionsPanel panel = glOptionsPanel;
-			if (panel.UpscalerDropdown.SelectedIndex < 0) return;
-			Interface.CurrentOptions.UpscalerMode = UpscalerUi.ModeAt(panel.UpscalerDropdown.SelectedIndex);
+			if (panel.UpscalerTabs.SelectedTab < 0) return;
+			Interface.CurrentOptions.UpscalerMode = UpscalerUi.ModeAt(panel.UpscalerTabs.SelectedTab);
 			RefreshGLUpscalerForMode();
 		}
 
@@ -513,7 +525,7 @@ namespace OpenBve {
 			AvailableCursors.CurrentCursorPlus = cursor.MyCursorPlus;
 			AvailableCursors.CurrentCursorMinus = cursor.MyCursorMinus;
 			glOptionsPanel.CursorPreview.Texture = glOptionsHost.GetTexture(cursor.Image);
-			glOptionsControl?.Invalidate();
+			glOptionsHost?.Invalidate();
 		}
 
 		// ===== input device plugins (table on page 3) =====
@@ -554,7 +566,7 @@ namespace OpenBve {
 		private void UpdateGLInputDeviceRow(int pluginIndex) {
 			if (glOptionsPanel == null || pluginIndex < 0 || pluginIndex >= glOptionsPanel.InputTable.Rows.Count) return;
 			glOptionsPanel.InputTable.Rows[pluginIndex] = BuildGLInputDeviceRow(pluginIndex);
-			glOptionsControl?.Invalidate();
+			glOptionsHost?.Invalidate();
 		}
 
 		private void UpdateGLInputDeviceComponent(InputDevicePlugin.PluginInfo.PluginStatus status) {
@@ -626,20 +638,18 @@ namespace OpenBve {
 			} finally {
 				glUpdatingOptions = false;
 			}
-			glOptionsControl?.Invalidate();
+			glOptionsHost?.Invalidate();
 		}
 
 		private void PopulateGLSettingsTexts(GLOptionsPanel panel) {
 			panel.Title.Text = GLOptionsText("options", "title");
+			panel.LanguageTitle.Text = GLOptionsTextFallback("Language:", "options", "language");
 			panel.DisplayModeTitle.Text = GLOptionsText("options", "display_mode");
-			panel.WindowRadio.Text = GLOptionsText("options", "display_mode_window");
-			panel.FullscreenRadio.Text = GLOptionsText("options", "display_mode_fullscreen");
+			panel.SetDisplayModeLabels(GLOptionsText("options", "display_mode_window"), GLOptionsText("options", "display_mode_fullscreen"));
 			panel.VSyncLabel.Text = GLOptionsText("options", "display_vsync");
 			panel.FPSLimitLabel.Text = GLOptionsText("options", "display_fpslimit");
 			panel.HUDScaleLabel.Text = GLOptionsText("options", "hud_size");
-			panel.HUDSmallLabel.Text = GLOptionsText("options", "hud_size_small");
-			panel.HUDNormalLabel.Text = GLOptionsText("options", "hud_size_normal");
-			panel.HUDLargeLabel.Text = GLOptionsText("options", "hud_size_large");
+			panel.SetHUDLabels(GLOptionsText("options", "hud_size_small"), GLOptionsText("options", "hud_size_normal"), GLOptionsText("options", "hud_size_large"));
 			panel.FontLabel.Text = GLOptionsText("options", "font");
 			panel.WindowTitle.Text = GLOptionsText("options", "display_window");
 			panel.WindowWidthLabel.Text = GLOptionsText("options", "display_window_width");
@@ -667,8 +677,13 @@ namespace OpenBve {
 			panel.KioskTimeoutLabel.Text = GLOptionsText("options", "kiosk_mode_timer");
 			panel.SoundTitle.Text = GLOptionsText("options", "misc_sound");
 			panel.SoundNumberLabel.Text = GLOptionsText("options", "misc_sound_number");
-			panel.PreviousButton.Text = GLOptionsText("options", "page_previous");
-			panel.NextButton.Text = GLOptionsText("options", "page_next");
+			panel.SetCategoryTabs(new[] {
+				GLOptionsTextFallback("Display", "options", "page_display"),
+				GLOptionsTextFallback("Graphics", "options", "page_graphics"),
+				GLOptionsTextFallback("Input", "options", "page_input"),
+				GLOptionsTextFallback("Simulation", "options", "page_simulation"),
+				GLOptionsTextFallback("Packages", "options", "page_packages")
+			});
 
 			panel.UpscalerLabel.Text = GLOptionsTextFallback("Upscaler:", "options", "upscaler_mode");
 			panel.UpscalerQualityLabel.Text = GLOptionsTextFallback("Quality:", "options", "upscaler_quality");
@@ -719,6 +734,7 @@ namespace OpenBve {
 			panel.InputDeviceTitle.Text = GLOptionsText("options", "input_device_plugin");
 			panel.InputDeviceWarningLabel.Text = GLOptionsText("options", "input_device_plugin_warning");
 			panel.InputDeviceEnableCheck.Text = GLOptionsText("options", "input_device_plugin_switch");
+			panel.InputDeviceEnableCheck.AutoSize();
 			panel.InputDeviceConfigButton.Text = GLOptionsText("options", "input_device_plugin_config");
 			panel.PackageOptionsTitle.Text = GLOptionsText("panel", "packages");
 			panel.RouteDirectoryLabel.Text = GLOptionsText("options", "package_route_directory");
@@ -745,8 +761,8 @@ namespace OpenBve {
 			panel.BlackBoxCheck.Text = GLOptionsText("options", "misc_simulation_blackbox");
 			panel.LoadingSwayCheck.Text = GLOptionsText("options", "misc_simulation_loadingsway");
 
-			SetGLItems(panel.VSyncDropdown, GLOptionsText("options", "display_vsync_off"), GLOptionsText("options", "display_vsync_on"));
-			SetGLItems(panel.FPSLimitDropdown, GLOptionsText("options", "display_fpslimit_unlimited"), "30", "60", "120", "240");
+			panel.SetVSyncLabels(GLOptionsText("options", "display_vsync_off"), GLOptionsText("options", "display_vsync_on"));
+			panel.SetFPSLimitLabels(GLOptionsText("options", "display_fpslimit_unlimited"));
 			SetGLItems(panel.FullscreenBitsDropdown, "16", "32");
 			SetGLItems(panel.InterpolationDropdown,
 				GLOptionsText("options", "quality_interpolation_mode_nearest"),
@@ -787,10 +803,10 @@ namespace OpenBve {
 			SetGLItems(panel.RailDriverUnitsDropdown, GLOptionsText("raildriver", "milesperhour"), GLOptionsText("raildriver", "kilometersperhour"));
 			SetGLItems(panel.XParserDropdown, "Original", "NewXParser", "Assimp");
 			SetGLItems(panel.ObjParserDropdown, "Original", "Assimp");
-			panel.UpscalerDropdown.Items.Clear();
-			panel.UpscalerDropdown.Items.Add(GLOptionsTextFallback("Off", "options", "upscaler_mode_off"));
-			panel.UpscalerDropdown.Items.Add(GLOptionsTextFallback("Qualcomm SGSR v1", "options", "upscaler_mode_sgsr1"));
-			panel.UpscalerDropdown.Items.Add(GLOptionsTextFallback("AMD FSR 1.0", "options", "upscaler_mode_fsr1"));
+			panel.SetUpscalerLabels(
+				GLOptionsTextFallback("Off", "options", "upscaler_mode_off"),
+				GLOptionsTextFallback("Qualcomm SGSR v1", "options", "upscaler_mode_sgsr1"),
+				GLOptionsTextFallback("AMD FSR 1.0", "options", "upscaler_mode_fsr1"));
 			if (!glOptionsListsBuilt) {
 				PopulateGLLanguages(panel);
 				PopulateGLCursors(panel);
@@ -861,21 +877,20 @@ namespace OpenBve {
 		}
 
 		private void PopulateGLSettingsValues(GLOptionsPanel panel) {
-			panel.WindowRadio.Checked = !Interface.CurrentOptions.FullscreenMode;
-			panel.FullscreenRadio.Checked = Interface.CurrentOptions.FullscreenMode;
-			panel.VSyncDropdown.SelectedIndex = Interface.CurrentOptions.VerticalSynchronization ? 1 : 0;
+			panel.DisplayModeTabs.SelectedTab = Interface.CurrentOptions.FullscreenMode ? 1 : 0;
+			panel.VSyncTabs.SelectedTab = Interface.CurrentOptions.VerticalSynchronization ? 1 : 0;
 			switch (Interface.CurrentOptions.FPSLimit) {
-				case 30: panel.FPSLimitDropdown.SelectedIndex = 1; break;
-				case 60: panel.FPSLimitDropdown.SelectedIndex = 2; break;
-				case 120: panel.FPSLimitDropdown.SelectedIndex = 3; break;
-				case 240: panel.FPSLimitDropdown.SelectedIndex = 4; break;
-				default: panel.FPSLimitDropdown.SelectedIndex = 0; break;
+				case 30: panel.FPSTabs.SelectedTab = 1; break;
+				case 60: panel.FPSTabs.SelectedTab = 2; break;
+				case 120: panel.FPSTabs.SelectedTab = 3; break;
+				case 240: panel.FPSTabs.SelectedTab = 4; break;
+				default: panel.FPSTabs.SelectedTab = 0; break;
 			}
 			UpdateGLFPSLimitEnabled();
 			switch (Interface.CurrentOptions.UserInterfaceFolder) {
-				case "Slim": panel.HUDSlider.Value = 0; break;
-				case "Large": panel.HUDSlider.Value = 2; break;
-				default: panel.HUDSlider.Value = 1; break;
+				case "Slim": panel.HUDTabs.SelectedTab = 0; break;
+				case "Large": panel.HUDTabs.SelectedTab = 2; break;
+				default: panel.HUDTabs.SelectedTab = 1; break;
 			}
 			panel.WindowWidthNumber.Value = Interface.CurrentOptions.WindowWidth;
 			panel.WindowHeightNumber.Value = Interface.CurrentOptions.WindowHeight;
@@ -948,7 +963,7 @@ namespace OpenBve {
 			UpdateGLShadowEnabled();
 			panel.ToneMapDropdown.SelectedIndex = Math.Max(0, Math.Min(panel.ToneMapDropdown.Items.Count - 1, (int)Interface.CurrentOptions.ToneMapOperator));
 			RefreshGLToneMapLooks();
-			panel.UpscalerDropdown.SelectedIndex = UpscalerUi.IndexOf(Interface.CurrentOptions.UpscalerMode);
+			panel.UpscalerTabs.SelectedTab = UpscalerUi.IndexOf(Interface.CurrentOptions.UpscalerMode);
 			RefreshGLUpscalerForMode();
 			panel.UpscalerDenoiseCheck.Checked = Interface.CurrentOptions.UpscalerDenoise;
 			panel.TransparencyFixCheck.Checked = Interface.CurrentOptions.OldTransparencyMode;

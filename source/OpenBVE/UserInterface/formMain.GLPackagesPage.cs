@@ -35,7 +35,6 @@ namespace OpenBve {
 		// Drag-and-drop onto the install panel is not forwarded by GLControl
 		// and is dropped (the Select button covers the same flow).
 		private GLPageHost glPackagesHost;
-		private OpenTK.GLControl glPackagesControl => glPackagesHost?.Control;
 		private NewRenderer glPackagesRenderer => glPackagesHost?.Renderer;
 		private GLPanelContainer glPackagesRoot;
 		private GLPackagesPanel glPackagesPanel;
@@ -65,7 +64,7 @@ namespace OpenBve {
 		}
 
 		private void SetupGLPackagesPage() {
-			glPackagesHost = new GLPageHost(panelPackages, "packages page",
+			glPackagesHost = new GLPageHost("packages page",
 				"The OpenGL package page could not be initialised, so packages cannot be managed.",
 				renderer => {
 					BuildGLPackagesPage(renderer);
@@ -119,12 +118,12 @@ namespace OpenBve {
 
 		private void BuildGLPackagesPage(BaseRenderer renderer) {
 
-			glPackagesRoot = GLUI.PanelContainer(renderer, panelPackages.Width, panelPackages.Height, 0f);
+			glPackagesRoot = GLUI.PanelContainer(renderer, GLContentWidth, GLContentHeight, 0f);
 			glPackagesRoot.Location = new Vector2(0, 0);
-			glPackagesRoot.Size = new Vector2(panelPackages.Width, panelPackages.Height);
+			glPackagesRoot.Size = new Vector2(GLContentWidth, GLContentHeight);
 			glPackagesRoot.CornerRadius = 0f;
 
-			glPackagesPanel = GLUI.PackagesPanel(renderer, panelPackages.Width, panelPackages.Height);
+			glPackagesPanel = GLUI.PackagesPanel(renderer, GLContentWidth, GLContentHeight);
 			GLPackagesPanel panel = glPackagesPanel;
 			glPackagesRoot.Children.Add(panel);
 
@@ -253,7 +252,7 @@ namespace OpenBve {
 			panel.OverwriteRadio.Text = GLPackagesText("packages", "error_overwrite");
 			panel.ReplaceRadio.Text = GLPackagesText("packages", "error_replace");
 			panel.VersionErrorHeader.Text = GLPackagesText("packages", "install_version_error");
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 
 		private static void SetGLPackageItems(GLDropdown dropdown, params string[] items) {
@@ -341,7 +340,7 @@ namespace OpenBve {
 				glUpdatingPackages = false;
 				listPopulating = false;
 			}
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 
 		private void SetGLPackageColumns(GLTableView table, bool simpleList, bool isDependency, bool isRecommendation) {
@@ -527,7 +526,7 @@ namespace OpenBve {
 			} else {
 				TryLoadGLImage(panel.PackageImage, currentPackage.PackageType == 0 ? "route_unknown.png" : "train_unknown.png");
 			}
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 
 		private void OnGLWebsiteClicked() {
@@ -664,7 +663,7 @@ namespace OpenBve {
 				HideGLPanels();
 				panel.ShowPanel(panel.VersionErrorPanel);
 			}
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 
 		private void OnGLBack2Clicked() {
@@ -803,26 +802,22 @@ namespace OpenBve {
 				panel.ShowPanel(panel.SuccessPanel);
 			};
 			workerThread.RunWorkerAsync();
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 
 		private void OnWorkerProgressChanged(object sender, ProgressReport e) {
-			if (InvokeRequired) {
-				BeginInvoke((MethodInvoker) delegate {
-					OnWorkerProgressChanged(sender, e);
-				});
+			if (Thread.CurrentThread.ManagedThreadId != GLPageHost.UIManagedThreadId) {
+				GLPageHost.PostToUI(() => OnWorkerProgressChanged(sender, e));
 				return;
 			}
 			glPackagesPanel.ProgressPercentLabel.Text = e.Progress + @"%";
 			glPackagesPanel.ProgressFileLabel.Text = e.CurrentFile;
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 
 		private void OnWorkerReportsProblem(object sender, ProblemReport e) {
-			if (InvokeRequired) {
-				BeginInvoke((MethodInvoker) delegate {
-					OnWorkerReportsProblem(sender, e);
-				});
+			if (Thread.CurrentThread.ManagedThreadId != GLPageHost.UIManagedThreadId) {
+				GLPageHost.PostToUI(() => OnWorkerReportsProblem(sender, e));
 				return;
 			}
 			ProblemEncountered = true;
@@ -845,7 +840,7 @@ namespace OpenBve {
 				panel.FilesInstalledBox.Text = $"{e.Exception}\\r\\n \\r\\n encountered whilst processing the following file: \\r\\n\\r\\n{e.CurrentFile} at {e.Progress}% completion.";
 				CrashHandler.LogCrash(e.Exception + Environment.StackTrace);
 			}
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 
 		// ===== uninstall =====
@@ -915,7 +910,7 @@ namespace OpenBve {
 			HideGLPanels();
 			glPackagesPanel.ShowPanel(glPackagesPanel.UninstallResultPanel);
 			currentOperation = PackageOperation.None;
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 
 		private void OnGLUninstallFinishClicked() {
@@ -1093,7 +1088,7 @@ namespace OpenBve {
 				glPackagesPanel.ShowPanel(glPackagesPanel.SuccessPanel);
 			};
 			workerThread.RunWorkerAsync();
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 
 		// ===== creation wizard =====
@@ -1104,7 +1099,7 @@ namespace OpenBve {
 			glPackagesPanel.SelectButton.IsVisible = false;
 			glPackagesPanel.NextButton.Enabled = true;
 			glPackagesPanel.ShowPanel(glPackagesPanel.CreatePanel);
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 
 		private void OnGLCreateProceedClicked() {
@@ -1159,7 +1154,7 @@ namespace OpenBve {
 			panel.VersionField.Enabled = true;
 			panel.AuthorField.Enabled = true;
 			panel.ShowPanel(panel.InstallPanel);
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 
 		private void OnGLQ1Changed() {
@@ -1194,7 +1189,7 @@ namespace OpenBve {
 				SetContainerEnabled(panel.NewPackageBox, true);
 				CreateNewGLPackage();
 			}
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 
 		private void OnGLQ2Changed() {
@@ -1235,7 +1230,7 @@ namespace OpenBve {
 					SetContainerEnabled(panel.NewPackageBox, true);
 				}
 			}
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 
 		private void CreateNewGLPackage() {
@@ -1265,7 +1260,7 @@ namespace OpenBve {
 			panel.SaveFileButton.Enabled = true;
 			panel.ReplaceBox.IsVisible = false;
 			panel.NewPackageBox.IsVisible = true;
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 
 		private void OnGLAddPackageItemsClicked() {
@@ -1289,7 +1284,7 @@ namespace OpenBve {
 					filesToPackage = new List<PackageFile>();
 				}
 				filesToPackage.AddRange(DatabaseFunctions.FindFileLocations(tempList));
-				glPackagesControl?.Invalidate();
+				glPackagesHost?.Invalidate();
 			});
 		}
 
@@ -1357,7 +1352,7 @@ namespace OpenBve {
 				Thread.Sleep(10);
 			}
 			workerThread = new BackgroundWorker();
-			glPackagesControl?.Invalidate();
+			glPackagesHost?.Invalidate();
 		}
 	}
 }

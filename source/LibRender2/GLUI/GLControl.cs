@@ -114,6 +114,8 @@ namespace LibRender2.Primitives
                 }
                 /// <summary>The width this control needs to display its content without clipping</summary>
                 public virtual float DesiredWidth => (float)Size.X;
+                /// <summary>The height this control needs to display its content without clipping</summary>
+                public virtual float DesiredHeight => (float)Size.Y;
                 /// <summary>Whether the control is currently selected by the mouse</summary>
                 public bool CurrentlySelected;
                 /// <summary>The event handler for the OnClick event</summary>

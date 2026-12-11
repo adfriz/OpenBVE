@@ -1,8 +1,22 @@
 using System;
+using OpenBveApi.Colors;
 using OpenBveApi.Math;
 
 namespace LibRender2.Primitives
 {
+	/// <summary>How a <see cref="GLTabBar"/> sizes its tabs (mirrors Godot's tab sizing strategies).</summary>
+	public enum GLTabSizingMode
+	{
+		/// <summary>Each tab is exactly wide enough for its label; leftover space stays empty.</summary>
+		FitContent,
+		/// <summary>All tabs share the widest tab's width; overflow pages with the offset arrows.</summary>
+		Uniform,
+		/// <summary>Tabs stretch to fill the bar, extra space shared in proportion to label widths.</summary>
+		Justify,
+		/// <summary>Tabs stretch to fill the bar with equal extra shares (the historical behaviour).</summary>
+		Expand
+	}
+
 	/// <summary>
 	/// Godot-style tab bar: a horizontal strip of tabs with offset arrows which appear when
 	/// the tabs do not all fit. Owns its tab list, selection and paging; the individual tabs
@@ -25,6 +39,28 @@ namespace LibRender2.Primitives
 		public float TabPreferredWidth = 84f;
 		public float ButtonBackgroundAlpha = 0.6f;
 		public float TabBackgroundAlpha = 0.55f;
+		/// <summary>Tab width strategy (see <see cref="GLTabSizingMode"/>).</summary>
+		public GLTabSizingMode TabSizingMode = GLTabSizingMode.Expand;
+		/// <summary>Show the offset paging arrows (hide for bars that always fit).</summary>
+		public bool ShowArrows = true;
+		/// <summary>Corner rounding of the optional solid bar background.</summary>
+		public float BarCornerRadius = 6f;
+		/// <summary>Horizontal inset between the bar background edge and the tab strip (category-pill style margin).</summary>
+		public float BarPaddingX = 0f;
+		/// <summary>Vertical inset between the bar background edge and the tab strip (category-pill style margin).</summary>
+		public float BarPaddingY = 0f;
+
+		public override void Draw()
+		{
+			if (BackgroundColor.A > 0.001f)
+			{
+				Renderer.Rectangle.DrawRounded(null, Location, Size, BarCornerRadius, BackgroundColor);
+			}
+			base.Draw();
+		}
+
+		/// <summary>The tab buttons, in order.</summary>
+		public GLTabButton[] Tabs => tabButtons;
 
 		/// <summary>Fired only when the selected tab actually changes.</summary>
 		public EventHandler<int> TabChanged;
@@ -83,7 +119,6 @@ namespace LibRender2.Primitives
 				tab.BackgroundAlpha = TabBackgroundAlpha;
 				tab.SelectedColor = GLTheme.ControlHover;
 				tab.Size = new Vector2(TabMinWidth, (float)System.Math.Max(1.0, Size.Y));
-				GLUI.ExpandHorizontal(tab);
 				tabButtons[i] = tab;
 				strip.Children.Add(tab);
 			}
@@ -95,16 +130,90 @@ namespace LibRender2.Primitives
 				selectedTab = 0;
 				tabButtons[0].Selected = true;
 			}
+			if (TabSizingMode == GLTabSizingMode.FitContent)
+			{
+				Size = new Vector2(PreferredWidth(), Size.Y);
+			}
 		}
 
-		/// <summary>How many tabs fit at the preferred width alongside both arrows.</summary>
+		/// <summary>Width a tab wants for its label (never below <see cref="TabMinWidth"/>).</summary>
+		private float PreferredTabWidth(int index)
+		{
+			float textW = (float)Renderer.Fonts.NormalFont.MeasureString(tabButtons[index].Text ?? string.Empty).X;
+			float iconW = tabButtons[index].Texture != null ? tabButtons[index].IconSize + 6f : 0f;
+			return Math.Max(TabMinWidth, textW + 16f + iconW);
+		}
+
+		private float UniformTabWidth()
+		{
+			float w = TabMinWidth;
+			for (int i = 0; i < tabButtons.Length; i++)
+			{
+				w = Math.Max(w, PreferredTabWidth(i));
+			}
+			return w;
+		}
+
+		/// <summary>Total width the tabs want at their preferred widths (plus arrows when shown).</summary>
+		public float PreferredWidth()
+		{
+			if (tabButtons.Length == 0) return 0f;
+			float w = BarPaddingX * 2f + (ShowArrows ? ArrowWidth * 2f + Spacing * 2f : 0f);
+			for (int i = 0; i < tabButtons.Length; i++)
+			{
+				w += PreferredTabWidth(i) + (i > 0 ? Spacing : 0f);
+			}
+			return w;
+		}
+
+		/// <summary>How many tabs fit at their minimum widths alongside both arrows.</summary>
 		private int VisibleCapacity()
 		{
 			if (tabButtons.Length == 0) return 0;
-			double usable = Size.X - ArrowWidth * 2f - Spacing;
-			double perTab = System.Math.Max(1.0, TabPreferredWidth + Spacing);
-			int capacity = (int)System.Math.Floor(usable / perTab);
+			double usable = Size.X - BarPaddingX * 2.0 - (ShowArrows ? ArrowWidth * 2f + Spacing : 0f);
+			int capacity = 0;
+			double used = 0.0;
+			for (int i = 0; i < tabButtons.Length; i++)
+			{
+				double w = TabSizingMode == GLTabSizingMode.Uniform ? UniformTabWidth() : PreferredTabWidth(i);
+				double need = used + (capacity > 0 ? Spacing : 0.0) + w;
+				if (capacity > 0 && need > usable) break;
+				used = need;
+				capacity++;
+			}
 			return (int)OpenTK.MathHelper.Clamp(capacity, 1, System.Math.Max(1, tabButtons.Length));
+		}
+
+		/// <summary>Height available to the tab strip (bar height minus vertical padding).</summary>
+		private float StripHeight => (float)System.Math.Max(1.0, Size.Y - BarPaddingY * 2.0);
+
+		/// <summary>Applies the current <see cref="TabSizingMode"/> to one tab.</summary>
+		private void ApplyTabSizing(int index, float uniformWidth)
+		{
+			GLTabButton tab = tabButtons[index];
+			float height = StripHeight;
+			float pref = PreferredTabWidth(index);
+			switch (TabSizingMode)
+			{
+				case GLTabSizingMode.FitContent:
+					tab.SizeFlagHorizontal = GLSizeFlag.None;
+					tab.MinSize = new Vector2(pref, height);
+					tab.Size = new Vector2(pref, height);
+					break;
+				case GLTabSizingMode.Uniform:
+					tab.SizeFlagHorizontal = GLSizeFlag.None;
+					tab.MinSize = new Vector2(uniformWidth, height);
+					tab.Size = new Vector2(uniformWidth, height);
+					break;
+				case GLTabSizingMode.Justify:
+					GLUI.ExpandHorizontal(tab, pref);
+					tab.MinSize = new Vector2(pref, height);
+					break;
+				default: // Expand
+					GLUI.ExpandHorizontal(tab, 1f);
+					tab.MinSize = new Vector2(pref, height);
+					break;
+			}
 		}
 
 		/// <summary>Scrolls the strip so the given tab is visible.</summary>
@@ -153,22 +262,29 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			strip.SetAnchors(0f, 0f, 1f, 1f, BarPaddingX, BarPaddingY, -BarPaddingX, -BarPaddingY);
 			strip.Spacing = Spacing;
-			previousButton.Size = new Vector2(ArrowWidth, (float)System.Math.Max(1.0, Size.Y));
-			nextButton.Size = new Vector2(ArrowWidth, (float)System.Math.Max(1.0, Size.Y));
+			previousButton.Size = new Vector2(ArrowWidth, StripHeight);
+			nextButton.Size = new Vector2(ArrowWidth, StripHeight);
 			previousButton.BackgroundAlpha = ButtonBackgroundAlpha;
 			nextButton.BackgroundAlpha = ButtonBackgroundAlpha;
 
 			int capacity = VisibleCapacity();
 			int maxStart = System.Math.Max(0, tabButtons.Length - capacity);
 			firstVisibleTab = (int)OpenTK.MathHelper.Clamp(firstVisibleTab, 0, maxStart);
+			float uniformWidth = TabSizingMode == GLTabSizingMode.Uniform ? UniformTabWidth() : 0f;
 			for (int i = 0; i < tabButtons.Length; i++)
 			{
 				tabButtons[i].IsVisible = i >= firstVisibleTab && i < firstVisibleTab + capacity;
 				tabButtons[i].BackgroundAlpha = TabBackgroundAlpha;
-				tabButtons[i].MinSize = new Vector2(TabMinWidth, tabButtons[i].MinSize.Y);
-				tabButtons[i].Size = new Vector2(tabButtons[i].Size.X, (float)System.Math.Max(1.0, Size.Y));
+				ApplyTabSizing(i, uniformWidth);
+				if (TabSizingMode == GLTabSizingMode.Justify || TabSizingMode == GLTabSizingMode.Expand)
+				{
+					tabButtons[i].Size = new Vector2(tabButtons[i].Size.X, StripHeight);
+				}
 			}
+			previousButton.IsVisible = ShowArrows;
+			nextButton.IsVisible = ShowArrows;
 			previousButton.Enabled = selectedTab > 0 || firstVisibleTab > 0;
 			nextButton.Enabled = tabButtons.Length > 0 &&
 			                     (selectedTab < tabButtons.Length - 1 || firstVisibleTab + capacity < tabButtons.Length);

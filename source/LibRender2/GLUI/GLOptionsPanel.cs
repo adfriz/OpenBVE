@@ -1,12 +1,16 @@
 using System;
+using System.Collections.Generic;
+using OpenBveApi.Colors;
+using OpenBveApi.Graphics;
 using OpenBveApi.Math;
+using OpenBveApi.Textures;
 
 namespace LibRender2.Primitives
 {
 	/// <summary>
-	/// Composed options page prefab: title + language selector, four
-	/// scrollable sub-pages (display/window, quality/shadows, input
-	/// devices/packages, camera/parsers/simulation) and prev/next footer.
+	/// Composed options page prefab: title + language selector, a top
+	/// category tab bar (Display/Graphics/Input/Simulation/Packages) and one scrollable
+	/// page per category with its sections grouped under it.
 	/// The host seeds every control from the current options, sets texts
 	/// and wires events/write-through handlers. Page contents lay out in
 	/// two columns (capped like the legacy resize logic) relative to the
@@ -14,18 +18,34 @@ namespace LibRender2.Primitives
 	/// </summary>
 	public class GLOptionsPanel : GLContainer
 	{
-		public const int PageCount = 4;
+		public const int PageCount = 5;
 		private const float RowH = 26f;
+		/// <summary>Segmented tab bar height; matches the category pill track (36) so tabs are 28 high.</summary>
+		private const float SegH = 36f;
+		/// <summary>Widest page content width; wider viewports centre the content with side margins.</summary>
+		private const float MaxContentW = 1150f;
 		private const float CheckH = 24f;
 		private const float SectionTitleH = 26f;
 		private const float SectionPad = 8f;
-		private const float ColGap = 12f;
 
 		public readonly GLLabel Title;
+		public readonly GLPanel LanguageSection;
+		public readonly GLLabel LanguageTitle;
 		public readonly GLDropdown LanguageDropdown;
 		public readonly GLTextureRect LanguageFlag;
-		public readonly GLButton PreviousButton;
-		public readonly GLButton NextButton;
+		public readonly GLPanel TabBar;
+		public readonly GLTabBar CategoryTabs;
+		private Texture[] tabIcons;
+
+		// Container layout state: per-page roots/columns and per-section inner boxes.
+		private readonly GLContainer[] pageRoots = new GLContainer[PageCount];
+		private readonly GLVBoxContainer[] pageLeftCols = new GLVBoxContainer[PageCount];
+		private readonly GLVBoxContainer[] pageRightCols = new GLVBoxContainer[PageCount];
+		private readonly float[] pageHeights = new float[PageCount];
+		private readonly Dictionary<GLPanel, GLVBoxContainer> sectionBoxes = new Dictionary<GLPanel, GLVBoxContainer>();
+
+		/// <summary>Category tab buttons created by <see cref="SetCategoryTabs"/>.</summary>
+		public GLTabButton[] TabButtons => CategoryTabs.Tabs;
 		public readonly GLScrollContainer[] PageScrolls = new GLScrollContainer[PageCount];
 		public readonly GLContainer[] PageContents = new GLContainer[PageCount];
 		public int CurrentPage { get; private set; }
@@ -33,17 +53,13 @@ namespace LibRender2.Primitives
 		// Page 1 left
 		public readonly GLPanel DisplayModeSection;
 		public readonly GLLabel DisplayModeTitle;
-		public readonly GLRadioButton WindowRadio;
-		public readonly GLRadioButton FullscreenRadio;
+		public readonly GLTabBar DisplayModeTabs;
 		public readonly GLLabel VSyncLabel;
-		public readonly GLDropdown VSyncDropdown;
+		public readonly GLTabBar VSyncTabs;
 		public readonly GLLabel FPSLimitLabel;
-		public readonly GLDropdown FPSLimitDropdown;
+		public readonly GLTabBar FPSTabs;
 		public readonly GLLabel HUDScaleLabel;
-		public readonly GLSlider HUDSlider;
-		public readonly GLLabel HUDSmallLabel;
-		public readonly GLLabel HUDNormalLabel;
-		public readonly GLLabel HUDLargeLabel;
+		public readonly GLTabBar HUDTabs;
 		public readonly GLLabel FontLabel;
 		public readonly GLDropdown FontDropdown;
 		public readonly GLPanel WindowSection;
@@ -96,7 +112,7 @@ namespace LibRender2.Primitives
 		// Page 2 left
 		public readonly GLPanel UpscalerSection;
 		public readonly GLLabel UpscalerLabel;
-		public readonly GLDropdown UpscalerDropdown;
+		public readonly GLTabBar UpscalerTabs;
 		public readonly GLLabel UpscalerQualityLabel;
 		public readonly GLDropdown UpscalerQualityDropdown;
 		public readonly GLLabel UpscalerSharpnessLabel;
@@ -218,6 +234,28 @@ namespace LibRender2.Primitives
 		public readonly GLCheckBox BlackBoxCheck;
 		public readonly GLCheckBox LoadingSwayCheck;
 
+		/// <summary>Section card that stretches its inner box container to the card rect at layout time.</summary>
+		private sealed class SectionPanel : GLPanel
+		{
+			internal GLVBoxContainer InnerBox;
+
+			public SectionPanel(BaseRenderer renderer) : base(renderer)
+			{
+			}
+
+			public override void PerformLayout()
+			{
+				if (InnerBox != null)
+				{
+					InnerBox.Location = Location;
+					InnerBox.Size = Size;
+				}
+				base.PerformLayout();
+			}
+
+			public override float DesiredHeight => InnerBox != null ? InnerBox.DesiredHeight : (float)Size.Y;
+		}
+
 		private sealed class PageContent : GLContainer
 		{
 			internal GLOptionsPanel Owner;
@@ -232,7 +270,7 @@ namespace LibRender2.Primitives
 
 			public override void PerformLayout()
 			{
-				Size = new Vector2(Size.X, Owner.LayoutPage(PageIndex, (float)Location.X, (float)Location.Y, (float)Size.X));
+				Owner.LayoutPageContent(this);
 				base.PerformLayout();
 			}
 		}
@@ -244,11 +282,8 @@ namespace LibRender2.Primitives
 
 			Title = GLUI.Label(renderer, string.Empty);
 			Title.TextColor = GLTheme.Accent;
+			Title.IsVisible = false;
 			Children.Add(Title);
-			LanguageDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			Children.Add(LanguageDropdown);
-			LanguageFlag = new GLTextureRect(renderer);
-			Children.Add(LanguageFlag);
 
 			for (int i = 0; i < PageCount; i++)
 			{
@@ -257,98 +292,165 @@ namespace LibRender2.Primitives
 				scroll.Children.Add(content);
 				PageScrolls[i] = scroll;
 				PageContents[i] = content;
+				scroll.SetAnchors(0f, 0f, 1f, 1f, 12f, 54f, -12f, -12f);
 				Children.Add(scroll);
 			}
 
-			PreviousButton = GLUI.Button(renderer, string.Empty, null);
-			Children.Add(PreviousButton);
-			NextButton = GLUI.Button(renderer, string.Empty, null);
-			Children.Add(NextButton);
+			// Page roots: one vertical VBox column per tab; section cards stack
+			// full-width in registration order (pageLeftCols references the
+			// column itself, pageRightCols stays null).
+			for (int i = 0; i < PageCount; i++)
+			{
+				GLVBoxContainer column = GLUI.Column(renderer, 12f);
+				pageLeftCols[i] = column;
+				pageRoots[i] = column;
+				PageContents[i].Children.Add(pageRoots[i]);
+			}
+
+			// Language selector is a normal settings section card (Display tab);
+			// registered into the column after Fullscreen below so the stack
+			// order stays display-related cards first.
+			LanguageSection = Section(renderer, out LanguageTitle);
+			LanguageDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
+			LanguageFlag = new GLTextureRect(renderer);
+			{
+				GLHBoxContainer languageRow = MakeRow(RowH, LanguageDropdown, LanguageFlag);
+				LanguageDropdown.Size = new Vector2(200f, RowH);
+				GLUI.ExpandHorizontal(LanguageDropdown);
+				LanguageDropdown.MinSize = new Vector2(120f, RowH);
+				LanguageDropdown.SizeFlagVertical = GLSizeFlag.Fill;
+				LanguageFlag.Size = new Vector2(32f, 20f);
+				AddRow(LanguageSection, languageRow, RowH);
+				FinishSection(LanguageSection);
+			}
+
+			GLHBoxContainer tabRow = GLUI.Row(renderer, 0f);
+			tabRow.SetAnchors(0f, 0f, 1f, 0f, 0f, 12f, 0f, 48f);
+			Children.Add(tabRow);
+			GLSpacer tabSpacerL = GLUI.Spacer(renderer, 1f, 1f);
+			GLUI.ExpandHorizontal(tabSpacerL);
+			tabRow.Children.Add(tabSpacerL);
+			TabBar = new GLPanel(renderer) { BorderThickness = 0f, CornerRadius = 18f };
+			TabBar.BackgroundColor = new Color128(0.13f, 0.14f, 0.16f, 1f);
+			TabBar.SizeFlagVertical = GLSizeFlag.Fill;
+			tabRow.Children.Add(TabBar);
+			GLSpacer tabSpacerR = GLUI.Spacer(renderer, 1f, 1f);
+			GLUI.ExpandHorizontal(tabSpacerR);
+			tabRow.Children.Add(tabSpacerR);
+			CategoryTabs = new GLTabBar(renderer) { ShowArrows = false, TabSizingMode = GLTabSizingMode.FitContent, TabBackgroundAlpha = 1f };
+			TabBar.Children.Add(CategoryTabs);
+			CategoryTabs.SetAnchors(0f, 0f, 1f, 1f, 8f, 4f, -8f, -4f);
+			CategoryTabs.TabChanged += (s, e) => SetPage(CategoryTabs.SelectedTab);
+			SetCategoryTabs(new[] {"Display", "Graphics", "Input", "Simulation", "Packages"});
 
 			// Page 1 left
 			DisplayModeSection = Section(renderer, out DisplayModeTitle);
-			PageContents[0].Children.Add(DisplayModeSection);
-			WindowRadio = GLUI.RadioButton(renderer, string.Empty, "displaymode", false);
-			FullscreenRadio = GLUI.RadioButton(renderer, string.Empty, "displaymode", false);
+			AddSectionLeft(0, DisplayModeSection);
+			DisplayModeTabs = MakeSegmentedTabs(renderer, "Window mode", "Fullscreen mode");
 			VSyncLabel = Caption(renderer);
-			VSyncDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
+			VSyncTabs = MakeSegmentedTabs(renderer, "Off", "On");
 			FPSLimitLabel = Caption(renderer);
-			FPSLimitDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
+			FPSTabs = MakeSegmentedTabs(renderer, "Unlimited", "30", "60", "120", "240");
 			HUDScaleLabel = Caption(renderer);
-			HUDSlider = GLUI.Slider(renderer, 1, 0, 2, "0");
-			HUDSmallLabel = Caption(renderer);
-			HUDNormalLabel = Caption(renderer);
-			HUDLargeLabel = Caption(renderer);
+			HUDTabs = MakeSegmentedTabs(renderer, "Small", "Normal", "Large");
 			FontLabel = Caption(renderer);
 			FontDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			AddAll(DisplayModeSection, WindowRadio, FullscreenRadio, VSyncLabel, VSyncDropdown, FPSLimitLabel, FPSLimitDropdown, HUDScaleLabel, HUDSlider, HUDSmallLabel, HUDNormalLabel, HUDLargeLabel, FontLabel, FontDropdown);
+			// All controls in this section share a 210px label column so the
+			// segmented bars (and Font dropdown) start at the same x. The
+			// display-mode bar's label is blank because the section title
+			// above it already names it.
+			GLLabel displayModeSpacer = Caption(renderer);
+			AddRow(DisplayModeSection, LabelRow(displayModeSpacer, DisplayModeTabs, 210f), SegH);
+			AddRow(DisplayModeSection, LabelRow(VSyncLabel, VSyncTabs, 210f), SegH);
+			AddRow(DisplayModeSection, LabelRow(FPSLimitLabel, FPSTabs, 210f), SegH);
+			AddRow(DisplayModeSection, LabelRow(HUDScaleLabel, HUDTabs, 210f), SegH);
+			AddRow(DisplayModeSection, LabelRow(FontLabel, FontDropdown, 210f), RowH);
+			FinishSection(DisplayModeSection);
 
 			WindowSection = Section(renderer, out WindowTitle);
-			PageContents[0].Children.Add(WindowSection);
+			AddSectionLeft(0, WindowSection);
 			WindowWidthLabel = Caption(renderer);
 			WindowWidthNumber = GLUI.Number(renderer, 0, 16, 1048575, 1, "0", true);
 			WindowHeightLabel = Caption(renderer);
 			WindowHeightNumber = GLUI.Number(renderer, 0, 16, 1048575, 1, "0", true);
-			AddAll(WindowSection, WindowWidthLabel, WindowWidthNumber, WindowHeightLabel, WindowHeightNumber);
+			AddRow(WindowSection, LabelRow(WindowWidthLabel, WindowWidthNumber, 210f, 110f), RowH);
+			AddRow(WindowSection, LabelRow(WindowHeightLabel, WindowHeightNumber, 210f, 110f), RowH);
+			FinishSection(WindowSection);
 
 			FullscreenSection = Section(renderer, out FullscreenTitle);
-			PageContents[0].Children.Add(FullscreenSection);
+			AddSectionLeft(0, FullscreenSection);
 			FullscreenWidthLabel = Caption(renderer);
 			FullscreenWidthNumber = GLUI.Number(renderer, 0, 16, 1048575, 1, "0", true);
 			FullscreenHeightLabel = Caption(renderer);
 			FullscreenHeightNumber = GLUI.Number(renderer, 0, 16, 1048575, 1, "0", true);
 			FullscreenBitsLabel = Caption(renderer);
 			FullscreenBitsDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			AddAll(FullscreenSection, FullscreenWidthLabel, FullscreenWidthNumber, FullscreenHeightLabel, FullscreenHeightNumber, FullscreenBitsLabel, FullscreenBitsDropdown);
+			AddRow(FullscreenSection, LabelRow(FullscreenWidthLabel, FullscreenWidthNumber, 210f, 110f), RowH);
+			AddRow(FullscreenSection, LabelRow(FullscreenHeightLabel, FullscreenHeightNumber, 210f, 110f), RowH);
+			AddRow(FullscreenSection, LabelRow(FullscreenBitsLabel, FullscreenBitsDropdown, 210f, 110f), RowH);
+			FinishSection(FullscreenSection);
+			AddSectionRight(0, LanguageSection);
 
 			// Page 1 right
 			OtherSection = Section(renderer, out OtherTitle);
-			PageContents[0].Children.Add(OtherSection);
+			AddSectionLeft(3, OtherSection);
 			TimeTableLabel = Caption(renderer);
 			TimeTableDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			AddAll(OtherSection, TimeTableLabel, TimeTableDropdown);
+			AddRow(OtherSection, LabelRow(TimeTableLabel, TimeTableDropdown), RowH);
+			FinishSection(OtherSection);
 
 			RailDriverSection = Section(renderer, out RailDriverTitle);
-			PageContents[0].Children.Add(RailDriverSection);
+			AddSectionLeft(2, RailDriverSection);
 			RailDriverUnitsLabel = Caption(renderer);
 			RailDriverUnitsDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			RailDriverCalibrationLabel = Caption(renderer);
 			RailDriverCalibrationButton = GLUI.Button(renderer, string.Empty, null);
-			AddAll(RailDriverSection, RailDriverUnitsLabel, RailDriverUnitsDropdown, RailDriverCalibrationLabel, RailDriverCalibrationButton);
+			AddRow(RailDriverSection, LabelRow(RailDriverUnitsLabel, RailDriverUnitsDropdown), RowH);
+			AddRow(RailDriverSection, LabelRow(RailDriverCalibrationLabel, RailDriverCalibrationButton, 190f, 120f), RowH);
+			FinishSection(RailDriverSection);
 
 			ControlsSection = Section(renderer, out ControlsTitle);
-			PageContents[0].Children.Add(ControlsSection);
+			AddSectionRight(2, ControlsSection);
 			JoysticksUsedCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			EBAxisCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			JoystickThresholdLabel = Caption(renderer);
 			JoystickThresholdSlider = GLUI.Slider(renderer, 0, 0, 100, "0");
-			AddAll(ControlsSection, JoysticksUsedCheck, EBAxisCheck, JoystickThresholdLabel, JoystickThresholdSlider);
+			AddCheckRow(ControlsSection, JoysticksUsedCheck);
+			AddCheckRow(ControlsSection, EBAxisCheck);
+			AddRow(ControlsSection, SliderRow(JoystickThresholdLabel, JoystickThresholdSlider, null), RowH);
+			FinishSection(ControlsSection);
 
 			VerbositySection = Section(renderer, out VerbosityTitle);
-			PageContents[0].Children.Add(VerbositySection);
+			AddSectionRight(3, VerbositySection);
 			WarningMessagesCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			ErrorMessagesCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			AccessibilityCheck = GLUI.CheckBox(renderer, string.Empty, false);
-			AddAll(VerbositySection, WarningMessagesCheck, ErrorMessagesCheck, AccessibilityCheck);
+			AddCheckRow(VerbositySection, WarningMessagesCheck);
+			AddCheckRow(VerbositySection, ErrorMessagesCheck);
+			AddCheckRow(VerbositySection, AccessibilityCheck);
+			FinishSection(VerbositySection);
 
 			KioskSection = Section(renderer, out KioskTitle);
-			PageContents[0].Children.Add(KioskSection);
+			AddSectionRight(3, KioskSection);
 			EnableKioskCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			KioskTimeoutLabel = Caption(renderer);
 			KioskTimeoutNumber = GLUI.Number(renderer, 0, 0, 10000, 1, "0.00");
-			AddAll(KioskSection, EnableKioskCheck, KioskTimeoutLabel, KioskTimeoutNumber);
+			AddCheckRow(KioskSection, EnableKioskCheck);
+			AddRow(KioskSection, LabelRow(KioskTimeoutLabel, KioskTimeoutNumber, 170f, 110f), RowH);
+			FinishSection(KioskSection);
 
 			SoundSection = Section(renderer, out SoundTitle);
-			PageContents[0].Children.Add(SoundSection);
+			AddSectionRight(3, SoundSection);
 			SoundNumberLabel = Caption(renderer);
 			SoundNumberNumber = GLUI.Number(renderer, 0, 8, 128, 1, "0", true);
-			AddAll(SoundSection, SoundNumberLabel, SoundNumberNumber);
+			AddRow(SoundSection, LabelRow(SoundNumberLabel, SoundNumberNumber, 170f, 110f), RowH);
+			FinishSection(SoundSection);
 
 			// Page 2 left
 			UpscalerSection = SectionNoTitle(renderer);
-			PageContents[1].Children.Add(UpscalerSection);
+			AddSectionRight(0, UpscalerSection);
 			UpscalerLabel = Caption(renderer);
-			UpscalerDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
+			UpscalerTabs = MakeSegmentedTabs(renderer, "Off", "Qualcomm SGSR v1", "AMD FSR 1.0");
 			UpscalerQualityLabel = Caption(renderer);
 			UpscalerQualityDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			UpscalerSharpnessLabel = Caption(renderer);
@@ -356,10 +458,17 @@ namespace LibRender2.Primitives
 			UpscalerSharpnessValueLabel = ValueLabel(renderer);
 			UpscalerDenoiseCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			UpscalerInfoLabel = new GLRichTextLabel(renderer) { BbCodeEnabled = false };
-			AddAll(UpscalerSection, UpscalerLabel, UpscalerDropdown, UpscalerQualityLabel, UpscalerQualityDropdown, UpscalerSharpnessLabel, UpscalerSharpnessSlider, UpscalerSharpnessValueLabel, UpscalerDenoiseCheck, UpscalerInfoLabel);
+			AddRow(UpscalerSection, LabelRow(UpscalerLabel, UpscalerTabs), SegH);
+			AddRow(UpscalerSection, LabelRow(UpscalerQualityLabel, UpscalerQualityDropdown), RowH);
+			AddRow(UpscalerSection, SliderRow(UpscalerSharpnessLabel, UpscalerSharpnessSlider, UpscalerSharpnessValueLabel), RowH);
+			AddCheckRow(UpscalerSection, UpscalerDenoiseCheck);
+			UpscalerInfoLabel.Size = new Vector2(400f, 52f);
+			UpscalerInfoLabel.SizeFlagHorizontal = GLSizeFlag.Fill;
+			AddRow(UpscalerSection, UpscalerInfoLabel, 52f);
+			FinishSection(UpscalerSection);
 
 			DistanceSection = Section(renderer, out DistanceTitle);
-			PageContents[1].Children.Add(DistanceSection);
+			AddSectionLeft(1, DistanceSection);
 			ViewingDistanceLabel = Caption(renderer);
 			ViewingDistanceNumber = GLUI.Number(renderer, 0, 100, 100000, 10, "0", true);
 			DistanceUnitLabel = Caption(renderer);
@@ -371,10 +480,23 @@ namespace LibRender2.Primitives
 			NearClipBaseNumber = GLUI.Number(renderer, 0, 0.01f, 10, 0.01f, "0.000");
 			MotionBlurLabel = Caption(renderer);
 			MotionBlurDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			AddAll(DistanceSection, ViewingDistanceLabel, ViewingDistanceNumber, DistanceUnitLabel, NearClipSceneryLabel, NearClipSceneryNumber, NearClipCabLabel, NearClipCabNumber, NearClipBaseLabel, NearClipBaseNumber, MotionBlurLabel, MotionBlurDropdown);
+			{
+				GLHBoxContainer viewingRow = MakeRow(RowH, ViewingDistanceLabel, ViewingDistanceNumber, DistanceUnitLabel);
+				ViewingDistanceLabel.Size = new Vector2(150f, 20f);
+				ViewingDistanceLabel.SizeFlagVertical = GLSizeFlag.Fill;
+				ViewingDistanceNumber.Size = new Vector2(110f, RowH);
+				DistanceUnitLabel.Size = new Vector2(80f, 20f);
+				DistanceUnitLabel.SizeFlagVertical = GLSizeFlag.Fill;
+				AddRow(DistanceSection, viewingRow, RowH);
+			}
+			AddRow(DistanceSection, LabelRow(NearClipSceneryLabel, NearClipSceneryNumber, 170f, 110f), RowH);
+			AddRow(DistanceSection, LabelRow(NearClipCabLabel, NearClipCabNumber, 170f, 110f), RowH);
+			AddRow(DistanceSection, LabelRow(NearClipBaseLabel, NearClipBaseNumber, 170f, 110f), RowH);
+			AddRow(DistanceSection, LabelRow(MotionBlurLabel, MotionBlurDropdown), RowH);
+			FinishSection(DistanceSection);
 
 			InterpolationSection = Section(renderer, out InterpolationTitle);
-			PageContents[1].Children.Add(InterpolationSection);
+			AddSectionLeft(1, InterpolationSection);
 			InterpolationLabel = Caption(renderer);
 			InterpolationDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			AnisotropicLabel = Caption(renderer);
@@ -385,11 +507,34 @@ namespace LibRender2.Primitives
 			TransparencyPerformanceLabel = Caption(renderer);
 			TransparencySlider = GLUI.Slider(renderer, 0, 0, 2, "0");
 			TransparencyQualityLabel = Caption(renderer);
-			AddAll(InterpolationSection, InterpolationLabel, InterpolationDropdown, AnisotropicLabel, AnisotropicNumber, AntiAliasingLabel, AntiAliasingNumber, TransparencyLabel, TransparencyPerformanceLabel, TransparencySlider, TransparencyQualityLabel);
+			AddRow(InterpolationSection, LabelRow(InterpolationLabel, InterpolationDropdown), RowH);
+			AddRow(InterpolationSection, LabelRow(AnisotropicLabel, AnisotropicNumber, 170f, 110f), RowH);
+			AddRow(InterpolationSection, LabelRow(AntiAliasingLabel, AntiAliasingNumber, 170f, 110f), RowH);
+			TransparencyLabel.Size = new Vector2(170f, 20f);
+			TransparencyLabel.SizeFlagHorizontal = GLSizeFlag.Fill;
+			AddRow(InterpolationSection, TransparencyLabel, 20f);
+			{
+				GLHBoxContainer transparencyRow = MakeRow(18f, TransparencyPerformanceLabel, TransparencyQualityLabel);
+				TransparencyPerformanceLabel.Size = new Vector2(120f, 18f);
+				TransparencyQualityLabel.Size = new Vector2(120f, 18f);
+				GLUI.ExpandHorizontal(TransparencyQualityLabel);
+				TransparencyQualityLabel.MinSize = new Vector2(120f, 18f);
+				TransparencyQualityLabel.Alignment = TextAlignment.TopRight;
+				AddRow(InterpolationSection, transparencyRow, 18f);
+			}
+			{
+				GLHBoxContainer transparencySliderRow = MakeRow(RowH, TransparencySlider);
+				TransparencySlider.Size = new Vector2(200f, 22f);
+				GLUI.ExpandHorizontal(TransparencySlider);
+				TransparencySlider.MinSize = new Vector2(80f, 22f);
+				TransparencySlider.SizeFlagVertical = GLSizeFlag.Fill;
+				AddRow(InterpolationSection, transparencySliderRow, RowH);
+			}
+			FinishSection(InterpolationSection);
 
 			// Page 2 right
 			ShadowsSection = Section(renderer, out ShadowsTitle);
-			PageContents[1].Children.Add(ShadowsSection);
+			AddSectionRight(1, ShadowsSection);
 			ShadowResolutionLabel = Caption(renderer);
 			ShadowResolutionDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			ShadowDistanceLabel = Caption(renderer);
@@ -417,10 +562,26 @@ namespace LibRender2.Primitives
 			ToneMapDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			ToneMapLookLabel = Caption(renderer);
 			ToneMapLookDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			AddAll(ShadowsSection, ShadowResolutionLabel, ShadowResolutionDropdown, ShadowDistanceLabel, ShadowDistanceDropdown, ShadowCascadesLabel, ShadowCascadesDropdown, ShadowStrengthLabel, ShadowStrengthSlider, ShadowStrengthValueLabel, ShadowBiasLabel, ShadowBiasNumber, ShadowNormalBiasLabel, ShadowNormalBiasNumber, ShadowFilterCascadesCheck, ShadowAutoCascadeCheck, ShadowHighPrecisionCheck, ShadowSmoothCheck, ShadowSoftnessLabel, ShadowFilterRadiusDropdown, ShadowLightAngleLabel, ShadowLightAngleNumber, RealisticSkyCheck, SkyAmbientCheck, ToneMapLabel, ToneMapDropdown, ToneMapLookLabel, ToneMapLookDropdown);
+			AddRow(ShadowsSection, LabelRow(ShadowResolutionLabel, ShadowResolutionDropdown), RowH);
+			AddRow(ShadowsSection, LabelRow(ShadowDistanceLabel, ShadowDistanceDropdown), RowH);
+			AddRow(ShadowsSection, LabelRow(ShadowCascadesLabel, ShadowCascadesDropdown), RowH);
+			AddRow(ShadowsSection, SliderRow(ShadowStrengthLabel, ShadowStrengthSlider, ShadowStrengthValueLabel), RowH);
+			AddRow(ShadowsSection, LabelRow(ShadowBiasLabel, ShadowBiasNumber, 170f, 130f), RowH);
+			AddRow(ShadowsSection, LabelRow(ShadowNormalBiasLabel, ShadowNormalBiasNumber, 170f, 130f), RowH);
+			AddCheckRow(ShadowsSection, ShadowFilterCascadesCheck);
+			AddCheckRow(ShadowsSection, ShadowAutoCascadeCheck);
+			AddCheckRow(ShadowsSection, ShadowHighPrecisionCheck);
+			AddCheckRow(ShadowsSection, ShadowSmoothCheck);
+			AddRow(ShadowsSection, LabelRow(ShadowSoftnessLabel, ShadowFilterRadiusDropdown, 170f, 110f), RowH);
+			AddRow(ShadowsSection, LabelRow(ShadowLightAngleLabel, ShadowLightAngleNumber, 170f, 110f), RowH);
+			AddCheckRow(ShadowsSection, RealisticSkyCheck);
+			AddCheckRow(ShadowsSection, SkyAmbientCheck);
+			AddRow(ShadowsSection, LabelRow(ToneMapLabel, ToneMapDropdown), RowH);
+			AddRow(ShadowsSection, LabelRow(ToneMapLookLabel, ToneMapLookDropdown), RowH);
+			FinishSection(ShadowsSection);
 
 			AdvancedSection = Section(renderer, out AdvancedTitle);
-			PageContents[1].Children.Add(AdvancedSection);
+			AddSectionRight(1, AdvancedSection);
 			Panel2ExtendedCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			CursorLabel = Caption(renderer);
 			CursorDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
@@ -431,19 +592,54 @@ namespace LibRender2.Primitives
 			LoadInAdvanceCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			TimeAccelerationLabel = Caption(renderer);
 			TimeAccelerationNumber = GLUI.Number(renderer, 0, 0, 5, 1, "0", true);
-			AddAll(AdvancedSection, Panel2ExtendedCheck, CursorLabel, CursorDropdown, CursorPreview, HacksCheck, TransparencyFixCheck, UnloadTexturesCheck, LoadInAdvanceCheck, TimeAccelerationLabel, TimeAccelerationNumber);
+			AddCheckRow(AdvancedSection, Panel2ExtendedCheck);
+			{
+				GLHBoxContainer cursorRow = MakeRow(RowH, CursorLabel, CursorDropdown, CursorPreview);
+				CursorLabel.Size = new Vector2(90f, 20f);
+				CursorLabel.SizeFlagVertical = GLSizeFlag.Fill;
+				CursorDropdown.Size = new Vector2(200f, RowH);
+				GLUI.ExpandHorizontal(CursorDropdown);
+				CursorDropdown.MinSize = new Vector2(110f, RowH);
+				CursorDropdown.SizeFlagVertical = GLSizeFlag.Fill;
+				CursorPreview.Size = new Vector2(32f, RowH);
+				AddRow(AdvancedSection, cursorRow, RowH);
+			}
+			AddCheckRow(AdvancedSection, HacksCheck);
+			AddCheckRow(AdvancedSection, TransparencyFixCheck);
+			AddCheckRow(AdvancedSection, UnloadTexturesCheck);
+			AddCheckRow(AdvancedSection, LoadInAdvanceCheck);
+			AddRow(AdvancedSection, LabelRow(TimeAccelerationLabel, TimeAccelerationNumber, 170f, 90f), RowH);
+			FinishSection(AdvancedSection);
 
 			// Page 3
 			InputDeviceSection = Section(renderer, out InputDeviceTitle);
-			PageContents[2].Children.Add(InputDeviceSection);
+			AddSectionFullWidth(2, InputDeviceSection);
 			InputDeviceWarningLabel = new GLRichTextLabel(renderer) { BbCodeEnabled = false };
 			InputTable = GLUI.Table(renderer, 600, 150);
 			InputDeviceEnableCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			InputDeviceConfigButton = GLUI.Button(renderer, string.Empty, null);
-			AddAll(InputDeviceSection, InputDeviceWarningLabel, InputTable, InputDeviceEnableCheck, InputDeviceConfigButton);
+			InputDeviceWarningLabel.Size = new Vector2(400f, 36f);
+			InputDeviceWarningLabel.SizeFlagHorizontal = GLSizeFlag.Fill;
+			AddRow(InputDeviceSection, InputDeviceWarningLabel, 36f);
+			InputTable.Size = new Vector2(600f, 150f);
+			InputTable.SizeFlagHorizontal = GLSizeFlag.Fill;
+			AddRow(InputDeviceSection, InputTable, 150f);
+			{
+				GLHBoxContainer inputBottomRow = MakeRow(28f, InputDeviceEnableCheck, InputDeviceConfigButton);
+				InputDeviceEnableCheck.AutoSize();
+				InputDeviceEnableCheck.Size = new Vector2(InputDeviceEnableCheck.Size.X, 26f);
+				InputDeviceEnableCheck.SizeFlagVertical = GLSizeFlag.Fill;
+				GLSpacer inputSpacer = GLUI.Spacer(renderer, 10f, 10f);
+				GLUI.ExpandHorizontal(inputSpacer);
+				inputSpacer.MinSize = new Vector2(0f, 10f);
+				inputBottomRow.Children.Insert(1, inputSpacer);
+				InputDeviceConfigButton.Size = new Vector2(150f, 28f);
+				AddRow(InputDeviceSection, inputBottomRow, 28f);
+			}
+			FinishSection(InputDeviceSection);
 
 			PackageOptionsSection = Section(renderer, out PackageOptionsTitle);
-			PageContents[2].Children.Add(PackageOptionsSection);
+			AddSectionFullWidth(4, PackageOptionsSection);
 			RouteDirectoryLabel = Caption(renderer);
 			RouteDirectoryField = GLUI.TextField(renderer, string.Empty, 300);
 			RouteDirectoryButton = GLUI.Button(renderer, string.Empty, null);
@@ -458,62 +654,284 @@ namespace LibRender2.Primitives
 			MSTSDirectoryButton = GLUI.Button(renderer, string.Empty, null);
 			CompressionLabel = Caption(renderer);
 			CompressionDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			AddAll(PackageOptionsSection, RouteDirectoryLabel, RouteDirectoryField, RouteDirectoryButton, TrainDirectoryLabel, TrainDirectoryField, TrainDirectoryButton, OtherDirectoryLabel, OtherDirectoryField, OtherDirectoryButton, MSTSDirectoryLabel, MSTSDirectoryField, MSTSDirectoryButton, CompressionLabel, CompressionDropdown);
+			AddRow(PackageOptionsSection, DirectoryRow(RouteDirectoryLabel, RouteDirectoryField, RouteDirectoryButton), 30f);
+			AddRow(PackageOptionsSection, DirectoryRow(TrainDirectoryLabel, TrainDirectoryField, TrainDirectoryButton), 30f);
+			AddRow(PackageOptionsSection, DirectoryRow(OtherDirectoryLabel, OtherDirectoryField, OtherDirectoryButton), 30f);
+			AddRow(PackageOptionsSection, DirectoryRow(MSTSDirectoryLabel, MSTSDirectoryField, MSTSDirectoryButton), 30f);
+			AddRow(PackageOptionsSection, LabelRow(CompressionLabel, CompressionDropdown, 190f, 200f), RowH);
+			FinishSection(PackageOptionsSection);
 
 			// Page 4
 			CameraSection = Section(renderer, out CameraTitle);
-			PageContents[3].Children.Add(CameraSection);
+			AddSectionLeft(1, CameraSection);
 			CameraInteriorCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			CameraExteriorCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			CameraTransitionSpeedLabel = Caption(renderer);
 			CameraTransitionSpeedNumber = GLUI.Number(renderer, 0, 0.1f, 5.0f, 0.1f, "0.0");
-			AddAll(CameraSection, CameraInteriorCheck, CameraExteriorCheck, CameraTransitionSpeedLabel, CameraTransitionSpeedNumber);
+			AddCheckRow(CameraSection, CameraInteriorCheck);
+			AddCheckRow(CameraSection, CameraExteriorCheck);
+			AddRow(CameraSection, LabelRow(CameraTransitionSpeedLabel, CameraTransitionSpeedNumber, 190f, 110f), RowH);
+			FinishSection(CameraSection);
 
 			ObjectParserSection = Section(renderer, out ObjectParserTitle);
-			PageContents[3].Children.Add(ObjectParserSection);
+			AddSectionLeft(3, ObjectParserSection);
 			XParserLabel = Caption(renderer);
 			XParserDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			ObjParserLabel = Caption(renderer);
 			ObjParserDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
-			AddAll(ObjectParserSection, XParserLabel, XParserDropdown, ObjParserLabel, ObjParserDropdown);
+			AddRow(ObjectParserSection, LabelRow(XParserLabel, XParserDropdown), RowH);
+			AddRow(ObjectParserSection, LabelRow(ObjParserLabel, ObjParserDropdown), RowH);
+			FinishSection(ObjectParserSection);
 
 			SimulationSection = Section(renderer, out SimulationTitle);
-			PageContents[3].Children.Add(SimulationSection);
+			AddSectionLeft(3, SimulationSection);
 			TopplingCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			CollisionsCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			DerailmentsCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			BlackBoxCheck = GLUI.CheckBox(renderer, string.Empty, false);
 			LoadingSwayCheck = GLUI.CheckBox(renderer, string.Empty, false);
-			AddAll(SimulationSection, TopplingCheck, CollisionsCheck, DerailmentsCheck, BlackBoxCheck, LoadingSwayCheck);
+			AddCheckRow(SimulationSection, TopplingCheck);
+			AddCheckRow(SimulationSection, CollisionsCheck);
+			AddCheckRow(SimulationSection, DerailmentsCheck);
+			AddCheckRow(SimulationSection, BlackBoxCheck);
+			AddCheckRow(SimulationSection, LoadingSwayCheck);
+			FinishSection(SimulationSection);
 
-			// Seed content heights (width-independent) so first scroll layout is correct.
-			for (int i = 0; i < PageCount; i++)
-			{
-				PageContents[i].Size = new Vector2(800, LayoutPage(i, 0, 0, 800));
-			}
+			FinalizePages();
+
+			// (Page heights are finalized by FinalizePages above.)
 			SetPage(0);
 		}
 
-		private static void AddAll(GLContainer parent, params GLControl[] controls)
-		{
-			for (int i = 0; i < controls.Length; i++)
-			{
-				parent.Children.Add(controls[i]);
-			}
-		}
 
-		private static GLPanel Section(BaseRenderer renderer, out GLLabel title)
+		// Borderless cards: separation comes from the card fill and spacing.
+		// Each section owns an inner VBox (padding 8, spacing 4); rows are
+		// HBoxes built at construction time and section heights accumulate
+		// from the rows added, so the box containers do all positioning.
+		private GLPanel Section(BaseRenderer renderer, out GLLabel title)
 		{
-			GLPanel panel = new GLPanel(renderer) { BorderThickness = 1f };
+			SectionPanel panel = new SectionPanel(renderer) { BorderThickness = 0f };
+			panel.SetThemeBackground(() => GLTheme.CardBackground);
+			GLVBoxContainer box = GLUI.Column(renderer, 4f);
+			box.Padding = 8f;
+			panel.InnerBox = box;
+			panel.Children.Add(box);
+			sectionBoxes[panel] = box;
 			title = GLUI.Label(renderer, string.Empty);
 			title.TextColor = GLTheme.Accent;
-			panel.Children.Add(title);
+			title.Size = new Vector2(200f, 20f);
+			title.SizeFlagHorizontal = GLSizeFlag.Fill;
+			box.Children.Add(title);
 			return panel;
 		}
 
-		private static GLPanel SectionNoTitle(BaseRenderer renderer)
+		private GLPanel SectionNoTitle(BaseRenderer renderer)
 		{
-			return new GLPanel(renderer) { BorderThickness = 1f };
+			SectionPanel panel = new SectionPanel(renderer) { BorderThickness = 0f };
+			panel.SetThemeBackground(() => GLTheme.CardBackground);
+			GLVBoxContainer box = GLUI.Column(renderer, 4f);
+			box.Padding = 8f;
+			panel.InnerBox = box;
+			panel.Children.Add(box);
+			sectionBoxes[panel] = box;
+						return panel;
+		}
+
+		private void AddRow(GLPanel section, GLControl row, float height)
+		{
+			// height is retained for call-site readability; the section height
+			// is measured from the inner box (see FinishSection).
+			sectionBoxes[section].Children.Add(row);
+		}
+
+		private void FinishSection(GLPanel section)
+		{
+			section.Size = new Vector2(400f, section.DesiredHeight);
+		}
+
+		private void AddSectionLeft(int page, GLPanel section)
+		{
+			section.SizeFlagHorizontal = GLSizeFlag.Fill;
+			pageLeftCols[page].Children.Add(section);
+		}
+
+		private void AddSectionRight(int page, GLPanel section)
+		{
+			section.SizeFlagHorizontal = GLSizeFlag.Fill;
+			// Single-column pages have no right column; stack into the one column.
+			GLVBoxContainer column = pageRightCols[page] ?? pageLeftCols[page];
+			column.Children.Add(section);
+		}
+
+		private void AddSectionFullWidth(int page, GLPanel section)
+		{
+			section.SizeFlagHorizontal = GLSizeFlag.Fill;
+			pageRoots[page].Children.Add(section);
+		}
+
+		private GLHBoxContainer MakeRow(float height, params GLControl[] children)
+		{
+			GLHBoxContainer row = GLUI.Row(Renderer, 6f);
+			row.Size = new Vector2(400f, height);
+			row.SizeFlagHorizontal = GLSizeFlag.Fill;
+			for (int i = 0; i < children.Length; i++)
+			{
+				row.Children.Add(children[i]);
+			}
+			return row;
+		}
+
+		private GLHBoxContainer LabelRow(GLLabel label, GLControl control, float labelMinW = 170f, float controlW = -1f)
+		{
+			label.Size = new Vector2(labelMinW, 20f);
+			label.MinSize = new Vector2(labelMinW, 20f);
+			label.SizeFlagVertical = GLSizeFlag.Fill;
+			if (controlW > 0)
+			{
+				control.Size = new Vector2(controlW, RowH);
+			}
+			else if (control is GLTabBar)
+			{
+				// Segmented bars wrap their tabs (category-pill style); the
+				// fit step in LayoutPageContent sizes them to PreferredWidth.
+				control.Size = new Vector2(200f, SegH);
+			}
+			else
+			{
+				control.Size = new Vector2(200f, RowH);
+				GLUI.ExpandHorizontal(control);
+				control.MinSize = new Vector2(110f, RowH);
+			}
+			control.SizeFlagVertical = GLSizeFlag.Fill;
+			return MakeRow(control is GLTabBar ? SegH : RowH, label, control);
+		}
+
+		private GLHBoxContainer SliderRow(GLLabel label, GLSlider slider, GLLabel valueLabel, float labelMinW = 170f)
+		{
+			label.Size = new Vector2(labelMinW, 20f);
+			label.MinSize = new Vector2(labelMinW, 20f);
+			label.SizeFlagVertical = GLSizeFlag.Fill;
+			slider.Size = new Vector2(200f, 22f);
+			GLUI.ExpandHorizontal(slider);
+			slider.MinSize = new Vector2(80f, 22f);
+			slider.SizeFlagVertical = GLSizeFlag.Fill;
+			GLHBoxContainer row = valueLabel == null
+				? MakeRow(RowH, label, slider)
+				: MakeRow(RowH, label, slider, valueLabel);
+			if (valueLabel != null)
+			{
+				valueLabel.Size = new Vector2(58f, 20f);
+				valueLabel.SizeFlagVertical = GLSizeFlag.Fill;
+			}
+			return row;
+		}
+
+		private void AddCheckRow(GLPanel section, GLCheckBox check)
+		{
+			check.AutoSize();
+			check.Size = new Vector2(check.Size.X, 26f);
+			check.SizeFlagHorizontal = GLSizeFlag.Fill;
+			AddRow(section, check, 26f);
+		}
+
+		private GLHBoxContainer DirectoryRow(GLLabel label, GLTextField field, GLButton button)
+		{
+			label.Size = new Vector2(170f, 20f);
+			label.MinSize = new Vector2(170f, 20f);
+			label.SizeFlagVertical = GLSizeFlag.Fill;
+			field.Size = new Vector2(300f, RowH);
+			GLUI.ExpandHorizontal(field);
+			field.MinSize = new Vector2(120f, RowH);
+			field.SizeFlagVertical = GLSizeFlag.Fill;
+			button.Size = new Vector2(110f, 28f);
+			button.TruncateText = true;
+			return MakeRow(30f, label, field, button);
+		}
+
+		/// <summary>Computes width-independent page heights from the finished section heights.</summary>
+		private void FinalizePages()
+		{
+			for (int i = 0; i < PageCount; i++)
+			{
+				pageHeights[i] = pageLeftCols[i].DesiredHeight;
+			}
+		}
+
+		/// <summary>Sizes a page root centred at up to <see cref="MaxContentW"/> wide at its natural height
+		/// (cards stacked from the top with the column's even spacing), fits label/check widths, then lets
+		/// containers lay out.</summary>
+		private void LayoutPageContent(PageContent content)
+		{
+			float availW = (float)content.Size.X;
+			float w = availW > MaxContentW ? MaxContentW : availW;
+			float h = pageHeights[content.PageIndex];
+			GLControl root = pageRoots[content.PageIndex];
+			root.Location = new Vector2((float)content.Location.X + Math.Max(0f, (availW - w) / 2f), (float)content.Location.Y);
+			root.Size = new Vector2(w, h);
+			if (content.PageIndex == 0 && LanguageFlag.Texture != null && LanguageFlag.Texture.Height > 0)
+			{
+				float flagH = 20f;
+				float flagW = Math.Max(24f, Math.Min(40f, flagH * LanguageFlag.Texture.Width / LanguageFlag.Texture.Height));
+				LanguageFlag.Size = new Vector2(flagW, flagH);
+			}
+			content.Size = new Vector2(availW, h);
+		}
+
+		/// <summary>Creates a segmented tab bar styled like the category pill (dark track, inset tabs).</summary>
+		private GLTabBar MakeSegmentedTabs(BaseRenderer renderer, params string[] labels)
+		{
+			GLTabBar bar = new GLTabBar(renderer) { ShowArrows = false, TabSizingMode = GLTabSizingMode.FitContent, TabBackgroundAlpha = 1f, BarPaddingX = 8f, BarPaddingY = 4f };
+			// Same dark track as the category pill (instance-local, solid fill,
+			// moderately rounded instead of the pill's full 18px radius).
+			bar.BackgroundColor = new Color128(0.13f, 0.14f, 0.16f, 1f);
+			bar.BarCornerRadius = 10f;
+			bar.SetTabs(labels);
+			StyleSegmentedTabs(bar);
+			return bar;
+		}
+
+		private static void StyleSegmentedTabs(GLTabBar bar)
+		{
+			for (int i = 0; i < bar.Tabs.Length; i++)
+			{
+				GLTabButton tab = bar.Tabs[i];
+				tab.SelectedColor = GLTheme.Accent;
+				tab.UnselectedColor = new Color128(1f, 1f, 1f, 0f);
+				tab.HoverColor = new Color128(1f, 1f, 1f, 0.14f);
+				tab.UnderlineColor = new Color128(1f, 1f, 1f, 0f);
+				tab.TextColor = new Color128(0.88f, 0.89f, 0.92f, 1f);
+				tab.SelectedTextColor = new Color128(0.88f, 0.89f, 0.92f, 1f);
+			}
+		}
+
+		public void SetDisplayModeLabels(string windowText, string fullscreenText)
+		{
+			DisplayModeTabs.SetTabs(new[] {windowText, fullscreenText});
+			StyleSegmentedTabs(DisplayModeTabs);
+		}
+
+		public void SetVSyncLabels(string offText, string onText)
+		{
+			VSyncTabs.SetTabs(new[] {offText, onText});
+			StyleSegmentedTabs(VSyncTabs);
+		}
+
+		public void SetFPSLimitLabels(string unlimitedText)
+		{
+			FPSTabs.SetTabs(new[] {unlimitedText, "30", "60", "120", "240"});
+			StyleSegmentedTabs(FPSTabs);
+		}
+
+		public void SetHUDLabels(string smallText, string normalText, string largeText)
+		{
+			HUDTabs.SetTabs(new[] {smallText, normalText, largeText});
+			StyleSegmentedTabs(HUDTabs);
+		}
+
+		public void SetUpscalerLabels(string offText, string sgsrText, string fsrText)
+		{
+			UpscalerTabs.SetTabs(new[] {offText, sgsrText, fsrText});
+			StyleSegmentedTabs(UpscalerTabs);
 		}
 
 		private static GLLabel Caption(BaseRenderer renderer)
@@ -530,6 +948,59 @@ namespace LibRender2.Primitives
 			return label;
 		}
 
+		/// <summary>Sizes the category pill background to the tabs it contains.</summary>
+		private void FitTabBarWidth()
+		{
+			if (TabBar == null || CategoryTabs == null) return;
+			float w = CategoryTabs.PreferredWidth() + 16f;
+			TabBar.Size = new Vector2(w, TabBar.Size.Y);
+			TabBar.MinSize = new Vector2(w, TabBar.Size.Y);
+		}
+
+		/// <summary>Creates the top category tabs for the given labels (one per page).</summary>
+		public void SetCategoryTabs(string[] labels)
+		{
+			CategoryTabs.SetTabs(labels ?? Array.Empty<string>());
+			// Per-instance theme overrides: this bar only is a dark pill with
+			// light labels and an accent selected tab; the rest of the UI
+			// keeps following the global theme. Applied per tab button
+			// because GLTabBar.SetTabs stamps its own colours on each tab.
+			for (int i = 0; i < CategoryTabs.Tabs.Length; i++)
+			{
+				GLTabButton tab = CategoryTabs.Tabs[i];
+				tab.TextColor = new Color128(0.88f, 0.89f, 0.92f, 1f);
+				tab.SelectedColor = GLTheme.Accent;
+				tab.UnselectedColor = new Color128(1f, 1f, 1f, 0f);
+				tab.HoverColor = new Color128(1f, 1f, 1f, 0.14f);
+				tab.UnderlineColor = new Color128(1f, 1f, 1f, 0f);
+			}
+			if (tabIcons != null)
+			{
+				GLTabButton[] tabs = CategoryTabs.Tabs;
+				for (int i = 0; i < tabs.Length && i < tabIcons.Length; i++)
+				{
+					tabs[i].Texture = tabIcons[i];
+					tabs[i].IconSize = 18f;
+				}
+			}
+			FitTabBarWidth();
+			SetPage(CurrentPage);
+		}
+
+		/// <summary>Assigns PNG artwork to the category tabs by page index.</summary>
+		public void SetCategoryIcons(Texture[] icons)
+		{
+			tabIcons = icons;
+			if (icons == null || CategoryTabs == null) return;
+			GLTabButton[] tabs = CategoryTabs.Tabs;
+			for (int i = 0; i < tabs.Length && i < icons.Length; i++)
+			{
+				tabs[i].Texture = icons[i];
+				tabs[i].IconSize = 18f;
+			}
+			FitTabBarWidth();
+		}
+
 		public void SetPage(int pageIndex)
 		{
 			CurrentPage = Math.Max(0, Math.Min(PageCount - 1, pageIndex));
@@ -537,353 +1008,11 @@ namespace LibRender2.Primitives
 			{
 				PageScrolls[i].IsVisible = i == CurrentPage;
 			}
-			PreviousButton.Enabled = CurrentPage > 0;
-			NextButton.Enabled = CurrentPage < PageCount - 1;
-		}
-
-		public override void PerformLayout()
-		{
-			const float margin = 12f;
-			float x = (float)Location.X + margin;
-			float y = (float)Location.Y + margin;
-			float w = (float)Size.X - 2f * margin;
-
-			Title.Location = new Vector2(x, y);
-			Title.Size = new Vector2(Math.Max(120f, w - 330f), 26f);
-			LanguageDropdown.Location = new Vector2(x + w - 280f, y);
-			LanguageDropdown.Size = new Vector2(200f, RowH);
-			LanguageFlag.Location = new Vector2(x + w - 72f, y);
-			LanguageFlag.Size = new Vector2(64f, RowH);
-			y += 34f;
-
-			float pageH = Math.Max(200f, (float)Size.Y - (y - (float)Location.Y) - 38f - margin);
-			for (int i = 0; i < PageCount; i++)
+			if (CategoryTabs != null && CategoryTabs.SelectedTab != CurrentPage)
 			{
-				PageScrolls[i].Location = new Vector2(x, y);
-				PageScrolls[i].Size = new Vector2(w, pageH);
-			}
-
-			PreviousButton.Location = new Vector2(x, (float)Location.Y + (float)Size.Y - margin - 30f);
-			PreviousButton.Size = new Vector2(140f, 30f);
-			NextButton.Location = new Vector2(x + w - 140f, (float)Location.Y + (float)Size.Y - margin - 30f);
-			NextButton.Size = new Vector2(140f, 30f);
-
-			base.PerformLayout();
-		}
-
-		// ===== per-page layout (origin = page content location, width = content width) =====
-
-		private float LayoutPage(int page, float ox, float oy, float width)
-		{
-			switch (page)
-			{
-				case 0: return LayoutPage1(ox, oy, width);
-				case 1: return LayoutPage2(ox, oy, width);
-				case 2: return LayoutPage3(ox, oy, width);
-				default: return LayoutPage4(ox, oy, width);
+				CategoryTabs.SelectedTab = CurrentPage;
 			}
 		}
 
-		private static float ColWidth(float width)
-		{
-			return Math.Min((width - ColGap) / 2f, 420f);
-		}
-
-		private static float StartSection(GLPanel section, GLLabel title, float x, float y, float w)
-		{
-			section.Location = new Vector2(x, y);
-			section.Size = new Vector2(w, 10f);
-			if (title != null)
-			{
-				title.Location = new Vector2(x + 8f, y + 4f);
-				title.Size = new Vector2(w - 16f, 20f);
-				return y + SectionTitleH;
-			}
-			return y + 6f;
-		}
-
-		private float EndSection(GLPanel section, float y)
-		{
-			float h = y - (float)section.Location.Y + SectionPad;
-			section.Size = new Vector2(section.Size.X, h);
-			return y + SectionPad + 8f;
-		}
-
-		private static float LabelRow(float x, float y, float w, GLLabel label, GLControl control, float labelW = 170f, float controlW = -1f)
-		{
-			label.Location = new Vector2(x + 8f, y + 3f);
-			label.Size = new Vector2(labelW, 20f);
-			float cw = controlW > 0 ? controlW : w - labelW - 24f;
-			control.Location = new Vector2(x + 8f + labelW + 6f, y);
-			control.Size = new Vector2(Math.Max(60f, cw), RowH);
-			return y + RowH;
-		}
-
-		private static float CheckRow(float x, float y, GLCheckBox check)
-		{
-			check.AutoSize();
-			check.Location = new Vector2(x + 8f, y);
-			check.Size = new Vector2(Math.Max(check.Size.X, 40f), CheckH);
-			if (check.Size.Y <= 0) check.Size = new Vector2(check.Size.X, CheckH);
-			return y + CheckH + 2f;
-		}
-
-		private static float SliderRow(float x, float y, float w, GLLabel label, GLSlider slider, GLLabel valueLabel, float labelW = 170f)
-		{
-			label.Location = new Vector2(x + 8f, y + 3f);
-			label.Size = new Vector2(labelW, 20f);
-			float sx = x + 8f + labelW + 6f;
-			float sw = w - labelW - 24f - (valueLabel != null ? 66f : 0f);
-			slider.Location = new Vector2(sx, y + 2f);
-			slider.Size = new Vector2(Math.Max(80f, sw), 22f);
-			if (valueLabel != null)
-			{
-				valueLabel.Location = new Vector2(sx + Math.Max(80f, sw) + 8f, y + 3f);
-				valueLabel.Size = new Vector2(58f, 20f);
-			}
-			return y + RowH;
-		}
-
-		private float LayoutPage1(float ox, float oy, float width)
-		{
-			float colW = ColWidth(width);
-			float leftY = oy;
-			float rightY = oy;
-
-			// Display mode (left)
-			float y = StartSection(DisplayModeSection, DisplayModeTitle, ox, leftY, colW);
-			WindowRadio.Location = new Vector2(ox + 8f, y);
-			WindowRadio.Size = new Vector2(colW / 2f - 12f, RowH);
-			FullscreenRadio.Location = new Vector2(ox + colW / 2f + 4f, y);
-			FullscreenRadio.Size = new Vector2(colW / 2f - 12f, RowH);
-			y += RowH + 2f;
-			y = LabelRow(ox, y, colW, VSyncLabel, VSyncDropdown);
-			y = LabelRow(ox, y, colW, FPSLimitLabel, FPSLimitDropdown);
-			HUDScaleLabel.Location = new Vector2(ox + 8f, y + 3f);
-			HUDScaleLabel.Size = new Vector2(170f, 20f);
-			y += RowH;
-			HUDSmallLabel.Location = new Vector2(ox + 8f, y);
-			HUDSmallLabel.Size = new Vector2(60f, 18f);
-			HUDNormalLabel.Location = new Vector2(ox + (colW - 70f) / 2f, y);
-			HUDNormalLabel.Size = new Vector2(70f, 18f);
-			HUDLargeLabel.Location = new Vector2(ox + colW - 68f, y);
-			HUDLargeLabel.Size = new Vector2(60f, 18f);
-			y += 20f;
-			HUDSlider.Location = new Vector2(ox + 8f, y + 2f);
-			HUDSlider.Size = new Vector2(colW - 16f, 22f);
-			y += RowH;
-			y = LabelRow(ox, y, colW, FontLabel, FontDropdown);
-			leftY = EndSection(DisplayModeSection, y);
-
-			// Window (left)
-			y = StartSection(WindowSection, WindowTitle, ox, leftY, colW);
-			y = LabelRow(ox, y, colW, WindowWidthLabel, WindowWidthNumber, 170f, 110f);
-			y = LabelRow(ox, y, colW, WindowHeightLabel, WindowHeightNumber, 170f, 110f);
-			leftY = EndSection(WindowSection, y);
-
-			// Fullscreen (left)
-			y = StartSection(FullscreenSection, FullscreenTitle, ox, leftY, colW);
-			y = LabelRow(ox, y, colW, FullscreenWidthLabel, FullscreenWidthNumber, 170f, 110f);
-			y = LabelRow(ox, y, colW, FullscreenHeightLabel, FullscreenHeightNumber, 170f, 110f);
-			y = LabelRow(ox, y, colW, FullscreenBitsLabel, FullscreenBitsDropdown, 170f, 110f);
-			leftY = EndSection(FullscreenSection, y);
-
-			float rx = ox + colW + ColGap;
-			// Other (right)
-			y = StartSection(OtherSection, OtherTitle, rx, rightY, colW);
-			y = LabelRow(rx, y, colW, TimeTableLabel, TimeTableDropdown);
-			rightY = EndSection(OtherSection, y);
-
-			// RailDriver (right)
-			y = StartSection(RailDriverSection, RailDriverTitle, rx, rightY, colW);
-			y = LabelRow(rx, y, colW, RailDriverUnitsLabel, RailDriverUnitsDropdown);
-			y = LabelRow(rx, y, colW, RailDriverCalibrationLabel, RailDriverCalibrationButton, 190f, 120f);
-			rightY = EndSection(RailDriverSection, y);
-
-			// Controls (right)
-			y = StartSection(ControlsSection, ControlsTitle, rx, rightY, colW);
-			y = CheckRow(rx, y, JoysticksUsedCheck);
-			y = CheckRow(rx, y, EBAxisCheck);
-			y = SliderRow(rx, y, colW, JoystickThresholdLabel, JoystickThresholdSlider, null);
-			rightY = EndSection(ControlsSection, y);
-
-			// Verbosity (right)
-			y = StartSection(VerbositySection, VerbosityTitle, rx, rightY, colW);
-			y = CheckRow(rx, y, WarningMessagesCheck);
-			y = CheckRow(rx, y, ErrorMessagesCheck);
-			y = CheckRow(rx, y, AccessibilityCheck);
-			rightY = EndSection(VerbositySection, y);
-
-			// Kiosk (right)
-			y = StartSection(KioskSection, KioskTitle, rx, rightY, colW);
-			y = CheckRow(rx, y, EnableKioskCheck);
-			y = LabelRow(rx, y, colW, KioskTimeoutLabel, KioskTimeoutNumber, 170f, 110f);
-			rightY = EndSection(KioskSection, y);
-
-			// Sound (right)
-			y = StartSection(SoundSection, SoundTitle, rx, rightY, colW);
-			y = LabelRow(rx, y, colW, SoundNumberLabel, SoundNumberNumber, 170f, 110f);
-			rightY = EndSection(SoundSection, y);
-
-			return Math.Max(leftY, rightY) - oy + 8f;
-		}
-
-		private float LayoutPage2(float ox, float oy, float width)
-		{
-			float colW = ColWidth(width);
-			float leftY = oy;
-			float rightY = oy;
-
-			// Upscaler (left, no section title)
-			float y = StartSection(UpscalerSection, null, ox, leftY, colW);
-			y = LabelRow(ox, y, colW, UpscalerLabel, UpscalerDropdown);
-			y = LabelRow(ox, y, colW, UpscalerQualityLabel, UpscalerQualityDropdown);
-			y = SliderRow(ox, y, colW, UpscalerSharpnessLabel, UpscalerSharpnessSlider, UpscalerSharpnessValueLabel);
-			y = CheckRow(ox, y, UpscalerDenoiseCheck);
-			UpscalerInfoLabel.Location = new Vector2(ox + 8f, y + 2f);
-			UpscalerInfoLabel.Size = new Vector2(colW - 16f, 52f);
-			y += 58f;
-			leftY = EndSection(UpscalerSection, y);
-
-			// Distance (left)
-			y = StartSection(DistanceSection, DistanceTitle, ox, leftY, colW);
-			ViewingDistanceLabel.Location = new Vector2(ox + 8f, y + 3f);
-			ViewingDistanceLabel.Size = new Vector2(150f, 20f);
-			ViewingDistanceNumber.Location = new Vector2(ox + 164f, y);
-			ViewingDistanceNumber.Size = new Vector2(110f, RowH);
-			DistanceUnitLabel.Location = new Vector2(ox + 282f, y + 3f);
-			DistanceUnitLabel.Size = new Vector2(80f, 20f);
-			y += RowH;
-			y = LabelRow(ox, y, colW, NearClipSceneryLabel, NearClipSceneryNumber, 170f, 110f);
-			y = LabelRow(ox, y, colW, NearClipCabLabel, NearClipCabNumber, 170f, 110f);
-			y = LabelRow(ox, y, colW, NearClipBaseLabel, NearClipBaseNumber, 170f, 110f);
-			y = LabelRow(ox, y, colW, MotionBlurLabel, MotionBlurDropdown);
-			leftY = EndSection(DistanceSection, y);
-
-			// Interpolation (left)
-			y = StartSection(InterpolationSection, InterpolationTitle, ox, leftY, colW);
-			y = LabelRow(ox, y, colW, InterpolationLabel, InterpolationDropdown);
-			y = LabelRow(ox, y, colW, AnisotropicLabel, AnisotropicNumber, 170f, 110f);
-			y = LabelRow(ox, y, colW, AntiAliasingLabel, AntiAliasingNumber, 170f, 110f);
-			TransparencyLabel.Location = new Vector2(ox + 8f, y + 3f);
-			TransparencyLabel.Size = new Vector2(170f, 20f);
-			y += RowH;
-			TransparencyPerformanceLabel.Location = new Vector2(ox + 8f, y);
-			TransparencyPerformanceLabel.Size = new Vector2(120f, 18f);
-			TransparencyQualityLabel.Location = new Vector2(ox + colW - 128f, y);
-			TransparencyQualityLabel.Size = new Vector2(120f, 18f);
-			y += 20f;
-			TransparencySlider.Location = new Vector2(ox + 8f, y + 2f);
-			TransparencySlider.Size = new Vector2(colW - 16f, 22f);
-			y += RowH;
-			leftY = EndSection(InterpolationSection, y);
-
-			float rx = ox + colW + ColGap;
-			// Shadows (right)
-			y = StartSection(ShadowsSection, ShadowsTitle, rx, rightY, colW);
-			y = LabelRow(rx, y, colW, ShadowResolutionLabel, ShadowResolutionDropdown);
-			y = LabelRow(rx, y, colW, ShadowDistanceLabel, ShadowDistanceDropdown);
-			y = LabelRow(rx, y, colW, ShadowCascadesLabel, ShadowCascadesDropdown);
-			y = SliderRow(rx, y, colW, ShadowStrengthLabel, ShadowStrengthSlider, ShadowStrengthValueLabel);
-			y = LabelRow(rx, y, colW, ShadowBiasLabel, ShadowBiasNumber, 170f, 130f);
-			y = LabelRow(rx, y, colW, ShadowNormalBiasLabel, ShadowNormalBiasNumber, 170f, 130f);
-			y = CheckRow(rx, y, ShadowFilterCascadesCheck);
-			y = CheckRow(rx, y, ShadowAutoCascadeCheck);
-			y = CheckRow(rx, y, ShadowHighPrecisionCheck);
-			y = CheckRow(rx, y, ShadowSmoothCheck);
-			y = LabelRow(rx, y, colW, ShadowSoftnessLabel, ShadowFilterRadiusDropdown, 170f, 110f);
-			y = LabelRow(rx, y, colW, ShadowLightAngleLabel, ShadowLightAngleNumber, 170f, 110f);
-			y = CheckRow(rx, y, RealisticSkyCheck);
-			y = CheckRow(rx, y, SkyAmbientCheck);
-			y = LabelRow(rx, y, colW, ToneMapLabel, ToneMapDropdown);
-			y = LabelRow(rx, y, colW, ToneMapLookLabel, ToneMapLookDropdown);
-			rightY = EndSection(ShadowsSection, y);
-
-			// Advanced (right)
-			y = StartSection(AdvancedSection, AdvancedTitle, rx, rightY, colW);
-			y = CheckRow(rx, y, Panel2ExtendedCheck);
-			CursorLabel.Location = new Vector2(rx + 8f, y + 3f);
-			CursorLabel.Size = new Vector2(90f, 20f);
-			CursorDropdown.Location = new Vector2(rx + 104f, y);
-			CursorDropdown.Size = new Vector2(colW - 104f - 44f, RowH);
-			CursorPreview.Location = new Vector2(rx + colW - 40f, y);
-			CursorPreview.Size = new Vector2(32f, RowH);
-			y += RowH;
-			y = CheckRow(rx, y, HacksCheck);
-			y = CheckRow(rx, y, TransparencyFixCheck);
-			y = CheckRow(rx, y, UnloadTexturesCheck);
-			y = CheckRow(rx, y, LoadInAdvanceCheck);
-			y = LabelRow(rx, y, colW, TimeAccelerationLabel, TimeAccelerationNumber, 170f, 90f);
-			rightY = EndSection(AdvancedSection, y);
-
-			return Math.Max(leftY, rightY) - oy + 8f;
-		}
-
-		private float LayoutPage3(float ox, float oy, float width)
-		{
-			float y = StartSection(InputDeviceSection, InputDeviceTitle, ox, oy, width);
-			InputDeviceWarningLabel.Location = new Vector2(ox + 8f, y + 2f);
-			InputDeviceWarningLabel.Size = new Vector2(width - 16f, 36f);
-			y += 42f;
-			InputTable.Location = new Vector2(ox + 8f, y);
-			InputTable.Size = new Vector2(width - 16f, 150f);
-			y += 158f;
-			InputDeviceEnableCheck.AutoSize();
-			InputDeviceEnableCheck.Location = new Vector2(ox + 8f, y);
-			InputDeviceConfigButton.Location = new Vector2(ox + width - 158f, y - 2f);
-			InputDeviceConfigButton.Size = new Vector2(150f, 28f);
-			y += 34f;
-			float nextY = EndSection(InputDeviceSection, y);
-
-			y = StartSection(PackageOptionsSection, PackageOptionsTitle, ox, nextY, width);
-			y = DirectoryRow(ox, y, width, RouteDirectoryLabel, RouteDirectoryField, RouteDirectoryButton);
-			y = DirectoryRow(ox, y, width, TrainDirectoryLabel, TrainDirectoryField, TrainDirectoryButton);
-			y = DirectoryRow(ox, y, width, OtherDirectoryLabel, OtherDirectoryField, OtherDirectoryButton);
-			y = DirectoryRow(ox, y, width, MSTSDirectoryLabel, MSTSDirectoryField, MSTSDirectoryButton);
-			y = LabelRow(ox, y, width, CompressionLabel, CompressionDropdown, 190f, 200f);
-			nextY = EndSection(PackageOptionsSection, y);
-			return nextY - oy + 8f;
-		}
-
-		private static float DirectoryRow(float x, float y, float w, GLLabel label, GLTextField field, GLButton button)
-		{
-			label.Location = new Vector2(x + 8f, y + 3f);
-			label.Size = new Vector2(170f, 20f);
-			button.Location = new Vector2(x + w - 118f, y);
-			button.Size = new Vector2(110f, 28f);
-			field.Location = new Vector2(x + 184f, y);
-			field.Size = new Vector2(Math.Max(120f, w - 184f - 126f), RowH);
-			button.TruncateText = true;
-			return y + 30f;
-		}
-
-		private float LayoutPage4(float ox, float oy, float width)
-		{
-			float colW = ColWidth(width);
-			float leftY = oy;
-			float rightY = oy;
-
-			float y = StartSection(CameraSection, CameraTitle, ox, leftY, colW);
-			y = CheckRow(ox, y, CameraInteriorCheck);
-			y = CheckRow(ox, y, CameraExteriorCheck);
-			y = LabelRow(ox, y, colW, CameraTransitionSpeedLabel, CameraTransitionSpeedNumber, 190f, 110f);
-			leftY = EndSection(CameraSection, y);
-
-			y = StartSection(SimulationSection, SimulationTitle, ox, leftY, colW);
-			y = CheckRow(ox, y, TopplingCheck);
-			y = CheckRow(ox, y, CollisionsCheck);
-			y = CheckRow(ox, y, DerailmentsCheck);
-			y = CheckRow(ox, y, BlackBoxCheck);
-			y = CheckRow(ox, y, LoadingSwayCheck);
-			leftY = EndSection(SimulationSection, y);
-
-			float rx = ox + colW + ColGap;
-			y = StartSection(ObjectParserSection, ObjectParserTitle, rx, rightY, colW);
-			y = LabelRow(rx, y, colW, XParserLabel, XParserDropdown);
-			y = LabelRow(rx, y, colW, ObjParserLabel, ObjParserDropdown);
-			rightY = EndSection(ObjectParserSection, y);
-
-			return Math.Max(leftY, rightY) - oy + 8f;
-		}
 	}
 }

@@ -32,7 +32,6 @@ namespace OpenBve {
 		// form timer tick. Device icons are dropped (assignment text describes
 		// the method); the joystick visualisation is GLJoystickView.
 		private GLPageHost glControlsHost;
-		private OpenTK.GLControl glControlsControl => glControlsHost?.Control;
 		private NewRenderer glControlsRenderer => glControlsHost?.Renderer;
 		private GLPanelContainer glControlsRoot;
 		private GLControlsPanel glControlsPanel;
@@ -111,7 +110,7 @@ namespace OpenBve {
 		}
 
 		private void SetupGLControlsPage() {
-			glControlsHost = new GLPageHost(panelControls, "controls page",
+			glControlsHost = new GLPageHost("controls page",
 				"The OpenGL controls page could not be initialised, so controls cannot be customised.",
 				renderer => {
 					BuildGLControlsPage(renderer);
@@ -123,12 +122,12 @@ namespace OpenBve {
 
 		private void BuildGLControlsPage(BaseRenderer renderer) {
 
-			glControlsRoot = GLUI.PanelContainer(renderer, panelControls.Width, panelControls.Height, 0f);
+			glControlsRoot = GLUI.PanelContainer(renderer, GLContentWidth, GLContentHeight, 0f);
 			glControlsRoot.Location = new Vector2(0, 0);
-			glControlsRoot.Size = new Vector2(panelControls.Width, panelControls.Height);
+			glControlsRoot.Size = new Vector2(GLContentWidth, GLContentHeight);
 			glControlsRoot.CornerRadius = 0f;
 
-			glControlsPanel = GLUI.ControlsPanel(renderer, panelControls.Width, panelControls.Height);
+			glControlsPanel = GLUI.ControlsPanel(renderer, GLContentWidth, GLContentHeight);
 			GLControlsPanel panel = glControlsPanel;
 			panel.ControlsTable.SelectionChanged += (s, e) => OnGLControlSelectionChanged();
 			panel.CommandDropdown.SelectionChanged += (s, e) => OnGLCommandChanged();
@@ -206,7 +205,7 @@ namespace OpenBve {
 			glJoystickView.AxisThreshold = Interface.CurrentOptions.JoystickAxisThreshold;
 			glJoystickView.SectionEnabled = Interface.CurrentOptions.UseJoysticks;
 			RebuildGLControlsTable();
-			glControlsControl?.Invalidate();
+			glControlsHost?.Invalidate();
 		}
 
 		private void RebuildGLControlsTable() {
@@ -253,7 +252,7 @@ namespace OpenBve {
 				return;
 			}
 			glControlsPanel.ControlsTable.Rows[index] = BuildGLControlRow(index);
-			glControlsControl?.Invalidate();
+			glControlsHost?.Invalidate();
 		}
 
 		private void OnGLControlSelectionChanged() {
@@ -337,7 +336,7 @@ namespace OpenBve {
 			} finally {
 				glUpdatingControls = false;
 			}
-			glControlsControl?.Invalidate();
+			glControlsHost?.Invalidate();
 		}
 
 		private void UpdateGLJoystickHighlight(int i, bool joystickMethod) {
@@ -515,7 +514,7 @@ namespace OpenBve {
 				glJoystickGrab = true;
 				glControlsPanel.GrabButton.Text = GLControlsText("controls", fullAxis ? "selection_joystick_assignment_grab_fullaxis" : "selection_joystick_assignment_grab_normal");
 			}
-			glControlsControl?.Invalidate();
+			glControlsHost?.Invalidate();
 		}
 
 		private void CancelGLGrab(bool restoreText) {
@@ -527,7 +526,7 @@ namespace OpenBve {
 			if (restoreText && glControlsPanel != null) {
 				glControlsPanel.GrabButton.Text = GLControlsText("controls", glControlsPanel.JoystickRadio.Checked ? "selection_joystick_assignment_grab" : "selection_keyboard_assignment_grab");
 			}
-			glControlsControl?.Invalidate();
+			glControlsHost?.Invalidate();
 		}
 
 		private void PollGLKeyGrab() {
@@ -666,18 +665,24 @@ namespace OpenBve {
 			}
 		}
 
+		// Input-device plugins show their own (WinForms) config dialogs and
+		// take an IWin32Window owner; the launcher is no longer a Form, so a
+		// hidden shim form serves purely as the dialog owner.
+		private Form glConfigOwner;
+		private Form GLConfigOwner => glConfigOwner ?? (glConfigOwner = new Form { Visible = false });
+
 		private void ConfigureInputPlugin(string fileName) {
 			for (int p = 0; p < InputDevicePlugin.AvailablePluginInfos.Count; p++) {
 				if (string.Equals(InputDevicePlugin.AvailablePluginInfos[p].FileName, fileName, StringComparison.InvariantCultureIgnoreCase)) {
 					if (InputDevicePlugin.AvailablePluginInfos[p].Status == InputDevicePlugin.PluginInfo.PluginStatus.Enable) {
-						InputDevicePlugin.AvailablePlugins[p].Config(this);
+						InputDevicePlugin.AvailablePlugins[p].Config(GLConfigOwner);
 					} else if (InputDevicePlugin.AvailablePluginInfos[p].Status == InputDevicePlugin.PluginInfo.PluginStatus.Disable) {
 						InputDevicePlugin.CallPluginLoad(p, Program.CurrentHost);
 						UpdateGLInputDeviceRow(p);
 						if (glOptionsPanel != null && glOptionsPanel.InputTable.SelectedIndex == p) {
 							UpdateGLInputDeviceComponent(InputDevicePlugin.AvailablePluginInfos[p].Status);
 						}
-						InputDevicePlugin.AvailablePlugins[p].Config(this);
+						InputDevicePlugin.AvailablePlugins[p].Config(GLConfigOwner);
 					}
 				}
 			}

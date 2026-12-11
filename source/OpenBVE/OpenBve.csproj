@@ -286,9 +286,6 @@
     <Compile Include="UserInterface\formMain.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="UserInterface\formMain.Designer.cs">
-      <DependentUpon>formMain.cs</DependentUpon>
-    </Compile>
     <Compile Include="UserInterface\formMain.GLOptionsPage.cs">
       <DependentUpon>formMain.cs</DependentUpon>
     </Compile>
@@ -308,10 +305,6 @@
     <Compile Include="System\Input\JoystickManager\RailDriver\RailDriver32.cs" />
     <Compile Include="System\Input\JoystickManager\RailDriver\RailDriver64.cs" />
     <Compile Include="System\Program.cs" />
-    <EmbeddedResource Include="UserInterface\formMain.resx">
-      <SubType>Designer</SubType>
-      <DependentUpon>formMain.cs</DependentUpon>
-    </EmbeddedResource>
     <EmbeddedResource Include="..\..\assets\Controls\Default.controls" />
     <None Include="OpenTK.dll.config">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

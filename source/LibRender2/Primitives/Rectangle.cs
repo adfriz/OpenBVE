@@ -57,7 +57,18 @@ namespace LibRender2.Primitives
 
 		public void Update()
 		{
-			Matrix4D.CreateOrthographicOffCenter(0.0f, renderer.Screen.Width, renderer.Screen.Height, 0.0f, -1.0f, 1.0f, out Matrix4D ProjectionMatrix);
+			Update(new Vector2(renderer.Screen.Width, renderer.Screen.Height));
+		}
+
+		/// <summary>Rebuilds the shader projection for an explicit ortho size (hosts whose layout
+		/// coordinates do not start at the Screen origin/size still point shaders at Screen).</summary>
+		public void Update(Vector2 size)
+		{
+			if (Shader == null)
+			{
+				return;
+			}
+			Matrix4D.CreateOrthographicOffCenter(0.0f, (float)size.X, (float)size.Y, 0.0f, -1.0f, 1.0f, out Matrix4D ProjectionMatrix);
 			Shader.Activate();
 			Shader.SetCurrentProjectionMatrix(ProjectionMatrix);
 		}

@@ -2,6 +2,7 @@ using System;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
+using OpenBveApi.Textures;
 
 namespace LibRender2.Primitives
 {
@@ -12,6 +13,12 @@ namespace LibRender2.Primitives
 	public class GLTabButton : GLControl
 	{
 		public string Text = "";
+		/// <summary>Optional artwork drawn left of the label, tinted with the text colour.</summary>
+		public Texture Texture;
+		/// <summary>Size at which <see cref="Texture"/> is drawn.</summary>
+		public float IconSize = 16f;
+		/// <summary>Label/icon colour while selected; null uses <see cref="TextColor"/> in all states.</summary>
+		public Color128? SelectedTextColor;
 		public bool Selected = false;
 
 		private float? cornerRadius;
@@ -79,12 +86,19 @@ namespace LibRender2.Primitives
 					new Vector2(Size.X, 3f), UnderlineColor);
 			}
 
+			float iconW = Texture != null ? IconSize + 6f : 0f;
 			string label = TruncateText
-				? GLTextUtils.Truncate(Renderer.Fonts.NormalFont, Text, (float)System.Math.Max(0.0, Size.X - TextPadding * 2f))
+				? GLTextUtils.Truncate(Renderer.Fonts.NormalFont, Text, (float)System.Math.Max(0.0, Size.X - TextPadding * 2f - iconW))
 				: Text;
 			Vector2 textSize = Renderer.Fonts.NormalFont.MeasureString(label);
-			Vector2 textPos = new Vector2(Location.X + (Size.X - textSize.X) / 2.0, Location.Y + (Size.Y - textSize.Y) / 2.0);
-			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, label, textPos, TextAlignment.TopLeft, TextColor);
+			float startX = (float)(Location.X + (Size.X - iconW - textSize.X) / 2.0);
+			Color128 labelColor = Selected && SelectedTextColor.HasValue ? SelectedTextColor.Value : TextColor;
+			if (Texture != null)
+			{
+				Renderer.Rectangle.Draw(Texture, new Vector2(startX, Location.Y + (Size.Y - IconSize) / 2.0), new Vector2(IconSize, IconSize), labelColor);
+			}
+			Vector2 textPos = new Vector2(startX + iconW, Location.Y + (Size.Y - textSize.Y) / 2.0);
+			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, label, textPos, TextAlignment.TopLeft, labelColor);
 		}
 
 		public override void MouseMove(int x, int y)

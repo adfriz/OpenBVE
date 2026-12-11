@@ -190,19 +190,25 @@ namespace LibRender2.Primitives
 				VariantRow.Size = new Vector2(w, 24);
 				cy += 30;
 			}
-			float imageHeight = variantVisible ? 104 : 140;
 			DetailImage.IsVisible = detailTab != 3;
-			DetailImage.Location = new Vector2(x, cy);
-			DetailImage.Size = new Vector2(w, imageHeight);
-			FitImage(DetailImage, w, imageHeight, x, cy);
-			cy += imageHeight + 6;
-
 			Description.IsVisible = detailTab == 0;
 			if (detailTab == 0) {
-				float descHeight = Math.Max(0f, y + h - cy);
-				Description.Location = new Vector2(x, cy);
-				Description.Size = new Vector2(w, descHeight);
-				cy += descHeight + 6;
+				// Horizontal split: fitted preview image on the left,
+				// description text on the right (same as the train panel).
+				float availH = Math.Max(0f, y + h - cy);
+				float imageWidth = w * 0.45f;
+				DetailImage.Location = new Vector2(x, cy);
+				DetailImage.Size = new Vector2(imageWidth, availH);
+				FitImage(DetailImage, imageWidth, availH, x, cy);
+				Description.Location = new Vector2(x + imageWidth + 8f, cy);
+				Description.Size = new Vector2(Math.Max(0f, w - imageWidth - 8f), availH);
+				cy += availH + 6;
+			} else if (detailTab != 3) {
+				float imageHeight = variantVisible ? 104 : 140;
+				DetailImage.Location = new Vector2(x, cy);
+				DetailImage.Size = new Vector2(w, imageHeight);
+				FitImage(DetailImage, w, imageHeight, x, cy);
+				cy += imageHeight + 6;
 			}
 			ExportRow.IsVisible = detailTab == 1 || detailTab == 2;
 			if (ExportRow.IsVisible) {

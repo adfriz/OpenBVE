@@ -57,7 +57,7 @@ namespace LibRender2.Primitives
                         Color128 border = dimmed ? GLTheme.ControlBorder : GLTheme.Accent;
                         Renderer.Rectangle.DrawRounded(null, Location, new Vector2(Size.X, 1.0), 4f, border);
                         // Draw arrow indicator
-                        Color128 arrowColor = dimmed ? GLTheme.DimmedText : Color128.White;
+                        Color128 arrowColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
                         float arrowX = (float)(Location.X + Size.X - 18);
                         float arrowY = (float)(Location.Y + (Size.Y - 5) / 2);
                         if (Expanded)
@@ -79,7 +79,7 @@ namespace LibRender2.Primitives
 
                         if (SelectedIndex >= 0 && SelectedIndex < Items.Count)
                         {
-                                Color128 textColor = dimmed ? GLTheme.DimmedText : Color128.White;
+                                Color128 textColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
                                 Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Items[SelectedIndex], new Vector2(Location.X + 8, Location.Y + 2), TextAlignment.TopLeft, textColor);
                         }
 
@@ -159,9 +159,9 @@ namespace LibRender2.Primitives
                                 }
                                 else if (i == hoveredIndex)
                                 {
-                                        Renderer.Rectangle.Draw(null, itemLoc, new Vector2(Size.X, itemHeight), new Color128(0.2f, 0.25f, 0.35f, 1f));
+                                        Renderer.Rectangle.Draw(null, itemLoc, new Vector2(Size.X, itemHeight), GLTheme.ControlHover);
                                 }
-                                Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Items[i], new Vector2(itemLoc.X + 8, itemLoc.Y + 2), TextAlignment.TopLeft, Color128.White);
+                                Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Items[i], new Vector2(itemLoc.X + 8, itemLoc.Y + 2), TextAlignment.TopLeft, GLTheme.Text);
                         }
                 }
 

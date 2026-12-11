@@ -25,7 +25,6 @@ namespace OpenBve {
 		// state populated by Interface.LoadLogs(); exports use the GL save
 		// picker (ShowGLSaveFilePicker).
 		private GLPageHost glReviewHost;
-		private OpenTK.GLControl glReviewControl => glReviewHost?.Control;
 		private NewRenderer glReviewRenderer => glReviewHost?.Renderer;
 		private GLPanelContainer glReviewRoot;
 		private GLReviewPanel glReviewPanel;
@@ -36,7 +35,7 @@ namespace OpenBve {
 		}
 
 		private void SetupGLReviewPage() {
-			glReviewHost = new GLPageHost(panelReview, "review page",
+			glReviewHost = new GLPageHost("review page",
 				"The OpenGL review page could not be initialised, so the last game cannot be reviewed.",
 				renderer => {
 					BuildGLReviewPage(renderer);
@@ -47,12 +46,12 @@ namespace OpenBve {
 
 		private void BuildGLReviewPage(BaseRenderer renderer) {
 
-			glReviewRoot = GLUI.PanelContainer(renderer, panelReview.Width, panelReview.Height, 0f);
+			glReviewRoot = GLUI.PanelContainer(renderer, GLContentWidth, GLContentHeight, 0f);
 			glReviewRoot.Location = new Vector2(0, 0);
-			glReviewRoot.Size = new Vector2(panelReview.Width, panelReview.Height);
+			glReviewRoot.Size = new Vector2(GLContentWidth, GLContentHeight);
 			glReviewRoot.CornerRadius = 0f;
 
-			glReviewPanel = GLUI.ReviewPanel(renderer, panelReview.Width, panelReview.Height);
+			glReviewPanel = GLUI.ReviewPanel(renderer, GLContentWidth, GLContentHeight);
 			glReviewPanel.PenaltiesCheck.OnCheckedChanged += (s, e) => ShowGLScoreLog(glReviewPanel.PenaltiesCheck.Checked);
 			glReviewPanel.ScoreExportButton.OnClick += (s, e) => ExportGLScore();
 			glReviewPanel.BlackBoxExportButton.OnClick += (s, e) => ExportGLBlackBox();
@@ -138,7 +137,7 @@ namespace OpenBve {
 			panel.BlackBoxFormatLabel.Enabled = blackBoxEnabled;
 			panel.BlackBoxFormatDropdown.Enabled = blackBoxEnabled;
 			panel.BlackBoxExportButton.Enabled = blackBoxEnabled;
-			glReviewControl?.Invalidate();
+			glReviewHost?.Invalidate();
 		}
 
 		private static Color128 ToGLColor(Color color) {
@@ -169,7 +168,7 @@ namespace OpenBve {
 						Interface.GetScoreText(Game.ScoreLogs[i].TextToken));
 				}
 			}
-			glReviewControl?.Invalidate();
+			glReviewHost?.Invalidate();
 		}
 
 		private void ExportGLScore() {

@@ -345,7 +345,7 @@ namespace LibRender2.Primitives
                         Color128 swatchColor = dimmed ? GLTheme.ControlBorder : ToColor128(SelectedColor);
                         Renderer.Rectangle.DrawRounded(null, new Vector2(Location.X + 8, swatchY), new Vector2(22, 18), 3f, swatchColor);
                         // Draw arrow indicator
-                        Color128 arrowColor = dimmed ? GLTheme.DimmedText : Color128.White;
+                        Color128 arrowColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
                         float arrowX = (float)(Location.X + Size.X - 18);
                         float arrowY = (float)(Location.Y + (Size.Y - 5) / 2);
                         if (Expanded)
@@ -365,7 +365,7 @@ namespace LibRender2.Primitives
                                 Renderer.Rectangle.Draw(null, new Vector2(arrowX + 4, arrowY + 4), new Vector2(1, 1), arrowColor);
                         }
 
-                        Color128 textColor = dimmed ? GLTheme.DimmedText : Color128.White;
+                        Color128 textColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
                         Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, ToHex(SelectedColor), new Vector2(Location.X + 8 + 22 + 6, Location.Y + 2), TextAlignment.TopLeft, textColor);
 
                         if (!dimmed) DrawFocusRing();

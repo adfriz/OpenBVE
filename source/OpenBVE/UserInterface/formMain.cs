@@ -24,41 +24,104 @@ using Control = System.Windows.Forms.Control;
 using Path = OpenBveApi.Path;
 
 namespace OpenBve {
-	internal partial class formMain : Form
+	/// <summary>
+	/// Launcher logic holder hosted on a single OpenTK GameWindow (see
+	/// GLPageHost + RunLauncher). No longer a WinForms Form: page/dialog
+	/// content is 100% GLUI; remaining WinForms references are the
+	/// pre-GL failure fallbacks only.
+	/// </summary>
+	internal partial class formMain
 	{
 		private formMain()
 		{
-			InitializeComponent();
-			toolTip = new ToolTip(components);
-			Load += GlSidebarOnLoad;
-			Load += GlStartPageOnLoad;
-			Load += GlReviewPageOnLoad;
-			Load += GlControlsPageOnLoad;
-			Load += GlOptionsPageOnLoad;
-			Load += GlPackagesPageOnLoad;
 		}
 
-		public sealed override string Text
-		{
-			get => base.Text;
-			set => base.Text = value;
-		}
-		
 		internal static LaunchParameters ShowMainDialog(LaunchParameters initial)
 		{
-			using (formMain mainDialog = new formMain())
-			{
-				mainDialog.Result = initial;
-				mainDialog.ShowDialog();
-				LaunchParameters result = mainDialog.Result;
-				//Dispose of the worker thread when closing the form
-				//If it's still running, it attempts to update a non-existent form and crashes nastily
-				return result;
+			formMain mainDialog = new formMain();
+			mainDialog.Result = initial;
+			mainDialog.RunLauncher();
+			return mainDialog.Result;
+		}
+
+		/// <summary>Content-area width in layout units (window minus sidebar), for page root construction.</summary>
+		private static float GLContentWidth => (float)GLPageHost.ContentLayoutSize.X;
+
+		/// <summary>Content-area height in layout units, for page root construction.</summary>
+		private static float GLContentHeight => (float)GLPageHost.ContentLayoutSize.Y;
+
+		/// <summary>Creates the launcher window, runs the GL setups and the dirty-only ProcessEvents loop.</summary>
+		private void RunLauncher() {
+			int width = Interface.CurrentOptions.MainMenuWidth;
+			int height = Interface.CurrentOptions.MainMenuHeight;
+			bool maximized = width == -1 && height == -1;
+			if (!maximized && (width <= 0 || height <= 0)) {
+				width = 875;
+				height = 700;
 			}
+			var window = GLPageHost.CreateLauncherWindow(width, height);
+			try {
+				string file = Path.CombineFile(Program.FileSystem.GetDataFolder(), "icon.ico");
+				window.Icon = new Icon(file);
+			} catch {
+				// Ignored
+			}
+			if (maximized) {
+				window.WindowState = OpenTK.WindowState.Maximized;
+			} else {
+				System.Drawing.Rectangle bounds = OpenTK.DisplayDevice.Default.Bounds;
+				window.Location = new System.Drawing.Point(bounds.Left + (bounds.Width - width) / 2, bounds.Top + (bounds.Height - height) / 2);
+				if (width >= 0.95 * bounds.Width || height >= 0.95 * bounds.Height) {
+					window.WindowState = OpenTK.WindowState.Maximized;
+				}
+			}
+			window.Closing += OnLauncherClosing;
+			OnLauncherLoad();
+			GlSidebarOnLoad(this, EventArgs.Empty);
+			GlStartPageOnLoad(this, EventArgs.Empty);
+			GlReviewPageOnLoad(this, EventArgs.Empty);
+			GlControlsPageOnLoad(this, EventArgs.Empty);
+			GlOptionsPageOnLoad(this, EventArgs.Empty);
+			GlPackagesPageOnLoad(this, EventArgs.Empty);
+			GLPageHost.InitializeShared();
+			// OnLauncherLoad's SetGLNavPage ran before the hosts existed, so
+			// activate the initial page now that hosts + renderer are ready.
+			SetGLNavPage(glNavPage);
+			window.Visible = true;
+			DateTime lastTick = DateTime.MinValue;
+			while (!window.IsExiting && !GLPageHost.ExitRequested) {
+				window.ProcessEvents();
+				if (GLPageHost.ExitRequested) {
+					break;
+				}
+				GLPageHost.DrainUIQueue();
+				DateTime now = DateTime.UtcNow;
+				if ((now - lastTick).TotalMilliseconds >= 100.0) {
+					lastTick = now;
+					TickLauncher();
+				}
+				if (GLPageHost.NeedsRedraw) {
+					GLPageHost.NeedsRedraw = false;
+					GLPageHost.DrawFrame();
+				} else {
+					System.Threading.Thread.Sleep(5);
+				}
+			}
+			GLPageHost.Shutdown();
+		}
+
+		private void OnLauncherClosing(object sender, System.ComponentModel.CancelEventArgs e) {
+			// Always complete closing through the save flow + RequestExit;
+			// the native close is suppressed so saves/dialogs can finish.
+			e.Cancel = true;
+			if (workerThread.IsBusy) {
+				ShowGLMessageBox(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "error_busy_thread"}), Application.ProductName);
+				return;
+			}
+			buttonClose_Click(null, EventArgs.Empty);
 		}
 
 		// members
-		private readonly ToolTip toolTip;
 		private LaunchParameters Result;
 		private int[] EncodingCodepages;
 		private Image JoystickImage;
@@ -99,30 +162,10 @@ namespace OpenBve {
 		// form
 		// ====
 
-		// load
-		private void formMain_Load(object sender, EventArgs e)
+		// load (window sizing/icon handled by RunLauncher)
+		private void OnLauncherLoad()
 		{
-			MinimumSize = Size;
-			if (Interface.CurrentOptions.MainMenuWidth == -1 && Interface.CurrentOptions.MainMenuHeight == -1)
-			{
-				WindowState = FormWindowState.Maximized;
-			}
-			else if (Interface.CurrentOptions.MainMenuWidth > 0 && Interface.CurrentOptions.MainMenuHeight > 0)
-			{
-				Size = new Size(Interface.CurrentOptions.MainMenuWidth, Interface.CurrentOptions.MainMenuHeight);
-				CenterToScreen();
-			}
 			System.Globalization.CultureInfo Culture = System.Globalization.CultureInfo.InvariantCulture;
-			// form icon
-			try
-			{
-				string File = Path.CombineFile(Program.FileSystem.GetDataFolder(), "icon.ico");
-				Icon = new Icon(File);
-			}
-			catch
-			{
-				// Ignored
-			}
 			// options
 			Interface.LoadLogs();
 			{
@@ -197,37 +240,20 @@ namespace OpenBve {
 			//Load languages last to ensure that everything is populated
 			Translations.CurrentLanguageCode = Interface.CurrentOptions.LanguageCode;
 			LoadCompatibilitySignalSets();
-			try
-			{
-				SetFont(Controls, Interface.CurrentOptions.Font);
-			}
-			catch
-			{
-				// ignore
-			}
-			
-			SetGLNavPage(glNavPage); // apply the initial page (command-line tab) panel visibility
+
+			SetGLNavPage(glNavPage); // apply the initial page (command-line tab); builds are deferred to InitializeShared
 			//Load languages last to ensure that everything is populated
 			ApplyLanguage();
-		}
-
-
-		public static void SetFont(Control.ControlCollection controls, string fontName)
-		{
-			foreach (Control ctrl in controls)
-			{
-				// recursive
-				SetFont(ctrl.Controls, fontName);
-				ctrl.Font = new Font(fontName, ctrl.Font.Size);
-			}
 		}
 
 		/// <summary>This function is called to change the display language of the program</summary>
 		private void ApplyLanguage()
 		{
 			Translations.SetInGameLanguage(Translations.CurrentLanguageCode);
-			// Main form title bar
-			Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"program","title"});
+			// Launcher window title bar
+			if (GLPageHost.Window != null) {
+				GLPageHost.Window.Title = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"program","title"});
+			}
 			// Main-panel (sidebar) localisation is read live by SyncGLSidebar.
 			// Options-pane localisation now lives in the GLUI options page.
 			PopulateGLSettingsPage();
@@ -248,8 +274,8 @@ namespace OpenBve {
 				: Interface.CurrentOptions.GameMode;
 			Interface.CurrentOptions.RouteFolder = glStartReady && glRouteFolder != null ? glRouteFolder : Interface.CurrentOptions.RouteFolder;
 			Interface.CurrentOptions.TrainFolder = glStartReady && glTrainFolder != null ? glTrainFolder : Interface.CurrentOptions.TrainFolder;
-			Interface.CurrentOptions.MainMenuWidth = WindowState == FormWindowState.Maximized ? -1 : Size.Width;
-			Interface.CurrentOptions.MainMenuHeight = WindowState == FormWindowState.Maximized ? -1 : Size.Height;
+			Interface.CurrentOptions.MainMenuWidth = GLPageHost.Window != null && GLPageHost.Window.WindowState == OpenTK.WindowState.Maximized ? -1 : GLPageHost.Window != null ? GLPageHost.Window.ClientSize.Width : Interface.CurrentOptions.MainMenuWidth;
+			Interface.CurrentOptions.MainMenuHeight = GLPageHost.Window != null && GLPageHost.Window.WindowState == OpenTK.WindowState.Maximized ? -1 : GLPageHost.Window != null ? GLPageHost.Window.ClientSize.Height : Interface.CurrentOptions.MainMenuHeight;
 			// Ensure viewing distance exceeds the near clipping plane (values already in CurrentOptions).
 			{
 				double maxNearClip = Math.Max(Interface.CurrentOptions.NearClipScenery, Math.Max(Interface.CurrentOptions.NearClipCab, Interface.CurrentOptions.NearClipBase));
@@ -405,7 +431,10 @@ namespace OpenBve {
 			}
 
 			workerThread.Dispose();
-			// finish
+			glConfigOwner?.Dispose();
+			glConfigOwner = null;
+			// finish (saves complete the close via RequestExit; GL error
+			// dialogs defer exit until dismissed)
 #if !DEBUG
 			try
 			{
@@ -416,9 +445,15 @@ namespace OpenBve {
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(ex.Message, "Save options", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				ShowGLMessageBox(ex.Message, "Save options", GLDialogButtons.Ok, _ => SaveControlsAndExit());
+				return;
 			}
 #endif
+			SaveControlsAndExit();
+		}
+
+		private void SaveControlsAndExit()
+		{
 #if !DEBUG
 			try
 			{
@@ -428,42 +463,12 @@ namespace OpenBve {
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(ex.Message, "Save controls", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				ShowGLMessageBox(ex.Message, "Save controls", GLDialogButtons.Ok, _ => GLPageHost.RequestExit());
+				return;
 			}
 #endif
+			GLPageHost.RequestExit();
 		}
-
-		// resize
-		private void formMain_Resize(object sender, EventArgs e)
-		{
-
-		}
-
-		// shown
-		private void formMain_Shown(object sender, EventArgs e)
-		{
-			switch (glNavPage)
-			{
-				case 1: glReviewControl?.Focus(); break;
-				case 2: glControlsControl?.Focus(); break;
-				case 3: glOptionsControl?.Focus(); break;
-				case 4: glPackagesControl?.Focus(); break;
-				default: glStartControl?.Focus(); break;
-			}
-			formMain_Resize(null, null);
-			if (WindowState != FormWindowState.Maximized)
-			{
-				System.Windows.Forms.Screen s = System.Windows.Forms.Screen.FromControl(this);
-				if (Width >= 0.95 * s.WorkingArea.Width || Height >= 0.95 * s.WorkingArea.Height)
-				{
-					WindowState = FormWindowState.Maximized;
-				}
-			}
-			// command-line route/train preselection is handled by the GLUI start page
-			// (PopulateGLStartPage initial selection from Result).
-		}
-
-
 
 		// ========
 		// top page
@@ -484,36 +489,19 @@ namespace OpenBve {
 			}
 		}
 
-		private bool currentlyClosing = false;
+		private bool launcherCloseStarted;
 		private void buttonClose_Click(object sender, EventArgs e)
 		{
-			currentlyClosing = true;
-			if (sender != null)
-			{
-				//Don't cause an infinite loop
-				Close();
-			}
-			//HACK: Call Application.DoEvents() to force the message pump to process all pending messages when the form closes
-			//This fixes the main form failing to close on Linux
-			formMain_FormClosing();
-			Application.DoEvents();
-			if (Program.CurrentHost.MonoRuntime && sender != StartGame)
-			{
-				//On some systems, the process *still* seems to hang around
-				//https://github.com/leezer3/OpenBVE/issues/213
-				//Altered (again) https://github.com/cefsharp/CefSharp/issues/990#issuecomment-134962152
-				Process.GetCurrentProcess().Kill();
-			}
-		}
-
-		protected override void OnFormClosing(FormClosingEventArgs e)
-		{
-			if (currentlyClosing)
+			// Single OT window: closing completes via RequestExit after the
+			// saves in formMain_FormClosing (GL error dialogs defer exit
+			// until dismissed). No WinForms pump to drain and no Mono kill
+			// hack needed: the launcher loop exits cooperatively.
+			if (launcherCloseStarted)
 			{
 				return;
 			}
-			//Call the explicit closing method
-			buttonClose_Click(null, e);
+			launcherCloseStarted = true;
+			formMain_FormClosing();
 		}
 
 
@@ -523,7 +511,8 @@ namespace OpenBve {
 
 		// tick
 
-		private void timerEvents_Tick(object sender, EventArgs e)
+		/// <summary>Periodic launcher tick (formerly the WinForms timer): grab polls + device-state repaint gating.</summary>
+		private void TickLauncher()
 		{
 			// Battery: only enumerate devices when the controls page is shown
 			// or a grab is active (the polls below no-op otherwise), and only
@@ -538,7 +527,7 @@ namespace OpenBve {
 			PollGLJoystickGrab();
 			if (controlsPage && JoystickStateChanged())
 			{
-				glControlsControl.Invalidate();
+				glControlsHost.Invalidate();
 			}
 		}
 		

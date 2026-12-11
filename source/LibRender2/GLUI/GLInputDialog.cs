@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
@@ -101,7 +101,7 @@ namespace LibRender2.Primitives
 			double height = hasSecond ? 208.0 : 168.0;
 			if (Size.Y > height + 32.0 && height > Size.Y - 32.0) height = Size.Y - 32.0;
 			panelSize = new Vector2((float)width, (float)height);
-			panelLocation = new Vector2((float)((Size.X - width) / 2.0), (float)((Size.Y - height) / 2.0));
+			panelLocation = new Vector2((float)(Location.X + (Size.X - width) / 2.0), (float)(Location.Y + (Size.Y - height) / 2.0));
 
 			float fieldX = (float)(panelLocation.X + 16f);
 			float fieldWidth = (float)(width - 32.0);

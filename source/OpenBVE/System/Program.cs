@@ -114,9 +114,9 @@ namespace OpenBve {
 			{
 				if (ex is TypeInitializationException)
 				{
-					// WinForms library is broken or not available
-					// so try the GL menu instead (Debian Forky)
-					result.ExperimentalGLMenu = true;	
+					// WinForms library is broken or not available; the
+					// launcher is an OpenTK window now, so this no longer
+					// affects menu availability.
 				}
 			}
 			
@@ -269,42 +269,24 @@ namespace OpenBve {
 				Game.Reset(false);
 			}
 			
-			// --- show the main WinForms menu if necessary ---
+			if (CurrentHost.Platform == HostPlatform.MicrosoftWindows)
+			{
+				// Tell Windows that the launcher/game manage their own DPI.
+				// Must run before the first window is created this process.
+				SetProcessDPIAware();
+			}
+
+			// --- show the main (OpenTK-window GLUI) menu if necessary ---
 			if (result.RouteFile == null | result.TrainFolder == null) {
 				Joysticks.RefreshJoysticks();
-
-				if (CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4)
-				{
-					//WinForms are not supported on 64-bit Apple, so show the experimental GL menu
-					result.ExperimentalGLMenu = true;
-				}
-				else
-				{
-					if (!result.ExperimentalGLMenu)
-					{
-						result = formMain.ShowMainDialog(result);
-					}
-				}
+				result = formMain.ShowMainDialog(result);
 			} else {
 				result.Start = true;
 				//Apply translations
 				Translations.SetInGameLanguage(Translations.CurrentLanguageCode);
 			}
 
-			if (CurrentHost.Platform == HostPlatform.MicrosoftWindows)
-			{
-				// Tell Windows that the main game is managing it's own DPI
-				SetProcessDPIAware();
-			}
 
-			if (result.ExperimentalGLMenu)
-			{
-				result.Start = true;
-				result.RouteFile = null;
-				result.TrainFolder = null;
-				Translations.SetInGameLanguage(Translations.CurrentLanguageCode);
-			}
-			
 			// --- start the actual program ---
 			if (result.Start) {
 				if (Initialize()) {

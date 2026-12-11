@@ -201,14 +201,23 @@ namespace LibRender2.Primitives
 					if (i >= items.Count) break;
 					Item item = items[i];
 					CardRect(i, out Vector2 point, out Vector2 size);
-					Color128 cardColor = i == selected || i == hovered ? GLTheme.CardHover : GLTheme.CardBackground;
-					Renderer.Rectangle.DrawRounded(null, point, size, GLTheme.PanelRadius, cardColor);
-					Color128 border = i == selected ? GLTheme.Accent : GLTheme.ControlBorder;
-					float borderWidth = i == selected ? 2f : 1f;
-					Renderer.Rectangle.Draw(null, point, new Vector2(size.X, borderWidth), border);
-					Renderer.Rectangle.Draw(null, new Vector2(point.X, point.Y + size.Y - borderWidth), new Vector2(size.X, borderWidth), border);
-					Renderer.Rectangle.Draw(null, point, new Vector2(borderWidth, size.Y), border);
-					Renderer.Rectangle.Draw(null, new Vector2(point.X + size.X - borderWidth, point.Y), new Vector2(borderWidth, size.Y), border);
+					// Cards have no fill or outline at rest; the card surface
+					// appears only on hover (and for the selected item).
+					bool isSelected = i == selected;
+					bool isHovered = i == hovered;
+					if (isSelected || isHovered)
+					{
+						Renderer.Rectangle.DrawRounded(null, point, size, GLTheme.PanelRadius, GLTheme.CardHover);
+					}
+					if (isSelected)
+					{
+						Color128 border = GLTheme.Accent;
+						float borderWidth = 2f;
+						Renderer.Rectangle.Draw(null, point, new Vector2(size.X, borderWidth), border);
+						Renderer.Rectangle.Draw(null, new Vector2(point.X, point.Y + size.Y - borderWidth), new Vector2(size.X, borderWidth), border);
+						Renderer.Rectangle.Draw(null, point, new Vector2(borderWidth, size.Y), border);
+						Renderer.Rectangle.Draw(null, new Vector2(point.X + size.X - borderWidth, point.Y), new Vector2(borderWidth, size.Y), border);
+					}
 
 					float textX = (float)(point.X + 8f);
 					if (item.Icon != null)
@@ -217,7 +226,8 @@ namespace LibRender2.Primitives
 						if (thumbSize > 0f)
 						{
 							Vector2 thumbPoint = new Vector2(point.X + 6f, point.Y + (size.Y - thumbSize) * 0.5f);
-							Renderer.Rectangle.Draw(item.Icon, thumbPoint, new Vector2(thumbSize, thumbSize), GLTheme.Icon);
+							// Item icons are full-colour images; draw untinted.
+							Renderer.Rectangle.Draw(item.Icon, thumbPoint, new Vector2(thumbSize, thumbSize), Color128.White);
 							if (!string.IsNullOrEmpty(item.Badge))
 							{
 								Color128 badgeColor = item.BadgeColor ?? GLTheme.Accent;
