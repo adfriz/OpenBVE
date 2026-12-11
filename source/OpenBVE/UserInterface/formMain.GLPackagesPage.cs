@@ -272,20 +272,20 @@ namespace OpenBve {
 				glPackagesPanel.TypeDropdown.SelectedIndex = 0;
 			}
 			if (errorMessage.Length != 0) {
-				MessageBox.Show(Translations.GetInterfaceString(HostApplication.OpenBve, errorMessage));
+				ShowGLMessageBox(Translations.GetInterfaceString(HostApplication.OpenBve, errorMessage));
 			}
 		}
 
 		private void RefreshPackages() {
 			if (Database.SaveDatabase() == false) {
-				MessageBox.Show(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "database_save_error"}));
+				ShowGLMessageBox(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "database_save_error"}));
 			}
 			if (Database.LoadDatabase(Program.FileSystem.PackageDatabaseFolder, currentDatabaseFile, out string[] errorMessage)) {
 				PopulatePackageList(Database.currentDatabase.InstalledRoutes, glPackagesPanel.PackagesTable, true, false, false);
 				glPackagesPanel.TypeDropdown.SelectedIndex = 0;
 			}
 			if (errorMessage.Length != 0) {
-				MessageBox.Show(Translations.GetInterfaceString(HostApplication.OpenBve, errorMessage));
+				ShowGLMessageBox(Translations.GetInterfaceString(HostApplication.OpenBve, errorMessage));
 			}
 			currentPackage = null;
 		}
@@ -504,7 +504,7 @@ namespace OpenBve {
 				if (currentPackage != null) {
 					ShowPackageToInstall();
 				} else {
-					MessageBox.Show(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "install_invalid"}));
+					ShowGLMessageBox(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "install_invalid"}));
 				}
 			}
 		}
@@ -535,12 +535,11 @@ namespace OpenBve {
 
 		private void OnGLWebsiteClicked() {
 			if (currentOperation == PackageOperation.Creating) {
-				string website = glPackageWebsite;
-				if (ShowInputDialog(ref website) == DialogResult.OK) {
+				ShowGLInputDialog(GLPackagesText("packages", "list_website"), string.Empty, glPackageWebsite ?? string.Empty, website => {
 					glPackageWebsite = website;
 					currentPackage.Website = website;
 					glPackagesPanel.WebsiteButton.Text = website;
-				}
+				});
 			} else {
 				if (currentPackage != null && glPackageWebsite != null) {
 					string launchLink = null;
@@ -573,19 +572,19 @@ namespace OpenBve {
 			GLPackagesPanel panel = glPackagesPanel;
 			if (currentOperation == PackageOperation.Creating) {
 				if (panel.NameField.Text == GLPackagesText("packages", "selection_none")) {
-					MessageBox.Show(GLPackagesText("packages", "creation_name"));
+					ShowGLMessageBox(GLPackagesText("packages", "creation_name"));
 					return;
 				}
 				if (panel.AuthorField.Text == GLPackagesText("packages", "selection_none")) {
-					MessageBox.Show(GLPackagesText("packages", "creation_author"));
+					ShowGLMessageBox(GLPackagesText("packages", "creation_author"));
 					return;
 				}
 				if (panel.DescriptionBox.Text == GLPackagesText("packages", "selection_none")) {
-					MessageBox.Show(GLPackagesText("packages", "creation_description"));
+					ShowGLMessageBox(GLPackagesText("packages", "creation_description"));
 					return;
 				}
 				if (!Version.TryParse(panel.VersionField.Text, out Version parsedVersion)) {
-					MessageBox.Show(GLPackagesText("packages", "creation_version"));
+					ShowGLMessageBox(GLPackagesText("packages", "creation_version"));
 					return;
 				}
 				currentPackage.PackageVersion = parsedVersion;
@@ -733,7 +732,7 @@ namespace OpenBve {
 
 		private void Extract(Package packageToReplace = null) {
 			if (workerThread.IsBusy) {
-				MessageBox.Show(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "error_busy_thread"}), Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Asterisk);
+				ShowGLMessageBox(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "error_busy_thread"}), Application.ProductName);
 				return;
 			}
 			ProblemEncountered = false;
@@ -858,7 +857,7 @@ namespace OpenBve {
 			if (currentPackage != null && currentPackage.PackageType != PackageType.NotFound) {
 				UninstallPackage(currentPackage);
 			} else {
-				MessageBox.Show(GLPackagesText("packages", "selection_none"), GLPackagesText("packages", "title"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+				ShowGLMessageBox(GLPackagesText("packages", "selection_none"), GLPackagesText("packages", "title"));
 			}
 		}
 
@@ -923,12 +922,20 @@ namespace OpenBve {
 		}
 
 		private void OnGLUninstallFinishClicked() {
-			if (currentPackage != null) {
-				if (RemoveFromDatabase == false) {
-					if (MessageBox.Show(GLPackagesText("packages", "uninstall_database_remove"), GLPackagesText("packages", "title"), MessageBoxButtons.YesNo) == DialogResult.Yes) {
+			if (currentPackage != null && RemoveFromDatabase == false) {
+				ShowGLMessageBox(GLPackagesText("packages", "uninstall_database_remove"), GLPackagesText("packages", "title"), GLDialogButtons.YesNo, result => {
+					if (result == GLDialogResult.Yes) {
 						RemoveFromDatabase = true;
 					}
-				}
+					FinishGLUninstallCleanup();
+				});
+				return;
+			}
+			FinishGLUninstallCleanup();
+		}
+
+		private void FinishGLUninstallCleanup() {
+			if (currentPackage != null) {
 				if (RemoveFromDatabase) {
 					switch (currentPackage.PackageType) {
 						case PackageType.Other:
@@ -973,17 +980,38 @@ namespace OpenBve {
 
 		private void OnGLDependsClicked() {
 			if (dependantPackage == null) return;
-			if (ShowVersionDialog(ref dependantPackage.MinimumVersion, ref dependantPackage.MaximumVersion, dependantPackage.Version, GLPackagesText("packages", "creation_dependancies_add")) == DialogResult.OK) {
-				AddDependendsReccomends(dependantPackage, ref currentPackage.Dependancies, false);
+			Package dep = dependantPackage;
+			ShowGLVersionDialog(GLPackagesText("packages", "creation_dependancies_add"), dep.Version, (minText, maxText) => {
+				ParseGLVersionRange(minText, maxText, ref dep.MinimumVersion, ref dep.MaximumVersion);
+				AddDependendsReccomends(dep, ref currentPackage.Dependancies, false);
 				dependantPackage = null;
-			}
+			});
 		}
 
 		private void OnGLRecommendsClicked() {
 			if (dependantPackage == null) return;
-			if (ShowVersionDialog(ref dependantPackage.MinimumVersion, ref dependantPackage.MaximumVersion, dependantPackage.Version, GLPackagesText("packages", "creation_reccomends_add")) == DialogResult.OK) {
-				AddDependendsReccomends(dependantPackage, ref currentPackage.Reccomendations, true);
+			Package dep = dependantPackage;
+			ShowGLVersionDialog(GLPackagesText("packages", "creation_reccomends_add"), dep.Version, (minText, maxText) => {
+				ParseGLVersionRange(minText, maxText, ref dep.MinimumVersion, ref dep.MaximumVersion);
+				AddDependendsReccomends(dep, ref currentPackage.Reccomendations, true);
 				dependantPackage = null;
+			});
+		}
+
+		private void ParseGLVersionRange(string minText, string maxText, ref Version minimumVersion, ref Version maximumVersion) {
+			try {
+				if (string.IsNullOrEmpty(minText) || minText == @"0") {
+					minimumVersion = null;
+				} else {
+					minimumVersion = Version.Parse(minText);
+				}
+				if (string.IsNullOrEmpty(maxText) || maxText == @"0") {
+					maximumVersion = null;
+				} else {
+					maximumVersion = Version.Parse(maxText);
+				}
+			} catch {
+				ShowGLMessageBox(GLPackagesText("packages", "creation_version_invalid"));
 			}
 		}
 
@@ -1014,7 +1042,7 @@ namespace OpenBve {
 
 		private void OnGLCreatePackageClicked() {
 			if (workerThread.IsBusy) {
-				MessageBox.Show(GLPackagesText("packages", "error_busy_thread"), Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Asterisk);
+				ShowGLMessageBox(GLPackagesText("packages", "error_busy_thread"), Application.ProductName);
 				return;
 			}
 			string directory = Path.GetDirectoryName(currentPackage.FileName);
@@ -1034,14 +1062,14 @@ namespace OpenBve {
 			} catch (Exception ex) {
 				if (ex is DirectoryNotFoundException) {
 					if (ex.Message == string.Empty) {
-						MessageBox.Show(GLPackagesText("packages", "filename_empty"), Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+						ShowGLMessageBox(GLPackagesText("packages", "filename_empty"), Application.ProductName);
 					} else {
-						MessageBox.Show(GLPackagesText("packages", "directory_missing") + ex.Message, Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+						ShowGLMessageBox(GLPackagesText("packages", "directory_missing") + ex.Message, Application.ProductName);
 					}
 				} else if (ex is UnauthorizedAccessException) {
-					MessageBox.Show(GLPackagesText("packages", "directory_nowrite") + directory, Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+					ShowGLMessageBox(GLPackagesText("packages", "directory_nowrite") + directory, Application.ProductName);
 				} else {
-					MessageBox.Show(GLPackagesText("packages", "file_generic") + currentPackage.FileName, Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+					ShowGLMessageBox(GLPackagesText("packages", "file_generic") + currentPackage.FileName, Application.ProductName);
 				}
 				return;
 			}
@@ -1088,7 +1116,7 @@ namespace OpenBve {
 				return;
 			}
 			if (filesToPackage == null || filesToPackage.Count == 0) {
-				MessageBox.Show(GLPackagesText("packages", "creation_invalid_nofiles"));
+				ShowGLMessageBox(GLPackagesText("packages", "creation_invalid_nofiles"));
 				return;
 			}
 			currentPackage.FileName = panel.FileNameField.Text;
@@ -1099,13 +1127,13 @@ namespace OpenBve {
 				// Checked below
 			}
 			if (fi == null) {
-				MessageBox.Show(GLPackagesText("packages", "creation_invalid_filename"));
+				ShowGLMessageBox(GLPackagesText("packages", "creation_invalid_filename"));
 				return;
 			}
 			try {
 				File.Delete(currentPackage.FileName);
 			} catch {
-				MessageBox.Show(GLPackagesText("packages", "creation_invalid_filename"));
+				ShowGLMessageBox(GLPackagesText("packages", "creation_invalid_filename"));
 				return;
 			}
 			panel.SelectButton.Text = GLPackagesText("packages", "creation_proceed");
@@ -1143,7 +1171,7 @@ namespace OpenBve {
 			panel.FilesToPackageBox.Text = string.Empty;
 			if (panel.Q1YesRadio.Checked) {
 				if (Database.currentDatabase.InstalledRoutes.Count == 0 && Database.currentDatabase.InstalledTrains.Count == 0 && Database.currentDatabase.InstalledOther.Count == 0) {
-					MessageBox.Show(GLPackagesText("packages", "replace_noneavailable"));
+					ShowGLMessageBox(GLPackagesText("packages", "replace_noneavailable"));
 					glUpdatingPackages = true;
 					panel.Q1NoRadio.Checked = true;
 					glUpdatingPackages = false;
@@ -1364,114 +1392,5 @@ namespace OpenBve {
 			workerThread = new BackgroundWorker();
 			glPackagesControl?.Invalidate();
 		}
-
-		// ===== legacy WinForms input dialogs (kept verbatim) =====
-
-		private static DialogResult ShowInputDialog(ref string input) {
-			Size size = new Size(200, 70);
-			Form inputBox = new Form {
-				FormBorderStyle = FormBorderStyle.FixedDialog,
-				MaximizeBox = false,
-				MinimizeBox = false,
-				StartPosition = FormStartPosition.CenterScreen,
-				ClientSize = size,
-				Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "list_website"})
-			};
-			TextBox textBox = new TextBox {
-				Size = new Size(size.Width - 10, 23),
-				Location = new Point(5, 5),
-				Text = input
-			};
-			inputBox.Controls.Add(textBox);
-			System.Windows.Forms.Button okButton = new System.Windows.Forms.Button {
-				DialogResult = DialogResult.OK,
-				Name = "okButton",
-				Size = new Size(75, 26),
-				Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "button_ok"}),
-				Location = new Point(size.Width - 80 - 80, 39)
-			};
-			inputBox.Controls.Add(okButton);
-			System.Windows.Forms.Button cancelButton = new System.Windows.Forms.Button {
-				DialogResult = DialogResult.Cancel,
-				Name = "cancelButton",
-				Size = new Size(75, 26),
-				Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "button_cancel"}),
-				Location = new Point(size.Width - 80, 39)
-			};
-			inputBox.Controls.Add(cancelButton);
-			inputBox.AcceptButton = okButton;
-			inputBox.CancelButton = cancelButton;
-			DialogResult result = inputBox.ShowDialog();
-			input = textBox.Text;
-			return result;
-		}
-
-		private static DialogResult ShowVersionDialog(ref Version minimumVersion, ref Version maximumVersion, string currentVersion, string label) {
-			Size size = new Size(300, 80);
-			Form inputBox = new Form {
-				FormBorderStyle = FormBorderStyle.FixedDialog,
-				MaximizeBox = false,
-				MinimizeBox = false,
-				StartPosition = FormStartPosition.CenterScreen,
-				ClientSize = size,
-				Text = label
-			};
-			System.Windows.Forms.Label minLabel = new System.Windows.Forms.Label {
-				Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "list_minimum"}),
-				Location = new Point(5, 6)
-			};
-			inputBox.Controls.Add(minLabel);
-			TextBox textBox = new TextBox {
-				Size = new Size(size.Width - 110, 23),
-				Location = new Point(105, 5),
-				Text = currentVersion
-			};
-			inputBox.Controls.Add(textBox);
-			System.Windows.Forms.Label maxLabel = new System.Windows.Forms.Label {
-				Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "list_maximum"}),
-				Location = new Point(5, 26)
-			};
-			inputBox.Controls.Add(maxLabel);
-			TextBox textBox2 = new TextBox {
-				Size = new Size(size.Width - 110, 23),
-				Location = new Point(105, 25),
-				Text = currentVersion
-			};
-			inputBox.Controls.Add(textBox2);
-			System.Windows.Forms.Button okButton = new System.Windows.Forms.Button {
-				DialogResult = DialogResult.OK,
-				Name = "okButton",
-				Size = new Size(75, 23),
-				Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "button_ok"}),
-				Location = new Point(size.Width - 80 - 80, 49)
-			};
-			inputBox.Controls.Add(okButton);
-			System.Windows.Forms.Button cancelButton = new System.Windows.Forms.Button {
-				DialogResult = DialogResult.Cancel,
-				Name = "cancelButton",
-				Size = new Size(75, 23),
-				Text = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "button_cancel"}),
-				Location = new Point(size.Width - 80, 49)
-			};
-			inputBox.Controls.Add(cancelButton);
-			inputBox.AcceptButton = okButton;
-			inputBox.CancelButton = cancelButton;
-			DialogResult result = inputBox.ShowDialog();
-			try {
-				if (string.IsNullOrEmpty(textBox.Text) || textBox.Text == @"0") {
-					minimumVersion = null;
-				} else {
-					minimumVersion = Version.Parse(textBox.Text);
-				}
-				if (string.IsNullOrEmpty(textBox2.Text) || textBox2.Text == @"0") {
-					maximumVersion = null;
-				} else {
-					maximumVersion = Version.Parse(textBox2.Text);
-				}
-			} catch {
-				MessageBox.Show(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "creation_version_invalid"}));
-			}
-			return result;
-		}
-	}
+	}
 }

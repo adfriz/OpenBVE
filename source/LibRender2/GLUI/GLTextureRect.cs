@@ -1,3 +1,4 @@
+using System;
 using OpenBveApi.Math;
 using OpenBveApi.Colors;
 using OpenBveApi.Textures;
@@ -16,6 +17,24 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible || Texture == null) return;
 			Renderer.Rectangle.Draw(Texture, Location, Size, BackgroundColor);
+		}
+
+		public override void MouseDown(int x, int y)
+		{
+			base.MouseDown(x, y);
+			if (IsVisible && Enabled && HitTest(x, y)) {
+				IsPressed = true;
+			}
+		}
+
+		public override void MouseUp(int x, int y)
+		{
+			bool inside = IsPressed && HitTest(x, y);
+			IsPressed = false;
+			base.MouseUp(x, y);
+			if (inside) {
+				OnClick?.Invoke(this, EventArgs.Empty);
+			}
 		}
 	}
 }

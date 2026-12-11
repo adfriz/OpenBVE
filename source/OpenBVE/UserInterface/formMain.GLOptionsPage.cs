@@ -12,7 +12,6 @@ using LibRender2.Primitives;
 using LibRender2.Text;
 using LibRender2.Textures;
 using OpenBve.Graphics;
-using OpenBve.UserInterface;
 using OpenBveApi;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
@@ -121,11 +120,7 @@ namespace OpenBve {
 					case 1: Interface.CurrentOptions.RailDriverMPH = false; break;
 				}
 			};
-			panel.RailDriverCalibrationButton.OnClick += (s, e) => {
-				using (FormRaildriverCalibration f = new FormRaildriverCalibration()) {
-					f.ShowDialog();
-				}
-			};
+			panel.RailDriverCalibrationButton.OnClick += (s, e) => ShowGLRaildriverCalibration();
 			panel.JoysticksUsedCheck.OnCheckedChanged += (s, e) => {
 				if (glUpdatingOptions) return;
 				Interface.CurrentOptions.UseJoysticks = panel.JoysticksUsedCheck.Checked;
@@ -316,7 +311,7 @@ namespace OpenBve {
 				Interface.CurrentOptions.Font = fontName;
 				Program.Renderer.Fonts = new Fonts(Program.CurrentHost, Program.Renderer, fontName);
 			} catch {
-				MessageBox.Show($"Failed to set font {fontName}", Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"program", "title"}), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+				ShowGLMessageBox($"Failed to set font {fontName}", Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"program", "title"}));
 				Interface.CurrentOptions.Font = oldFont;
 				Program.Renderer.Fonts = new Fonts(Program.CurrentHost, Program.Renderer, oldFont);
 				glUpdatingOptions = true;

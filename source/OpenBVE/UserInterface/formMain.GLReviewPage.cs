@@ -182,7 +182,7 @@ namespace OpenBve {
 				try {
 					Interface.ExportScore(saveDialog.FileName);
 				} catch (Exception ex) {
-					MessageBox.Show(ex.Message, Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+					ShowGLMessageBox(ex.Message, Application.ProductName);
 				}
 			}
 		}
@@ -198,7 +198,7 @@ namespace OpenBve {
 				try {
 					Interface.ExportBlackBox(saveDialog.FileName, (Interface.BlackBoxFormat)glReviewPanel.BlackBoxFormatDropdown.SelectedIndex);
 				} catch (Exception ex) {
-					MessageBox.Show(ex.Message, Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+					ShowGLMessageBox(ex.Message, Application.ProductName);
 				}
 			}
 		}

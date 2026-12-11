@@ -87,6 +87,59 @@ namespace OpenBve {
 		private readonly Dictionary<Image, Texture> textureCache = new Dictionary<Image, Texture>();
 		private readonly List<Bitmap> textureBitmaps = new List<Bitmap>();
 
+		// Modal overlays (message/input/about/image-viewer dialogs) drawn and
+		// hit-tested above the page root; the page receives no input while any
+		// overlay is active. Focus is saved/restored around the stack.
+		private readonly List<GLControl> overlayStack = new List<GLControl>();
+		private readonly List<GLControl> overlayFocusStack = new List<GLControl>();
+		private Vector2 lastLayoutSize;
+
+		internal bool HasOverlay => overlayStack.Count > 0;
+
+		internal GLControl TopOverlay => overlayStack.Count > 0 ? overlayStack[overlayStack.Count - 1] : null;
+
+		internal void ShowOverlay(GLControl overlay) {
+			if (overlay == null || Renderer == null) {
+				return;
+			}
+			overlayFocusStack.Add(GLControl.FocusedControl);
+			GLControl.FocusedControl = null;
+			overlayStack.Add(overlay);
+			Vector2 size = lastLayoutSize;
+			if (size.X <= 0f || size.Y <= 0f) {
+				int cw = Control != null ? Math.Max(1, Control.ClientSize.Width) : 1;
+				int ch = Control != null ? Math.Max(1, Control.ClientSize.Height) : 1;
+				size = new Vector2((int)(cw * (float)Renderer.ScaleFactor.X), (int)(ch * (float)Renderer.ScaleFactor.Y));
+			}
+			overlay.Location = new Vector2(0f, 0f);
+			overlay.Size = size;
+			overlay.PerformLayout();
+			Invalidate();
+		}
+
+		internal void HideOverlay(GLControl overlay) {
+			int index = overlayStack.IndexOf(overlay);
+			if (index < 0) {
+				return;
+			}
+			overlayStack.RemoveAt(index);
+			if (overlayFocusStack.Count > index) {
+				GLControl previousFocus = overlayFocusStack[index];
+				overlayFocusStack.RemoveAt(index);
+				if (overlayStack.Count == 0) {
+					GLControl.FocusedControl = previousFocus;
+				}
+			}
+			overlay.IsVisible = false;
+			Invalidate();
+		}
+
+		internal void HideTopOverlay() {
+			if (TopOverlay != null) {
+				HideOverlay(TopOverlay);
+			}
+		}
+
 		/// <summary>Creates (or returns the cached) GL texture for an image on this host's renderer.</summary>
 		internal Texture GetTexture(Image image) {
 			if (image == null) {
@@ -141,26 +194,33 @@ namespace OpenBve {
 						Control.Focus();
 						int mx = ScaleX(e.X);
 						int my = ScaleY(e.Y);
-						mouseDownHook?.Invoke(mx, my);
-						Root?.MouseDown(mx, my);
+						if (HasOverlay) {
+							TopOverlay.MouseDown(mx, my);
+						} else {
+							mouseDownHook?.Invoke(mx, my);
+							Root?.MouseDown(mx, my);
+						}
 						Control.Invalidate();
 					}
 				};
 				Control.MouseMove += (s, e) => {
 					if (Ready) {
-						Root?.MouseMove(ScaleX(e.X), ScaleY(e.Y));
+						GLControl target = HasOverlay ? TopOverlay : Root;
+						target?.MouseMove(ScaleX(e.X), ScaleY(e.Y));
 						Control.Invalidate();
 					}
 				};
 				Control.MouseUp += (s, e) => {
 					if (e.Button == MouseButtons.Left && Ready) {
-						Root?.MouseUp(ScaleX(e.X), ScaleY(e.Y));
+						GLControl target = HasOverlay ? TopOverlay : Root;
+						target?.MouseUp(ScaleX(e.X), ScaleY(e.Y));
 						Control.Invalidate();
 					}
 				};
 				Control.MouseWheel += (s, e) => {
 					if (Ready) {
-						Root?.MouseWheel(e.Delta / 120);
+						GLControl target = HasOverlay ? TopOverlay : Root;
+						target?.MouseWheel(e.Delta / 120);
 						Control.Invalidate();
 					}
 				};
@@ -169,7 +229,7 @@ namespace OpenBve {
 					Control.PreviewKeyDown += (s, e) => {
 						if (!Ready) return;
 						if (e.KeyCode == Keys.Tab) {
-							GLContainer container = Root as GLContainer;
+							GLContainer container = (HasOverlay ? TopOverlay : Root) as GLContainer;
 							if (e.Shift) container?.MoveFocusPrevious();
 							else container?.MoveFocusNext();
 							e.IsInputKey = true;
@@ -180,7 +240,17 @@ namespace OpenBve {
 						if (!Ready || e.KeyCode == Keys.Tab) return;
 						OpenTK.Input.Key? key = formMain.WinFormsKeyToOpenTK(e.KeyCode);
 						if (key != null) {
-							GLControl.FocusedControl?.KeyDown(key.Value);
+							if (HasOverlay) {
+								// Overlay first (Enter/Escape semantics), then the focused
+								// control inside it (text entry); skip the latter if the
+								// overlay dismissed itself during handling.
+								TopOverlay.KeyDown(key.Value);
+								if (HasOverlay) {
+									GLControl.FocusedControl?.KeyDown(key.Value);
+								}
+							} else {
+								GLControl.FocusedControl?.KeyDown(key.Value);
+							}
 							Control.Invalidate();
 						}
 					};
@@ -239,6 +309,7 @@ namespace OpenBve {
 					: new Vector2((int)(pw * (float)Renderer.ScaleFactor.X), (int)(ph * (float)Renderer.ScaleFactor.Y));
 				int layoutWidth = (int)layoutSize.X;
 				int layoutHeight = (int)layoutSize.Y;
+				lastLayoutSize = layoutSize;
 				if (Renderer.Screen.Width != layoutWidth || Renderer.Screen.Height != layoutHeight) {
 					Renderer.Screen.Width = layoutWidth;
 					Renderer.Screen.Height = layoutHeight;
@@ -260,6 +331,12 @@ namespace OpenBve {
 					root.Size = layoutSize;
 					beforeDraw?.Invoke();
 					root.Draw();
+				}
+				if (overlayStack.Count > 0) {
+					GLControl top = TopOverlay;
+					top.Location = new Vector2(0f, 0f);
+					top.Size = layoutSize;
+					top.Draw();
 				}
 
 				Renderer.PopMatrix(MatrixMode.Modelview);

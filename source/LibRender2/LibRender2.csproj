@@ -164,6 +164,10 @@
     <Compile Include="GLUI\GLLinkButton.cs" />
     <Compile Include="GLUI\GLDropdown.cs" />
     <Compile Include="GLUI\GLDialog.cs" />
+    <Compile Include="GLUI\GLInputDialog.cs" />
+    <Compile Include="GLUI\GLTextViewPanel.cs" />
+    <Compile Include="GLUI\GLAboutPanel.cs" />
+    <Compile Include="GLUI\GLImageViewerPanel.cs" />
     <Compile Include="GLUI\GLCheckBox.cs" />
     <Compile Include="GLUI\GLSplitContainer.cs" />
     <Compile Include="GLUI\GLMultilineTextbox.cs" />

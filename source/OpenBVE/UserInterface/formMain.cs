@@ -8,9 +8,9 @@ using System.Net;
 using System.Windows.Forms;
 using System.Xml;
 using LibRender2.MotionBlurs;
+using LibRender2.Primitives;
 using LibRender2.Text;
 using OpenBve.Input;
-using OpenBve.UserInterface;
 using OpenBveApi;
 using OpenBveApi.Graphics;
 using OpenBveApi.Hosts;
@@ -480,7 +480,7 @@ namespace OpenBve {
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(ex.Message, Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				ShowGLMessageBox(ex.Message, Application.ProductName);
 			}
 		}
 
@@ -525,10 +525,18 @@ namespace OpenBve {
 
 		private void timerEvents_Tick(object sender, EventArgs e)
 		{
-			Program.Joysticks.RefreshJoysticks();
+			// Battery: only enumerate devices when the controls page is shown
+			// or a grab is active (the polls below no-op otherwise), and only
+			// repaint the controls page when a device state actually changed.
+			// All other pages are purely paint-on-demand (Invalidate driven).
+			bool controlsPage = glControlsReady && glNavPage == 2;
+			if (controlsPage || glKeyGrab || glJoystickGrab)
+			{
+				Program.Joysticks.RefreshJoysticks();
+			}
 			PollGLKeyGrab();
 			PollGLJoystickGrab();
-			if (glControlsReady && glNavPage == 2)
+			if (controlsPage && JoystickStateChanged())
 			{
 				glControlsControl.Invalidate();
 			}
@@ -617,7 +625,7 @@ namespace OpenBve {
 			catch (WebException)
 			{
 				//The internet connection is broken.....
-				MessageBox.Show(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates_invalid"}), Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates"}), MessageBoxButtons.OK, MessageBoxIcon.Error);
+				ShowGLMessageBox(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates_invalid"}), Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates"}));
 				return;
 			}
 			finally
@@ -634,10 +642,12 @@ namespace OpenBve {
 			{
 				string question = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates_daily"});
 				question = question.Replace("[date]", date);
-				if (DialogResult.OK == MessageBox.Show(this, question, Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates"}), MessageBoxButtons.OKCancel, MessageBoxIcon.Question))
-				{
-					Process.Start(url);
-				}
+				string updatesUrl = url;
+				ShowGLMessageBox(question, Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates"}), GLDialogButtons.OkCancel, result => {
+					if (result == GLDialogResult.Ok) {
+						Process.Start(updatesUrl);
+					}
+				});
 			}
 			else
 			{
@@ -647,14 +657,16 @@ namespace OpenBve {
 					string question = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates_new"});
 					question = question.Replace("[version]", newVersion.ToString());
 					question = question.Replace("[date]", date);
-					if (DialogResult.OK == MessageBox.Show(this, question, Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates"}), MessageBoxButtons.OKCancel, MessageBoxIcon.Question))
-					{
-						Process.Start(url);
-					}
+					string updatesUrl = url;
+					ShowGLMessageBox(question, Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates"}), GLDialogButtons.OkCancel, result => {
+						if (result == GLDialogResult.Ok) {
+							Process.Start(updatesUrl);
+						}
+					});
 				}
 				else
 				{
-					MessageBox.Show(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates_old"}));
+					ShowGLMessageBox(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates_old"}), Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"panel","updates"}));
 				}
 			}
 			
@@ -662,9 +674,7 @@ namespace OpenBve {
 
 		private void aboutLabel_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
 		{
-			using (FormAbout f = new FormAbout()) {
-				f.ShowDialog();
-			}
+			ShowGLAbout();
 		}
 
 		private void linkLabelCheckUpdates_Click(object sender, EventArgs e)
@@ -679,8 +689,7 @@ namespace OpenBve {
 
 		private void linkLabelReportBug_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
 		{
-			var bugReportForm = new formBugReport();
-			bugReportForm.ShowDialog();
+			ShowGLBugReport();
 		}
 
 

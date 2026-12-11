@@ -1,6 +1,10 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using LibRender2.Text;
 using OpenBveApi.Colors;
+using OpenBveApi.Graphics;
+using OpenBveApi.Math;
 
 namespace LibRender2.Primitives
 {
@@ -64,6 +68,59 @@ namespace LibRender2.Primitives
 				if (MeasureWidth(font, candidate) <= maxWidth) return candidate;
 			}
 			return ellipsis;
+		}
+
+		/// <summary>Word-wraps text to a pixel width, preserving explicit line breaks; over-long words are hard-broken.</summary>
+		public static string Wrap(OpenGlFont font, string text, float maxWidth) {
+			if (font == null || string.IsNullOrEmpty(text) || maxWidth <= 0f) {
+				return text ?? string.Empty;
+			}
+			List<string> result = new List<string>();
+			string[] paragraphs = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+			for (int p = 0; p < paragraphs.Length; p++) {
+				string paragraph = paragraphs[p];
+				if (paragraph.Length == 0) {
+					result.Add(string.Empty);
+					continue;
+				}
+				string[] words = paragraph.Split(' ');
+				string line = string.Empty;
+				for (int w = 0; w < words.Length; w++) {
+					string word = words[w];
+					while (MeasureWidth(font, word) > maxWidth && word.Length > 1) {
+						int take = word.Length;
+						while (take > 1 && MeasureWidth(font, word.Substring(0, take)) > maxWidth) {
+							take--;
+						}
+						if (line.Length > 0) {
+							result.Add(line);
+							line = string.Empty;
+						}
+						result.Add(word.Substring(0, take));
+						word = word.Substring(take);
+					}
+					string candidate = line.Length == 0 ? word : line + " " + word;
+					if (line.Length == 0 || MeasureWidth(font, candidate) <= maxWidth) {
+						line = candidate;
+					} else {
+						result.Add(line);
+						line = word;
+					}
+				}
+				result.Add(line);
+			}
+			return string.Join("\n", result.ToArray());
+		}
+
+		/// <summary>Draws text line by line (OpenGlString.Draw itself does not break on newlines).</summary>
+		public static void DrawMultiline(OpenGlString glString, OpenGlFont font, string text, Vector2 location, float lineHeight, Color128 color) {
+			if (glString == null || font == null || string.IsNullOrEmpty(text)) {
+				return;
+			}
+			string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+			for (int i = 0; i < lines.Length; i++) {
+				glString.Draw(font, lines[i], new Vector2(location.X, location.Y + i * lineHeight), TextAlignment.TopLeft, color);
+			}
 		}
 
 		/// <summary>Parses #RGB, #RRGGBB and #AARRGGBB colours.</summary>

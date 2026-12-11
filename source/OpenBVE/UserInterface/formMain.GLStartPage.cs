@@ -143,11 +143,11 @@ namespace OpenBve {
 		}
 
 		/// <summary>Shows the enlarged image viewer for a detail image click.</summary>
-		private static void WireGLImageClick(GLTextureRect image, Func<Bitmap> getBitmap) {
+		private void WireGLImageClick(GLTextureRect image, Func<Bitmap> getBitmap) {
 			image.OnClick += (s, e) => {
 				Bitmap bmp = getBitmap();
 				if (bmp != null) {
-					FormImage.ShowImageDialog(bmp);
+					ShowGLImageDialog(bmp);
 				}
 			};
 		}
@@ -1008,10 +1008,10 @@ namespace OpenBve {
 					}
 				}
 				using (image) {
-					FormImage.ShowImageDialog(image, isMap, glRouteFile);
+					ShowGLImageExportDialog(image, isMap, glRouteFile);
 				}
 			} catch {
-				FormImage.ShowImageDialog(isMap ? glRouteMapBitmap : glRouteGradientBitmap, isMap, glRouteFile);
+				ShowGLImageExportDialog(isMap ? glRouteMapBitmap : glRouteGradientBitmap, isMap, glRouteFile);
 			}
 		}
 

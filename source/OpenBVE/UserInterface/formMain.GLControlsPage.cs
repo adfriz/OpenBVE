@@ -10,7 +10,6 @@ using LibRender2.Primitives;
 using LibRender2.Textures;
 using OpenBve.Graphics;
 using OpenBve.Input;
-using OpenBve.UserInterface;
 using OpenBveApi;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
@@ -42,6 +41,68 @@ namespace OpenBve {
 		private bool glUpdatingControls;
 		private bool glKeyGrab;
 		private bool glJoystickGrab;
+
+		// Last polled joystick state, compared by the form timer so the
+		// controls page only repaints when a device actually moved (the
+		// timer otherwise invalidated at 10fps forever, even idle).
+		private readonly Dictionary<Guid, double[]> glJoystickAxisSnapshot = new Dictionary<Guid, double[]>();
+		private readonly Dictionary<Guid, bool[]> glJoystickButtonSnapshot = new Dictionary<Guid, bool[]>();
+		private readonly Dictionary<Guid, int[]> glJoystickHatSnapshot = new Dictionary<Guid, int[]>();
+		private int glJoystickSnapshotCount = -1;
+
+		private bool JoystickStateChanged() {
+			int count = Program.Joysticks.AttachedJoysticks.Count;
+			bool changed = count != glJoystickSnapshotCount;
+			glJoystickSnapshotCount = count;
+			for (int k = 0; k < count; k++) {
+				Guid guid = Program.Joysticks.AttachedJoysticks.ElementAt(k).Key;
+				AbstractJoystick joystick = Program.Joysticks.AttachedJoysticks[guid];
+				joystick.Poll();
+				int axes = joystick.AxisCount();
+				double[] axisSnapshot;
+				if (!glJoystickAxisSnapshot.TryGetValue(guid, out axisSnapshot) || axisSnapshot.Length != axes) {
+					changed = true;
+					axisSnapshot = new double[axes];
+					glJoystickAxisSnapshot[guid] = axisSnapshot;
+				}
+				for (int i = 0; i < axes; i++) {
+					double value = joystick.GetAxis(i);
+					if (Math.Abs(value - axisSnapshot[i]) > 0.004) {
+						changed = true;
+					}
+					axisSnapshot[i] = value;
+				}
+				int buttons = joystick.ButtonCount();
+				bool[] buttonSnapshot;
+				if (!glJoystickButtonSnapshot.TryGetValue(guid, out buttonSnapshot) || buttonSnapshot.Length != buttons) {
+					changed = true;
+					buttonSnapshot = new bool[buttons];
+					glJoystickButtonSnapshot[guid] = buttonSnapshot;
+				}
+				for (int i = 0; i < buttons; i++) {
+					bool pressed = joystick.GetButton(i) == OpenTK.Input.ButtonState.Pressed;
+					if (pressed != buttonSnapshot[i]) {
+						changed = true;
+					}
+					buttonSnapshot[i] = pressed;
+				}
+				int hats = joystick.HatCount();
+				int[] hatSnapshot;
+				if (!glJoystickHatSnapshot.TryGetValue(guid, out hatSnapshot) || hatSnapshot.Length != hats) {
+					changed = true;
+					hatSnapshot = new int[hats];
+					glJoystickHatSnapshot[guid] = hatSnapshot;
+				}
+				for (int i = 0; i < hats; i++) {
+					int position = (int)joystick.GetHat(i).Position;
+					if (position != hatSnapshot[i]) {
+						changed = true;
+					}
+					hatSnapshot[i] = position;
+				}
+			}
+			return changed;
+		}
 		private readonly List<Translations.Command> glCommandKeys = new List<Translations.Command>();
 		private readonly List<Key> glKeyList = new List<Key>();
 
@@ -410,7 +471,7 @@ namespace OpenBve {
 					CancelGLGrab(restoreText: true);
 					RebuildGLControlsTable();
 				} catch (Exception ex) {
-					MessageBox.Show(ex.Message, Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+					ShowGLMessageBox(ex.Message, Application.ProductName);
 				}
 			}
 		}
@@ -421,7 +482,7 @@ namespace OpenBve {
 				CancelGLGrab(restoreText: true);
 				RebuildGLControlsTable();
 			} catch (Exception ex) {
-				MessageBox.Show(ex.Message, Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				ShowGLMessageBox(ex.Message, Application.ProductName);
 			}
 		}
 
@@ -435,7 +496,7 @@ namespace OpenBve {
 				try {
 					Interface.SaveControls(dialog.FileName, Interface.CurrentControls);
 				} catch (Exception ex) {
-					MessageBox.Show(ex.Message, Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+					ShowGLMessageBox(ex.Message, Application.ProductName);
 				}
 			}
 		}
@@ -606,9 +667,7 @@ namespace OpenBve {
 					ConfigureInputPlugin("ZuikiInput.dll");
 					break;
 				case ConfigurationLink.RailDriver:
-					using (FormRaildriverCalibration f = new FormRaildriverCalibration()) {
-						f.ShowDialog();
-					}
+					ShowGLRaildriverCalibration();
 					break;
 			}
 		}

@@ -249,30 +249,6 @@
     <Compile Include="System\Options.cs" />
     <Compile Include="System\Program\CommandLine.cs" />
     <Compile Include="System\QuitMode.cs" />
-    <Compile Include="UserInterface\formViewLog.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="UserInterface\formViewLog.Designer.cs">
-      <DependentUpon>formViewLog.cs</DependentUpon>
-    </Compile>
-    <Compile Include="UserInterface\formRaildriverCalibration.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="UserInterface\formRaildriverCalibration.Designer.cs">
-      <DependentUpon>formRaildriverCalibration.cs</DependentUpon>
-    </Compile>
-    <Compile Include="UserInterface\formBugReport.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="UserInterface\formBugReport.Designer.cs">
-      <DependentUpon>formBugReport.cs</DependentUpon>
-    </Compile>
-    <Compile Include="UserInterface\formAbout.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="UserInterface\formAbout.Designer.cs">
-      <DependentUpon>formAbout.cs</DependentUpon>
-    </Compile>
     <Compile Include="System\Functions\Extensions.cs" />
     <Compile Include="System\Input\ControlRepeats.cs" />
     <Compile Include="System\Input\Keyboard.cs" />
@@ -283,32 +259,21 @@
       <Generator>ResXFileCodeGenerator</Generator>
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
     </EmbeddedResource>
-    <EmbeddedResource Include="UserInterface\formAbout.resx">
-      <DependentUpon>formAbout.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="UserInterface\formRaildriverCalibration.resx">
-      <DependentUpon>formRaildriverCalibration.cs</DependentUpon>
-      <SubType>Designer</SubType>
-    </EmbeddedResource>
-    <EmbeddedResource Include="UserInterface\formViewLog.resx">
-      <DependentUpon>formViewLog.cs</DependentUpon>
-    </EmbeddedResource>
     <None Include="app.config" />
     <Compile Include="Audio\Sounds.cs" />
     <Compile Include="Audio\Sounds.Update.cs">
       <DependentUpon>Sounds.cs</DependentUpon>
     </Compile>
     <Compile Include="Graphics\Screen.cs" />
-    <Compile Include="UserInterface\formImage.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="UserInterface\formImage.Designer.cs">
-      <DependentUpon>formImage.cs</DependentUpon>
-    </Compile>
     <Compile Include="UserInterface\formMain.GLControlsPage.cs">
       <DependentUpon>formMain.cs</DependentUpon>
     </Compile>
     <Compile Include="UserInterface\GLJoystickView.cs" />
+    <Compile Include="UserInterface\GLBugReportPanel.cs" />
+    <Compile Include="UserInterface\GLRaildriverCalibrationView.cs" />
+    <Compile Include="UserInterface\formMain.GLDialogs.cs">
+      <DependentUpon>formMain.cs</DependentUpon>
+    </Compile>
     <Compile Include="UserInterface\GLPageHost.cs" />
     <Compile Include="UserInterface\formMain.GLSidebar.cs">
       <DependentUpon>formMain.cs</DependentUpon>
@@ -344,13 +309,6 @@
     <Compile Include="System\Input\JoystickManager\RailDriver\RailDriver32.cs" />
     <Compile Include="System\Input\JoystickManager\RailDriver\RailDriver64.cs" />
     <Compile Include="System\Program.cs" />
-    <EmbeddedResource Include="UserInterface\formBugReport.resx">
-      <DependentUpon>formBugReport.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="UserInterface\formImage.resx">
-      <SubType>Designer</SubType>
-      <DependentUpon>formImage.cs</DependentUpon>
-    </EmbeddedResource>
     <EmbeddedResource Include="UserInterface\formMain.resx">
       <SubType>Designer</SubType>
       <DependentUpon>formMain.cs</DependentUpon>
