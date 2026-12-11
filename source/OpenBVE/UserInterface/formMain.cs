@@ -243,8 +243,8 @@ namespace OpenBve {
 		{
 			// Options are written through by the GLUI options page handlers;
 			// only start-page-owned and derived values remain here.
-			Interface.CurrentOptions.GameMode = glStartReady && glModeDropdown != null && glModeDropdown.SelectedIndex >= 0
-				? (GameMode)glModeDropdown.SelectedIndex
+			Interface.CurrentOptions.GameMode = glStartReady && glFooter.ModeDropdown != null && glFooter.ModeDropdown.SelectedIndex >= 0
+				? (GameMode)glFooter.ModeDropdown.SelectedIndex
 				: Interface.CurrentOptions.GameMode;
 			Interface.CurrentOptions.RouteFolder = glStartReady && glRouteFolder != null ? glRouteFolder : Interface.CurrentOptions.RouteFolder;
 			Interface.CurrentOptions.TrainFolder = glStartReady && glTrainFolder != null ? glTrainFolder : Interface.CurrentOptions.TrainFolder;

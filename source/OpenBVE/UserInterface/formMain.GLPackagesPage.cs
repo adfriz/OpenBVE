@@ -1245,48 +1245,51 @@ namespace OpenBve {
 
 		private void OnGLAddPackageItemsClicked() {
 			GLPackagesPanel panel = glPackagesPanel;
-			bool dialogOk = false;
-			string[] files = null;
-			string folder = string.Empty;
-			string folderDisplay = string.Empty;
+			if (!TryBrowseGLFolder(out string folderDisplay)) {
+				return;
+			}
+			string folder = Directory.GetParent(folderDisplay)?.ToString();
+			string[] files = Directory.GetFiles(folderDisplay, "*.*", SearchOption.AllDirectories);
+			if (files.Length == 0 || folder == null) {
+				return;
+			}
+			panel.FilesToPackageBox.Text += folderDisplay + Environment.NewLine;
+			List<PackageFile> tempList = new List<PackageFile>();
+			for (int i = 0; i < files.Length; i++) {
+				tempList.Add(new PackageFile {
+					absolutePath = files[i],
+					relativePath = files[i].Replace(folder, "")
+				});
+			}
+			if (filesToPackage == null) {
+				filesToPackage = new List<PackageFile>();
+			}
+			filesToPackage.AddRange(DatabaseFunctions.FindFileLocations(tempList));
+			glPackagesControl?.Invalidate();
+		}
+
+		/// <summary>Shows the platform folder picker (fancy dialog on Windows, plain browser elsewhere).</summary>
+		private bool TryBrowseGLFolder(out string folderDisplay) {
+			folderDisplay = null;
 			if (OpenTK.Configuration.RunningOnMacOS || OpenTK.Configuration.RunningOnLinux) {
+				// Mono doesn't like the fancy folder selector; use the plain browser there.
 				FolderBrowserDialog monoDialog = new FolderBrowserDialog();
 				monoDialog.RootFolder = Environment.SpecialFolder.MyComputer;
 				if (lastSelectedFolder != null) monoDialog.SelectedPath = lastSelectedFolder;
-				if (monoDialog.ShowDialog() == DialogResult.OK) {
-					lastSelectedFolder = monoDialog.SelectedPath;
-					folder = Directory.GetParent(monoDialog.SelectedPath)?.ToString();
-					folderDisplay = monoDialog.SelectedPath;
-					files = Directory.GetFiles(folderDisplay, "*.*", SearchOption.AllDirectories);
-					dialogOk = true;
+				if (monoDialog.ShowDialog() != DialogResult.OK) {
+					return false;
 				}
+				folderDisplay = monoDialog.SelectedPath;
 			} else {
 				FolderSelectDialog dialog = new FolderSelectDialog();
 				if (lastSelectedFolder != null) dialog.InitialDirectory = lastSelectedFolder;
-				if (dialog.Show(Handle)) {
-					dialogOk = true;
-					lastSelectedFolder = dialog.FileName;
-					folder = Directory.GetParent(dialog.FileName)?.ToString();
-					folderDisplay = dialog.FileName;
-					files = Directory.GetFiles(dialog.FileName, "*.*", SearchOption.AllDirectories);
+				if (!dialog.Show(Handle)) {
+					return false;
 				}
+				folderDisplay = dialog.FileName;
 			}
-			if (dialogOk && files.Length != 0 && folder != null) {
-				panel.FilesToPackageBox.Text += folderDisplay + Environment.NewLine;
-				List<PackageFile> tempList = new List<PackageFile>();
-				for (int i = 0; i < files.Length; i++) {
-					PackageFile tempFile = new PackageFile {
-						absolutePath = files[i],
-						relativePath = files[i].Replace(folder, "")
-					};
-					tempList.Add(tempFile);
-				}
-				if (filesToPackage == null) {
-					filesToPackage = new List<PackageFile>();
-				}
-				filesToPackage.AddRange(DatabaseFunctions.FindFileLocations(tempList));
-			}
-			glPackagesControl?.Invalidate();
+			lastSelectedFolder = folderDisplay;
+			return true;
 		}
 
 		private void OnGLSaveFileNameClicked() {

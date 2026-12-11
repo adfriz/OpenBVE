@@ -632,85 +632,91 @@ namespace OpenBve {
 
 		// ===== control details (ported from the legacy WinForms logic) =====
 
-		private string GetGLControlDetails(int index) {
-			CultureInfo culture = CultureInfo.InvariantCulture;
-			string separator = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_separator"});
-			if (Interface.CurrentControls[index].Method == ControlMethod.Keyboard) {
-				string t = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_keyboard"}) + separator;
-				if ((Interface.CurrentControls[index].Modifier & KeyboardModifier.Shift) != 0) t += Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_keyboard_shift"});
-				if ((Interface.CurrentControls[index].Modifier & KeyboardModifier.Ctrl) != 0) t += Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_keyboard_ctrl"});
-				if ((Interface.CurrentControls[index].Modifier & KeyboardModifier.Alt) != 0) t += Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_keyboard_alt"});
-				if (Interface.CurrentControls[index].Key != Key.Unknown) {
-					if (Translations.TranslatedKeys.ContainsKey(Interface.CurrentControls[index].Key)) {
-						t += Translations.TranslatedKeys[Interface.CurrentControls[index].Key].Description;
-						return t;
+			private string GetGLControlDetails(int index) {
+				CultureInfo culture = CultureInfo.InvariantCulture;
+				string separator = GLControlsText("controls", "assignment_separator");
+				var control = Interface.CurrentControls[index];
+				if (control.Method == ControlMethod.Keyboard) {
+					// Keyboard parts concatenate directly (translations carry their own separators).
+					List<string> parts = new List<string> { GLControlsText("controls", "assignment_keyboard") + separator };
+					if ((control.Modifier & KeyboardModifier.Shift) != 0) parts.Add(GLControlsText("controls", "assignment_keyboard_shift"));
+					if ((control.Modifier & KeyboardModifier.Ctrl) != 0) parts.Add(GLControlsText("controls", "assignment_keyboard_ctrl"));
+					if ((control.Modifier & KeyboardModifier.Alt) != 0) parts.Add(GLControlsText("controls", "assignment_keyboard_alt"));
+					if (control.Key != Key.Unknown) {
+						parts.Add(Translations.TranslatedKeys.TryGetValue(control.Key, out Translations.KeyInfo keyInfo) ? keyInfo.Description : control.Key.ToString());
+					} else {
+						parts.Add($"{{{control.Element.ToString(culture)}}}");
 					}
-					t += Interface.CurrentControls[index].Key;
-					return t;
+					return string.Concat(parts);
 				}
-				t += $"{{{Interface.CurrentControls[index].Element.ToString(culture)}}}";
-				return t;
+				if (control.Method == ControlMethod.Joystick) {
+					List<string> parts = new List<string>();
+					string deviceText = string.Empty;
+					if (Program.Joysticks.AttachedJoysticks.TryGetValue(control.Device, out AbstractJoystick device)) {
+						deviceText = GLControlsText("controls", "assignment_joystick").Replace("[index]", (device.Handle + 1).ToString(culture));
+					}
+					parts.Add(deviceText);
+					switch (control.Component) {
+						case JoystickComponent.Axis:
+							parts.Add(GLControlsText("controls", "assignment_joystick_axis").Replace("[index]", (control.Element + 1).ToString(culture)));
+							parts.Add(AxisDirectionText(control.Direction));
+							break;
+						case JoystickComponent.Button:
+							parts.Add(GLControlsText("controls", "assignment_joystick_button").Replace("[index]", (control.Element + 1).ToString(culture)));
+							break;
+						case JoystickComponent.Hat:
+							parts.Add(GLControlsText("controls", "assignment_joystick_hat").Replace("[index]", (control.Element + 1).ToString(culture)));
+							parts.Add(HatDirectionText(control.Direction));
+							break;
+					}
+					return string.Join(separator, parts);
+				}
+				if (control.Method == ControlMethod.RailDriver) {
+					List<string> parts = new List<string> { "RailDriver" };
+					switch (control.Component) {
+						case JoystickComponent.Axis:
+							string axisName = null;
+							switch (control.Element) {
+								case 0: axisName = "Reverser"; break;
+								case 1: axisName = "Combined Power / Brake"; break;
+								case 2: axisName = "Auto-Brake"; break;
+								case 3: axisName = "Independent Brake"; break;
+								case 4: axisName = "Bail-Off"; break;
+								case 5: axisName = "Wiper Switch"; break;
+								case 6: axisName = "Light Switch"; break;
+							}
+							if (axisName != null) parts.Add(axisName);
+							parts.Add(AxisDirectionText(control.Direction));
+							break;
+						case JoystickComponent.Button:
+							parts.Add(GLControlsText("controls", "assignment_joystick_button").Replace("[index]", (control.Element + 1).ToString(culture)));
+							break;
+					}
+					return string.Join(separator, parts);
+				}
+				return GLControlsText("controls", "assignment_invalid");
 			}
-			if (Interface.CurrentControls[index].Method == ControlMethod.Joystick) {
-				string t = string.Empty;
-				if (Program.Joysticks.AttachedJoysticks.ContainsKey(Interface.CurrentControls[index].Device)) {
-					t = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick"}).Replace("[index]", Program.Joysticks.AttachedJoysticks[Interface.CurrentControls[index].Device].Handle + 1.ToString(culture));
+
+			private static string AxisDirectionText(int direction) {
+				switch (direction) {
+					case -1: return GLControlsText("controls", "assignment_joystick_axis_negative");
+					case 1: return GLControlsText("controls", "assignment_joystick_axis_positive");
+					default: return GLControlsText("controls", "assignment_joystick_axis_invalid");
 				}
-				switch (Interface.CurrentControls[index].Component) {
-					case JoystickComponent.Axis:
-						t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_axis"}).Replace("[index]", (Interface.CurrentControls[index].Element + 1).ToString(culture));
-						switch (Interface.CurrentControls[index].Direction) {
-							case -1: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_axis_negative"}); break;
-							case 1: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_axis_positive"}); break;
-							default: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_axis_invalid"}); break;
-						}
-						break;
-					case JoystickComponent.Button:
-						t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_button"}).Replace("[index]", (Interface.CurrentControls[index].Element + 1).ToString(culture));
-						break;
-					case JoystickComponent.Hat:
-						t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_hat"}).Replace("[index]", (Interface.CurrentControls[index].Element + 1).ToString(culture));
-						switch (Interface.CurrentControls[index].Direction) {
-							case (int)HatPosition.Left: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_hat_left"}); break;
-							case (int)HatPosition.UpLeft: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_hat_upleft"}); break;
-							case (int)HatPosition.Up: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_hat_up"}); break;
-							case (int)HatPosition.UpRight: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_hat_upright"}); break;
-							case (int)HatPosition.Right: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_hat_right"}); break;
-							case (int)HatPosition.DownRight: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_hat_downright"}); break;
-							case (int)HatPosition.Down: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_hat_down"}); break;
-							case (int)HatPosition.DownLeft: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_hat_downleft"}); break;
-							default: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_hat_invalid"}); break;
-						}
-						break;
-				}
-				return t;
 			}
-			if (Interface.CurrentControls[index].Method == ControlMethod.RailDriver) {
-				string t = "RailDriver";
-				switch (Interface.CurrentControls[index].Component) {
-					case JoystickComponent.Axis:
-						switch (Interface.CurrentControls[index].Element) {
-							case 0: t += separator + "Reverser"; break;
-							case 1: t += separator + "Combined Power / Brake"; break;
-							case 2: t += separator + "Auto-Brake"; break;
-							case 3: t += separator + "Independent Brake"; break;
-							case 4: t += separator + "Bail-Off"; break;
-							case 5: t += separator + "Wiper Switch"; break;
-							case 6: t += separator + "Light Switch"; break;
-						}
-						switch (Interface.CurrentControls[index].Direction) {
-							case -1: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_axis_negative"}); break;
-							case 1: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_axis_positive"}); break;
-							default: t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_axis_invalid"}); break;
-						}
-						break;
-					case JoystickComponent.Button:
-						t += separator + Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_joystick_button"}).Replace("[index]", (Interface.CurrentControls[index].Element + 1).ToString(culture));
-						break;
+
+			private static string HatDirectionText(int direction) {
+				switch ((HatPosition)direction) {
+					case HatPosition.Left: return GLControlsText("controls", "assignment_joystick_hat_left");
+					case HatPosition.UpLeft: return GLControlsText("controls", "assignment_joystick_hat_upleft");
+					case HatPosition.Up: return GLControlsText("controls", "assignment_joystick_hat_up");
+					case HatPosition.UpRight: return GLControlsText("controls", "assignment_joystick_hat_upright");
+					case HatPosition.Right: return GLControlsText("controls", "assignment_joystick_hat_right");
+					case HatPosition.DownRight: return GLControlsText("controls", "assignment_joystick_hat_downright");
+					case HatPosition.Down: return GLControlsText("controls", "assignment_joystick_hat_down");
+					case HatPosition.DownLeft: return GLControlsText("controls", "assignment_joystick_hat_downleft");
+					default: return GLControlsText("controls", "assignment_joystick_hat_invalid");
 				}
-				return t;
 			}
-			return Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"controls", "assignment_invalid"});
-		}
 	}
 }
