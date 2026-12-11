@@ -5,6 +5,15 @@ using LibRender2.Text;
 
 namespace LibRender2.Primitives
 {
+        /// <summary>Godot Label autowrap modes.</summary>
+        public enum GLTextAutowrapMode
+        {
+                Off = 0,
+                Arbitrary = 1,
+                Word = 2,
+                WordSmart = 3
+        }
+
         /// <summary>A text label widget for the GL control system</summary>
         public class GLLabel : GLControl
         {
@@ -37,6 +46,59 @@ namespace LibRender2.Primitives
                 /// <summary>Text alignment within the label's bounds</summary>
                 public TextAlignment Alignment = TextAlignment.TopLeft;
 
+                private GLTextAutowrapMode autowrapMode = GLTextAutowrapMode.Off;
+
+                /// <summary>Godot Label.autowrap_mode: Off truncates to one line; Word/Arbitrary/WordSmart wrap at the label width (our wrapper hard-breaks over-long words for every mode).</summary>
+                public GLTextAutowrapMode AutowrapMode
+                {
+                        get => autowrapMode;
+                        set
+                        {
+                                if (autowrapMode == value) return;
+                                autowrapMode = value;
+                                wrappedForWidth = -1f;
+                                UpdateMinimumSize();
+                        }
+                }
+
+                /// <summary>Shortcut: true enables word wrapping, false truncates.</summary>
+                public bool Autowrap
+                {
+                        get => autowrapMode != GLTextAutowrapMode.Off;
+                        set => AutowrapMode = value ? GLTextAutowrapMode.Word : GLTextAutowrapMode.Off;
+                }
+
+                /// <summary>Extra pixels between wrapped lines (Godot Label line_spacing theme constant).</summary>
+                public float LineSpacing = 4f;
+
+                private string wrappedCache = string.Empty;
+                private string wrappedCacheSource;
+                private float wrappedForWidth = -1f;
+                private GLTextAutowrapMode wrappedForMode = GLTextAutowrapMode.Off;
+
+                /// <summary>Font line height including LineSpacing.</summary>
+                private float LineHeight => Font == null ? 0f : GLTextUtils.MeasureHeight(Font, "Hg") + LineSpacing;
+
+                /// <summary>Text wrapped for the current width (cached), or the raw text when autowrap is off.</summary>
+                private string WrappedText(float width)
+                {
+                        if (autowrapMode == GLTextAutowrapMode.Off || width <= 0f) return Text;
+                        if (wrappedForWidth == width && wrappedForMode == autowrapMode && wrappedCacheSource == Text) return wrappedCache;
+                        wrappedCache = GLTextUtils.Wrap(Font, Text, width);
+                        wrappedCacheSource = Text;
+                        wrappedForWidth = width;
+                        wrappedForMode = autowrapMode;
+                        return wrappedCache;
+                }
+
+                private static int CountLines(string text)
+                {
+                        if (string.IsNullOrEmpty(text)) return 1;
+                        int lines = 1;
+                        for (int i = 0; i < text.Length; i++) if (text[i] == '\n') lines++;
+                        return lines;
+                }
+
                 public GLLabel(BaseRenderer renderer) : base(renderer)
                 {
                         IsVisible = true;
@@ -53,6 +115,12 @@ namespace LibRender2.Primitives
                         {
                                 Renderer.Rectangle.Draw(null, Location, Size, BackgroundColor);
                         }
+                        if (autowrapMode != GLTextAutowrapMode.Off)
+                        {
+                                string wrapped = WrappedText((float)Size.X);
+                                GLTextUtils.DrawMultiline(Renderer.OpenGlString, Font, wrapped, Location, LineHeight, TextColor);
+                                return;
+                        }
                         string toDraw = GLTextUtils.Truncate(Font, Text, (float)Size.X);
                         float textY = (float)Location.Y;
                         if (Alignment == TextAlignment.TopLeft)
@@ -62,12 +130,26 @@ namespace LibRender2.Primitives
                         Renderer.OpenGlString.Draw(Font, toDraw, new Vector2(Location.X, textY), Alignment, TextColor);
                 }
 
-                /// <summary>Godot Label minimum size: measured text (stable line height for empty text) plus padding.</summary>
+                /// <summary>Godot Label minimum size: measured text (stable line height for empty text) plus padding. With autowrap on, the width is the longest word and the height is the wrapped line count at the current width (falling back to the natural width), so containers can allocate wrapped height.</summary>
                 public override Vector2 GetMinimumSize()
                 {
                         if (Font == null) return new Vector2(0.0, 0.0);
                         string sample = string.IsNullOrEmpty(Text) ? "Hg" : Text;
-                        return new Vector2(GLTextUtils.MeasureWidth(Font, Text) + 10f, GLTextUtils.MeasureHeight(Font, sample) + 2f);
+                        float naturalW = GLTextUtils.MeasureWidth(Font, Text) + 10f;
+                        float singleLineH = GLTextUtils.MeasureHeight(Font, sample) + 2f;
+                        if (autowrapMode == GLTextAutowrapMode.Off) return new Vector2(naturalW, singleLineH);
+
+                        float longestWord = 0f;
+                        string[] words = (Text ?? string.Empty).Replace('\n', ' ').Split(' ');
+                        for (int i = 0; i < words.Length; i++)
+                        {
+                                float w = GLTextUtils.MeasureWidth(Font, words[i]);
+                                if (w > longestWord) longestWord = w;
+                        }
+                        float wrapWidth = Size.X > 0f ? (float)Size.X : naturalW;
+                        int lines = CountLines(WrappedText(wrapWidth));
+                        float wrappedH = lines <= 1 ? singleLineH : (lines - 1) * LineHeight + GLTextUtils.MeasureHeight(Font, sample) + 2f;
+                        return new Vector2(longestWord + 10f, wrappedH);
                 }
 
                 /// <summary>Measures the text and updates Size to fit</summary>

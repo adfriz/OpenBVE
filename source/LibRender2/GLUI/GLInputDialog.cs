@@ -1,13 +1,20 @@
 ﻿using System;
 using OpenBveApi.Colors;
-using OpenBveApi.Graphics;
 using OpenBveApi.Math;
 
 namespace LibRender2.Primitives
 {
-	/// <summary>A reusable modal text-input dialog (one field, or two with labels).</summary>
-	public class GLInputDialog : GLContainer
+	/// <summary>
+	/// A reusable modal text-input dialog (one field, or two with labels).
+	/// Pure container composition: CenterContainer root -> PanelContainer card ->
+	/// MarginContainer -> VBox (title, label+field rows, centred button row).
+	/// </summary>
+	public class GLInputDialog : GLCenterContainer
 	{
+		private readonly GLPanelContainer card;
+		private readonly GLLabel titleLabel;
+		private readonly GLLabel labelLabel;
+		private readonly GLLabel secondLabelLabel;
 		private readonly GLTextField input;
 		private readonly GLTextField secondInput;
 		private readonly GLButton ok;
@@ -22,23 +29,59 @@ namespace LibRender2.Primitives
 		/// <summary>Raised when a button is pressed. The dialog hides itself first; read <see cref="InputText"/> on OK.</summary>
 		public EventHandler<GLDialogResultEventArgs> Result;
 
-		private Vector2 panelLocation;
-		private Vector2 panelSize;
 		private bool hasSecond;
 
 		public GLInputDialog(BaseRenderer renderer) : base(renderer)
 		{
 			IsVisible = false;
+
+			card = new GLPanelContainer(renderer) { Padding = 0f, Name = "Card" };
+			AddChild(card);
+			GLMarginContainer margin = new GLMarginContainer(renderer)
+			{
+				MarginLeft = 16f, MarginTop = 12f, MarginRight = 16f, MarginBottom = 16f, Name = "Margin"
+			};
+			card.AddChild(margin);
+			GLVBoxContainer column = GLUI.Column(renderer, 10f);
+			column.Name = "Column";
+			margin.AddChild(column);
+
+			titleLabel = GLUI.Label(renderer, string.Empty);
+			titleLabel.TextColor = GLTheme.Accent;
+			column.AddChild(titleLabel);
+
+			labelLabel = GLUI.Label(renderer, string.Empty);
+			column.AddChild(labelLabel);
+
 			input = new GLTextField(renderer);
+			input.Size = new Vector2(200f, 30f);
+			input.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			column.AddChild(input);
+
+			secondLabelLabel = GLUI.Label(renderer, string.Empty);
+			secondLabelLabel.IsVisible = false;
+			column.AddChild(secondLabelLabel);
+
 			secondInput = new GLTextField(renderer);
-			ok = new GLButton(renderer) { Text = "OK" };
-			cancel = new GLButton(renderer) { Text = "Cancel" };
+			secondInput.Size = new Vector2(200f, 30f);
+			secondInput.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			secondInput.IsVisible = false;
+			column.AddChild(secondInput);
+
+			GLSpacer filler = GLUI.Spacer(renderer, 1f, 1f);
+			GLUI.ExpandVertical(filler);
+			column.AddChild(filler);
+
+			GLHBoxContainer buttonRow = GLUI.Row(renderer, 8f);
+			buttonRow.Alignment = GLBoxAlignment.Center;
+			buttonRow.Name = "ButtonRow";
+			column.AddChild(buttonRow);
+			ok = new GLButton(renderer) { Text = "OK", Size = new Vector2(90f, 30f) };
 			ok.OnClick += (sender, e) => Finish(GLDialogResult.Ok);
+			buttonRow.AddChild(ok);
+			cancel = new GLButton(renderer) { Text = "Cancel", Size = new Vector2(90f, 30f) };
 			cancel.OnClick += (sender, e) => Finish(GLDialogResult.Cancel);
-			Children.Add(input);
-			Children.Add(secondInput);
-			Children.Add(ok);
-			Children.Add(cancel);
+			buttonRow.AddChild(cancel);
 		}
 
 		public string InputText
@@ -59,12 +102,17 @@ namespace LibRender2.Primitives
 			Label = label ?? string.Empty;
 			SecondLabel = secondLabel ?? string.Empty;
 			hasSecond = secondLabel != null;
+			titleLabel.Text = Title;
+			labelLabel.Text = Label;
+			secondLabelLabel.Text = SecondLabel;
 			InputText = initial;
 			SecondInputText = secondInitial;
 			ok.Text = OkText;
 			cancel.Text = CancelText;
+			secondLabelLabel.IsVisible = hasSecond;
 			secondInput.IsVisible = hasSecond;
 			IsVisible = true;
+			QueueSort();
 			PerformLayout();
 			GLControl.FocusedControl = input;
 		}
@@ -92,6 +140,7 @@ namespace LibRender2.Primitives
 			}
 		}
 
+		/// <summary>Root sort: clamp the card to the legacy modal size, then let CenterContainer centre it.</summary>
 		public override void PerformLayout()
 		{
 			if (!IsVisible) return;
@@ -99,25 +148,9 @@ namespace LibRender2.Primitives
 			if (width < 220.0) width = 220.0;
 			if (Size.X > 40.0 && width > Size.X - 16.0) width = System.Math.Max(160.0, Size.X - 16.0);
 			double height = hasSecond ? 208.0 : 168.0;
-			if (Size.Y > height + 32.0 && height > Size.Y - 32.0) height = Size.Y - 32.0;
-			panelSize = new Vector2((float)width, (float)height);
-			panelLocation = new Vector2((float)(Location.X + (Size.X - width) / 2.0), (float)(Location.Y + (Size.Y - height) / 2.0));
-
-			float fieldX = (float)(panelLocation.X + 16f);
-			float fieldWidth = (float)(width - 32.0);
-			float y = (float)(panelLocation.Y + 52f);
-			input.Location = new Vector2(fieldX, y);
-			input.Size = new Vector2(fieldWidth, 30f);
-			if (hasSecond) {
-				secondInput.Location = new Vector2(fieldX, y + 62f);
-				secondInput.Size = new Vector2(fieldWidth, 30f);
-			}
-			float buttonY = (float)(panelLocation.Y + height - 46.0);
-			float buttonWidth = 90f;
-			ok.Location = new Vector2((float)(panelLocation.X + width / 2.0 - buttonWidth - 8.0), buttonY);
-			cancel.Location = new Vector2((float)(panelLocation.X + width / 2.0 + 8.0), buttonY);
-			ok.Size = new Vector2(buttonWidth, 30f);
-			cancel.Size = new Vector2(buttonWidth, 30f);
+			double maxHeight = Size.Y > height + 32.0 ? Size.Y - 32.0 : -1.0;
+			card.CustomMinimumSize = new Vector2((float)width, (float)height);
+			card.CustomMaximumSize = new Vector2((float)width, (float)maxHeight);
 			base.PerformLayout();
 		}
 
@@ -126,18 +159,7 @@ namespace LibRender2.Primitives
 			if (!IsVisible) return;
 			PerformLayout();
 			Renderer.Rectangle.Draw(null, Location, Size, new Color128(0f, 0f, 0f, 0.65f));
-			GLPanelPainter.Draw(Renderer, null, panelLocation, panelSize, GLTheme.PanelBackground,
-				GLTheme.ControlBorder, GLTheme.PanelRadius, GLTheme.PanelBorderWidth, 1f, GLTheme.PanelOpacity);
-			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Title,
-				new Vector2(panelLocation.X + 16f, panelLocation.Y + 14f), TextAlignment.TopLeft, GLTheme.Accent);
-			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Label,
-				new Vector2(panelLocation.X + 16f, panelLocation.Y + 36f), TextAlignment.TopLeft, GLTheme.Text);
-			if (hasSecond) {
-				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, SecondLabel,
-					new Vector2(panelLocation.X + 16f, panelLocation.Y + 98f), TextAlignment.TopLeft, GLTheme.Text);
-			}
 			base.Draw();
-			DrawFocusRing();
 		}
 	}
 }

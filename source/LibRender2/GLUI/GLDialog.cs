@@ -1,6 +1,5 @@
 ﻿using System;
 using OpenBveApi.Colors;
-using OpenBveApi.Graphics;
 using OpenBveApi.Math;
 
 namespace LibRender2.Primitives
@@ -31,9 +30,17 @@ namespace LibRender2.Primitives
 		}
 	}
 
-	/// <summary>A reusable modal-style message or confirmation dialog.</summary>
-	public class GLDialog : GLContainer
+	/// <summary>
+	/// A reusable modal-style message or confirmation dialog.
+	/// Pure container composition: CenterContainer root -> PanelContainer card ->
+	/// MarginContainer -> VBox (title, wrapped message, centred button row). The root
+	/// sort only clamps the card's custom min/max size to the window.
+	/// </summary>
+	public class GLDialog : GLCenterContainer
 	{
+		private readonly GLPanelContainer card;
+		private readonly GLLabel titleLabel;
+		private readonly GLLabel messageLabel;
 		private readonly GLButton ok;
 		private readonly GLButton cancel;
 
@@ -44,22 +51,41 @@ namespace LibRender2.Primitives
 		/// <summary>Raised when a button is pressed. The dialog hides itself first.</summary>
 		public EventHandler<GLDialogResultEventArgs> Result;
 
-		private Vector2 panelLocation;
-		private Vector2 panelSize;
-		private string wrappedMessage = string.Empty;
-		private string wrappedForSource;
-		private float wrappedForWidth = -1f;
-		private int messageLines = 1;
-
 		public GLDialog(BaseRenderer renderer) : base(renderer)
 		{
 			IsVisible = false;
-			ok = new GLButton(renderer) { Text = "OK" };
-			cancel = new GLButton(renderer) { Text = "Cancel" };
+
+			card = new GLPanelContainer(renderer) { Padding = 0f, Name = "Card" };
+			AddChild(card);
+			GLMarginContainer margin = new GLMarginContainer(renderer)
+			{
+				MarginLeft = 16f, MarginTop = 12f, MarginRight = 16f, MarginBottom = 16f, Name = "Margin"
+			};
+			card.AddChild(margin);
+			GLVBoxContainer column = GLUI.Column(renderer, 10f);
+			column.Name = "Column";
+			margin.AddChild(column);
+
+			titleLabel = GLUI.Label(renderer, string.Empty);
+			titleLabel.TextColor = GLTheme.Accent;
+			column.AddChild(titleLabel);
+
+			messageLabel = GLUI.Label(renderer, string.Empty);
+			messageLabel.AutowrapMode = GLTextAutowrapMode.Word;
+			messageLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			GLUI.ExpandVertical(messageLabel);
+			column.AddChild(messageLabel);
+
+			GLHBoxContainer buttonRow = GLUI.Row(renderer, 8f);
+			buttonRow.Alignment = GLBoxAlignment.Center;
+			buttonRow.Name = "ButtonRow";
+			column.AddChild(buttonRow);
+			ok = new GLButton(renderer) { Text = "OK", Size = new Vector2(90f, 30f) };
 			ok.OnClick += (sender, e) => Finish(PrimaryResult);
+			buttonRow.AddChild(ok);
+			cancel = new GLButton(renderer) { Text = "Cancel", Size = new Vector2(90f, 30f) };
 			cancel.OnClick += (sender, e) => Finish(SecondaryResult);
-			Children.Add(ok);
-			Children.Add(cancel);
+			buttonRow.AddChild(cancel);
 		}
 
 		private GLDialogResult PrimaryResult => Buttons == GLDialogButtons.YesNo ? GLDialogResult.Yes : GLDialogResult.Ok;
@@ -73,10 +99,13 @@ namespace LibRender2.Primitives
 			Title = title ?? string.Empty;
 			Message = message ?? string.Empty;
 			Buttons = buttons;
+			titleLabel.Text = Title;
+			messageLabel.Text = Message;
 			ok.Text = Buttons == GLDialogButtons.YesNo ? "Yes" : "OK";
 			cancel.Text = Buttons == GLDialogButtons.YesNo ? "No" : "Cancel";
-			wrappedForWidth = -1f;
+			cancel.IsVisible = HasSecondary;
 			IsVisible = true;
+			QueueSort();
 			PerformLayout();
 		}
 
@@ -103,41 +132,15 @@ namespace LibRender2.Primitives
 			}
 		}
 
+		/// <summary>Root sort: clamp the card width to the legacy modal width and the height to the window, then let CenterContainer centre it.</summary>
 		public override void PerformLayout()
 		{
 			if (!IsVisible) return;
 			double width = System.Math.Min(Size.X - 80.0, 420.0);
 			if (width < 200.0) width = 200.0;
 			if (Size.X > 40.0 && width > Size.X - 16.0) width = System.Math.Max(120.0, Size.X - 16.0);
-			float innerWidth = (float)(width - 32.0);
-			if (wrappedForWidth != innerWidth || wrappedForSource != Message) {
-				wrappedMessage = GLTextUtils.Wrap(Renderer.Fonts.NormalFont, Message, innerWidth);
-				wrappedForSource = Message;
-				wrappedForWidth = innerWidth;
-				messageLines = wrappedMessage.Split('\n').Length;
-			}
-			float lineHeight = Renderer.Fonts.NormalFont.FontSize + 4f;
-			double height = 52.0 + messageLines * lineHeight + 46.0;
-			if (height < 140.0) height = 140.0;
-			if (Size.Y > 180.0 && height > Size.Y - 32.0) height = Size.Y - 32.0;
-			panelSize = new Vector2((float)width, (float)height);
-			panelLocation = new Vector2((float)(Location.X + (Size.X - width) / 2.0), (float)(Location.Y + (Size.Y - height) / 2.0));
-
-			float buttonY = (float)(panelLocation.Y + height - 46.0);
-			float buttonWidth = 90f;
-			if (HasSecondary)
-			{
-				ok.Location = new Vector2((float)(panelLocation.X + width / 2.0 - buttonWidth - 8.0), buttonY);
-				cancel.Location = new Vector2((float)(panelLocation.X + width / 2.0 + 8.0), buttonY);
-			}
-			else
-			{
-				ok.Location = new Vector2((float)(panelLocation.X + width / 2.0 - buttonWidth / 2.0), buttonY);
-				cancel.Location = new Vector2(-1000f, -1000f);
-			}
-			ok.Size = new Vector2(buttonWidth, 30f);
-			cancel.Size = new Vector2(buttonWidth, 30f);
-			cancel.IsVisible = HasSecondary;
+			card.CustomMinimumSize = new Vector2((float)width, 140.0);
+			card.CustomMaximumSize = new Vector2((float)width, Size.Y > 180.0 ? (float)(Size.Y - 32.0) : -1.0);
 			base.PerformLayout();
 		}
 
@@ -146,14 +149,7 @@ namespace LibRender2.Primitives
 			if (!IsVisible) return;
 			PerformLayout();
 			Renderer.Rectangle.Draw(null, Location, Size, new Color128(0f, 0f, 0f, 0.65f));
-			GLPanelPainter.Draw(Renderer, null, panelLocation, panelSize, GLTheme.PanelBackground,
-				GLTheme.ControlBorder, GLTheme.PanelRadius, GLTheme.PanelBorderWidth, 1f, GLTheme.PanelOpacity);
-			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Title,
-				new Vector2(panelLocation.X + 16f, panelLocation.Y + 14f), TextAlignment.TopLeft, GLTheme.Accent);
-			GLTextUtils.DrawMultiline(Renderer.OpenGlString, Renderer.Fonts.NormalFont, wrappedMessage,
-				new Vector2(panelLocation.X + 16f, panelLocation.Y + 52f), Renderer.Fonts.NormalFont.FontSize + 4f, GLTheme.Text);
 			base.Draw();
-			DrawFocusRing();
 		}
 	}
 }

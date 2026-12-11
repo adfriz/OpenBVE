@@ -1,13 +1,18 @@
 ﻿using System;
 using OpenBveApi.Colors;
-using OpenBveApi.Graphics;
 using OpenBveApi.Math;
 
 namespace LibRender2.Primitives
 {
-	/// <summary>A modal read-only text viewer (log display) filling the window with a centred panel.</summary>
-	public class GLTextViewPanel : GLContainer
+	/// <summary>
+	/// A modal read-only text viewer (log display) filling the window with a centred panel.
+	/// Pure container composition: CenterContainer root -> PanelContainer card ->
+	/// MarginContainer -> VBox (title, expanding log view, button row).
+	/// </summary>
+	public class GLTextViewPanel : GLCenterContainer
 	{
+		private readonly GLPanelContainer card;
+		private readonly GLLabel titleLabel;
 		private readonly GLLogView logView;
 		private readonly GLButton closeButton;
 
@@ -16,22 +21,46 @@ namespace LibRender2.Primitives
 		/// <summary>Raised when the panel closes (Close button or Escape).</summary>
 		public EventHandler Closed;
 
-		private Vector2 panelLocation;
-		private Vector2 panelSize;
-
 		public GLTextViewPanel(BaseRenderer renderer) : base(renderer)
 		{
 			IsVisible = false;
+
+			card = new GLPanelContainer(renderer) { Padding = 0f, Name = "Card" };
+			AddChild(card);
+			GLMarginContainer margin = new GLMarginContainer(renderer)
+			{
+				MarginLeft = 16f, MarginTop = 12f, MarginRight = 16f, MarginBottom = 16f, Name = "Margin"
+			};
+			card.AddChild(margin);
+			GLVBoxContainer column = GLUI.Column(renderer, 10f);
+			column.Name = "Column";
+			margin.AddChild(column);
+
+			titleLabel = GLUI.Label(renderer, string.Empty);
+			titleLabel.TextColor = GLTheme.Accent;
+			column.AddChild(titleLabel);
+
 			logView = new GLLogView(renderer);
-			closeButton = new GLButton(renderer) { Text = "Close" };
+			logView.CustomMinimumSize = new Vector2(0.0, 80.0);
+			logView.SizeFlagsHorizontal = GLSizeFlags.Fill;
+			GLUI.ExpandVertical(logView);
+			column.AddChild(logView);
+
+			GLHBoxContainer buttonRow = GLUI.Row(renderer, 0f);
+			buttonRow.Name = "ButtonRow";
+			column.AddChild(buttonRow);
+			GLSpacer spacer = GLUI.Spacer(renderer, 1f, 1f);
+			GLUI.ExpandHorizontal(spacer);
+			buttonRow.AddChild(spacer);
+			closeButton = new GLButton(renderer) { Text = "Close", Size = new Vector2(90f, 30f) };
 			closeButton.OnClick += (sender, e) => ClosePanel();
-			Children.Add(logView);
-			Children.Add(closeButton);
+			buttonRow.AddChild(closeButton);
 		}
 
 		public void Show(string title, string text, string closeText)
 		{
 			Title = title ?? string.Empty;
+			titleLabel.Text = Title;
 			closeButton.Text = closeText ?? "Close";
 			logView.Lines.Clear();
 			logView.LineColors.Clear();
@@ -41,6 +70,7 @@ namespace LibRender2.Primitives
 			}
 			closedRaised = false;
 			IsVisible = true;
+			QueueSort();
 			PerformLayout();
 		}
 
@@ -70,6 +100,7 @@ namespace LibRender2.Primitives
 			}
 		}
 
+		/// <summary>Root sort: clamp the card's custom min/max size to the window, then let CenterContainer centre it.</summary>
 		public override void PerformLayout()
 		{
 			if (!IsVisible) return;
@@ -79,13 +110,8 @@ namespace LibRender2.Primitives
 			if (height < 200.0) height = 200.0;
 			if (Size.X > 40.0 && width > Size.X - 16.0) width = System.Math.Max(200.0, Size.X - 16.0);
 			if (Size.Y > 40.0 && height > Size.Y - 16.0) height = System.Math.Max(160.0, Size.Y - 16.0);
-			panelSize = new Vector2((float)width, (float)height);
-			panelLocation = new Vector2((float)(Location.X + (Size.X - width) / 2.0), (float)(Location.Y + (Size.Y - height) / 2.0));
-
-			logView.Location = new Vector2(panelLocation.X + 16f, panelLocation.Y + 44f);
-			logView.Size = new Vector2((float)(width - 32.0), (float)(height - 44.0 - 58.0));
-			closeButton.Location = new Vector2((float)(panelLocation.X + width - 16.0 - 90.0), (float)(panelLocation.Y + height - 46.0));
-			closeButton.Size = new Vector2(90f, 30f);
+			card.CustomMinimumSize = new Vector2((float)width, (float)height);
+			card.CustomMaximumSize = new Vector2((float)System.Math.Max(200.0, Size.X - 16.0), (float)System.Math.Max(160.0, Size.Y - 16.0));
 			base.PerformLayout();
 		}
 
@@ -94,12 +120,7 @@ namespace LibRender2.Primitives
 			if (!IsVisible) return;
 			PerformLayout();
 			Renderer.Rectangle.Draw(null, Location, Size, new Color128(0f, 0f, 0f, 0.65f));
-			GLPanelPainter.Draw(Renderer, null, panelLocation, panelSize, GLTheme.PanelBackground,
-				GLTheme.ControlBorder, GLTheme.PanelRadius, GLTheme.PanelBorderWidth, 1f, GLTheme.PanelOpacity);
-			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Title,
-				new Vector2(panelLocation.X + 16f, panelLocation.Y + 14f), TextAlignment.TopLeft, GLTheme.Accent);
 			base.Draw();
-			DrawFocusRing();
 		}
 	}
 }

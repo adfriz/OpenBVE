@@ -33,8 +33,12 @@ namespace LibRender2.Primitives
 				if (child == null || !child.IsVisible) continue;
 				// Godot centres each child at its (combined) minimum size; GetEffectiveMinimumSize
 				// falls back to the child's own size when it defines no intrinsic minimum.
+				// The child rect is clamped by its combined maximum size, like fit_child_in_rect.
 				Vector2 min = child.GetEffectiveMinimumSize();
-				child.Size = new Vector2((float)min.X, (float)min.Y);
+				Vector2 max = child.GetCombinedMaximumSize();
+				double childW = max.X >= 0.0 ? System.Math.Min(min.X, max.X) : min.X;
+				double childH = max.Y >= 0.0 ? System.Math.Min(min.Y, max.Y) : min.Y;
+				child.Size = new Vector2(childW, childH);
 				child.Location = GLTheme.Centered(Location, Size, (float)child.Size.X, (float)child.Size.Y, new Vector2(0f, 0f));
 				child.PerformLayout();
 			}

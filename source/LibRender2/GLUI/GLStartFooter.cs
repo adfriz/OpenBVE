@@ -7,8 +7,10 @@ namespace LibRender2.Primitives
 	/// Composed start-page footer prefab: driving-mode label + dropdown on the
 	/// left and the Start button at the right end. The host polls
 	/// <see cref="ModeDropdown"/> and wires <see cref="StartButton"/>'s click.
+	/// Layout is a plain HBoxContainer composition: bottom-aligned label/dropdown,
+	/// an expanding spacer, and a full-height Start button. No custom layout code.
 	/// </summary>
-	public class GLStartFooter : GLContainer
+	public class GLStartFooter : GLHBoxContainer
 	{
 		public readonly GLLabel ModeLabel;
 		public readonly GLDropdown ModeDropdown;
@@ -16,31 +18,28 @@ namespace LibRender2.Primitives
 
 		public GLStartFooter(BaseRenderer renderer) : base(renderer)
 		{
-			IsVisible = true;
+			Spacing = 0f;
 			Size = new Vector2(800, 34);
 
 			ModeLabel = GLUI.Label(renderer, string.Empty);
-			Children.Add(ModeLabel);
+			ModeLabel.Size = new Vector2(140, 24);
+			ModeLabel.SizeFlagsVertical = GLSizeFlags.ShrinkEnd;
+			AddChild(ModeLabel);
+			AddChild(GLUI.Spacer(renderer, 8f, 24f));
+
 			ModeDropdown = GLUI.Dropdown(renderer, Array.Empty<string>(), -1);
 			ModeDropdown.Size = new Vector2(180, 24);
-			Children.Add(ModeDropdown);
+			ModeDropdown.SizeFlagsVertical = GLSizeFlags.ShrinkEnd;
+			AddChild(ModeDropdown);
+
+			GLSpacer spacer = GLUI.Spacer(renderer, 1f, 1f);
+			GLUI.ExpandHorizontal(spacer);
+			AddChild(spacer);
+
 			StartButton = GLUI.Button(renderer, string.Empty, null);
 			StartButton.Size = new Vector2(150, 34);
-			Children.Add(StartButton);
-		}
-
-		public override void PerformLayout()
-		{
-			float x = (float)Location.X;
-			float y = (float)Location.Y;
-			float bottomY = y + (float)Size.Y - 28;
-			ModeLabel.Location = new Vector2(x, bottomY + 2);
-			ModeLabel.Size = new Vector2(140, 24);
-			ModeDropdown.Location = new Vector2(x + 148, bottomY);
-			ModeDropdown.Size = new Vector2(180, 24);
-			StartButton.Location = new Vector2((float)(Location.X + Size.X - 150), y);
-			StartButton.Size = new Vector2(150, 34);
-			base.PerformLayout();
+			StartButton.SizeFlagsVertical = GLSizeFlags.Fill;
+			AddChild(StartButton);
 		}
 	}
 }
