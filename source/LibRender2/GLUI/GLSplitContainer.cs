@@ -87,15 +87,18 @@ namespace LibRender2.Primitives
 			// Hit zone is wider than the drawn divider bar: aiming at the neighbouring pane
 			// borders (the visible edges users actually target) must still grab the split.
 			float half = Math.Max(DividerThickness / 2f, 10f);
+			// Hit zone centered in the gap between panes (DividerOffset is Panel1's far edge).
 			if (Orientation == GLSplitOrientation.Vertical)
 			{
+				float center = (float)GlobalLocation.X + DividerOffset + DividerThickness / 2f;
 				return y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y &&
-				       x >= GlobalLocation.X + DividerOffset - half &&
-				       x <= GlobalLocation.X + DividerOffset + half;
+				       x >= center - half && x <= center + half;
 			}
-			return x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X &&
-			       y >= GlobalLocation.Y + DividerOffset - half &&
-			       y <= GlobalLocation.Y + DividerOffset + half;
+			{
+				float center = (float)GlobalLocation.Y + DividerOffset + DividerThickness / 2f;
+				return x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X &&
+				       y >= center - half && y <= center + half;
+			}
 		}
 
 		public override void PerformLayout()
@@ -145,9 +148,10 @@ namespace LibRender2.Primitives
 			float thick = hot ? DividerThickness + 4f : DividerThickness;
 			Color128 barColor = hot ? GLTheme.Accent : GLTheme.WithAlpha(GLTheme.Icon, 0.55f);
 			Color128 gripColor = hot ? Color128.White : GLTheme.WithAlpha(GLTheme.Icon, 0.75f);
+			// Bar centered in the gap between panes so it never paints over pane content.
 			if (Orientation == GLSplitOrientation.Vertical)
 			{
-				float cx = (float)GlobalLocation.X + DividerOffset;
+				float cx = (float)GlobalLocation.X + DividerOffset + DividerThickness / 2f;
 				Renderer.Rectangle.Draw(null, new Vector2(cx - thick / 2f, GlobalLocation.Y),
 					new Vector2(thick, (float)Size.Y), barColor);
 				float cy = (float)(GlobalLocation.Y + Size.Y * 0.5);
@@ -155,7 +159,7 @@ namespace LibRender2.Primitives
 			}
 			else
 			{
-				float cy = (float)GlobalLocation.Y + DividerOffset;
+				float cy = (float)GlobalLocation.Y + DividerOffset + DividerThickness / 2f;
 				Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, cy - thick / 2f),
 					new Vector2((float)Size.X, thick), barColor);
 				float cx = (float)(GlobalLocation.X + Size.X * 0.5);
