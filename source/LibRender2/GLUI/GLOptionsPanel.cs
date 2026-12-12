@@ -271,7 +271,9 @@ namespace LibRender2.Primitives
 				if (Children.Count > 0)
 				{
 					GLControl root = Children[0];
-					float w = System.Math.Min((float)Size.X, MaxContentW);
+					// Derive from the panel width (scroll insets 12+12 + scrollbar 8), not from our own Size: after a window restore our Size can still be clamped to the previous width by the scroll's stale minimum, which would crawl back only a few px per redraw.
+					float available = Owner != null ? (float)Owner.Size.X - 32f : (float)Size.X;
+					float w = System.Math.Min(System.Math.Max(0f, available), MaxContentW);
 					root.CustomMinimumSize = new Vector2(w, naturalH);
 					root.CustomMaximumSize = new Vector2(MaxContentW, -1.0);
 				}

@@ -49,7 +49,8 @@ namespace LibRender2.Primitives
 		{
 			GLControl content = ContentChild;
 			if (content == null) return new Vector2(Padding * 2f, Padding * 2f);
-			Vector2 min = content.GetEffectiveMinimumSize();
+			// Bound (combined) minimum, not effective: the effective fallback-to-Size would turn the content's allocated size into this panel's minimum, so a parent box could never shrink the panel again after a window restore.
+			Vector2 min = content.GetBoundMinimumSize();
 			return new Vector2((float)(min.X + Padding * 2.0), (float)(min.Y + Padding * 2.0));
 		}
 
