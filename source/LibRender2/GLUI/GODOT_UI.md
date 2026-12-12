@@ -201,8 +201,18 @@ can be hand-edited, diffed and shipped as data files:
 - Shipped premades live in `GLUI/Scenes/*.xml` (embedded resources, editable copies can
   be overridden next to your data): **ConfirmDialog** (title/message/OK+Cancel),
   **FieldRow** (caption + expanding text field), **SectionCard** (heading + body slot),
-  **ToolbarRow** (title + spacer + action button). Instantiate with
+  **ToolbarRow** (title + spacer + action button), **AboutPanel** (the GLAboutPanel
+  content tree). Instantiate with
   `GLScene.InstantiatePremade(name, renderer)` / `GLUI.Premade(...)` / `GLUI.Scene(...)`.
+- **Settings coverage:** Save/Load round-trips the full setting surface — anchors/
+  offsets (+ authored `position` for plain-parented controls), size-flag bitfields
+  (including unnamed combinations, written numerically), custom min/max, pivot/
+  scale/rotation, offset_transform, modulate/self_modulate, tooltip, clip, focus/
+  mouse/cursor behaviour, groups, `%unique`, connection elements, public member
+  state (diffed against a fresh instance), and local theme overrides as
+  `<ThemeOverrides>` (`Color`/`Constant`/`FontSize`/`Stylebox` elements; stylebox
+  primitive fields as attributes). Font/icon overrides, the shared Theme resource,
+  textures and GLStyle parent chains are object references and stay code-side.
 
 New Godot-named nodes: `GLHSeparator`/`GLVSeparator` (theme stylebox "separator"),
 `GLMenuButton` (button + popup, `IdPressed` GLSignal<int>), `GLSpinBox`
@@ -233,7 +243,7 @@ New Godot-named nodes: `GLHSeparator`/`GLVSeparator` (theme stylebox "separator"
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 250 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 272 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -262,7 +272,7 @@ option-button factories, H/V slider axis math, XML scenes (load,
 instantiate-twice independence, property forms incl. `<Property>`,
 enum/Vector2/colour parsing, unknown type/property errors, Save→Load
 round-trip, connection wiring to owner methods, Duplicate semantics)
-and the four shipped premade scenes — plus draw-state proof through a
+and the five shipped premade scenes — plus draw-state proof through a
 recording `Rectangle` subclass (modulated colours and rotation/scale/pivot
 snapshots captured during real `Draw()` calls, state restored afterwards),
 `GetDrawRect` scale/rotation math, effective transform accumulation, RTL
@@ -274,7 +284,12 @@ Flow RTL mirroring, GLTree hierarchy/selection/expansion/keyboard/mouse
 checks, exact nested-affine composition (hand-computed corners + draw-rect
 AABB), `PushEffectiveDrawState` direct-draw inheritance through a recording
 `Rectangle`, XML `<Connection>` save/load round-trip to a new owner (exactly
-one connection after re-save), and `Duplicate(copySignalConnections)` on/off.
+one connection after re-save), `Duplicate(copySignalConnections)` on/off,
+full settings round-trip (theme colour/constant/font-size/stylebox overrides
+via `<ThemeOverrides>` incl. hand-authored XML, `theme_type_variation`,
+size-flag bitfield combinations, plain-parent position), full type-registry
+coverage, and the AboutPanel XML premade bound by `GLAboutPanel`
+(structure, hidden logo, `Show(...)` data binding).
 Full `OpenBve` and `RouteViewer` Debug builds pass against the new
 core. Live proof: hidden `--glui-render-test` mode in the OpenBVE host
 (`GLRenderSelfTest`) renders this tree on the real shared renderer, reads the
@@ -364,7 +379,9 @@ all passing, exit 0.
 - **RTL mirroring covers Box, Grid and Flow containers.** `IsLayoutRtl()`
   resolves everywhere; Grid mirrors columns, HFlow rows and VFlow columns.
 - **XML scenes serialize connections for named-method handlers** (in-tree by
-  absolute path, owner-script as `to="."`), but not lambda/closure or static
-  handlers, and not resources: textures/fonts/themes are referenced by host
-  code, not embedded. This matches the "editable data file + host script"
-  split of the C# prefabs.
+  absolute path, owner-script as `to="."`) and local theme overrides
+  (colours/constants/font sizes/styleboxes via `<ThemeOverrides>`), but not
+  lambda/closure or static handlers, and not resources: textures, fonts,
+  icons, the shared Theme resource and GLStyle parent chains are object
+  references held by host code, not embedded. This matches the "editable data
+  file + host script" split of the C# prefabs.

@@ -137,5 +137,11 @@ namespace LibRender2.Primitives
 			foreach (KeyValuePair<string, Color128> pair in colors) copy.colors[pair.Key] = pair.Value;
 			return copy;
 		}
+
+		/// <summary>Local (non-inherited) colour entries only, for GLScene serialization.</summary>
+		internal List<KeyValuePair<string, Color128>> GetLocalColors()
+		{
+			return new List<KeyValuePair<string, Color128>>(colors);
+		}
 	}
 }

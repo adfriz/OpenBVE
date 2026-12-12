@@ -7,7 +7,9 @@ namespace LibRender2.Primitives
 	/// <summary>
 	/// Modal About panel (library prefab, see <see cref="GLModalDialog"/>): product
 	/// title, logo, description, scrollable open-source licences and a Close button.
-	/// Only the content column is dialog-specific.
+	/// The content tree is the editable XML premade <c>AboutPanel</c>
+	/// (<c>GLUI/Scenes/AboutPanel.xml</c>, loaded below); this class keeps only
+	/// behaviour and data binding (Show/LogoTexture).
 	/// </summary>
 	public class GLAboutPanel : GLModalDialog
 	{
@@ -25,43 +27,26 @@ namespace LibRender2.Primitives
 
 		public GLAboutPanel(BaseRenderer renderer) : base(renderer)
 		{
-			GLHBoxContainer headerRow = GLUI.Row(renderer, 8f);
-			headerRow.Name = "HeaderRow";
-			Column.AddChild(headerRow);
+			// Content tree lives in editable XML (GLUI/Scenes/AboutPanel.xml); this
+			// class only binds data/behaviour onto the instantiated nodes.
+			GLControl content = GLScene.InstantiatePremade("AboutPanel", renderer);
+			Column.AddChild(content);
 
-			titleLabel = GLUI.Label(renderer, string.Empty);
+			titleLabel = (GLLabel)content.GetNode("%TitleLabel");
 			titleLabel.TextColor = GLTheme.Accent;
-			titleLabel.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
-			GLUI.ExpandHorizontal(titleLabel);
-			headerRow.AddChild(titleLabel);
 
-			logoAspect = new GLAspectRatioContainer(renderer) { Mode = GLAspectMode.Fill, Name = "LogoAspect" };
-			logoAspect.SizeFlagsVertical = GLSizeFlags.ShrinkCenter;
-			logoAspect.IsVisible = false;
-			logo = new GLTextureRect(renderer) { ExpandMode = GLTextureExpandMode.IgnoreSize };
-			logoAspect.AddChild(logo);
-			headerRow.AddChild(logoAspect);
+			logoAspect = (GLAspectRatioContainer)content.GetNode("%LogoAspect");
+			logo = (GLTextureRect)content.GetNode("%Logo");
 
-			descriptionLabel = GLUI.Label(renderer, string.Empty);
-			descriptionLabel.AutowrapMode = GLTextAutowrapMode.Word;
-			descriptionLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			Column.AddChild(descriptionLabel);
+			descriptionLabel = (GLLabel)content.GetNode("%DescriptionLabel");
 
-			licensesHeaderLabel = GLUI.Label(renderer, string.Empty);
+			licensesHeaderLabel = (GLLabel)content.GetNode("%LicensesHeaderLabel");
 			licensesHeaderLabel.TextColor = GLTheme.Accent;
-			licensesHeaderLabel.AutowrapMode = GLTextAutowrapMode.Word;
-			licensesHeaderLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			Column.AddChild(licensesHeaderLabel);
 
-			licensesView = new GLLogView(renderer);
-			licensesView.CustomMinimumSize = new Vector2(0.0, 80.0);
-			licensesView.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			GLUI.ExpandVertical(licensesView);
-			Column.AddChild(licensesView);
+			licensesView = (GLLogView)content.GetNode("%LicensesView");
 
-			closeButton = new GLButton(renderer) { Text = "Close", Size = new Vector2(90f, 30f) };
+			closeButton = (GLButton)content.GetNode("%CloseButton");
 			closeButton.OnClick += (sender, e) => ClosePanel();
-			AddRightButtonRow(0f, closeButton);
 		}
 
 		public Texture LogoTexture

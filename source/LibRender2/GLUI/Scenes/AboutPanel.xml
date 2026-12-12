@@ -1,0 +1,23 @@
+<GLScene>
+  <!-- About dialog content (GLAboutPanel loads this premade into its modal Column;
+       spacing 8 matches GLModalDialog.ModalColumnSpacing). Behaviour/data (title,
+       description, licences text, logo texture, Close -> ClosePanel) stays in
+       GLAboutPanel code; accent label colours are re-applied there so they follow
+       the theme. Wire via %TitleLabel / %LogoAspect / %Logo / %DescriptionLabel /
+       %LicensesHeaderLabel / %LicensesView / %CloseButton. -->
+  <Node name="AboutContent" type="GLVBoxContainer" spacing="8">
+    <Node name="HeaderRow" type="GLHBoxContainer" spacing="8">
+      <Node name="TitleLabel" type="GLLabel" unique_name="true" size_flags_horizontal="ExpandFill" size_flags_vertical="ShrinkCenter"/>
+      <Node name="LogoAspect" type="GLAspectRatioContainer" mode="Fill" visible="false" unique_name="true" size_flags_vertical="ShrinkCenter">
+        <Node name="Logo" type="GLTextureRect" expand_mode="IgnoreSize" unique_name="true"/>
+      </Node>
+    </Node>
+    <Node name="DescriptionLabel" type="GLLabel" unique_name="true" autowrap_mode="Word" size_flags_horizontal="Fill"/>
+    <Node name="LicensesHeaderLabel" type="GLLabel" unique_name="true" autowrap_mode="Word" size_flags_horizontal="Fill"/>
+    <Node name="LicensesView" type="GLLogView" unique_name="true" custom_minimum_size="0,80" size_flags_horizontal="Fill" size_flags_vertical="ExpandFill"/>
+    <Node name="ButtonRow" type="GLHBoxContainer" spacing="0">
+      <Node name="Spacer" type="GLSpacer" size_flags_horizontal="ExpandFill"/>
+      <Node name="CloseButton" type="GLButton" text="Close" unique_name="true" custom_minimum_size="90,30"/>
+    </Node>
+  </Node>
+</GLScene>

@@ -1203,6 +1203,18 @@ namespace LibRender2.Primitives
                         themeTypeVariation = other.themeTypeVariation;
                 }
 
+                /// <summary>Local theme colour overrides (GLStyle storage, inherited entries excluded), for GLScene serialization.</summary>
+                internal List<KeyValuePair<string, Color128>> GetLocalThemeColorOverrides()
+                {
+                        return Style != null ? Style.GetLocalColors() : new List<KeyValuePair<string, Color128>>();
+                }
+
+                internal List<KeyValuePair<string, int>> GetThemeConstantOverrides() => new List<KeyValuePair<string, int>>(themeConstantOverrides);
+
+                internal List<KeyValuePair<string, int>> GetThemeFontSizeOverrides() => new List<KeyValuePair<string, int>>(themeFontSizeOverrides);
+
+                internal List<KeyValuePair<string, GLStyleBox>> GetThemeStyleboxOverrides() => new List<KeyValuePair<string, GLStyleBox>>(themeStyleboxOverrides);
+
                 /// <summary>Returns a Godot-style path from the root to this control.</summary>
                 public string GetPath()
                 {

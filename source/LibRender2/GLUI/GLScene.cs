@@ -137,6 +137,41 @@ namespace LibRender2.Primitives
 			RegisterControl<GLColorSwatch>();
 			RegisterControl<GLTree>();
 			RegisterControl<GLTableView>();
+			// Remaining GLUI library controls/panels, so every GLUI tree is XML-authorable.
+			RegisterControl<GLLogView>();
+			RegisterControl<GLWindow>();
+			RegisterControl<GLModalDialog>();
+			RegisterControl<GLDialog>();
+			RegisterControl<GLAboutPanel>();
+			RegisterControl<GLInputDialog>();
+			RegisterControl<GLTextViewPanel>();
+			RegisterControl<GLFileDialog>();
+			RegisterControl<GLMenuBar>();
+			RegisterControl<GLSplitButton>();
+			RegisterControl<GLCollapsibleSection>();
+			RegisterControl<GLCollapsibleGroup>();
+			RegisterControl<GLButtonRow>();
+			RegisterControl<GLSectionHeader>();
+			RegisterControl<GLStatusBar>();
+			RegisterControl<GLBreadcrumb>();
+			RegisterControl<GLNavigationSidebar>();
+			RegisterControl<GLSidebarPanel>();
+			RegisterControl<GLStartToolbar>();
+			RegisterControl<GLStartFooter>();
+			RegisterControl<GLControlsPanel>();
+			RegisterControl<GLOptionsPanel>();
+			RegisterControl<GLPackagesPanel>();
+			RegisterControl<GLReviewPanel>();
+			RegisterControl<GLRouteDetailsPanel>();
+			RegisterControl<GLTrainDetailsPanel>();
+			RegisterControl<GLImageViewerPanel>();
+			RegisterControl<GLMessageLog>();
+			RegisterControl<GLReorderableList>();
+			RegisterControl<GLCardListBox>();
+			RegisterControl<GLPalettePreview>();
+			RegisterControl<GLDirectoryBrowser>();
+			RegisterControl<GLFileField>();
+			RegisterControl<GLBrowserSection>();
 		}
 
 		/// <summary>Registers a custom control type for scene instantiation (Godot class_name). The factory receives the scene's renderer.</summary>
@@ -301,6 +336,53 @@ namespace LibRender2.Primitives
 			method.Invoke(target, args);
 		}
 
+		private static void ApplyThemeOverride(GLControl control, XmlElement element, string path)
+		{
+			string name = element.GetAttribute("name");
+			if (string.IsNullOrEmpty(name))
+				throw new FormatException("Scene <" + element.LocalName + "> override at " + path + " has no name attribute.");
+			try
+			{
+				switch (element.LocalName)
+				{
+					case "Color":
+						control.AddThemeColorOverride(name, ParseColor(element.GetAttribute("value")));
+						break;
+					case "Constant":
+						control.AddThemeConstantOverride(name, int.Parse(element.GetAttribute("value").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture));
+						break;
+					case "FontSize":
+						control.AddThemeFontSizeOverride(name, int.Parse(element.GetAttribute("value").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture));
+						break;
+					case "Stylebox":
+					{
+						var stylebox = new GLStyleBox();
+						if (element.HasAttribute("bg_color")) stylebox.BgColor = ParseColor(element.GetAttribute("bg_color"));
+						if (element.HasAttribute("border_color")) stylebox.BorderColor = ParseColor(element.GetAttribute("border_color"));
+						if (element.HasAttribute("border_width")) stylebox.BorderWidth = ParseFloatAttribute(element, "border_width");
+						if (element.HasAttribute("corner_radius")) stylebox.CornerRadius = ParseFloatAttribute(element, "corner_radius");
+						if (element.HasAttribute("content_margin_left")) stylebox.ContentMarginLeft = ParseFloatAttribute(element, "content_margin_left");
+						if (element.HasAttribute("content_margin_top")) stylebox.ContentMarginTop = ParseFloatAttribute(element, "content_margin_top");
+						if (element.HasAttribute("content_margin_right")) stylebox.ContentMarginRight = ParseFloatAttribute(element, "content_margin_right");
+						if (element.HasAttribute("content_margin_bottom")) stylebox.ContentMarginBottom = ParseFloatAttribute(element, "content_margin_bottom");
+						control.AddThemeStyleboxOverride(name, stylebox);
+						break;
+					}
+					default:
+						throw new FormatException("Unknown theme override kind <" + element.LocalName + "> at " + path + ".");
+				}
+			}
+			catch (Exception ex) when (!(ex is FormatException))
+			{
+				throw new FormatException("Could not apply theme override <" + element.LocalName + " name=\"" + name + "\"> at " + path + ": " + ex.Message, ex);
+			}
+		}
+
+		private static float ParseFloatAttribute(XmlElement element, string name)
+		{
+			return float.Parse(element.GetAttribute(name).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture);
+		}
+
 		private GLControl BuildNode(XmlElement element, BaseRenderer renderer, string path)
 		{
 			string typeName = element.GetAttribute("type");
@@ -346,6 +428,14 @@ namespace LibRender2.Primitives
 					string value = child.HasAttribute("value") ? child.GetAttribute("value") : child.InnerText.Trim();
 					if (string.IsNullOrEmpty(propertyName)) throw new FormatException("Scene <Property> at " + path + " has no name attribute.");
 					SetProperty(control, propertyName, value, path);
+				}
+				else if (child.LocalName == "ThemeOverrides")
+				{
+					foreach (XmlNode overrideNode in child.ChildNodes)
+					{
+						XmlElement overrideElement = overrideNode as XmlElement;
+						if (overrideElement != null) ApplyThemeOverride(control, overrideElement, path);
+					}
 				}
 			}
 			return control;
@@ -626,6 +716,13 @@ namespace LibRender2.Primitives
 			if (groups.Count > 0) element.SetAttribute("groups", string.Join(",", groups.ToArray()));
 
 			// Core Godot properties first (only when non-default).
+			// Plain-parented controls (root, or parent is not a sorting container) keep their
+			// authored position; container-sorted children re-derive it on load. Written before
+			// anchors/offsets so an anchored load ends with the offset-synced rect.
+			GLContainer parentContainer = control.Parent as GLContainer;
+			bool parentSorts = parentContainer != null && parentContainer.IsSortingContainer;
+			if (!parentSorts && (control.Location.X != 0.0 || control.Location.Y != 0.0))
+				element.SetAttribute("position", FormatVector2(control.Location));
 			if (control.UseAnchors)
 			{
 				SetAttrIf(element, "anchor_left", FormatFloat(control.AnchorLeft), control.AnchorLeft != 0f);
@@ -668,6 +765,7 @@ namespace LibRender2.Primitives
 			if (control.MouseBehaviorRecursive != GLMouseBehaviorRecursive.Inherited) element.SetAttribute("mouse_behavior_recursive", FormatEnum(control.MouseBehaviorRecursive));
 
 			WriteSerializableMembers(doc, element, control, renderer);
+			WriteOverrides(doc, element, control);
 
 			GLContainer container = control as GLContainer;
 			if (container != null)
@@ -678,6 +776,55 @@ namespace LibRender2.Primitives
 				}
 			}
 			return element;
+		}
+
+		/// <summary>Writes local theme overrides (colours/constants/font sizes/styleboxes) as a <c>&lt;ThemeOverrides&gt;</c> element. Font/icon overrides hold resource references and stay code-side (like textures/themes), as do the shared Theme resource itself.</summary>
+		private static void WriteOverrides(XmlDocument doc, XmlElement element, GLControl control)
+		{
+			List<KeyValuePair<string, Color128>> colors = control.GetLocalThemeColorOverrides();
+			List<KeyValuePair<string, int>> constants = control.GetThemeConstantOverrides();
+			List<KeyValuePair<string, int>> fontSizes = control.GetThemeFontSizeOverrides();
+			List<KeyValuePair<string, GLStyleBox>> styleboxes = control.GetThemeStyleboxOverrides();
+			if (colors.Count == 0 && constants.Count == 0 && fontSizes.Count == 0 && styleboxes.Count == 0) return;
+			XmlElement overrides = doc.CreateElement("ThemeOverrides");
+			foreach (KeyValuePair<string, Color128> pair in colors)
+			{
+				XmlElement item = doc.CreateElement("Color");
+				item.SetAttribute("name", pair.Key);
+				item.SetAttribute("value", FormatColor(pair.Value));
+				overrides.AppendChild(item);
+			}
+			foreach (KeyValuePair<string, int> pair in constants)
+			{
+				XmlElement item = doc.CreateElement("Constant");
+				item.SetAttribute("name", pair.Key);
+				item.SetAttribute("value", pair.Value.ToString(CultureInfo.InvariantCulture));
+				overrides.AppendChild(item);
+			}
+			foreach (KeyValuePair<string, int> pair in fontSizes)
+			{
+				XmlElement item = doc.CreateElement("FontSize");
+				item.SetAttribute("name", pair.Key);
+				item.SetAttribute("value", pair.Value.ToString(CultureInfo.InvariantCulture));
+				overrides.AppendChild(item);
+			}
+			foreach (KeyValuePair<string, GLStyleBox> pair in styleboxes)
+			{
+				if (pair.Value == null) continue;
+				GLStyleBox box = pair.Value;
+				XmlElement item = doc.CreateElement("Stylebox");
+				item.SetAttribute("name", pair.Key);
+				if (!box.BgColor.Equals(new Color128(0f, 0f, 0f, 0f))) item.SetAttribute("bg_color", FormatColor(box.BgColor));
+				if (!box.BorderColor.Equals(new Color128(0f, 0f, 0f, 0f))) item.SetAttribute("border_color", FormatColor(box.BorderColor));
+				if (box.BorderWidth != 0f) item.SetAttribute("border_width", FormatFloat(box.BorderWidth));
+				if (Math.Abs(box.CornerRadius - 4f) > 0.0001f) item.SetAttribute("corner_radius", FormatFloat(box.CornerRadius));
+				if (box.ContentMarginLeft != -1f) item.SetAttribute("content_margin_left", FormatFloat(box.ContentMarginLeft));
+				if (box.ContentMarginTop != -1f) item.SetAttribute("content_margin_top", FormatFloat(box.ContentMarginTop));
+				if (box.ContentMarginRight != -1f) item.SetAttribute("content_margin_right", FormatFloat(box.ContentMarginRight));
+				if (box.ContentMarginBottom != -1f) item.SetAttribute("content_margin_bottom", FormatFloat(box.ContentMarginBottom));
+				overrides.AppendChild(item);
+			}
+			if (overrides.HasChildNodes) element.AppendChild(overrides);
 		}
 
 		private static void SetAttrIf(XmlElement element, string name, string value, bool condition)
@@ -1024,7 +1171,7 @@ namespace LibRender2.Primitives
 
 		// --- Embedded premade scenes (GLUI/Scenes/*.xml) ---
 
-		/// <summary>Names of the premade scenes shipped as embedded XML (ConfirmDialog, FieldRow, SectionCard, ToolbarRow).</summary>
+		/// <summary>Names of the premade scenes shipped as embedded XML (ConfirmDialog, FieldRow, SectionCard, ToolbarRow, AboutPanel).</summary>
 		public static string[] AvailablePremades
 		{
 			get
