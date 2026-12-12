@@ -3,9 +3,9 @@
        GLDialog.ModalColumnSpacing). Buttons are the CenteredButtons premade.
        GLDialog code binds texts/visibility/results; title accent is re-applied
        there so it follows the theme. -->
-  <Node name="MessageDialogContent" type="GLVBoxContainer" spacing="10">
-    <Node name="TitleLabel" type="GLLabel" unique_name="true" size_flags_horizontal="Fill"/>
-    <Node name="MessageLabel" type="GLLabel" unique_name="true" autowrap_mode="Word" size_flags_horizontal="Fill" size_flags_vertical="ExpandFill"/>
-    <Node name="ButtonRow" premade="CenteredButtons"/>
-  </Node>
+  <VBoxContainer name="MessageDialogContent" spacing="10">
+    <Label name="TitleLabel" unique="true"/>
+    <Label name="MessageLabel" unique="true" autowrap_mode="Word" expand_vertical="true"/>
+    <Instance name="ButtonRow" premade="CenteredButtons"/>
+  </VBoxContainer>
 </GLScene>

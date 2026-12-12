@@ -2,14 +2,14 @@
   <!-- GLFileDialog content tree (loaded into its modal Column; spacing 8 is the
        default ModalColumnSpacing). Wire via %TitleLabel / %NameField / %Browser /
        %OkButton / %CancelButton. -->
-  <Node name="FileDialogContent" type="GLVBoxContainer" spacing="8">
-    <Node name="TitleLabel" type="GLLabel" unique_name="true" size_flags_horizontal="Fill"/>
-    <Node name="NameField" type="GLTextField" unique_name="true" placeholder="File name" size_flags_horizontal="Fill"/>
-    <Node name="Browser" type="GLDirectoryBrowser" unique_name="true" custom_minimum_size="0,120" size_flags_horizontal="Fill" size_flags_vertical="ExpandFill"/>
-    <Node name="ButtonRow" type="GLHBoxContainer" spacing="10">
-      <Node name="Spacer" type="GLSpacer" size_flags_horizontal="ExpandFill"/>
-      <Node name="OkButton" type="GLButton" text="OK" unique_name="true" custom_minimum_size="84,30"/>
-      <Node name="CancelButton" type="GLButton" text="Cancel" unique_name="true" custom_minimum_size="84,30"/>
-    </Node>
-  </Node>
+  <VBoxContainer name="FileDialogContent" spacing="8">
+    <Label name="TitleLabel" unique="true"/>
+    <LineEdit name="NameField" unique="true" placeholder="File name"/>
+    <DirectoryBrowser name="Browser" unique="true" custom_minimum_size="0,120" expand_vertical="true"/>
+    <HBoxContainer name="ButtonRow" spacing="10">
+      <Spacer expand_horizontal="true"/>
+      <Button name="OkButton" text="OK" unique="true" custom_minimum_size="84,30"/>
+      <Button name="CancelButton" text="Cancel" unique="true" custom_minimum_size="84,30"/>
+    </HBoxContainer>
+  </VBoxContainer>
 </GLScene>

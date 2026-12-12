@@ -1,12 +1,12 @@
 <GLScene>
   <!-- GLTextViewPanel content tree (loaded into its modal Column; spacing 10 matches
        GLTextViewPanel.ModalColumnSpacing). Wire via %TitleLabel / %LogView / %CloseButton. -->
-  <Node name="TextViewContent" type="GLVBoxContainer" spacing="10">
-    <Node name="TitleLabel" type="GLLabel" unique_name="true" size_flags_horizontal="Fill"/>
-    <Node name="LogView" type="GLLogView" unique_name="true" custom_minimum_size="0,80" size_flags_horizontal="Fill" size_flags_vertical="ExpandFill"/>
-    <Node name="ButtonRow" type="GLHBoxContainer" spacing="0">
-      <Node name="Spacer" type="GLSpacer" size_flags_horizontal="ExpandFill"/>
-      <Node name="CloseButton" type="GLButton" text="Close" unique_name="true" custom_minimum_size="90,30"/>
-    </Node>
-  </Node>
+  <VBoxContainer name="TextViewContent" spacing="10">
+    <Label name="TitleLabel" unique="true"/>
+    <LogView name="LogView" unique="true" custom_minimum_size="0,80" expand_vertical="true"/>
+    <HBoxContainer name="ButtonRow" spacing="0">
+      <Spacer expand_horizontal="true"/>
+      <Button name="CloseButton" text="Close" unique="true" custom_minimum_size="90,30"/>
+    </HBoxContainer>
+  </VBoxContainer>
 </GLScene>

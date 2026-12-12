@@ -174,13 +174,16 @@ can be hand-edited, diffed and shipped as data files:
   call methods on the owner object (`(object, EventArgs)` or parameterless);
   node-to-node connections use the same resolution. Hosts wire the rest by name/%unique.
 - Types resolve by GL class name, GL-stripped name, or Godot name (`VBoxContainer`,
-  `Label`, `LineEdit`→`GLTextField`, ...); custom nodes register with
-  `GLScene.RegisterType(name, factory)` (Godot `class_name`).
+  `Label`, `LineEdit`→`GLTextField`, ...), plus the `Row`/`HBox` and `Column`/`VBox`
+  aliases; custom nodes register with `GLScene.RegisterType(name, factory)`
+  (Godot `class_name`). The element tag itself may be the type (see the quick guide
+  below); the algebraic `<Node type="...">` form is equally accepted.
 - Properties are attributes (or `<Property name value>` children, which win): numbers,
-  booleans, enums by name/number, `Vector2` as `x,y`, colours as `r,g,b,a` or `#RRGGBB`,
-  lists as `a;b;c`. Names accept Godot snake_case (`custom_minimum_size`,
-  `size_flags_horizontal`, `anchor_right`) or the C# member name. Unknown types or
-  properties fail fast with the scene path.
+  booleans, enums by name/number, `Vector2` as `x,y`, `WxH`, or one uniform number,
+  colours as `r,g,b,a` or `#RRGGBB`, lists as `a;b;c`. Names accept Godot snake_case
+  (`custom_minimum_size`, `size_flags_horizontal`, `anchor_right`) or the C# member
+  name. Unknown types/properties/elements fail fast with the scene path and a
+  "did you mean" suggestion when something similar exists.
 - `groups="a,b"`, `unique_name="true"`, and non-default core properties (anchors,
   offsets, size flags, pivot, modulate, tooltip, clip, focus/mouse behaviour) round-trip.
 - `GLScene.Save(root)` writes any built tree back to editable XML (non-default members
@@ -207,8 +210,9 @@ can be hand-edited, diffed and shipped as data files:
   CenteredButtons), **TextViewPanel** (GLTextViewPanel tree), **FileDialogContent**
   (GLFileDialog tree). Instantiate with
   `GLScene.InstantiatePremade(name, renderer)` / `GLUI.Premade(...)` / `GLUI.Scene(...)`.
-  Premades compose: `<Node premade="CenteredButtons"/>` inside a scene inserts that
-  premade's tree (other attributes override the instance root's properties).
+  Premades compose: `<Instance premade="CenteredButtons"/>` (or
+  `<Node premade="CenteredButtons"/>`) inside a scene inserts that premade's tree
+  (other attributes override the instance root's properties).
 - **Component classification (double-check):** Godot's engine classes (containers,
   buttons, ranges, leaves — including custom-drawn ones like `GLSectionHeader`,
   `GLStatusBar`, `GLLogView`, `GLDirectoryBrowser`, `GLContextMenu`) stay C# primitives.
@@ -239,6 +243,70 @@ New Godot-named nodes: `GLHSeparator`/`GLVSeparator` (theme stylebox "separator"
 (button-style checkbox with `ButtonPressed`/`Toggled`), `GLHSlider`/`GLVSlider`
 (`GLSlider.Orientation`; vertical fills bottom-up, horizontal math unchanged).
 
+### Writing GLUI XML quickly
+
+Start from the tree shape — the tag is the control:
+
+```xml
+<GLScene>
+  <Column name="Root" spacing="8">
+    <Label name="Title" text="Settings" unique="true"/>
+    <Row spacing="8">
+      <Label name="Caption" text="Speed" custom_minimum_size="90,0"/>
+      <LineEdit name="SpeedField" expand_horizontal="true" unique="true"/>
+    </Row>
+    <MarginContainer margin="12">
+      <PanelContainer padding="10">
+        <Label text="Body" autowrap_mode="Word"/>
+      </PanelContainer>
+    </MarginContainer>
+    <Instance name="Buttons" premade="CenteredButtons"/>
+  </Column>
+  <Connection signal="pressed" from="Buttons/OkButton" to="." method="OnOk"/>
+</GLScene>
+```
+
+- **Tags:** Godot names (`VBoxContainer`, `Label`, `Button`, `LineEdit`), `Row`/`Column`
+  for the boxes, or GL names — all identical. `<GLScene>` wrapper optional for a single
+  root. `<Node type="Button">` still works (and is what `Save` writes).
+- **Identity:** `name="..."` for `GetNode("...")`, `unique="true"` (or `unique_name`) for
+  `%Name` lookups, `groups="a,b"`.
+- **Sizing that covers 90% of cases:** let the parent container place children; set
+  `custom_minimum_size="w,h"` (also `90x30` or one number for square), and flags with
+  `expand_horizontal="true"` / `expand_vertical="true"` / `expand="true"` (= ExpandFill,
+  the usual "take a share"). Full control stays available:
+  `size_flags_horizontal="Fill|Expand|ShrinkCenter|ShrinkEnd"` (names or numbers like
+  `size_flags_vertical="3"`), `size_flags_stretch_ratio="2"`, anchors/offsets as in Godot.
+- **Values:** numbers plain (`spacing="8"`); booleans `true/false`; enums by name
+  (`autowrap_mode="Word"`, `alignment="Center"`); sizes `90,30` / `90x30` / `12`;
+  colours `#RRGGBB` or `r,g,b,a` (0..1); lists `a;b;c` (e.g. dropdown `items`).
+- **Margins/padding:** `margin="12"`, `margin_horizontal`, `margin_vertical` on
+  `MarginContainer`; `padding="10"` on `PanelContainer`.
+- **Theme overrides** stay explicit and local:
+
+  ```xml
+  <Label text="Hi">
+    <ThemeOverrides>
+      <Color name="font_color" value="#FF0000"/>
+      <Constant name="margin_left" value="12"/>
+      <FontSize name="font_size" value="16"/>
+      <Stylebox name="normal" bg_color="#101820" corner_radius="6"/>
+    </ThemeOverrides>
+  </Label>
+  ```
+
+- **Wiring:** `<Connection signal="pressed" from="OkButton" to="." method="OnOk"/>`
+  (`to="."` = the owner passed to `Instantiate`; methods are public void with
+  `(object, EventArgs)`, no args, `(object)`, or `(GLControl)`), or wire in code via
+  `%unique` names. Inside C# code, prefer typed events (`button.OnClick += ...`) over
+  string `Connect` — the string form exists for XML/dynamic hosts.
+- **Errors teach the fix:** unknown type/property/enum/element errors include the scene
+  path (`/Root/Panel/OkButton`) and a closest-match suggestion; invalid XML reports the
+  parser's line/position. Fix that one line and reload.
+- **Copy a premade, then edit:** start from `GLUI/Scenes/*.xml`, keep the `%unique`
+  names your code wires to, and load with `InstantiatePremade` / `LoadFromFile`.
+  `GLScene.Save(tree)` writes the algebraic long form — both forms load identically.
+
 ## Building a reusable prefab (the rules)
 
 1. Pick a root container node for the prefab (`GLVBoxContainer`,
@@ -262,7 +330,7 @@ New Godot-named nodes: `GLHSeparator`/`GLVSeparator` (theme stylebox "separator"
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 287 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 304 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -309,7 +377,10 @@ via `<ThemeOverrides>` incl. hand-authored XML, `theme_type_variation`,
 size-flag bitfield combinations, plain-parent position), full type-registry
 coverage, the AboutPanel XML premade bound by `GLAboutPanel` (structure,
 hidden logo, `Show(...)` data binding), premade-instance composition with
-root-property overrides, and the converted modal family (`GLDialog` Yes/No
+root-property overrides, easy-authoring shorthand (element-as-type tags,
+`Row`/`Column`, `unique`, `expand_*`, `margin` shorthands, `WxH`/uniform
+sizes, did-you-mean errors for unknown type/property/element/enum values),
+and the converted modal family (`GLDialog` Yes/No
 result flow, `GLInputDialog` one-field form + cancel, `GLTextViewPanel` log
 binding, `GLFileDialog` browser/name-field nodes) constructed headlessly.
 Full `OpenBve` and `RouteViewer` Debug builds pass against the new

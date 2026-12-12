@@ -5,19 +5,19 @@
        GLAboutPanel code; accent label colours are re-applied there so they follow
        the theme. Wire via %TitleLabel / %LogoAspect / %Logo / %DescriptionLabel /
        %LicensesHeaderLabel / %LicensesView / %CloseButton. -->
-  <Node name="AboutContent" type="GLVBoxContainer" spacing="8">
-    <Node name="HeaderRow" type="GLHBoxContainer" spacing="8">
-      <Node name="TitleLabel" type="GLLabel" unique_name="true" size_flags_horizontal="ExpandFill" size_flags_vertical="ShrinkCenter"/>
-      <Node name="LogoAspect" type="GLAspectRatioContainer" mode="Fill" visible="false" unique_name="true" size_flags_vertical="ShrinkCenter">
-        <Node name="Logo" type="GLTextureRect" expand_mode="IgnoreSize" unique_name="true"/>
-      </Node>
-    </Node>
-    <Node name="DescriptionLabel" type="GLLabel" unique_name="true" autowrap_mode="Word" size_flags_horizontal="Fill"/>
-    <Node name="LicensesHeaderLabel" type="GLLabel" unique_name="true" autowrap_mode="Word" size_flags_horizontal="Fill"/>
-    <Node name="LicensesView" type="GLLogView" unique_name="true" custom_minimum_size="0,80" size_flags_horizontal="Fill" size_flags_vertical="ExpandFill"/>
-    <Node name="ButtonRow" type="GLHBoxContainer" spacing="0">
-      <Node name="Spacer" type="GLSpacer" size_flags_horizontal="ExpandFill"/>
-      <Node name="CloseButton" type="GLButton" text="Close" unique_name="true" custom_minimum_size="90,30"/>
-    </Node>
-  </Node>
+  <VBoxContainer name="AboutContent" spacing="8">
+    <HBoxContainer name="HeaderRow" spacing="8">
+      <Label name="TitleLabel" unique="true" expand_horizontal="true" size_flags_vertical="ShrinkCenter"/>
+      <AspectRatioContainer name="LogoAspect" mode="Fill" visible="false" unique="true" size_flags_vertical="ShrinkCenter">
+        <TextureRect name="Logo" expand_mode="IgnoreSize" unique="true"/>
+      </AspectRatioContainer>
+    </HBoxContainer>
+    <Label name="DescriptionLabel" unique="true" autowrap_mode="Word"/>
+    <Label name="LicensesHeaderLabel" unique="true" autowrap_mode="Word"/>
+    <LogView name="LicensesView" unique="true" custom_minimum_size="0,80" expand_vertical="true"/>
+    <HBoxContainer name="ButtonRow" spacing="0">
+      <Spacer expand_horizontal="true"/>
+      <Button name="CloseButton" text="Close" unique="true" custom_minimum_size="90,30"/>
+    </HBoxContainer>
+  </VBoxContainer>
 </GLScene>

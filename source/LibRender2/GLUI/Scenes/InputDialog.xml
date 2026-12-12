@@ -2,13 +2,13 @@
   <!-- GLInputDialog content tree (loaded into its modal Column; spacing 10 matches
        GLInputDialog.ModalColumnSpacing). Second label/field start hidden; GLInputDialog
        code toggles them for the two-field form. Buttons are the CenteredButtons premade. -->
-  <Node name="InputDialogContent" type="GLVBoxContainer" spacing="10">
-    <Node name="TitleLabel" type="GLLabel" unique_name="true" size_flags_horizontal="Fill"/>
-    <Node name="LabelLabel" type="GLLabel" unique_name="true"/>
-    <Node name="Input" type="GLTextField" unique_name="true" size_flags_horizontal="Fill"/>
-    <Node name="SecondLabelLabel" type="GLLabel" unique_name="true" visible="false"/>
-    <Node name="SecondInput" type="GLTextField" unique_name="true" visible="false" size_flags_horizontal="Fill"/>
-    <Node name="Filler" type="GLSpacer" custom_minimum_size="1,1" size_flags_vertical="ExpandFill"/>
-    <Node name="ButtonRow" premade="CenteredButtons"/>
-  </Node>
+  <VBoxContainer name="InputDialogContent" spacing="10">
+    <Label name="TitleLabel" unique="true"/>
+    <Label name="LabelLabel" unique="true"/>
+    <LineEdit name="Input" unique="true"/>
+    <Label name="SecondLabelLabel" unique="true" visible="false"/>
+    <LineEdit name="SecondInput" unique="true" visible="false"/>
+    <Spacer name="Filler" custom_minimum_size="1,1" expand_vertical="true"/>
+    <Instance name="ButtonRow" premade="CenteredButtons"/>
+  </VBoxContainer>
 </GLScene>

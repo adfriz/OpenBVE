@@ -1,9 +1,9 @@
 <GLScene>
   <!-- Premade section card: heading over a body slot. Add content under %Body. -->
-  <Node name="SectionCard" type="GLPanelContainer" padding="10">
-    <Node name="Column" type="GLVBoxContainer" spacing="8">
-      <Node name="HeadingLabel" type="GLLabel" text="Section" unique_name="true"/>
-      <Node name="Body" type="GLPanelContainer" size_flags_vertical="ExpandFill" unique_name="true"/>
-    </Node>
-  </Node>
+  <PanelContainer name="SectionCard" padding="10">
+    <VBoxContainer name="Column" spacing="8">
+      <Label name="HeadingLabel" text="Section" unique="true"/>
+      <PanelContainer name="Body" size_flags_vertical="ExpandFill" unique="true"/>
+    </VBoxContainer>
+  </PanelContainer>
 </GLScene>

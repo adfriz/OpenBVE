@@ -17,17 +17,23 @@ namespace LibRender2.Primitives
 	/// OpenBVE's data files:
 	/// <code>
 	/// &lt;GLScene&gt;
-	///   &lt;Node name="Root" type="VBoxContainer" spacing="12"&gt;
-	///     &lt;Node name="Title" type="Label" text="Hello" unique_name="true"/&gt;
-	///     &lt;Node name="OkButton" type="Button" text="OK"/&gt;
-	///   &lt;/Node&gt;
+	///   &lt;VBoxContainer name="Root" spacing="12"&gt;
+	///     &lt;Label name="Title" text="Hello" unique="true"/&gt;
+	///     &lt;Button name="OkButton" text="OK" expand_horizontal="true"/&gt;
+	///   &lt;/VBoxContainer&gt;
 	///   &lt;Connection signal="pressed" from="OkButton" to="." method="OnOk"/&gt;
 	/// &lt;/GLScene&gt;
 	/// &lt;/code&gt;
+	/// The element tag is the control type (Godot name, GL-stripped name, or GL class
+	/// name; the algebraic form &lt;Node type="..."&gt; is also accepted and is what Save
+	/// writes). Shortcuts: &lt;Row&gt;/&lt;HBox&gt; and &lt;Column&gt;/&lt;VBox&gt;, <c>unique="true"</c>,
+	/// <c>expand_horizontal</c>/<c>expand_vertical</c>/<c>expand</c> booleans for ExpandFill
+	/// flags, and <c>margin</c>/<c>margin_horizontal</c>/<c>margin_vertical</c> on margin containers.
 	/// Property attributes accept Godot snake_case (custom_minimum_size,
 	/// size_flags_horizontal, anchor_right...) or the C# member name. Values are parsed
-	/// by member type: numbers, booleans, enums (name or number), Vector2 as "x,y" and
-	/// Color128 as "r,g,b,a" (0..1) or "#RRGGBB"/"#AARRGGBB". Children of &lt;Property&gt;
+	/// by member type: numbers, booleans, enums (name or number), Vector2 as "x,y",
+	/// "WxH" or a single uniform number, and Color128 as "r,g,b,a" (0..1) or
+	/// "#RRGGBB"/"#AARRGGBB". Children of &lt;Property&gt;
 	/// elements work too (&lt;Property name="text" value="Hi"/&gt;), and win over attributes.
 	/// <para>
 	/// Instantiating the same scene twice produces two fully independent trees (Godot
@@ -75,6 +81,11 @@ namespace LibRender2.Primitives
 		{
 			RegisterControl<GLVBoxContainer>();
 			RegisterControl<GLHBoxContainer>();
+			// Friendly authoring aliases (Row/Column read like the tree they build).
+			Register("Column", renderer => new GLVBoxContainer(renderer));
+			Register("VBox", renderer => new GLVBoxContainer(renderer));
+			Register("Row", renderer => new GLHBoxContainer(renderer));
+			Register("HBox", renderer => new GLHBoxContainer(renderer));
 			RegisterControl<GLBoxContainer>();
 			RegisterControl<GLMarginContainer>();
 			RegisterControl<GLCenterContainer>();
@@ -197,7 +208,13 @@ namespace LibRender2.Primitives
 
 		// --- Loading ---
 
-		/// <summary>Parses a scene from XML text (a &lt;GLScene&gt; wrapper or a bare root &lt;Node&gt;).</summary>
+		/// <summary>Whether an element denotes a control node: algebraic &lt;Node&gt;, a premade &lt;Instance&gt;, or any registered type name used as the tag (&lt;Label&gt;, &lt;Column&gt;, ...).</summary>
+		private static bool IsNodeElement(XmlElement element)
+		{
+			return element.LocalName == "Node" || element.LocalName == "Instance" || typeRegistry.ContainsKey(element.LocalName);
+		}
+
+		/// <summary>Parses a scene from XML text (a &lt;GLScene&gt; wrapper or a bare root element: &lt;Node&gt; or a control tag such as &lt;VBoxContainer&gt;).</summary>
 		public static GLScene Load(string xml)
 		{
 			if (string.IsNullOrEmpty(xml)) throw new ArgumentException("Scene XML must not be empty.", nameof(xml));
@@ -221,18 +238,16 @@ namespace LibRender2.Primitives
 				{
 					XmlElement element = child as XmlElement;
 					if (element == null) continue;
-					if (element.LocalName == "Node" && nodeRoot == null) nodeRoot = element;
-					else if (element.LocalName == "Connection") scene.connectionElements.Add(element);
+					if (element.LocalName == "Connection") scene.connectionElements.Add(element);
+					else if (nodeRoot == null) nodeRoot = element;
 				}
-				if (nodeRoot == null) throw new FormatException("GL scene has no root <Node> element.");
-			}
-			else if (rootElement.LocalName == "Node")
-			{
-				nodeRoot = rootElement;
+				if (nodeRoot == null) throw new FormatException("GL scene has no root element. Add a control element such as <VBoxContainer> (or <Node type=\"VBoxContainer\">).");
 			}
 			else
 			{
-				throw new FormatException("GL scene root must be <GLScene> or <Node>, got <" + rootElement.LocalName + ">.");
+				// Bare root: any element is the intended root; BuildNode validates its type
+				// (so a typo like <Buton> gets the did-you-mean error, not a generic one).
+				nodeRoot = rootElement;
 			}
 			scene.rootNodeElement = nodeRoot;
 			return scene;
@@ -246,7 +261,26 @@ namespace LibRender2.Primitives
 		}
 
 		/// <summary>The declared root node type name (for diagnostics).</summary>
-		public string RootTypeName => rootNodeElement.GetAttribute("type");
+		public string RootTypeName
+		{
+			get
+			{
+				string type = rootNodeElement.GetAttribute("type");
+				if (!string.IsNullOrEmpty(type)) return type;
+				string premade = rootNodeElement.GetAttribute("premade");
+				return !string.IsNullOrEmpty(premade) ? "Premade:" + premade : rootNodeElement.LocalName;
+			}
+		}
+
+		private static string NodeDisplayName(XmlElement element)
+		{
+			string name = element.GetAttribute("name");
+			if (!string.IsNullOrEmpty(name)) return name;
+			string type = element.GetAttribute("type");
+			if (!string.IsNullOrEmpty(type)) return type;
+			string premade = element.GetAttribute("premade");
+			return !string.IsNullOrEmpty(premade) ? "Premade:" + premade : element.LocalName;
+		}
 
 		/// <summary>
 		/// Builds a fresh, independent tree from this scene (Godot instantiate()).
@@ -261,7 +295,7 @@ namespace LibRender2.Primitives
 			GLControl root;
 			try
 			{
-				root = BuildNode(rootNodeElement, renderer, "/" + (rootNodeElement.GetAttribute("name") ?? string.Empty));
+				root = BuildNode(rootNodeElement, renderer, "/" + NodeDisplayName(rootNodeElement));
 			}
 			finally
 			{
@@ -305,7 +339,17 @@ namespace LibRender2.Primitives
 			}
 			MethodInfo methodInfo = ResolveCallable(target.GetType(), method);
 			if (methodInfo == null)
-				throw new FormatException("Scene connection method \"" + method + "\" not found on " + target.GetType().Name + ".");
+			{
+				var methodNames = new List<string>();
+				foreach (MethodInfo candidate in target.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance))
+				{
+					if (candidate.ReturnType == typeof(void)) methodNames.Add(candidate.Name);
+				}
+				string suggestion = SuggestName(method, methodNames);
+				throw new FormatException("Scene connection method \"" + method + "\" not found on " + target.GetType().Name + "." +
+					(suggestion != null ? " Did you mean \"" + suggestion + "\"?" : "") +
+					" Methods must be public void, with no parameters, (object, EventArgs), (object), or (GLControl).");
+			}
 			source.RecordSceneConnection(signal, target, method);
 			ParameterInfo[] parameters = methodInfo.GetParameters();
 			if (parameters.Length == 2 && parameters[0].ParameterType == typeof(object) && parameters[1].ParameterType == typeof(EventArgs))
@@ -410,7 +454,7 @@ namespace LibRender2.Primitives
 				GLControl instance = InstantiatePremade(premadeName, renderer, instantiateOwner);
 				string instanceName = element.GetAttribute("name");
 				if (!string.IsNullOrEmpty(instanceName)) instance.Name = instanceName;
-				if (ParseBoolAttribute(element, "unique_name")) instance.UniqueNameInOwner = true;
+				if (ParseBoolAttribute(element, "unique_name") || ParseBoolAttribute(element, "unique")) instance.UniqueNameInOwner = true;
 				string instanceGroups = element.GetAttribute("groups");
 				if (!string.IsNullOrEmpty(instanceGroups))
 				{
@@ -419,21 +463,28 @@ namespace LibRender2.Primitives
 				foreach (XmlAttribute attribute in element.Attributes)
 				{
 					string attributeName = attribute.Name;
-					if (attributeName == "name" || attributeName == "type" || attributeName == "premade" || attributeName == "unique_name" || attributeName == "groups" || attributeName == "parent") continue;
+					if (attributeName == "name" || attributeName == "type" || attributeName == "premade" || attributeName == "unique_name" || attributeName == "unique" || attributeName == "groups" || attributeName == "parent") continue;
 					SetProperty(instance, attributeName, attribute.Value, path);
 				}
 				return instance;
 			}
 			string typeName = element.GetAttribute("type");
+			if (string.IsNullOrEmpty(typeName) && element.LocalName != "Node" && element.LocalName != "Instance")
+				typeName = element.LocalName;
 			if (string.IsNullOrEmpty(typeName))
-				throw new FormatException("Scene <Node> at " + path + " has no type attribute.");
+				throw new FormatException("Scene <Node> at " + path + " has no type attribute. Use type=\"Button\" or write the control as its own element (<Button>).");
 			Func<BaseRenderer, GLControl> factory;
 			if (!typeRegistry.TryGetValue(typeName, out factory))
-				throw new FormatException("Unknown GL scene type \"" + typeName + "\" at " + path + ". Register custom types with GLScene.RegisterType.");
+			{
+				string suggestion = SuggestName(typeName, typeRegistry.Keys);
+				throw new FormatException("Unknown GL scene type \"" + typeName + "\" at " + path + "." +
+					(suggestion != null ? " Did you mean \"" + suggestion + "\"?" : "") +
+					" Types accept GL names (GLButton), Godot names (Button), shorthand (Row/Column), or customs registered with GLScene.RegisterType.");
+			}
 			GLControl control = factory(renderer);
 			string name = element.GetAttribute("name");
 			if (!string.IsNullOrEmpty(name)) control.Name = name;
-			if (ParseBoolAttribute(element, "unique_name")) control.UniqueNameInOwner = true;
+			if (ParseBoolAttribute(element, "unique_name") || ParseBoolAttribute(element, "unique")) control.UniqueNameInOwner = true;
 			string groupsAttr = element.GetAttribute("groups");
 			if (!string.IsNullOrEmpty(groupsAttr))
 			{
@@ -444,7 +495,7 @@ namespace LibRender2.Primitives
 			foreach (XmlAttribute attribute in element.Attributes)
 			{
 				string attributeName = attribute.Name;
-				if (attributeName == "name" || attributeName == "type" || attributeName == "unique_name" || attributeName == "groups" || attributeName == "parent") continue;
+				if (attributeName == "name" || attributeName == "type" || attributeName == "unique_name" || attributeName == "unique" || attributeName == "groups" || attributeName == "parent") continue;
 				SetProperty(control, attributeName, attribute.Value, path);
 			}
 			// Nested child nodes and explicit <Property> elements (properties win over attributes).
@@ -453,12 +504,11 @@ namespace LibRender2.Primitives
 			{
 				XmlElement child = childNode as XmlElement;
 				if (child == null) continue;
-				if (child.LocalName == "Node")
+				if (IsNodeElement(child))
 				{
 					if (container == null)
 						throw new FormatException("Scene node " + path + " (" + typeName + ") has children but is not a container.");
-					string childName = child.GetAttribute("name");
-					GLControl childControl = BuildNode(child, renderer, path + "/" + (string.IsNullOrEmpty(childName) ? child.GetAttribute("type") : childName));
+					GLControl childControl = BuildNode(child, renderer, path + "/" + NodeDisplayName(child));
 					container.AddChild(childControl);
 				}
 				else if (child.LocalName == "Property")
@@ -475,6 +525,10 @@ namespace LibRender2.Primitives
 						XmlElement overrideElement = overrideNode as XmlElement;
 						if (overrideElement != null) ApplyThemeOverride(control, overrideElement, path);
 					}
+				}
+				else
+				{
+					throw new FormatException("Unknown element <" + child.LocalName + "> at " + path + ". Children are control elements (<Label>, <Column>, ...), <Node>, <Instance premade=\"...\"/>, <Property>, or <ThemeOverrides>; <Connection> belongs at the <GLScene> level.");
 				}
 			}
 			return control;
@@ -558,9 +612,101 @@ namespace LibRender2.Primitives
 			return result;
 		}
 
+		/// <summary>Closest candidate name by edit distance (case/underscore-insensitive), or null when nothing is close.</summary>
+		private static string SuggestName(string input, IEnumerable<string> candidates)
+		{
+			string needle = (input ?? string.Empty).Replace("_", string.Empty).ToLowerInvariant();
+			string best = null;
+			int bestDistance = int.MaxValue;
+			foreach (string candidate in candidates)
+			{
+				string folded = candidate.Replace("_", string.Empty).ToLowerInvariant();
+				int distance = EditDistance(needle, folded);
+				if (distance < bestDistance)
+				{
+					bestDistance = distance;
+					best = candidate;
+				}
+			}
+			return bestDistance <= 2 || (best != null && best.Replace("_", string.Empty).ToLowerInvariant().StartsWith(needle) && needle.Length >= 3) ? best : null;
+		}
+
+		private static int EditDistance(string a, string b)
+		{
+			int[,] distance = new int[a.Length + 1, b.Length + 1];
+			for (int i = 0; i <= a.Length; i++) distance[i, 0] = i;
+			for (int j = 0; j <= b.Length; j++) distance[0, j] = j;
+			for (int i = 1; i <= a.Length; i++)
+			{
+				for (int j = 1; j <= b.Length; j++)
+				{
+					int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+					distance[i, j] = System.Math.Min(System.Math.Min(distance[i - 1, j] + 1, distance[i, j - 1] + 1), distance[i - 1, j - 1] + cost);
+				}
+			}
+			return distance[a.Length, b.Length];
+		}
+
+		private static string SuggestMember(Type type, string propertyName)
+		{
+			var candidates = new List<string>();
+			foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+			{
+				if (property.CanWrite) candidates.Add(property.Name);
+			}
+			foreach (FieldInfo field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+			{
+				if (!field.IsInitOnly) candidates.Add(field.Name);
+			}
+			candidates.Add("expand_horizontal");
+			candidates.Add("expand_vertical");
+			candidates.Add("margin");
+			return SuggestName(NormalizeMemberName(propertyName), candidates);
+		}
+
 		internal static void SetProperty(GLControl control, string propertyName, string value, string context = null)
 		{
 			string where = string.IsNullOrEmpty(context) ? control.GetType().Name : context;
+			// Friendly authoring shorthands (checked before reflection members).
+			string normalizedName = NormalizeMemberName(propertyName);
+			if (string.Equals(normalizedName, "Expand", StringComparison.OrdinalIgnoreCase) ||
+			    string.Equals(normalizedName, "ExpandHorizontal", StringComparison.OrdinalIgnoreCase) ||
+			    string.Equals(normalizedName, "ExpandVertical", StringComparison.OrdinalIgnoreCase))
+			{
+				bool expand;
+				try { expand = ParseBool(value); }
+				catch (Exception ex) { throw new FormatException("Could not set property \"" + propertyName + "\" at " + where + ": " + ex.Message, ex); }
+				if (string.Equals(normalizedName, "ExpandHorizontal", StringComparison.OrdinalIgnoreCase) || string.Equals(normalizedName, "Expand", StringComparison.OrdinalIgnoreCase))
+					control.SizeFlagsHorizontal = expand ? GLSizeFlags.ExpandFill : GLSizeFlags.Fill;
+				if (string.Equals(normalizedName, "ExpandVertical", StringComparison.OrdinalIgnoreCase) || string.Equals(normalizedName, "Expand", StringComparison.OrdinalIgnoreCase))
+					control.SizeFlagsVertical = expand ? GLSizeFlags.ExpandFill : GLSizeFlags.Fill;
+				return;
+			}
+			GLMarginContainer marginContainer = control as GLMarginContainer;
+			if (marginContainer != null &&
+			    (string.Equals(normalizedName, "Margin", StringComparison.OrdinalIgnoreCase) ||
+			     string.Equals(normalizedName, "MarginHorizontal", StringComparison.OrdinalIgnoreCase) ||
+			     string.Equals(normalizedName, "MarginVertical", StringComparison.OrdinalIgnoreCase)))
+			{
+				float marginValue;
+				try { marginValue = float.Parse((value ?? string.Empty).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture); }
+				catch (Exception ex) { throw new FormatException("Could not set property \"" + propertyName + "\" at " + where + ": margin values are plain numbers, got \"" + value + "\".", ex); }
+				if (string.Equals(normalizedName, "MarginVertical", StringComparison.OrdinalIgnoreCase))
+				{
+					marginContainer.MarginTop = marginValue;
+					marginContainer.MarginBottom = marginValue;
+				}
+				else if (string.Equals(normalizedName, "MarginHorizontal", StringComparison.OrdinalIgnoreCase))
+				{
+					marginContainer.MarginLeft = marginValue;
+					marginContainer.MarginRight = marginValue;
+				}
+				else
+				{
+					marginContainer.MarginLeft = marginContainer.MarginTop = marginContainer.MarginRight = marginContainer.MarginBottom = marginValue;
+				}
+				return;
+			}
 			// List-valued members (e.g. GLDropdown.Items): semicolon-separated strings.
 			MemberAccessor member = FindMember(control.GetType(), propertyName);
 			if (member == null && string.Equals(NormalizeMemberName(propertyName), "Items", StringComparison.OrdinalIgnoreCase))
@@ -579,7 +725,12 @@ namespace LibRender2.Primitives
 				}
 			}
 			if (member == null)
-				throw new FormatException("Unknown property \"" + propertyName + "\" on " + control.GetType().Name + " (scene node " + where + ").");
+			{
+				string suggestion = SuggestMember(control.GetType(), propertyName);
+				throw new FormatException("Unknown property \"" + propertyName + "\" on " + control.GetType().Name + " (scene node " + where + ")." +
+					(suggestion != null ? " Did you mean \"" + suggestion + "\"?" : "") +
+					" Properties use snake_case (custom_minimum_size, size_flags_horizontal) or the C# member name.");
+			}
 			object parsed = ParseValue(value, member.MemberType, propertyName, where);
 			try
 			{
@@ -607,7 +758,12 @@ namespace LibRender2.Primitives
 				if (type.IsEnum)
 				{
 					try { return Enum.Parse(type, text.Trim(), true); }
-					catch (ArgumentException) { return Enum.ToObject(type, int.Parse(text.Trim(), CultureInfo.InvariantCulture)); }
+					catch (ArgumentException)
+					{
+						long numeric;
+						if (long.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out numeric)) return Enum.ToObject(type, numeric);
+						throw new FormatException("Invalid value \"" + text + "\" for enum " + type.Name + " at " + context + ". Valid values: " + string.Join(", ", Enum.GetNames(type)) + " (or a number).");
+					}
 				}
 				if (type == typeof(Vector2)) return ParseVector2(text);
 				if (type == typeof(Color128)) return ParseColor(text);
@@ -629,8 +785,13 @@ namespace LibRender2.Primitives
 		private static Vector2 ParseVector2(string text)
 		{
 			string trimmed = (text ?? string.Empty).Trim();
-			string[] parts = trimmed.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
-			if (parts.Length != 2) throw new FormatException("Vector2 value must be \"x,y\", got \"" + text + "\".");
+			string[] parts = trimmed.Split(new[] { ',', ' ', '\t', 'x', 'X' }, StringSplitOptions.RemoveEmptyEntries);
+			if (parts.Length == 1)
+			{
+				double uniform = double.Parse(parts[0], CultureInfo.InvariantCulture);
+				return new Vector2(uniform, uniform);
+			}
+			if (parts.Length != 2) throw new FormatException("Vector2 value must be \"x,y\", \"WxH\", or a single number, got \"" + text + "\".");
 			return new Vector2(double.Parse(parts[0], CultureInfo.InvariantCulture), double.Parse(parts[1], CultureInfo.InvariantCulture));
 		}
 
