@@ -49,6 +49,32 @@ namespace GLSceneEditor
 			return RendererRef.TextureManager.LoadTexture(ref texture, wrapMode, 0, OptionsRef.Interpolation, OptionsRef.AnisotropicFilteringLevel);
 		}
 
+		// File decode through the loaded content plugins (same pattern as ObjectViewer): PathOrigin
+		// texture loading calls this, and without it every path-registered texture decodes to nothing
+		// (icons and scene images would draw as blank white quads).
+		public override bool LoadTexture(string path, TextureParameters parameters, out Texture texture)
+		{
+			texture = null;
+			if (!File.Exists(path) && !Directory.Exists(path)) return false;
+			for (int i = 0; i < Plugins.Length; i++)
+			{
+				if (Plugins[i] == null || Plugins[i].Texture == null) continue;
+				try
+				{
+					if (Plugins[i].Texture.CanLoadTexture(path) && Plugins[i].Texture.LoadTexture(path, out texture))
+					{
+						texture.CompatibleTransparencyMode = false;
+						texture = texture.ApplyParameters(parameters);
+						return true;
+					}
+				}
+				catch
+				{
+				}
+			}
+			return false;
+		}
+
 		public override bool RegisterTexture(string path, TextureParameters parameters, out Texture handle, bool loadTexture = false, int timeout = 1000)
 		{
 			handle = null;

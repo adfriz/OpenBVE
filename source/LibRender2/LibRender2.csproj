@@ -339,6 +339,14 @@
     <Folder Include="Overlays\Messages\" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="GLUI\Icons\*.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="GLUI\Icons\ATTRIBUTION.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
     <None Include="app.config" />
     <None Include="OpenTK.dll.config" />
     <None Include="packages.config" />

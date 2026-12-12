@@ -6,6 +6,7 @@ using System.IO;
 using System.Reflection;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
+using OpenBveApi.Textures;
 
 namespace LibRender2.Primitives
 {
@@ -33,6 +34,10 @@ namespace LibRender2.Primitives
 		private readonly GLButton shelfInsertButton;
 		private string shelfPendingType;
 		private bool shelfPendingIsComponent;
+		private readonly Dictionary<string, Texture> iconCache = new Dictionary<string, Texture>(StringComparer.OrdinalIgnoreCase);
+		private HashSet<string> availableIcons;
+		private string iconsDirectory;
+		private bool iconsProbed;
 		private readonly GLScrollContainer previewScroll;
 		private readonly GLPanel previewViewport;
 		private readonly GLVBoxContainer propertiesList;
@@ -313,6 +318,85 @@ namespace LibRender2.Primitives
 			"PanelContainer", "VBoxContainer", "HBoxContainer", "ScrollContainer", "TextureRect"
 		};
 
+		// --- Godot editor icons (MIT licensed; see GLUI/Icons/ATTRIBUTION.txt) ---
+
+		private string GetIconsDirectory()
+		{
+			if (!iconsProbed)
+			{
+				iconsProbed = true;
+				string candidate = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GLUI", "Icons");
+				if (Directory.Exists(candidate)) iconsDirectory = candidate;
+			}
+			return iconsDirectory;
+		}
+
+		private HashSet<string> GetAvailableIcons()
+		{
+			if (availableIcons == null)
+			{
+				availableIcons = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+				string dir = GetIconsDirectory();
+				if (dir != null)
+				{
+					foreach (string file in Directory.GetFiles(dir, "*.png")) availableIcons.Add(Path.GetFileNameWithoutExtension(file));
+				}
+			}
+			return availableIcons;
+		}
+
+		/// <summary>Maps a GLUI control name to its Godot icon name (alias first, then shipped file, else null).</summary>
+		private string ResolveIconName(string rawName)
+		{
+			if (string.IsNullOrEmpty(rawName)) return null;
+			string name = rawName.StartsWith("GL") ? rawName.Substring(2) : rawName;
+			switch (name)
+			{
+				case "TextField": return "LineEdit";
+				case "Toggle": return "CheckButton";
+				case "Dropdown": return "OptionButton";
+				case "ScrubControl": return "HSlider";
+				case "NumericUpDown": return "SpinBox";
+				case "MultilineTextbox": return "TextEdit";
+				case "ImageViewerPanel": return "TextureRect";
+			}
+			return GetAvailableIcons().Contains(name) ? name : null;
+		}
+
+		/// <summary>Godot icon name for a control type: exact/alias match on the type or a base type, else the generic Control icon.</summary>
+		private string GodotIconName(Type type)
+		{
+			for (Type current = type; current != null && current != typeof(object); current = current.BaseType)
+			{
+				string resolved = ResolveIconName(current.Name);
+				if (resolved != null) return resolved;
+			}
+			return "Control";
+		}
+
+		private Texture GetIcon(string iconName)
+		{
+			if (string.IsNullOrEmpty(iconName)) return null;
+			Texture cached;
+			if (iconCache.TryGetValue(iconName, out cached)) return cached;
+			Texture result = null;
+			try
+			{
+				string dir = GetIconsDirectory();
+				string path = dir != null ? Path.Combine(dir, iconName + ".png") : null;
+				// Decode-only registration: icons are first requested from the panel constructor,
+				// possibly before a GL context is current. Rectangle.Draw loads on first use.
+				if (path != null && File.Exists(path) && Renderer != null && Renderer.currentHost != null)
+					Renderer.currentHost.RegisterTexture(path, TextureParameters.NoChange, out result, false);
+			}
+			catch
+			{
+				result = null;
+			}
+			iconCache[iconName] = result;
+			return result;
+		}
+
 		private sealed class ShelfEntry
 		{
 			public string TypeName;
@@ -328,17 +412,21 @@ namespace LibRender2.Primitives
 			if (componentNames.Count > 0)
 			{
 				GLTreeItem componentsRoot = shelfTree.AddItem("Components");
+				componentsRoot.Icon = GetIcon("PackedScene");
 				foreach (string componentName in componentNames)
 				{
 					GLTreeItem item = shelfTree.AddItem(componentName, componentsRoot);
 					item.Tag = new ShelfEntry { TypeName = componentName, IsComponent = true };
+					item.Icon = GetIcon("PackedScene");
 				}
 			}
 			GLTreeItem controlsRoot = shelfTree.AddItem("Controls");
+			controlsRoot.Icon = GetIcon("Control");
 			foreach (string typeName in CommonControlTypes)
 			{
 				GLTreeItem item = shelfTree.AddItem(typeName, controlsRoot);
 				item.Tag = new ShelfEntry { TypeName = typeName, IsComponent = false };
+				item.Icon = GetIcon(ResolveIconName(typeName) ?? "Control");
 			}
 		}
 
@@ -754,7 +842,7 @@ namespace LibRender2.Primitives
 		{
 			string typeName = node.GetType().Name;
 			string text;
-			if (!string.IsNullOrEmpty(node.Name))
+			if (!string.IsNullOrEmpty(node.Name) && node.Name != typeName)
 			{
 				text = node.Name + " (" + typeName + ")";
 			}
@@ -767,6 +855,7 @@ namespace LibRender2.Primitives
 			}
 			GLTreeItem item = nodeTree.AddItem(text, parentItem);
 			item.Tag = indexPath;
+			item.Icon = GetIcon(GodotIconName(node.GetType()));
 			GLContainer container = node as GLContainer;
 			if (container == null) return;
 			var children = container.GetChildren();

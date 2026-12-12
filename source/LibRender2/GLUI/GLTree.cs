@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
+using OpenBveApi.Textures;
 using OpenTK.Input;
 
 namespace LibRender2.Primitives
@@ -23,6 +24,8 @@ namespace LibRender2.Primitives
 		public bool Expanded = true;
 		/// <summary>Free-form host payload (Godot TreeItem metadata).</summary>
 		public object Tag;
+		/// <summary>Optional row icon (drawn at 16px before the text; null = no icon).</summary>
+		public Texture Icon;
 		/// <summary>Depth in the hierarchy (0 = root).</summary>
 		public int Depth
 		{
@@ -312,6 +315,15 @@ namespace LibRender2.Primitives
 						new Vector2(x + 2f, y + 3f), TextAlignment.TopLeft, StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText));
 				}
 				float textX = x + ExpanderWidth;
+				if (item.Icon != null)
+				{
+					float iconSize = System.Math.Min(16f, rowHeight - 4f);
+					if (iconSize > 0)
+					{
+						Renderer.Rectangle.Draw(item.Icon, new Vector2(textX + 2f, y + (rowHeight - iconSize) * 0.5f), new Vector2(iconSize, iconSize), OpenBveApi.Colors.Color128.White);
+						textX += iconSize + 4f;
+					}
+				}
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, item.Text,
 					new Vector2(textX, y + 3f), TextAlignment.TopLeft,
 					Enabled ? StyleColor(GLStyleKey.Text, () => GLTheme.Text) : StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText));
