@@ -241,6 +241,8 @@ namespace LibRender2.Primitives
 
 			public SectionPanel(BaseRenderer renderer) : base(renderer)
 			{
+				// Same corner radius as the category pill track (18), not the theme panel radius (6).
+				CornerRadius = 18f;
 			}
 
 			public override float DesiredHeight => InnerBox != null ? InnerBox.DesiredHeight : (float)Size.Y;
