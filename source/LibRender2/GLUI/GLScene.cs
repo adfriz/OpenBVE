@@ -315,6 +315,29 @@ namespace LibRender2.Primitives
 			foreach (GLControl child in container.GetChildren()) SetOwners(child, sceneRoot);
 		}
 
+		/// <summary>Resolves a connection node path: exact GetNode path first, then (for a bare name) a descendant search by node name — so authors can write from="OkButton" instead of the full Panel/VBox/OkButton path. Full paths and %unique names keep working as before.</summary>
+		private static GLControl ResolveConnectionNode(GLControl sceneRoot, string path)
+		{
+			GLControl node = sceneRoot.GetNode(path);
+			if (node != null) return node;
+			if (string.IsNullOrEmpty(path) || path.Contains("/")) return null;
+			return FindDescendantByName(sceneRoot, path);
+		}
+
+		private static GLControl FindDescendantByName(GLControl root, string name)
+		{
+			GLContainer container = root as GLContainer;
+			if (container == null) return null;
+			foreach (GLControl child in container.GetChildren())
+			{
+				if (child == null) continue;
+				if (child.Name == name) return child;
+				GLControl deeper = FindDescendantByName(child, name);
+				if (deeper != null) return deeper;
+			}
+			return null;
+		}
+
 		private void WireConnection(XmlElement element, GLControl sceneRoot, object owner)
 		{
 			string signal = element.GetAttribute("signal");
@@ -323,7 +346,7 @@ namespace LibRender2.Primitives
 			string method = element.GetAttribute("method");
 			if (string.IsNullOrEmpty(signal) || string.IsNullOrEmpty(method))
 				throw new FormatException("Scene <Connection> requires signal and method attributes.");
-			GLControl source = string.IsNullOrEmpty(from) || from == "." ? sceneRoot : sceneRoot.GetNode(from);
+			GLControl source = string.IsNullOrEmpty(from) || from == "." ? sceneRoot : ResolveConnectionNode(sceneRoot, from);
 			if (source == null) throw new FormatException("Scene connection source not found: \"" + from + "\".");
 			object target;
 			if (string.IsNullOrEmpty(to) || to == ".")
@@ -334,7 +357,7 @@ namespace LibRender2.Primitives
 			}
 			else
 			{
-				target = sceneRoot.GetNode(to);
+				target = ResolveConnectionNode(sceneRoot, to);
 				if (target == null) throw new FormatException("Scene connection target not found: \"" + to + "\".");
 			}
 			string[] binds = ParseBinds(element.GetAttribute("binds"));
