@@ -16,6 +16,40 @@ namespace LibRender2.Text
 
 		private readonly Shader Shader;
 
+		/// <summary>
+		/// GLUI draw state (Godot CanvasItem modulate + transform), mirroring
+		/// Rectangle.UiModulate: set by GLContainer around each child's Draw, white /
+		/// identity outside GLUI draws. The text program shares rectangle.vert, so the
+		/// same pivot/rotation/scale uniforms transform glyph quads with their control.
+		/// </summary>
+		public Color128 UiModulate = Color128.White;
+		public Vector2 UiRotate = new Vector2(1.0, 0.0);
+		public Vector2 UiPivot;
+		public Vector2 UiScale = Vector2.One;
+
+		/// <summary>Multiplies a colour by the current GLUI modulate.</summary>
+		public Color128 ApplyUiModulate(Color128 color)
+		{
+			return new Color128(color.R * UiModulate.R, color.G * UiModulate.G, color.B * UiModulate.B, color.A * UiModulate.A);
+		}
+
+		/// <summary>Sets the GLUI text transform: rotation (radians, clockwise on screen) and scale around a global pixel pivot.</summary>
+		public void SetUiTransform(Vector2 pivot, float rotationRadians, Vector2 scale)
+		{
+			UiPivot = pivot;
+			UiScale = scale;
+			UiRotate = new Vector2(System.Math.Cos(rotationRadians), System.Math.Sin(rotationRadians));
+		}
+
+		/// <summary>Restores identity GLUI draw state.</summary>
+		public void ResetUiTransform()
+		{
+			UiModulate = Color128.White;
+			UiRotate = new Vector2(1.0, 0.0);
+			UiPivot = new Vector2(0.0, 0.0);
+			UiScale = Vector2.One;
+		}
+
 		internal OpenGlString(BaseRenderer renderer)
 		{
 			this.renderer = renderer;
@@ -95,6 +129,7 @@ namespace LibRender2.Text
 			{
 				return;
 			}
+			color = ApplyUiModulate(color);
 			/*
 			 * Prepare the top-left coordinates for rendering, incorporating the
 			 * orientation of the string in relation to the specified location.
@@ -253,6 +288,7 @@ namespace LibRender2.Text
 			// The text program shares rectangle.frag, so the texture window must be reset
 			// to the full glyph atlas; its uniform default is (0,0), which hides all text.
 			Shader.SetTextureWindow(new Vector2(0f, 0f), new Vector2(1f, 1f));
+			Shader.SetTransform(UiRotate, UiPivot, UiScale);
 
 			/*
 			 * In order to call GL.DrawArrays with procedural data within the shader,

@@ -132,6 +132,15 @@ namespace LibRender2.Primitives
                 Uncontrolled = 3
         }
 
+        /// <summary>Godot LayoutDirection values (order matches Godot 4 Control.LayoutDirection).</summary>
+        public enum GLLayoutDirection
+        {
+                Ltr = 0,
+                Rtl = 1,
+                Locale = 2,
+                Inherited = 3
+        }
+
         /// <summary>Godot CursorShape values (order matches Godot 4 Control.CursorShape).</summary>
         public enum GLCursorShape
         {
@@ -1907,6 +1916,99 @@ namespace LibRender2.Primitives
                         return new Vector2(x, y);
                 }
 
+                private Vector2 scale = new Vector2(1.0, 1.0);
+                private float rotation;
+
+                /// <summary>Godot CanvasItem scale: visual scale around the pivot (layout rect and hit-testing are unaffected, like Godot's transform). Applied to rectangle and text draws via the container-scoped draw state.</summary>
+                public Vector2 Scale
+                {
+                        get => scale;
+                        set => scale = value;
+                }
+
+                /// <summary>Godot CanvasItem rotation in radians (positive = clockwise on screen, matching Godot's y-down screen space).</summary>
+                public float Rotation
+                {
+                        get => rotation;
+                        set => rotation = value;
+                }
+
+                /// <summary>Godot CanvasItem rotation_degrees.</summary>
+                public float RotationDegrees
+                {
+                        get => (float)(rotation * 57.29577951308232);
+                        set => rotation = (float)(value * 0.017453292519943295);
+                }
+
+                /// <summary>Effective rotation including ancestors (CanvasItem transforms accumulate down the tree).</summary>
+                public float GetEffectiveRotation()
+                {
+                        float result = rotation;
+                        for (GLControl ancestor = Parent; ancestor != null; ancestor = ancestor.Parent) result += ancestor.rotation;
+                        return result;
+                }
+
+                /// <summary>Effective scale including ancestors (component-wise product).</summary>
+                public Vector2 GetEffectiveScale()
+                {
+                        double x = scale.X, y = scale.Y;
+                        for (GLControl ancestor = Parent; ancestor != null; ancestor = ancestor.Parent)
+                        {
+                                x *= ancestor.scale.X;
+                                y *= ancestor.scale.Y;
+                        }
+                        return new Vector2(x, y);
+                }
+
+                /// <summary>Global pivot point (top-left + combined pivot offset) — the point Scale/Rotation pivot around in draw space. Ancestor rotation is not re-applied to the pivot position itself (single-level transforms are exact; deeply nested rotated pivots are approximate).</summary>
+                public Vector2 GetGlobalPivot()
+                {
+                        Vector2 pivot = GetCombinedPivotOffset();
+                        return new Vector2(GlobalLocation.X + pivot.X, GlobalLocation.Y + pivot.Y);
+                }
+
+                /// <summary>Axis-aligned bounds of the visually transformed rect (scale + rotation around the pivot) — Godot's transformed draw rect, for hosts that need it (guides, drag previews).</summary>
+                public GLRect GetDrawRect()
+                {
+                        Vector2 pivot = GetGlobalPivot();
+                        Vector2 effectiveScale = GetEffectiveScale();
+                        float effectiveRotation = GetEffectiveRotation();
+                        double cos = System.Math.Cos(effectiveRotation), sin = System.Math.Sin(effectiveRotation);
+                        double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+                        for (int i = 0; i < 4; i++)
+                        {
+                                double cx = GlobalLocation.X + (i == 1 || i == 2 ? size.X : 0.0);
+                                double cy = GlobalLocation.Y + (i >= 2 ? size.Y : 0.0);
+                                double dx = (cx - pivot.X) * effectiveScale.X;
+                                double dy = (cy - pivot.Y) * effectiveScale.Y;
+                                double rx = pivot.X + dx * cos - dy * sin;
+                                double ry = pivot.Y + dx * sin + dy * cos;
+                                if (rx < minX) minX = rx;
+                                if (ry < minY) minY = ry;
+                                if (rx > maxX) maxX = rx;
+                                if (ry > maxY) maxY = ry;
+                        }
+                        return new GLRect(new Vector2(minX, minY), new Vector2(maxX - minX, maxY - minY));
+                }
+
+                /// <summary>Godot layout_direction for this control (Inherited defers to ancestors; see IsLayoutRtl).</summary>
+                public GLLayoutDirection LayoutDirection = GLLayoutDirection.Inherited;
+
+                /// <summary>Whether layout runs right-to-left: nearest non-Inherited layout_direction wins; Locale consults the current culture; default LTR.</summary>
+                public bool IsLayoutRtl()
+                {
+                        for (GLControl node = this; node != null; node = node.Parent)
+                        {
+                                switch (node.LayoutDirection)
+                                {
+                                        case GLLayoutDirection.Rtl: return true;
+                                        case GLLayoutDirection.Ltr: return false;
+                                        case GLLayoutDirection.Locale: return System.Globalization.CultureInfo.CurrentCulture.TextInfo.IsRightToLeft;
+                                }
+                        }
+                        return false;
+                }
+
                 private static Color128 MultiplyColors(Color128 a, Color128 b)
                 {
                         return new Color128(a.R * b.R, a.G * b.G, a.B * b.B, a.A * b.A);
@@ -2006,6 +2108,24 @@ namespace LibRender2.Primitives
                         ActiveDragSource = this;
                         dragDropCompleted = false;
                 }
+
+                private GLControl pendingDragPreview;
+
+                /// <summary>Godot set_drag_preview(control): registers the control shown at the cursor during a drag. Call from _get_drag_data; the root container's drag session shows it while dragging and hides it at drop/cancel. The preview should be detached (not a tree child).</summary>
+                public void SetDragPreview(GLControl preview) => pendingDragPreview = preview;
+
+                /// <summary>The preview registered with SetDragPreview and not yet consumed by a session (null when none).</summary>
+                internal GLControl ConsumeDragPreview()
+                {
+                        GLControl preview = pendingDragPreview;
+                        pendingDragPreview = null;
+                        return preview;
+                }
+
+                /// <summary>Emitted when a drag session starts from this control (GLUI extension mirroring Godot's viewport drag notifications).</summary>
+                public EventHandler DragStarted;
+                /// <summary>Emitted when a drag session from this control ends (at drop or cancel); query IsDragSuccessful() for the outcome.</summary>
+                public EventHandler DragEnded;
 
                 /// <summary>Godot is_drag_successful(): valid on the drag source after a drop — whether a target accepted the data.</summary>
                 public bool IsDragSuccessful() => ReferenceEquals(ActiveDragSource, this) && dragDropCompleted;

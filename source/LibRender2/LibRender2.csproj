@@ -205,6 +205,7 @@
     <Compile Include="GLUI\GLMenuButton.cs" />
     <Compile Include="GLUI\GLDerivedControls.cs" />
     <Compile Include="GLUI\GLScene.cs" />
+    <Compile Include="GLUI\GLDragSession.cs" />
     <Compile Include="GLUI\GLUI.cs" />
     <Compile Include="GLUI\GLButtonRow.cs" />
     <Compile Include="GLUI\GLColorRect.cs" />

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenBveApi.Colors;
 using OpenBveApi.Math;
 
 namespace LibRender2.Primitives
@@ -299,8 +300,159 @@ namespace LibRender2.Primitives
                                                 continue;
                                         }
                                 }
-                                Children[i].Draw();
+                                DrawChildWithState(Children[i]);
                         }
+                        // A drag session's preview is top-level: the root draws it last, above everything.
+                        if (Parent == null && ActiveDragSession != null && ActiveDragSession.Preview != null && ActiveDragSession.Preview.IsVisible)
+                        {
+                                ActiveDragSession.Preview.Draw();
+                        }
+                }
+
+                /// <summary>Draws a child with its CanvasItem draw state pushed onto the renderer (modulate chain + pivot/rotation/scale transform), restoring the previous state afterwards — Godot's inherited canvas modulate/transform, scoped to the subtree draw.</summary>
+                private void DrawChildWithState(GLControl child)
+                {
+                        if (Renderer == null || Renderer.Rectangle == null)
+                        {
+                                child.Draw();
+                                return;
+                        }
+                        var rect = Renderer.Rectangle;
+                        Color128 savedModulate = rect.UiModulate;
+                        Vector2 savedRotate = rect.UiRotate;
+                        Vector2 savedPivot = rect.UiPivot;
+                        Vector2 savedScale = rect.UiScale;
+                        var textShader = Renderer.OpenGlString;
+                        Color128 savedTextModulate = textShader != null ? textShader.UiModulate : default(Color128);
+                        Vector2 savedTextRotate = textShader != null ? textShader.UiRotate : default(Vector2);
+                        Vector2 savedTextPivot = textShader != null ? textShader.UiPivot : default(Vector2);
+                        Vector2 savedTextScale = textShader != null ? textShader.UiScale : default(Vector2);
+
+                        Color128 modulate = child.GetEffectiveModulate();
+                        Vector2 pivot = child.GetGlobalPivot();
+                        float rotation = child.GetEffectiveRotation();
+                        Vector2 effectiveScale = child.GetEffectiveScale();
+                        rect.UiModulate = modulate;
+                        rect.SetUiTransform(pivot, rotation, effectiveScale);
+                        if (textShader != null)
+                        {
+                                textShader.UiModulate = modulate;
+                                textShader.SetUiTransform(pivot, rotation, effectiveScale);
+                        }
+                        try
+                        {
+                                child.Draw();
+                        }
+                        finally
+                        {
+                                rect.UiModulate = savedModulate;
+                                rect.UiRotate = savedRotate;
+                                rect.UiPivot = savedPivot;
+                                rect.UiScale = savedScale;
+                                if (textShader != null)
+                                {
+                                        textShader.UiModulate = savedTextModulate;
+                                        textShader.UiRotate = savedTextRotate;
+                                        textShader.UiPivot = savedTextPivot;
+                                        textShader.UiScale = savedTextScale;
+                                }
+                        }
+                }
+
+                // --- Godot-style drag session (root container owns pointer routing) ---
+
+                /// <summary>The active drag session, if any (exactly one at a time, like Godot's viewport drag state).</summary>
+                public static GLDragSession ActiveDragSession { get; private set; }
+                private GLControl dragPressTarget;
+                private Vector2 dragPressPoint;
+                private const float DragThresholdPixels = 4f;
+
+                /// <summary>Cancels the active drag session (no drop): hides the preview, fires DragEnded on the source. Hosts call this on Escape.</summary>
+                public void CancelDrag()
+                {
+                        dragPressTarget = null;
+                        if (ActiveDragSession != null) EndDragSession(false);
+                }
+
+                private static Vector2 LocalPoint(GLControl control, int x, int y)
+                {
+                        return new Vector2(x - control.GlobalLocation.X, y - control.GlobalLocation.Y);
+                }
+
+                /// <summary>Topmost visible control at a global point (deepest child wins, then self), optionally excluding a subtree. Used for drag source/drop-target resolution.</summary>
+                public GLControl FindControlAt(int x, int y)
+                {
+                        return FindControlAt(x, y, null);
+                }
+
+                private GLControl FindControlAt(int x, int y, GLControl exclude)
+                {
+                        for (int i = Children.Count - 1; i >= 0; i--)
+                        {
+                                GLControl child = Children[i];
+                                if (child == null || !child.IsVisible || ReferenceEquals(child, exclude)) continue;
+                                if (!child.HitTest(x, y)) continue;
+                                GLContainer childContainer = child as GLContainer;
+                                if (childContainer != null)
+                                {
+                                        GLControl found = childContainer.FindControlAt(x, y, exclude);
+                                        if (found != null) return found;
+                                }
+                                return child;
+                        }
+                        if (!ReferenceEquals(this, exclude) && HitTest(x, y)) return this;
+                        return null;
+                }
+
+                private bool TryBeginDrag(int x, int y)
+                {
+                        GLControl source = dragPressTarget;
+                        if (source == null) return false;
+                        object data = source.GetDragData(LocalPoint(source, x, y));
+                        if (data == null)
+                        {
+                                dragPressTarget = null;
+                                return false;
+                        }
+                        source.ForceDrag(data);
+                        GLControl preview = source.ConsumeDragPreview();
+                        var session = new GLDragSession
+                        {
+                                Source = source,
+                                Data = data,
+                                Preview = preview,
+                                Pointer = new Vector2(x, y)
+                        };
+                        ActiveDragSession = session;
+                        if (preview != null)
+                        {
+                                preview.IsVisible = true;
+                                preview.GlobalPosition = new Vector2(x, y);
+                        }
+                        UpdateDragSession(x, y);
+                        source.DragStarted?.Invoke(source, System.EventArgs.Empty);
+                        return true;
+                }
+
+                private void UpdateDragSession(int x, int y)
+                {
+                        GLDragSession session = ActiveDragSession;
+                        if (session == null) return;
+                        session.Pointer = new Vector2(x, y);
+                        if (session.Preview != null) session.Preview.GlobalPosition = new Vector2(x, y);
+                        GLControl candidate = FindControlAt(x, y, session.Source);
+                        session.DropTarget = candidate != null && candidate.CanDropData(LocalPoint(candidate, x, y), session.Data) ? candidate : null;
+                }
+
+                private void EndDragSession(bool successful)
+                {
+                        GLDragSession session = ActiveDragSession;
+                        if (session == null) return;
+                        ActiveDragSession = null;
+                        dragPressTarget = null;
+                        if (session.Preview != null) session.Preview.IsVisible = false;
+                        GLControl.ActiveDragData = null;
+                        session.Source?.DragEnded?.Invoke(session.Source, System.EventArgs.Empty);
                 }
 
                 /// <summary>Runs a layout pass for this container and recursively for its children. A plain container applies anchors to anchored and offset-synced children (Godot always derives a plain child's rect from anchors+offsets); sorting containers (Box, Grid, ...) override this with their own sort and must not let base apply anchors to container-managed children.</summary>
@@ -379,6 +531,21 @@ namespace LibRender2.Primitives
                         if (!IsVisible || !Enabled) return;
                         LastPointerX = x;
                         LastPointerY = y;
+                        // Drag session (root only): once dragging, pointer moves feed the session
+                        // (preview follows, drop target updates) instead of normal hover routing.
+                        // Before a session starts, crossing the threshold asks the press target
+                        // for drag data (Godot _get_drag_data timing).
+                        if (Parent == null && ActiveDragSession != null)
+                        {
+                                UpdateDragSession(x, y);
+                                return;
+                        }
+                        if (Parent == null && dragPressTarget != null)
+                        {
+                                double dx = x - dragPressPoint.X;
+                                double dy = y - dragPressPoint.Y;
+                                if (dx * dx + dy * dy > DragThresholdPixels * DragThresholdPixels && TryBeginDrag(x, y)) return;
+                        }
                         if (MouseFilter != GLMouseFilter.Ignore)
                         {
                                 CurrentlySelected = true;
@@ -480,6 +647,13 @@ namespace LibRender2.Primitives
                                 GLColorPicker.ActivePicker = null;
                         }
                         popupOwnsPointer = false;
+                        // Remember the press target for a possible drag (root only; the session
+                        // itself starts on threshold-crossing move via GetDragData).
+                        if (Parent == null)
+                        {
+                                dragPressTarget = FindControlAt(x, y, null);
+                                dragPressPoint = new Vector2(x, y);
+                        }
                         // Topmost child (last added) wins
                         for (int i = Children.Count - 1; i >= 0; i--)
                         {
@@ -498,6 +672,20 @@ namespace LibRender2.Primitives
                         if (!IsVisible || !Enabled) return;
                         LastPointerX = x;
                         LastPointerY = y;
+                        // Drag session (root only): release resolves the drop on the current
+                        // target (if any) and ends the session; the release is consumed.
+                        if (Parent == null && ActiveDragSession != null)
+                        {
+                                GLDragSession session = ActiveDragSession;
+                                bool dropped = false;
+                                if (session.DropTarget != null)
+                                {
+                                        dropped = session.DropTarget.DragDrop(LocalPoint(session.DropTarget, x, y), session.Data);
+                                }
+                                EndDragSession(dropped);
+                                return;
+                        }
+                        if (Parent == null) dragPressTarget = null;
                         // The release belongs to the popup layer that claimed the press, even when the
                         // press already dismissed the popup. Swallowing it is what stops the control
                         // under the list from flipping when an item is picked.

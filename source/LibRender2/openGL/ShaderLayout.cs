@@ -222,6 +222,11 @@ namespace LibRender2
 		/// </summary>
 		public short Size;
 
+		/// <summary>Handles for the rectangle vertex transform (GLUI Godot-style rotation/scale around a pivot; identity by default). -1 when the program lacks them.</summary>
+		public short TransformRotate = -1;
+		public short TransformPivot = -1;
+		public short TransformScale = -1;
+
 		/// <summary>
 		/// The handle of "uColor" within the shader
 		/// </summary>

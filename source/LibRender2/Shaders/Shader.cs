@@ -278,6 +278,9 @@ namespace LibRender2.Shaders
 				ObjectIndex = (short)GL.GetUniformLocation(Handle, "uObjectIndex"),
 				Point = (short)GL.GetUniformLocation(Handle, "uPoint"),
 				Size = (short)GL.GetUniformLocation(Handle, "uSize"),
+				TransformRotate = (short)GL.GetUniformLocation(Handle, "uTransformRotate"),
+				TransformPivot = (short)GL.GetUniformLocation(Handle, "uTransformPivot"),
+				TransformScale = (short)GL.GetUniformLocation(Handle, "uTransformScale"),
 				Color = (short)GL.GetUniformLocation(Handle, "uColor"),
 				Coordinates = (short)GL.GetUniformLocation(Handle, "uCoordinates"),
 				Radius = (short)GL.GetUniformLocation(Handle, "uRadius"),
@@ -786,6 +789,14 @@ namespace LibRender2.Shaders
 		public void SetSize(Vector2 size)
 		{
 			GL.ProgramUniform2(Handle, UniformLayout.Size, (float)size.X, (float) size.Y);
+		}
+
+		/// <summary>Sets the rectangle vertex transform (cos/sin rotation, pivot point, scale). Programs without these uniforms ignore the call.</summary>
+		public void SetTransform(Vector2 rotateCosSin, Vector2 pivot, Vector2 scale)
+		{
+			if (UniformLayout.TransformRotate != -1) GL.ProgramUniform2(Handle, UniformLayout.TransformRotate, (float)rotateCosSin.X, (float)rotateCosSin.Y);
+			if (UniformLayout.TransformPivot != -1) GL.ProgramUniform2(Handle, UniformLayout.TransformPivot, (float)pivot.X, (float)pivot.Y);
+			if (UniformLayout.TransformScale != -1) GL.ProgramUniform2(Handle, UniformLayout.TransformScale, (float)scale.X, (float)scale.Y);
 		}
 
 		public void SetColor(Color128 color)

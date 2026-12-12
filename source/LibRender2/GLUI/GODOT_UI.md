@@ -141,15 +141,17 @@ Beyond colours, GLUI now has Godot's full theme model:
 | `connect(signal, callable)`, `emit_signal`, `has_connections` | `Connect`/`Disconnect`/`IsConnected`/`HasConnections`/`EmitSignal`: known names bind to the EventHandler fields (`resized`, `pressed`→`OnClick`, ...), others use a per-control registry |
 | `layout_mode` | `LayoutMode` (Container under sorting parents, Anchors/Position/Uncontrolled otherwise; setting Anchors/Position toggles `UseAnchors`) |
 | `get_anchors_preset()`, `get_rect()`, `get_global_rect()`, `get_screen_position()`, `get_parent_area_size()`, `get_parent_control()` | same names |
-| `pivot_offset(+ratio)`, `get_combined_pivot_offset()` | same names (stored and combined; rotation/scale are not applied by the rect renderer — deviation) |
-| CanvasItem `modulate`/`self_modulate` | stored + `GetEffectiveModulate()`/`GetInheritedModulate()` chain math (leaf draws still take explicit colours — deviation: not yet multiplied into every draw) |
+| `pivot_offset(+ratio)`, `get_combined_pivot_offset()` | same names |
+| CanvasItem `rotation`/`rotation_degrees`/`scale` | `Rotation`/`RotationDegrees`/`Scale` + `GetEffectiveRotation()` (ancestor sum), `GetEffectiveScale()` (ancestor product), `GetGlobalPivot()`, `GetDrawRect()` (AABB of the transformed rect). Applied to rectangle **and text** draws: `GLContainer.Draw` pushes the child's effective modulate + pivot/rotation/scale onto `Rectangle`/`OpenGlString` draw state (restored after), and `rectangle.vert` transforms around `uTransformPivot` with identity defaults, so non-GLUI draws are untouched. Positive rotation is clockwise on screen. Approximation: ancestor rotation is accumulated as an angle sum and pivots are taken in layout space, so deeply nested rotated pivots are not exact matrix composition (single-level transforms are exact); layout/hit-testing always use the untransformed rect, as in Godot. |
+| CanvasItem `modulate`/`self_modulate` | wired into every draw (see above; `DrawWithShader` multiplies colour/gradient/border/shadow by `UiModulate`, text via `OpenGlString.UiModulate`); `GetEffectiveModulate()`/`GetInheritedModulate()` expose the chain |
+| `layout_direction`, `is_layout_rtl()` | `LayoutDirection` (Ltr/Rtl/Locale/Inherited), `IsLayoutRtl()` (nearest explicit ancestor; Locale = current culture). Horizontal `GLBoxContainer` mirrors its main axis under RTL (first child at the right edge); other containers (Grid, Flow) do not mirror yet — deviation |
 | `tooltip_text`, `_get_tooltip`, `_make_custom_tooltip` | `TooltipText`, `GetTooltip(at)`, `MakeCustomTooltip(text)`; hosts poll the hovered control (GLTooltip is the bubble) |
 | `mouse_default_cursor_shape`, `_get_cursor_shape` | `MouseDefaultCursorShape`, `GetCursorShape(at)` (hosts apply the shape) |
 | `focus_behavior_recursive` / `mouse_behavior_recursive` | `FocusBehaviorRecursive`/`MouseBehaviorRecursive` + `GetFocusModeWithOverride()`/`GetMouseFilterWithOverride()`; `CanFocus`/`HitTest` honour them |
 | `clip_contents` | `ClipContents` (containers cull fully-outside children when set, like `ClipChildren`) |
 | `propagate_maximum_size` | `PropagateMaximumSize`; `GLBoxContainer.GetMaximumSize()` folds propagating children's maximums |
 | `update_maximum_size()` | `UpdateMaximumSize()` (self + ancestors fire `MaximumSizeChanged`) |
-| `_get_drag_data`/`_can_drop_data`/`_drop_data`, `force_drag`, `is_drag_successful` | virtuals + `ForceDrag(data)`/`DragDrop(at, data)`/`IsDragSuccessful()`; pointer routing stays with the host (deviation: no automatic drag session/preview) |
+| `_get_drag_data`/`_can_drop_data`/`_drop_data`, `force_drag`, `is_drag_successful`, `set_drag_preview` | virtuals + `ForceDrag(data)`/`DragDrop(at, data)`/`IsDragSuccessful()`/`SetDragPreview(control)`, **plus an automatic viewport-style session**: the root container remembers the press target, starts a `GLDragSession` when the pointer crosses the drag threshold and `GetDragData` returns data, shows the preview at the cursor (drawn last), tracks the topmost `CanDropData` target on every move, and resolves `DropData` + `DragStarted`/`DragEnded` on release (`CancelDrag()` for Escape). `GLContainer.ActiveDragSession` is the live session |
 
 ## XML scenes and premade components (`GLScene`)
 
@@ -221,7 +223,7 @@ New Godot-named nodes: `GLHSeparator`/`GLVSeparator` (theme stylebox "separator"
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 138 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 187 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -250,8 +252,17 @@ option-button factories, H/V slider axis math, XML scenes (load,
 instantiate-twice independence, property forms incl. `<Property>`,
 enum/Vector2/colour parsing, unknown type/property errors, Save→Load
 round-trip, connection wiring to owner methods, Duplicate semantics)
-and the four shipped premade scenes — all passing. Full `OpenBve` and
-`RouteViewer` Debug builds pass against the new core.
+and the four shipped premade scenes — plus draw-state proof through a
+recording `Rectangle` subclass (modulated colours and rotation/scale/pivot
+snapshots captured during real `Draw()` calls, state restored afterwards),
+`GetDrawRect` scale/rotation math, effective transform accumulation, RTL
+box mirroring (explicit, inherited, and Locale/ar-EG), and the full drag
+session lifecycle (below-threshold no-start, preview shown/following,
+drop-target resolution, drop delivery, cancel, stray-release safety) —
+all passing. Full `OpenBve` and `RouteViewer` Debug builds pass against
+the new core. Note: the recording renderer proves the state the container
+pushes and the colour the shader path uploads (same `ApplyUiModulate`
+helper); the rotated-quad pixels themselves need a live GL context.
 
 ## Deviations: resolved
 
@@ -307,15 +318,26 @@ and the four shipped premade scenes — all passing. Full `OpenBve` and
   overlay root, the message-log save overlay escaping its window). In
   Godot these are `Window` nodes owned by the viewport; here the single
   host window owns them. Accepted as the window-system boundary.
-- **Rotation/scale and modulate do not transform drawing.** `PivotOffset`
-  (+ratio) is stored and combined like Godot, and modulate chain math is
-  exposed (`GetEffectiveModulate`), but the rect renderer is axis-aligned
-  and leaf draws take explicit colours, so neither is multiplied into
-  every draw yet. Accepted until a transform/modulate-aware draw path exists.
-- **Drag sessions are host-routed.** The `_get_drag_data`/`_can_drop_data`/
-  `_drop_data` virtuals, `ForceDrag` and `DragDrop` are Godot-shaped, but
-  starting/hovering/previewing a drag is the host's job (as with popups);
-  there is no automatic viewport drag session. Accepted as the input boundary.
+- **Transformed drawing is approximated for nested rotations.** Modulate and
+  single-level pivot/rotation/scale are applied in the rectangle/text vertex
+  shader (identity by default), but ancestor rotation accumulates as an angle
+  sum around each control's layout-space pivot instead of full matrix
+  composition, and popups drawn outside a container loop (dropdown overlays,
+  window frames drawn directly by hosts) don't inherit the state. Layout and
+  hit-testing intentionally ignore the transform, like Godot.
+- **`offset_transform_*` (Godot 4.8) is not implemented** as separate
+  properties; `PivotOffset`/`Scale`/`Rotation` + `GetDrawRect()` cover the
+  visual-only subset. Accepted: the inspector-facing offset-transform block
+  can be added as aliases over the same state when a prefab needs it.
+- **Theme sounds are not implemented.** There is no audio-stream resource in
+  the GLUI theme model (`GLThemeResource` holds colours/constants/fonts/
+  icons/styleboxes); `play_theme_sound` has no GLUI counterpart to play.
+  Accepted until a UI sound resource exists.
+- **`Tree` (hierarchical) is not implemented; `GLTableView` is the flat
+  equivalent** (columns + string rows, selection, scrolling). A hierarchical
+  tree node can be composed from containers + `GLTree`-style data when needed.
+- **RTL mirroring covers horizontal box containers only.** `IsLayoutRtl()`
+  resolves correctly everywhere, but Grid/Flow containers don't mirror yet.
 - **XML scenes do not serialize event connections or resources.** Connections
   are rebuilt from `<Connection>` elements (or code) at instantiate time;
   textures/fonts/themes are referenced by host code, not embedded. This

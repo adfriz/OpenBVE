@@ -37,6 +37,51 @@ namespace LibRender2.Primitives
 		/// <summary>If using GL3, the shader to draw the rectangle with</summary>
 		private readonly Shader Shader;
 
+		/// <summary>
+		/// GLUI draw state (Godot CanvasItem modulate + transform): set by GLContainer
+		/// around each child's Draw and restored afterwards, so every leaf draw in the
+		/// subtree inherits its ancestors' modulate/rotation/scale exactly like Godot.
+		/// Identity (white / cos=1,sin=0 / scale 1) outside GLUI container draws, which
+		/// leaves all non-GLUI rectangle users untouched.
+		/// </summary>
+		public Color128 UiModulate = Color128.White;
+		public Vector2 UiRotate = new Vector2(1.0, 0.0);
+		public Vector2 UiPivot;
+		public Vector2 UiScale = Vector2.One;
+
+		/// <summary>Multiplies a colour by the current GLUI modulate.</summary>
+		public Color128 ApplyUiModulate(Color128 color)
+		{
+			return new Color128(color.R * UiModulate.R, color.G * UiModulate.G, color.B * UiModulate.B, color.A * UiModulate.A);
+		}
+
+		/// <summary>Multiplies a nullable colour by the current GLUI modulate (null = white, as before).</summary>
+		public Color128 ApplyUiModulate(Color128? color) => ApplyUiModulate(color ?? Color128.White);
+
+		/// <summary>Sets the GLUI draw transform: rotation (radians, clockwise on screen) and scale around a global pixel pivot.</summary>
+		public void SetUiTransform(Vector2 pivot, float rotationRadians, Vector2 scale)
+		{
+			UiPivot = pivot;
+			UiScale = scale;
+			double cos = System.Math.Cos(rotationRadians);
+			double sin = System.Math.Sin(rotationRadians);
+			UiRotate = new Vector2(cos, sin);
+		}
+
+		/// <summary>Restores identity GLUI draw state.</summary>
+		public void ResetUiTransform()
+		{
+			UiModulate = Color128.White;
+			UiRotate = new Vector2(1.0, 0.0);
+			UiPivot = new Vector2(0.0, 0.0);
+			UiScale = Vector2.One;
+		}
+
+		/// <summary>Parameterless ctor for recording/test subclasses (the GLUI draw-state fields still initialise; the shader remains null so base draws no-op).</summary>
+		protected Rectangle()
+		{
+		}
+
 		internal Rectangle(BaseRenderer renderer)
 		{
 			this.renderer = renderer;
@@ -122,7 +167,7 @@ namespace LibRender2.Primitives
 		/// <param name="color">The color, or a null reference.</param>
 		/// <param name="textureCoordinates">The texture coordinates to be applied</param>
 		/// <param name="wrapMode">A wrap mode if overriding that of the texture</param>
-		public void Draw(Texture texture, Vector2 point, Vector2 size, Color128? color = null, Vector2? textureCoordinates = null, OpenGlTextureWrapMode? wrapMode = null)
+		public virtual void Draw(Texture texture, Vector2 point, Vector2 size, Color128? color = null, Vector2? textureCoordinates = null, OpenGlTextureWrapMode? wrapMode = null)
 		{
 			if (textureCoordinates == null)
 			{
@@ -166,7 +211,7 @@ namespace LibRender2.Primitives
 		/// <param name="color">The color, or a null reference.</param>
 		/// <param name="textureCoordinates">The texture coordinates to be applied</param>
 		/// <param name="wrapMode">A wrap mode if overriding that of the texture</param>
-		public void DrawRounded(Texture texture, Vector2 point, Vector2 size, float radius, Color128? color = null, Vector2? textureCoordinates = null, OpenGlTextureWrapMode? wrapMode = null)
+		public virtual void DrawRounded(Texture texture, Vector2 point, Vector2 size, float radius, Color128? color = null, Vector2? textureCoordinates = null, OpenGlTextureWrapMode? wrapMode = null)
 		{
 			DrawRoundedCorners(texture, point, size, radius, new Vector4(1.0, 1.0, 1.0, 1.0), color, textureCoordinates, wrapMode);
 		}
@@ -207,12 +252,14 @@ namespace LibRender2.Primitives
 			Shader.SetTexture(0);
 			GL.BindTexture(TextureTarget.Texture2D, textureName);
 			renderer.LastBoundTexture = null;
-			Shader.SetColor(color);
+			Color128 effectiveColor = ApplyUiModulate(color);
+			Shader.SetColor(effectiveColor);
 			Shader.SetPoint(point);
 			Shader.SetSize(size);
+			Shader.SetTransform(UiRotate, UiPivot, UiScale);
 			Shader.SetCoordinates(Vector2.One);
 			Shader.SetTextureWindow(textureOffset ?? new Vector2(0f, 0f), textureScale ?? Vector2.One);
-			Shader.SetGradient(color, new Vector2(0f, 0f));
+			Shader.SetGradient(effectiveColor, new Vector2(0f, 0f));
 			Shader.SetBorder(new Color128(0f, 0f, 0f, 0f), 0f);
 			Shader.SetShadow(new Color128(0f, 0f, 0f, 0f), 0f, 0f, 0f, 0f, 0f, false);
 			if (radius > 0.5f)
@@ -234,7 +281,7 @@ namespace LibRender2.Primitives
 		}
 
 		/// <summary>Draws a themed panel with a gradient fill and an inner SDF border.</summary>
-		public void DrawStyled(Texture texture, Vector2 point, Vector2 size, float radius, Color128 color,
+		public virtual void DrawStyled(Texture texture, Vector2 point, Vector2 size, float radius, Color128 color,
 			Color128 gradientColor, Vector2 gradientDir, Color128 borderColor, float borderWidth)
 		{
 			if (Shader == null) return;
@@ -284,6 +331,7 @@ namespace LibRender2.Primitives
 			float shadowOffsetX = 0f, float shadowOffsetY = 0f, float shadowSoftness = 0f,
 			float shadowIntensity = 0f, float shadowInset = 0f, bool shadowMode = false)
 		{
+			if (Shader == null) return;
 			Shader.Activate();
 			if (wrapMode == null)
 			{
@@ -303,17 +351,19 @@ namespace LibRender2.Primitives
 				Shader.DisableTexturing();
 			}
 			
-			Shader.SetColor(color ?? Color128.White);
+			Color128 effectiveColor = ApplyUiModulate(color);
+			Shader.SetColor(effectiveColor);
 			Shader.SetPoint(point);
 			Shader.SetSize(size);
+			Shader.SetTransform(UiRotate, UiPivot, UiScale);
 			Shader.SetCoordinates(coordinates);
 			// Reset any sub-rect window left by a raw backdrop draw.
 			Shader.SetTextureWindow(new Vector2(0f, 0f), Vector2.One);
 			// Style uniforms are program state, so always set every one of them: a styled
 			// draw must never leak its gradient/border/shadow into the next plain rectangle.
-			Shader.SetGradient(gradientColor ?? color ?? Color128.White, gradientDir ?? new Vector2(0f, 0f));
-			Shader.SetBorder(borderColor ?? new Color128(0f, 0f, 0f, 0f), borderWidth);
-			Shader.SetShadow(shadowColor ?? new Color128(0f, 0f, 0f, 0f), shadowOffsetX, shadowOffsetY,
+			Shader.SetGradient(gradientColor.HasValue ? ApplyUiModulate(gradientColor.Value) : effectiveColor, gradientDir ?? new Vector2(0f, 0f));
+			Shader.SetBorder(borderColor.HasValue ? ApplyUiModulate(borderColor.Value) : new Color128(0f, 0f, 0f, 0f), borderWidth);
+			Shader.SetShadow(shadowColor.HasValue ? ApplyUiModulate(shadowColor.Value) : new Color128(0f, 0f, 0f, 0f), shadowOffsetX, shadowOffsetY,
 				shadowSoftness, shadowIntensity, shadowInset, shadowMode);
 			/*
 			 * In order to call GL.DrawArrays with procedural data within the shader,

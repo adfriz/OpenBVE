@@ -251,7 +251,14 @@ namespace LibRender2.Primitives
                                 if (horizontal)
                                 {
                                         child.Size = new Vector2(main, cross);
-                                        child.LocalLocation = new Vector2(offset + mainOffset, crossStart);
+                                        double mainPosition = offset + mainOffset;
+                                        // Godot RTL: the main axis runs right-to-left (first child at the
+                                        // right edge, allocation mirrored within the inner rect).
+                                        if (IsLayoutRtl())
+                                        {
+                                                mainPosition = Padding + innerMain - (offset - Padding) - mainOffset - main;
+                                        }
+                                        child.LocalLocation = new Vector2(mainPosition, crossStart);
                                 }
                                 else
                                 {
