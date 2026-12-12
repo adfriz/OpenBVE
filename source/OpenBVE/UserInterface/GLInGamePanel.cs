@@ -167,6 +167,66 @@ namespace OpenBve
 			}
 		}
 
+		/// <summary>XML scrubber bridge: scrubbing sets the door position directly (0 closed .. 1 open);
+		/// the door simulation then settles toward the nearest end after release (anticipated follows
+		/// the majority position). Automatic door modes are respected like SetDoors.</summary>
+		public void OnLeftDoorScrubChanged(object sender, EventArgs e)
+		{
+			double position;
+			if (TryGetDoorPosition(sender, out position)) SetDoorPosition(true, position);
+		}
+
+		/// <summary>XML scrubber bridge: see OnLeftDoorScrubChanged.</summary>
+		public void OnRightDoorScrubChanged(object sender, EventArgs e)
+		{
+			double position;
+			if (TryGetDoorPosition(sender, out position)) SetDoorPosition(false, position);
+		}
+
+		/// <summary>Compatibility alias for panels authored with the earlier HSlider door controls.</summary>
+		public void OnLeftDoorSliderChanged(object sender, EventArgs e) => OnLeftDoorScrubChanged(sender, e);
+
+		/// <summary>Compatibility alias for panels authored with the earlier HSlider door controls.</summary>
+		public void OnRightDoorSliderChanged(object sender, EventArgs e) => OnRightDoorScrubChanged(sender, e);
+
+		private static bool TryGetDoorPosition(object sender, out double position)
+		{
+			position = 0.0;
+			GLScrubControl scrub = sender as GLScrubControl;
+			if (scrub != null)
+			{
+				double range = scrub.Maximum - scrub.Minimum;
+				if (range <= 0.0) return false;
+				position = (scrub.Value - scrub.Minimum) / range;
+				return true;
+			}
+			GLSlider slider = sender as GLSlider;
+			if (slider != null)
+			{
+				position = slider.Ratio;
+				return true;
+			}
+			return false;
+		}
+
+		private static void SetDoorPosition(bool left, double position)
+		{
+			var train = TrainManagerBase.PlayerTrain;
+			if (train == null || train.Cars == null) return;
+			position = Math.Max(0.0, Math.Min(1.0, position));
+			bool opening = position > 0.5;
+			if (opening && train.Specs.DoorOpenMode == DoorMode.Automatic) return;
+			if (!opening && train.Specs.DoorCloseMode == DoorMode.Automatic) return;
+			foreach (var car in train.Cars)
+			{
+				if (car.Doors == null || car.Doors.Length != 2) continue;
+				int index = left ? 0 : 1;
+				if (car.Doors[index] == null) continue;
+				car.Doors[index].State = position;
+				car.Doors[index].AnticipatedOpen = opening;
+			}
+		}
+
 		/// <summary>Same checks as the DoorsLeft/DoorsRight keybinds (ProcessControls.Digital): respect automatic door modes, otherwise open/close via the train API.</summary>
 		private static void SetDoors(bool left, bool? open)
 		{
@@ -195,18 +255,21 @@ namespace OpenBve
 			"         <Connection signal=\"pressed\" from=\"MyButton\" to=\".\" method=\"TriggerCommand\" binds=\"DoorsLeft\"/>\n" +
 			"       Or toggle an author Emit variable declared in .animated (Emit = MyDoor):\n" +
 			"         <Connection signal=\"pressed\" from=\"MyButton\" to=\".\" method=\"TriggerEmit\" binds=\"MyDoor\"/>\n" +
-			"       Command names: DoorsLeft, DoorsRight, PowerIncrease, BrakeDecrease, HornPrimary, ... -->\n" +
+			"       Command names: DoorsLeft, DoorsRight, PowerIncrease, BrakeDecrease, HornPrimary, ...\n" +
+			"       Door scrubbers scrub the door position continuously (0 closed .. 1 open): -->\n" +
 			"  <PanelContainer name=\"ActionPanel\" padding=\"12\">\n" +
 			"    <VBoxContainer spacing=\"8\">\n" +
 			"      <Label text=\"Actions (F9 closes)\" unique=\"true\"/>\n" +
-			"      <Button name=\"ToggleLeft\" text=\"Toggle left doors\" expand_horizontal=\"true\"/>\n" +
-			"      <Button name=\"ToggleRight\" text=\"Toggle right doors\" expand_horizontal=\"true\"/>\n" +
+			"      <Label text=\"Left doors\"/>\n" +
+			"      <ScrubControl name=\"LeftDoorScrub\" minimum=\"0\" maximum=\"1\" value=\"0\" increment=\"0.01\" value_format=\"0.00\" show_slider=\"true\" expand_horizontal=\"true\"/>\n" +
+			"      <Label text=\"Right doors\"/>\n" +
+			"      <ScrubControl name=\"RightDoorScrub\" minimum=\"0\" maximum=\"1\" value=\"0\" increment=\"0.01\" value_format=\"0.00\" show_slider=\"true\" expand_horizontal=\"true\"/>\n" +
 			"      <Button name=\"CloseAll\" text=\"Close all doors\" expand_horizontal=\"true\"/>\n" +
 			"      <Button name=\"CloseButton\" text=\"Close panel\"/>\n" +
 			"    </VBoxContainer>\n" +
 			"  </PanelContainer>\n" +
-			"  <Connection signal=\"pressed\" from=\"ToggleLeft\" to=\".\" method=\"ToggleLeftDoors\"/>\n" +
-			"  <Connection signal=\"pressed\" from=\"ToggleRight\" to=\".\" method=\"ToggleRightDoors\"/>\n" +
+			"  <Connection signal=\"value_changed\" from=\"LeftDoorScrub\" to=\".\" method=\"OnLeftDoorScrubChanged\"/>\n" +
+			"  <Connection signal=\"value_changed\" from=\"RightDoorScrub\" to=\".\" method=\"OnRightDoorScrubChanged\"/>\n" +
 			"  <Connection signal=\"pressed\" from=\"CloseAll\" to=\".\" method=\"CloseAllDoors\"/>\n" +
 			"  <Connection signal=\"pressed\" from=\"CloseButton\" to=\".\" method=\"ClosePanel\"/>\n" +
 			"</GLScene>\n";

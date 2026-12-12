@@ -576,42 +576,124 @@ namespace ObjectViewer
 			}
 		}
 
-		private static void SetDoor(bool left, bool? open)
+		private void SetDoor(bool left, bool? open)
 		{
+			double current;
+			lock (NearestTrain.LockObj)
+			{
+				NearestTrainStatus status = NearestTrain.Status;
+				if (status == null) return;
+				current = left ? status.LeftDoorState : status.RightDoorState;
+			}
+			bool target = open ?? current <= 0.5;
+			SetDoorPosition(left, target ? 1.0 : 0.0);
+		}
+
+		/// <summary>Sets a door side to an absolute position (0 closed .. 1 open). Intermediate
+		/// values interpolate the .animated door translation directly. Anticipated-open follows
+		/// the majority position, matching the toggle buttons at the extremes.</summary>
+		private void SetDoorPosition(bool left, double position)
+		{
+			position = Math.Max(0.0, Math.Min(1.0, position));
+			double leftState, rightState;
+			bool newLeftTarget, newRightTarget;
 			lock (NearestTrain.LockObj)
 			{
 				NearestTrainStatus status = NearestTrain.Status;
 				if (status == null) return;
 				if (left)
 				{
-					bool target = open ?? status.LeftDoorState <= 0.5;
-					status.LeftDoorState = target ? 1.0 : 0.0;
-					status.LeftDoorAnticipatedOpen = target;
+					status.LeftDoorState = position;
+					status.LeftDoorAnticipatedOpen = position > 0.5;
 				}
 				else
 				{
-					bool target = open ?? status.RightDoorState <= 0.5;
-					status.RightDoorState = target ? 1.0 : 0.0;
-					status.RightDoorAnticipatedOpen = target;
+					status.RightDoorState = position;
+					status.RightDoorAnticipatedOpen = position > 0.5;
 				}
+				// Door controls are instant actions, not Apply-gated fields: with simulation
+				// off, NearestTrain.Apply() takes the initialize branch and resets the doors
+				// to closed, silently swallowing the action. Enable simulation so it applies.
+				NearestTrain.EnableSimulation = true;
 				NearestTrain.RequiredApply = true;
+				leftState = status.LeftDoorState;
+				rightState = status.RightDoorState;
+				newLeftTarget = status.LeftDoorAnticipatedOpen;
+				newRightTarget = status.RightDoorAnticipatedOpen;
 			}
+			SyncDoorUI(leftState, rightState, newLeftTarget, newRightTarget);
+		}
+
+		/// <summary>Pushes door state into the toggle and Doors-tab fields, so the UI
+		/// (and a later Apply, which writes the numeric fields back into Status) cannot revert it.</summary>
+		private void SyncDoorUI(double leftState, double rightState, bool newLeftTarget, bool newRightTarget)
+		{
+			enableTrain.Checked = true;
+			leftDoor.Value = (float)leftState;
+			leftTarget.Checked = newLeftTarget;
+			rightDoor.Value = (float)rightState;
+			rightTarget.Checked = newRightTarget;
+		}
+
+		/// <summary>XML scrubber bridge: wire a ScrubControl (min 0, max 1) with signal="value_changed" to scrub the left doors.</summary>
+		public void OnLeftDoorScrubChanged(object sender, EventArgs e)
+		{
+			double position;
+			if (TryGetDoorPosition(sender, out position)) SetDoorPosition(true, position);
+		}
+
+		/// <summary>XML scrubber bridge: wire a ScrubControl (min 0, max 1) with signal="value_changed" to scrub the right doors.</summary>
+		public void OnRightDoorScrubChanged(object sender, EventArgs e)
+		{
+			double position;
+			if (TryGetDoorPosition(sender, out position)) SetDoorPosition(false, position);
+		}
+
+		/// <summary>Compatibility alias for panels authored with the earlier HSlider door controls.</summary>
+		public void OnLeftDoorSliderChanged(object sender, EventArgs e) => OnLeftDoorScrubChanged(sender, e);
+
+		/// <summary>Compatibility alias for panels authored with the earlier HSlider door controls.</summary>
+		public void OnRightDoorSliderChanged(object sender, EventArgs e) => OnRightDoorScrubChanged(sender, e);
+
+		private static bool TryGetDoorPosition(object sender, out double position)
+		{
+			position = 0.0;
+			GLScrubControl scrub = sender as GLScrubControl;
+			if (scrub != null)
+			{
+				double range = scrub.Maximum - scrub.Minimum;
+				if (range <= 0.0) return false;
+				position = (scrub.Value - scrub.Minimum) / range;
+				return true;
+			}
+			GLSlider slider = sender as GLSlider;
+			if (slider != null)
+			{
+				position = slider.Ratio;
+				return true;
+			}
+			return false;
 		}
 
 		private const string DefaultFeaturesXml =
 			"<GLScene>\n" +
-			"  <!-- In-game GLUI action panel. Edit this file, then close/reopen (F9 in game, or reopen Train settings here) to apply. -->\n" +
+			"  <!-- GLUI action panel. Edit this file, then close/reopen (F9 in game, or reopen Train settings here) to apply.\n" +
+			"       Door scrubbers scrub the door position continuously (0 closed .. 1 open); .animated\n" +
+			"       door translations interpolate with the value. ToggleLeftDoors/ToggleRightDoors\n" +
+			"       button methods also still exist if you prefer buttons. -->\n" +
 			"  <PanelContainer name=\"ActionPanel\" padding=\"12\">\n" +
 			"    <VBoxContainer spacing=\"8\">\n" +
 			"      <Label text=\"Actions\" unique=\"true\"/>\n" +
-			"      <Button name=\"ToggleLeft\" text=\"Toggle left doors\" expand_horizontal=\"true\"/>\n" +
-			"      <Button name=\"ToggleRight\" text=\"Toggle right doors\" expand_horizontal=\"true\"/>\n" +
+			"      <Label text=\"Left doors\"/>\n" +
+			"      <ScrubControl name=\"LeftDoorScrub\" minimum=\"0\" maximum=\"1\" value=\"0\" increment=\"0.01\" value_format=\"0.00\" show_slider=\"true\" expand_horizontal=\"true\"/>\n" +
+			"      <Label text=\"Right doors\"/>\n" +
+			"      <ScrubControl name=\"RightDoorScrub\" minimum=\"0\" maximum=\"1\" value=\"0\" increment=\"0.01\" value_format=\"0.00\" show_slider=\"true\" expand_horizontal=\"true\"/>\n" +
 			"      <Button name=\"CloseAll\" text=\"Close all doors\" expand_horizontal=\"true\"/>\n" +
 			"      <Button name=\"CloseButton\" text=\"Close panel\"/>\n" +
 			"    </VBoxContainer>\n" +
 			"  </PanelContainer>\n" +
-			"  <Connection signal=\"pressed\" from=\"ToggleLeft\" to=\".\" method=\"ToggleLeftDoors\"/>\n" +
-			"  <Connection signal=\"pressed\" from=\"ToggleRight\" to=\".\" method=\"ToggleRightDoors\"/>\n" +
+			"  <Connection signal=\"value_changed\" from=\"LeftDoorScrub\" to=\".\" method=\"OnLeftDoorScrubChanged\"/>\n" +
+			"  <Connection signal=\"value_changed\" from=\"RightDoorScrub\" to=\".\" method=\"OnRightDoorScrubChanged\"/>\n" +
 			"  <Connection signal=\"pressed\" from=\"CloseAll\" to=\".\" method=\"CloseAllDoors\"/>\n" +
 			"  <Connection signal=\"pressed\" from=\"CloseButton\" to=\".\" method=\"ClosePanel\"/>\n" +
 			"</GLScene>\n";

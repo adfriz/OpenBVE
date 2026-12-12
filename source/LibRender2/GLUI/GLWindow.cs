@@ -516,9 +516,12 @@ namespace LibRender2.Primitives
 			}
 			if (drag.Active)
 			{
+				// A pure move changes no child sizes: GlobalLocation is summed dynamically
+				// and the Location setter already marked the chain layout-dirty, so the
+				// next Draw sorts once. A synchronous PerformLayout per mouse-move event
+				// re-sorted the whole subtree at input rate and made dragging laggy.
 				GlobalPosition = new Vector2((float)(x - dragOffsetX), (float)(y - dragOffsetY));
 				ClampToScreen();
-				PerformLayout();
 				return;
 			}
 			if (HasHeaderButton(GLWindowHeaderButtons.Close))
