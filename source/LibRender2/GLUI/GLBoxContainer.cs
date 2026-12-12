@@ -79,13 +79,11 @@ namespace LibRender2.Primitives
                         return System.Math.Max(own, bound);
                 }
 
-                /// <summary>Cross-axis minimum size used by GetMinimumSize(): bound minimum, falling back to the child's own size.</summary>
+                /// <summary>Cross-axis minimum size used by GetMinimumSize(): the bound minimum only. Falling back to the child's current Size made this container's intrinsic minimum depend on allocated size — a Fill child's cross size is parent-determined, so after a window restore the stale maximized width won over correct custom minimums and centred content shifted off-window.</summary>
                 private double CrossMinimum(GLControl child)
                 {
                         bool horizontal = Direction == BoxDirection.Horizontal;
-                        double bound = horizontal ? child.GetBoundMinimumSize().Y : child.GetBoundMinimumSize().X;
-                        if (bound > 0.0) return bound;
-                        return horizontal ? child.Size.Y : child.Size.X;
+                        return horizontal ? child.GetBoundMinimumSize().Y : child.GetBoundMinimumSize().X;
                 }
 
                 /// <summary>Godot BoxContainer minimum size: main axis sums child minimums (+spacing/padding), cross axis takes the largest child minimum.</summary>
