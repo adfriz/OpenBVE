@@ -119,6 +119,82 @@ namespace LibRender2.Primitives
                 Ignore
         }
 
+        /// <summary>Godot LayoutMode values (order matches Godot 4 Control.LayoutMode): how the control's rect is determined.</summary>
+        public enum GLLayoutMode
+        {
+                /// <summary>Directly positioned by offset/position properties (plain parent, point anchors).</summary>
+                Position = 0,
+                /// <summary>The parent rect drives the rect through anchors + offsets (plain parent).</summary>
+                Anchors = 1,
+                /// <summary>A parent Container owns the rect.</summary>
+                Container = 2,
+                /// <summary>Not yet assigned a layout by the editor/host (no parent, or no explicit mode).</summary>
+                Uncontrolled = 3
+        }
+
+        /// <summary>Godot CursorShape values (order matches Godot 4 Control.CursorShape).</summary>
+        public enum GLCursorShape
+        {
+                Arrow = 0,
+                IBeam = 1,
+                PointingHand = 2,
+                Cross = 3,
+                Wait = 4,
+                Busy = 5,
+                Drag = 6,
+                CanDrop = 7,
+                Forbidden = 8,
+                VResize = 9,
+                HResize = 10,
+                BDiagSize = 11,
+                FDiagSize = 12,
+                Move = 13,
+                VSplit = 14,
+                HSplit = 15,
+                Help = 16
+        }
+
+        /// <summary>Godot FocusBehaviorRecursive: whether focus behaviour is inherited from ancestors.</summary>
+        public enum GLFocusBehaviorRecursive
+        {
+                Inherited = 0,
+                Disabled = 1,
+                Enabled = 2
+        }
+
+        /// <summary>Godot MouseBehaviorRecursive: whether mouse behaviour is inherited from ancestors.</summary>
+        public enum GLMouseBehaviorRecursive
+        {
+                Inherited = 0,
+                Disabled = 1,
+                Enabled = 2
+        }
+
+        /// <summary>Godot Rect2 equivalent: a position + size pair (local or global space).</summary>
+        public struct GLRect
+        {
+                public Vector2 Position;
+                public Vector2 Size;
+
+                public GLRect(Vector2 position, Vector2 size)
+                {
+                        Position = position;
+                        Size = size;
+                }
+
+                public Vector2 End => new Vector2(Position.X + Size.X, Position.Y + Size.Y);
+                public double X => Position.X;
+                public double Y => Position.Y;
+                public double Width => Size.X;
+                public double Height => Size.Y;
+
+                public bool HasPoint(Vector2 point)
+                {
+                        return point.X >= Position.X && point.X < Position.X + Size.X &&
+                               point.Y >= Position.Y && point.Y < Position.Y + Size.Y;
+                }
+        }
+
         /// <summary>Shared clamp and notify logic for Range-style GLUI widgets.</summary>
         internal static class GLRange
         {
@@ -197,6 +273,14 @@ namespace LibRender2.Primitives
                 public EventHandler FocusEntered;
                 /// <summary>Emitted when the control loses keyboard focus (Godot focus_exited signal).</summary>
                 public EventHandler FocusExited;
+                /// <summary>Emitted when the control's theme (resource, variation or any theme override) changes (Godot theme_changed signal).</summary>
+                public EventHandler ThemeChanged;
+                /// <summary>Emitted when the control enters the tree (Godot tree_entered signal).</summary>
+                public EventHandler TreeEntered;
+                /// <summary>Emitted when the control leaves the tree (Godot tree_exited signal).</summary>
+                public EventHandler TreeExited;
+                /// <summary>Emitted once, after the control and its children have entered the tree (Godot ready signal).</summary>
+                public EventHandler Ready;
 
                 /// <summary>Whether layout must re-sort for this subtree (set by rect/min/flag/visibility changes, cleared by PerformLayout).</summary>
                 public bool IsLayoutDirty => layoutDirty;
@@ -399,6 +483,19 @@ namespace LibRender2.Primitives
 
                 /// <summary>Sets the size to the combined minimum size, like Godot's reset_size().</summary>
                 public void ResetSize() => Size = GetCombinedMinimumSize();
+
+                /// <summary>Recomputes the cached maximum size and notifies ancestors, like Godot's update_maximum_size(). Fires MaximumSizeChanged on this control and every ancestor.</summary>
+                public void UpdateMaximumSize()
+                {
+                        MarkLayoutDirty();
+                        MaximumSizeChanged?.Invoke(this, EventArgs.Empty);
+                        GLControl ancestor = Parent;
+                        while (ancestor != null)
+                        {
+                                ancestor.MaximumSizeChanged?.Invoke(ancestor, EventArgs.Empty);
+                                ancestor = ancestor.Parent;
+                        }
+                }
 
                 private static GLSizeFlags LegacyToFlags(GLSizeFlag flag)
                 {
@@ -613,6 +710,9 @@ namespace LibRender2.Primitives
                                 if (current.Style != null && current.Style.TryGet(key, out color)) return color;
                                 current = current.Parent;
                         }
+                        // Godot Theme resources sit between per-control colour overrides and the
+                        // global style/palette fallbacks in the resolution chain.
+                        if (TryResolveThemeColor(key, GetType().Name, out color)) return color;
                         if (GLTheme.Style != null && GLTheme.Style.TryGet(key, out color)) return color;
                         return fallback == null ? new Color128(0f, 0f, 0f, 0f) : fallback();
                 }
@@ -671,6 +771,367 @@ namespace LibRender2.Primitives
                 {
                         Color128 color;
                         return Style != null && Style.TryGet(name, out color);
+                }
+
+                // --- Godot Theme resource + theme overrides (all kinds) ---
+                // Resolution order (Godot): local override -> own Theme (theme_type_variation
+                // first, then this control's theme type) -> ancestor Themes (nearest first,
+                // by theme type) -> GLThemeResource.DefaultTheme. Colour overrides keep using
+                // GLStyle storage (legacy); resource colours are consulted by StyleColor too.
+
+                private GLThemeResource theme;
+                private string themeTypeVariation = string.Empty;
+                private int bulkThemeOverrideDepth;
+                private readonly Dictionary<string, int> themeConstantOverrides = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                private readonly Dictionary<string, LibRender2.Text.OpenGlFont> themeFontOverrides = new Dictionary<string, LibRender2.Text.OpenGlFont>(StringComparer.OrdinalIgnoreCase);
+                private readonly Dictionary<string, int> themeFontSizeOverrides = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                private readonly Dictionary<string, OpenBveApi.Textures.Texture> themeIconOverrides = new Dictionary<string, OpenBveApi.Textures.Texture>(StringComparer.OrdinalIgnoreCase);
+                private readonly Dictionary<string, GLStyleBox> themeStyleboxOverrides = new Dictionary<string, GLStyleBox>(StringComparer.OrdinalIgnoreCase);
+
+                /// <summary>Godot theme property: the Theme resource shared by this control and its subtree. Changing it fires ThemeChanged on this control (descendants resolve it through the ancestor chain).</summary>
+                public GLThemeResource Theme
+                {
+                        get => theme;
+                        set
+                        {
+                                if (ReferenceEquals(theme, value)) return;
+                                theme = value;
+                                NotifyThemeChanged();
+                        }
+                }
+
+                /// <summary>Godot theme_type_variation: selects the variant items of this control's own Theme (checked before the plain theme type).</summary>
+                public string ThemeTypeVariation
+                {
+                        get => themeTypeVariation;
+                        set
+                        {
+                                string next = value ?? string.Empty;
+                                if (themeTypeVariation == next) return;
+                                themeTypeVariation = next;
+                                NotifyThemeChanged();
+                        }
+                }
+
+                internal void NotifyThemeChanged()
+                {
+                        if (bulkThemeOverrideDepth > 0) return;
+                        ThemeChanged?.Invoke(this, EventArgs.Empty);
+                }
+
+                /// <summary>Suppresses ThemeChanged until EndBulkThemeOverride (Godot begin_bulk_theme_override).</summary>
+                public void BeginBulkThemeOverride() => bulkThemeOverrideDepth++;
+
+                /// <summary>Ends a bulk theme override batch and fires one ThemeChanged (Godot end_bulk_theme_override).</summary>
+                public void EndBulkThemeOverride()
+                {
+                        if (bulkThemeOverrideDepth > 0) bulkThemeOverrideDepth--;
+                        if (bulkThemeOverrideDepth == 0) ThemeChanged?.Invoke(this, EventArgs.Empty);
+                }
+
+                private string EffectiveThemeType(string type) => string.IsNullOrEmpty(type) ? GetType().Name : type;
+
+                /// <summary>Resolves a theme colour through overrides/themes/default (resource kinds only; GLStyle colour overrides are consulted separately by StyleColor).</summary>
+                internal bool TryResolveThemeColor(string name, string type, out Color128 color)
+                {
+                        string themeType = EffectiveThemeType(type);
+                        for (GLControl node = this; node != null; node = node.Parent)
+                        {
+                                GLThemeResource nodeTheme = node.theme;
+                                if (nodeTheme == null) continue;
+                                if (ReferenceEquals(node, this) && !string.IsNullOrEmpty(node.themeTypeVariation) && nodeTheme.TryGetColor(name, node.themeTypeVariation, out color)) return true;
+                                if (nodeTheme.TryGetColor(name, themeType, out color)) return true;
+                        }
+                        if (GLThemeResource.DefaultTheme != null && GLThemeResource.DefaultTheme.TryGetColor(name, themeType, out color)) return true;
+                        color = new Color128(0f, 0f, 0f, 0f);
+                        return false;
+                }
+
+                /// <summary>Godot get_theme_color(): resolves a colour from this control's theme chain (empty type = this control's class name).</summary>
+                public Color128 GetThemeColor(string name, string type = "")
+                {
+                        Color128 color;
+                        if (TryResolveThemeColor(name, type, out color)) return color;
+                        return StyleColor(name, null);
+                }
+
+                /// <summary>Godot has_theme_color(): whether the theme chain defines the colour.</summary>
+                public bool HasThemeColor(string name, string type = "")
+                {
+                        Color128 color;
+                        return TryResolveThemeColor(name, type, out color);
+                }
+
+                /// <summary>Godot add_theme_constant_override().</summary>
+                public GLControl AddThemeConstantOverride(string name, int constant)
+                {
+                        if (!string.IsNullOrEmpty(name)) themeConstantOverrides[name] = constant;
+                        NotifyThemeChanged();
+                        return this;
+                }
+
+                /// <summary>Godot remove_theme_constant_override().</summary>
+                public GLControl RemoveThemeConstantOverride(string name)
+                {
+                        if (!string.IsNullOrEmpty(name) && themeConstantOverrides.Remove(name)) NotifyThemeChanged();
+                        return this;
+                }
+
+                /// <summary>Godot has_theme_constant_override().</summary>
+                public bool HasThemeConstantOverride(string name)
+                {
+                        return !string.IsNullOrEmpty(name) && themeConstantOverrides.ContainsKey(name);
+                }
+
+                /// <summary>Godot get_theme_constant(): local override, then variation/own theme, then ancestor themes, then the default theme.</summary>
+                public int GetThemeConstant(string name, string type = "")
+                {
+                        int value;
+                        return TryResolveThemeConstant(name, type, out value) ? value : 0;
+                }
+
+                /// <summary>Godot has_theme_constant().</summary>
+                public bool HasThemeConstant(string name, string type = "")
+                {
+                        int value;
+                        return TryResolveThemeConstant(name, type, out value);
+                }
+
+                internal bool TryResolveThemeConstant(string name, string type, out int value)
+                {
+                        string themeType = EffectiveThemeType(type);
+                        if (!string.IsNullOrEmpty(name) && themeConstantOverrides.TryGetValue(name, out value)) return true;
+                        for (GLControl node = this; node != null; node = node.Parent)
+                        {
+                                GLThemeResource nodeTheme = node.theme;
+                                if (nodeTheme == null) continue;
+                                if (ReferenceEquals(node, this) && !string.IsNullOrEmpty(node.themeTypeVariation) && nodeTheme.TryGetConstant(name, node.themeTypeVariation, out value)) return true;
+                                if (nodeTheme.TryGetConstant(name, themeType, out value)) return true;
+                        }
+                        if (GLThemeResource.DefaultTheme != null && GLThemeResource.DefaultTheme.TryGetConstant(name, themeType, out value)) return true;
+                        value = 0;
+                        return false;
+                }
+
+                /// <summary>Godot add_theme_font_override().</summary>
+                public GLControl AddThemeFontOverride(string name, LibRender2.Text.OpenGlFont font)
+                {
+                        if (!string.IsNullOrEmpty(name)) themeFontOverrides[name] = font;
+                        NotifyThemeChanged();
+                        return this;
+                }
+
+                /// <summary>Godot remove_theme_font_override().</summary>
+                public GLControl RemoveThemeFontOverride(string name)
+                {
+                        if (!string.IsNullOrEmpty(name) && themeFontOverrides.Remove(name)) NotifyThemeChanged();
+                        return this;
+                }
+
+                /// <summary>Godot has_theme_font_override().</summary>
+                public bool HasThemeFontOverride(string name)
+                {
+                        return !string.IsNullOrEmpty(name) && themeFontOverrides.ContainsKey(name);
+                }
+
+                /// <summary>Godot get_theme_font().</summary>
+                public LibRender2.Text.OpenGlFont GetThemeFont(string name, string type = "")
+                {
+                        LibRender2.Text.OpenGlFont font;
+                        return TryResolveThemeFont(name, type, out font) ? font : null;
+                }
+
+                /// <summary>Godot has_theme_font().</summary>
+                public bool HasThemeFont(string name, string type = "")
+                {
+                        LibRender2.Text.OpenGlFont font;
+                        return TryResolveThemeFont(name, type, out font);
+                }
+
+                internal bool TryResolveThemeFont(string name, string type, out LibRender2.Text.OpenGlFont font)
+                {
+                        string themeType = EffectiveThemeType(type);
+                        if (!string.IsNullOrEmpty(name) && themeFontOverrides.TryGetValue(name, out font)) return true;
+                        for (GLControl node = this; node != null; node = node.Parent)
+                        {
+                                GLThemeResource nodeTheme = node.theme;
+                                if (nodeTheme == null) continue;
+                                if (ReferenceEquals(node, this) && !string.IsNullOrEmpty(node.themeTypeVariation) && nodeTheme.TryGetFont(name, node.themeTypeVariation, out font)) return true;
+                                if (nodeTheme.TryGetFont(name, themeType, out font)) return true;
+                        }
+                        if (GLThemeResource.DefaultTheme != null && GLThemeResource.DefaultTheme.TryGetFont(name, themeType, out font)) return true;
+                        font = null;
+                        return false;
+                }
+
+                /// <summary>Godot add_theme_font_size_override().</summary>
+                public GLControl AddThemeFontSizeOverride(string name, int fontSize)
+                {
+                        if (!string.IsNullOrEmpty(name)) themeFontSizeOverrides[name] = fontSize;
+                        NotifyThemeChanged();
+                        return this;
+                }
+
+                /// <summary>Godot remove_theme_font_size_override().</summary>
+                public GLControl RemoveThemeFontSizeOverride(string name)
+                {
+                        if (!string.IsNullOrEmpty(name) && themeFontSizeOverrides.Remove(name)) NotifyThemeChanged();
+                        return this;
+                }
+
+                /// <summary>Godot has_theme_font_size_override().</summary>
+                public bool HasThemeFontSizeOverride(string name)
+                {
+                        return !string.IsNullOrEmpty(name) && themeFontSizeOverrides.ContainsKey(name);
+                }
+
+                /// <summary>Godot get_theme_font_size().</summary>
+                public int GetThemeFontSize(string name, string type = "")
+                {
+                        int size;
+                        return TryResolveThemeFontSize(name, type, out size) ? size : 0;
+                }
+
+                /// <summary>Godot has_theme_font_size().</summary>
+                public bool HasThemeFontSize(string name, string type = "")
+                {
+                        int size;
+                        return TryResolveThemeFontSize(name, type, out size);
+                }
+
+                internal bool TryResolveThemeFontSize(string name, string type, out int size)
+                {
+                        string themeType = EffectiveThemeType(type);
+                        if (!string.IsNullOrEmpty(name) && themeFontSizeOverrides.TryGetValue(name, out size)) return true;
+                        for (GLControl node = this; node != null; node = node.Parent)
+                        {
+                                GLThemeResource nodeTheme = node.theme;
+                                if (nodeTheme == null) continue;
+                                if (ReferenceEquals(node, this) && !string.IsNullOrEmpty(node.themeTypeVariation) && nodeTheme.TryGetFontSize(name, node.themeTypeVariation, out size)) return true;
+                                if (nodeTheme.TryGetFontSize(name, themeType, out size)) return true;
+                        }
+                        if (GLThemeResource.DefaultTheme != null && GLThemeResource.DefaultTheme.TryGetFontSize(name, themeType, out size)) return true;
+                        size = 0;
+                        return false;
+                }
+
+                /// <summary>Godot add_theme_icon_override().</summary>
+                public GLControl AddThemeIconOverride(string name, OpenBveApi.Textures.Texture icon)
+                {
+                        if (!string.IsNullOrEmpty(name)) themeIconOverrides[name] = icon;
+                        NotifyThemeChanged();
+                        return this;
+                }
+
+                /// <summary>Godot remove_theme_icon_override().</summary>
+                public GLControl RemoveThemeIconOverride(string name)
+                {
+                        if (!string.IsNullOrEmpty(name) && themeIconOverrides.Remove(name)) NotifyThemeChanged();
+                        return this;
+                }
+
+                /// <summary>Godot has_theme_icon_override().</summary>
+                public bool HasThemeIconOverride(string name)
+                {
+                        return !string.IsNullOrEmpty(name) && themeIconOverrides.ContainsKey(name);
+                }
+
+                /// <summary>Godot get_theme_icon().</summary>
+                public OpenBveApi.Textures.Texture GetThemeIcon(string name, string type = "")
+                {
+                        OpenBveApi.Textures.Texture icon;
+                        return TryResolveThemeIcon(name, type, out icon) ? icon : null;
+                }
+
+                /// <summary>Godot has_theme_icon().</summary>
+                public bool HasThemeIcon(string name, string type = "")
+                {
+                        OpenBveApi.Textures.Texture icon;
+                        return TryResolveThemeIcon(name, type, out icon);
+                }
+
+                internal bool TryResolveThemeIcon(string name, string type, out OpenBveApi.Textures.Texture icon)
+                {
+                        string themeType = EffectiveThemeType(type);
+                        if (!string.IsNullOrEmpty(name) && themeIconOverrides.TryGetValue(name, out icon)) return true;
+                        for (GLControl node = this; node != null; node = node.Parent)
+                        {
+                                GLThemeResource nodeTheme = node.theme;
+                                if (nodeTheme == null) continue;
+                                if (ReferenceEquals(node, this) && !string.IsNullOrEmpty(node.themeTypeVariation) && nodeTheme.TryGetIcon(name, node.themeTypeVariation, out icon)) return true;
+                                if (nodeTheme.TryGetIcon(name, themeType, out icon)) return true;
+                        }
+                        if (GLThemeResource.DefaultTheme != null && GLThemeResource.DefaultTheme.TryGetIcon(name, themeType, out icon)) return true;
+                        icon = null;
+                        return false;
+                }
+
+                /// <summary>Godot add_theme_stylebox_override().</summary>
+                public GLControl AddThemeStyleboxOverride(string name, GLStyleBox stylebox)
+                {
+                        if (!string.IsNullOrEmpty(name)) themeStyleboxOverrides[name] = stylebox;
+                        NotifyThemeChanged();
+                        return this;
+                }
+
+                /// <summary>Godot remove_theme_stylebox_override().</summary>
+                public GLControl RemoveThemeStyleboxOverride(string name)
+                {
+                        if (!string.IsNullOrEmpty(name) && themeStyleboxOverrides.Remove(name)) NotifyThemeChanged();
+                        return this;
+                }
+
+                /// <summary>Godot has_theme_stylebox_override().</summary>
+                public bool HasThemeStyleboxOverride(string name)
+                {
+                        return !string.IsNullOrEmpty(name) && themeStyleboxOverrides.ContainsKey(name);
+                }
+
+                /// <summary>Godot get_theme_stylebox().</summary>
+                public GLStyleBox GetThemeStylebox(string name, string type = "")
+                {
+                        GLStyleBox stylebox;
+                        return TryResolveThemeStylebox(name, type, out stylebox) ? stylebox : null;
+                }
+
+                /// <summary>Godot has_theme_stylebox().</summary>
+                public bool HasThemeStylebox(string name, string type = "")
+                {
+                        GLStyleBox stylebox;
+                        return TryResolveThemeStylebox(name, type, out stylebox);
+                }
+
+                internal bool TryResolveThemeStylebox(string name, string type, out GLStyleBox stylebox)
+                {
+                        string themeType = EffectiveThemeType(type);
+                        if (!string.IsNullOrEmpty(name) && themeStyleboxOverrides.TryGetValue(name, out stylebox)) return true;
+                        for (GLControl node = this; node != null; node = node.Parent)
+                        {
+                                GLThemeResource nodeTheme = node.theme;
+                                if (nodeTheme == null) continue;
+                                if (ReferenceEquals(node, this) && !string.IsNullOrEmpty(node.themeTypeVariation) && nodeTheme.TryGetStylebox(name, node.themeTypeVariation, out stylebox)) return true;
+                                if (nodeTheme.TryGetStylebox(name, themeType, out stylebox)) return true;
+                        }
+                        if (GLThemeResource.DefaultTheme != null && GLThemeResource.DefaultTheme.TryGetStylebox(name, themeType, out stylebox)) return true;
+                        stylebox = null;
+                        return false;
+                }
+
+                /// <summary>Copies theme state (resource reference — Godot duplicates share resources — variation and all local overrides) onto another control. Used by GLScene.Duplicate.</summary>
+                internal void CopyThemeStateFrom(GLControl other)
+                {
+                        themeConstantOverrides.Clear();
+                        foreach (KeyValuePair<string, int> pair in other.themeConstantOverrides) themeConstantOverrides[pair.Key] = pair.Value;
+                        themeFontOverrides.Clear();
+                        foreach (KeyValuePair<string, LibRender2.Text.OpenGlFont> pair in other.themeFontOverrides) themeFontOverrides[pair.Key] = pair.Value;
+                        themeFontSizeOverrides.Clear();
+                        foreach (KeyValuePair<string, int> pair in other.themeFontSizeOverrides) themeFontSizeOverrides[pair.Key] = pair.Value;
+                        themeIconOverrides.Clear();
+                        foreach (KeyValuePair<string, OpenBveApi.Textures.Texture> pair in other.themeIconOverrides) themeIconOverrides[pair.Key] = pair.Value;
+                        themeStyleboxOverrides.Clear();
+                        foreach (KeyValuePair<string, GLStyleBox> pair in other.themeStyleboxOverrides) themeStyleboxOverrides[pair.Key] = pair.Value;
+                        theme = other.theme;
+                        themeTypeVariation = other.themeTypeVariation;
                 }
 
                 /// <summary>Returns a Godot-style path from the root to this control.</summary>
@@ -760,6 +1221,13 @@ namespace LibRender2.Primitives
                                         continue;
                                 }
                                 if (absolute && i == 0 && segment == current.Name) continue;
+                                if (segment.Length > 1 && segment[0] == '%')
+                                {
+                                        // Godot unique-name lookup (%Name): search the whole tree from the root.
+                                        current = Root.FindUniqueNameNode(segment.Substring(1));
+                                        if (current == null) return null;
+                                        continue;
+                                }
                                 GLContainer container = current as GLContainer;
                                 if (container == null) return null;
                                 current = container.FindChild(segment, false);
@@ -852,8 +1320,35 @@ namespace LibRender2.Primitives
                 public GLFocusMode FocusMode = GLFocusMode.None;
                 /// <summary>How this control handles mouse input.</summary>
                 public GLMouseFilter MouseFilter = GLMouseFilter.Stop;
-                /// <summary>Whether this control can be reached by keyboard focus navigation.</summary>
-                public virtual bool CanFocus => Enabled && IsVisible && FocusMode == GLFocusMode.All;
+                /// <summary>Godot focus_behavior_recursive: Inherited (default) defers to ancestors; Disabled blocks focus for this subtree; Enabled re-allows it.</summary>
+                public GLFocusBehaviorRecursive FocusBehaviorRecursive = GLFocusBehaviorRecursive.Inherited;
+                /// <summary>Godot mouse_behavior_recursive: Inherited (default) defers to ancestors; Disabled ignores mouse for this subtree; Enabled re-allows it.</summary>
+                public GLMouseBehaviorRecursive MouseBehaviorRecursive = GLMouseBehaviorRecursive.Inherited;
+
+                /// <summary>Effective focus mode with recursive behaviour applied (Godot get_focus_mode_with_override): the nearest non-Inherited behaviour wins; Disabled yields FocusMode.None.</summary>
+                public GLFocusMode GetFocusModeWithOverride()
+                {
+                        for (GLControl node = this; node != null; node = node.Parent)
+                        {
+                                if (node.FocusBehaviorRecursive == GLFocusBehaviorRecursive.Disabled) return GLFocusMode.None;
+                                if (node.FocusBehaviorRecursive == GLFocusBehaviorRecursive.Enabled) break;
+                        }
+                        return FocusMode;
+                }
+
+                /// <summary>Effective mouse filter with recursive behaviour applied (Godot get_mouse_filter_with_override): Disabled yields MouseFilter.Ignore.</summary>
+                public GLMouseFilter GetMouseFilterWithOverride()
+                {
+                        for (GLControl node = this; node != null; node = node.Parent)
+                        {
+                                if (node.MouseBehaviorRecursive == GLMouseBehaviorRecursive.Disabled) return GLMouseFilter.Ignore;
+                                if (node.MouseBehaviorRecursive == GLMouseBehaviorRecursive.Enabled) break;
+                        }
+                        return MouseFilter;
+                }
+
+                /// <summary>Whether this control can be reached by keyboard focus navigation (honouring focus_behavior_recursive).</summary>
+                public virtual bool CanFocus => Enabled && IsVisible && GetFocusModeWithOverride() == GLFocusMode.All;
 
                 // --- Anchoring (Godot-style) ---
                 // Anchors are fractions of the parent bounds (0 = left/top, 1 = right/bottom);
@@ -1318,6 +1813,475 @@ namespace LibRender2.Primitives
                         MarkLayoutDirty();
                 }
 
+                // --- Godot LayoutMode / rect helpers / CanvasItem-ish state ---
+
+                private GLLayoutMode layoutModePreference = GLLayoutMode.Uncontrolled;
+                private bool layoutModePreferenceSet;
+                private Vector2 pivotOffset;
+                private Vector2 pivotOffsetRatio;
+                private Color128 modulate = new Color128(1f, 1f, 1f, 1f);
+                private Color128 selfModulate = new Color128(1f, 1f, 1f, 1f);
+                private string tooltipText = string.Empty;
+                private bool clipContents;
+
+                /// <summary>The control that owns this node in a scene (Godot owner). Set by GLScene on instantiation; null for hand-built trees.</summary>
+                public GLControl Owner;
+
+                /// <summary>Whether this node is addressable by unique name (%Name) from anywhere in the tree (Godot unique_name_in_owner). Set in GLScene XML with unique_name="true".</summary>
+                public bool UniqueNameInOwner;
+
+                /// <summary>
+                /// Godot layout_mode: Container when a sorting-container parent owns the rect,
+                /// Anchors when anchors drive it, Position for plain point-anchored children and
+                /// Uncontrolled for roots without a mode. Setting Anchors enables UseAnchors;
+                /// setting Position disables it; Container/Uncontrolled record the preference the
+                /// parent interprets (a plain parent ignores Container, exactly like Godot).
+                /// </summary>
+                public GLLayoutMode LayoutMode
+                {
+                        get
+                        {
+                                if (Parent != null && Parent.IsSortingContainer) return GLLayoutMode.Container;
+                                if (UseAnchors) return GLLayoutMode.Anchors;
+                                if (layoutModePreferenceSet && layoutModePreference != GLLayoutMode.Uncontrolled) return layoutModePreference;
+                                if (Parent == null) return GLLayoutMode.Uncontrolled;
+                                return anchorRight == anchorLeft && anchorBottom == anchorTop ? GLLayoutMode.Position : GLLayoutMode.Anchors;
+                        }
+                        set
+                        {
+                                layoutModePreference = value;
+                                layoutModePreferenceSet = true;
+                                if (value == GLLayoutMode.Anchors) UseAnchors = true;
+                                else if (value == GLLayoutMode.Position) UseAnchors = false;
+                                MarkLayoutDirty();
+                        }
+                }
+
+                /// <summary>Godot get_anchors_preset(): the preset matching the current anchors (TopLeft when none matches exactly).</summary>
+                public GLLayoutPreset GetAnchorsPreset()
+                {
+                        GLLayoutPreset[] presets = (GLLayoutPreset[])System.Enum.GetValues(typeof(GLLayoutPreset));
+                        for (int i = 0; i < presets.Length; i++)
+                        {
+                                float left, top, right, bottom;
+                                PresetAnchors(presets[i], out left, out top, out right, out bottom);
+                                if (left == anchorLeft && top == anchorTop && right == anchorRight && bottom == anchorBottom) return presets[i];
+                        }
+                        return GLLayoutPreset.TopLeft;
+                }
+
+                /// <summary>Godot get_rect(): local rect (position + size).</summary>
+                public GLRect GetRect() => new GLRect(Location, Size);
+
+                /// <summary>Godot get_global_rect(): rect in host-window coordinates.</summary>
+                public GLRect GetGlobalRect() => new GLRect(GlobalLocation, Size);
+
+                /// <summary>Godot get_screen_position(): the control's top-left in screen coordinates (same value as global_position here, as there is a single host window).</summary>
+                public Vector2 GetScreenPosition() => GlobalLocation;
+
+                /// <summary>Godot get_parent_area_size(): the parent control's size (zero for a root).</summary>
+                public Vector2 GetParentAreaSize() => Parent != null ? Parent.Size : new Vector2(0.0, 0.0);
+
+                /// <summary>Godot get_parent_control().</summary>
+                public GLControl GetParentControl() => Parent;
+
+                /// <summary>Godot CanvasItem pivot_offset: the pivot point relative to the control's top-left.</summary>
+                public Vector2 PivotOffset
+                {
+                        get => pivotOffset;
+                        set => pivotOffset = value;
+                }
+
+                /// <summary>Godot pivot_offset_ratio: pivot as a fraction of the control size, added to pivot_offset by GetCombinedPivotOffset.</summary>
+                public Vector2 PivotOffsetRatio
+                {
+                        get => pivotOffsetRatio;
+                        set => pivotOffsetRatio = value;
+                }
+
+                /// <summary>Godot get_combined_pivot_offset(): pivot_offset plus pivot_offset_ratio * size (per component with a non-zero ratio).</summary>
+                public Vector2 GetCombinedPivotOffset()
+                {
+                        double x = pivotOffset.X + (pivotOffsetRatio.X != 0f ? pivotOffsetRatio.X * size.X : 0.0);
+                        double y = pivotOffset.Y + (pivotOffsetRatio.Y != 0f ? pivotOffsetRatio.Y * size.Y : 0.0);
+                        return new Vector2(x, y);
+                }
+
+                private static Color128 MultiplyColors(Color128 a, Color128 b)
+                {
+                        return new Color128(a.R * b.R, a.G * b.G, a.B * b.B, a.A * b.A);
+                }
+
+                /// <summary>Godot CanvasItem modulate: multiplies this control's and its children's colours (inherited down the chain).</summary>
+                public Color128 Modulate
+                {
+                        get => modulate;
+                        set => modulate = value;
+                }
+
+                /// <summary>Godot CanvasItem self_modulate: multiplies only this control's own drawing, not its children.</summary>
+                public Color128 SelfModulate
+                {
+                        get => selfModulate;
+                        set => selfModulate = value;
+                }
+
+                /// <summary>Effective modulate for drawing this control: ancestors' modulate × own modulate × own self_modulate.</summary>
+                public Color128 GetEffectiveModulate()
+                {
+                        Color128 result = MultiplyColors(modulate, selfModulate);
+                        for (GLControl ancestor = Parent; ancestor != null; ancestor = ancestor.Parent) result = MultiplyColors(result, ancestor.modulate);
+                        return result;
+                }
+
+                /// <summary>Effective inherited modulate passed to children: ancestors' modulate × own modulate (self_modulate excluded).</summary>
+                public Color128 GetInheritedModulate()
+                {
+                        Color128 result = modulate;
+                        for (GLControl ancestor = Parent; ancestor != null; ancestor = ancestor.Parent) result = MultiplyColors(result, ancestor.modulate);
+                        return result;
+                }
+
+                /// <summary>Godot tooltip_text: hover tooltip shown by hosts (see GLTooltip). Empty = no tooltip.</summary>
+                public string TooltipText
+                {
+                        get => tooltipText;
+                        set => tooltipText = value ?? string.Empty;
+                }
+
+                /// <summary>Godot _get_tooltip(at_position): the tooltip for a local point; defaults to tooltip_text.</summary>
+                public virtual string GetTooltip(Vector2 atPosition) => tooltipText;
+
+                /// <summary>Godot _make_custom_tooltip(for_text): build a custom tooltip control for the text, or null for the default bubble.</summary>
+                public virtual GLControl MakeCustomTooltip(string forText) => null;
+
+                /// <summary>Godot mouse_default_cursor_shape: cursor shown over this control when the host supports cursor shapes.</summary>
+                public GLCursorShape MouseDefaultCursorShape = GLCursorShape.Arrow;
+
+                /// <summary>Godot _get_cursor_shape(at_position): cursor shape for a local point; defaults to mouse_default_cursor_shape.</summary>
+                public virtual GLCursorShape GetCursorShape(Vector2 atPosition) => MouseDefaultCursorShape;
+
+                /// <summary>Godot clip_contents: when true, containers clip children that fall outside this control's rect (coarse per-child culling, as with ClipChildren). Supersedes the legacy ClipChildren flag when set.</summary>
+                public bool ClipContents
+                {
+                        get => clipContents;
+                        set => clipContents = value;
+                }
+
+                /// <summary>Godot propagate_maximum_size: when true, a parent Container folds this control's maximum size into its own _get_maximum_size().</summary>
+                public bool PropagateMaximumSize;
+
+                // --- Godot drag and drop (host-routed: hosts forward pointer events and call DragDrop) ---
+
+                /// <summary>The data being dragged, if a drag is in progress (Godot get_drag_data source side).</summary>
+                public static object ActiveDragData;
+                /// <summary>The control that started the current drag.</summary>
+                public static GLControl ActiveDragSource;
+                private static bool dragDropCompleted;
+
+                /// <summary>Godot _get_drag_data(at_position): data to drag from a local point, or null for no drag from here.</summary>
+                public virtual object GetDragData(Vector2 atPosition) => null;
+
+                /// <summary>Godot _can_drop_data(at_position, data): whether a drop at a local point is accepted.</summary>
+                public virtual bool CanDropData(Vector2 atPosition, object data) => false;
+
+                /// <summary>Godot _drop_data(at_position, data): receive a drop at a local point.</summary>
+                public virtual void DropData(Vector2 atPosition, object data)
+                {
+                }
+
+                /// <summary>Asks this control to accept a drop (Godot drop-at-point flow): runs CanDropData, then DropData on success. Returns whether the drop happened.</summary>
+                public bool DragDrop(Vector2 atPosition, object data)
+                {
+                        if (data == null || !CanDropData(atPosition, data)) return false;
+                        DropData(atPosition, data);
+                        dragDropCompleted = true;
+                        return true;
+                }
+
+                /// <summary>Godot force_drag(data): starts a drag carrying data from this control (host draws the preview; call DragDrop on the target at release).</summary>
+                public void ForceDrag(object data)
+                {
+                        ActiveDragData = data;
+                        ActiveDragSource = this;
+                        dragDropCompleted = false;
+                }
+
+                /// <summary>Godot is_drag_successful(): valid on the drag source after a drop — whether a target accepted the data.</summary>
+                public bool IsDragSuccessful() => ReferenceEquals(ActiveDragSource, this) && dragDropCompleted;
+
+                // --- Godot tree lifecycle: _enter_tree / _exit_tree / _ready + tree_entered/tree_exited/ready ---
+
+                /// <summary>Whether this control is currently inside a tree (its root was entered). Hosts call EnterTree() on the root once per window.</summary>
+                public bool IsInsideTree { get; private set; }
+                private bool readyFired;
+
+                /// <summary>Godot _enter_tree(): called when the control enters the tree (parent before children).</summary>
+                public virtual void OnEnterTree()
+                {
+                }
+
+                /// <summary>Godot _exit_tree(): called when the control leaves the tree (children before parent).</summary>
+                public virtual void OnExitTree()
+                {
+                }
+
+                /// <summary>Godot _ready(): called once, after this control and all its children have entered the tree (children before parent).</summary>
+                public virtual void OnReady()
+                {
+                }
+
+                /// <summary>Brings this subtree into the tree: fires _enter_tree/tree_entered top-down, then _ready/ready bottom-up (once ever). Called by hosts on the root, and automatically for children added under an in-tree parent.</summary>
+                public void EnterTree()
+                {
+                        if (IsInsideTree) return;
+                        IsInsideTree = true;
+                        OnEnterTree();
+                        TreeEntered?.Invoke(this, EventArgs.Empty);
+                        GLContainer container = this as GLContainer;
+                        if (container != null)
+                        {
+                                List<GLControl> children = container.GetChildren();
+                                for (int i = 0; i < children.Count; i++) children[i].EnterTree();
+                        }
+                        if (!readyFired)
+                        {
+                                readyFired = true;
+                                OnReady();
+                                Ready?.Invoke(this, EventArgs.Empty);
+                        }
+                }
+
+                /// <summary>Removes this subtree from the tree: fires _exit_tree/tree_exited bottom-up. Called automatically when a subtree is removed from an in-tree parent.</summary>
+                public void ExitTree()
+                {
+                        if (!IsInsideTree) return;
+                        GLContainer container = this as GLContainer;
+                        if (container != null)
+                        {
+                                List<GLControl> children = container.GetChildren();
+                                for (int i = 0; i < children.Count; i++) children[i].ExitTree();
+                        }
+                        IsInsideTree = false;
+                        OnExitTree();
+                        TreeExited?.Invoke(this, EventArgs.Empty);
+                }
+
+                internal void EnsureReadyIfNeeded()
+                {
+                        // Ready fires from EnterTree; this guard keeps a subtree added under an
+                        // in-tree parent from missing its ready when EnterTree races with Add.
+                        if (IsInsideTree && !readyFired)
+                        {
+                                GLContainer container = this as GLContainer;
+                                if (container != null)
+                                {
+                                        List<GLControl> children = container.GetChildren();
+                                        for (int i = 0; i < children.Count; i++) children[i].EnsureReadyIfNeeded();
+                                }
+                                readyFired = true;
+                                OnReady();
+                                Ready?.Invoke(this, EventArgs.Empty);
+                        }
+                }
+
+                // --- Godot groups ---
+
+                private readonly HashSet<string> groups = new HashSet<string>();
+
+                /// <summary>Godot add_to_group(): tags this control for group queries from the root.</summary>
+                public void AddToGroup(string group)
+                {
+                        if (!string.IsNullOrEmpty(group)) groups.Add(group);
+                }
+
+                /// <summary>Godot remove_from_group(). Returns whether the group was present.</summary>
+                public bool RemoveFromGroup(string group)
+                {
+                        return !string.IsNullOrEmpty(group) && groups.Remove(group);
+                }
+
+                /// <summary>Godot is_in_group().</summary>
+                public bool IsInGroup(string group)
+                {
+                        return !string.IsNullOrEmpty(group) && groups.Contains(group);
+                }
+
+                /// <summary>Copies group membership from another control (used by GLScene.Duplicate).</summary>
+                internal void CopyGroupsFrom(GLControl other)
+                {
+                        groups.Clear();
+                        foreach (string group in other.groups) groups.Add(group);
+                }
+
+                /// <summary>All groups this control belongs to (used by GLScene.Save).</summary>
+                internal List<string> GetGroups() => new List<string>(groups);
+
+                /// <summary>Finds the first descendant (or self) with UniqueNameInOwner set and the given name, depth-first. Backs %Name lookups.</summary>
+                internal GLControl FindUniqueNameNode(string name)
+                {
+                        if (UniqueNameInOwner && Name == name) return this;
+                        GLContainer container = this as GLContainer;
+                        if (container == null) return null;
+                        List<GLControl> children = container.GetChildren();
+                        for (int i = 0; i < children.Count; i++)
+                        {
+                                GLControl found = children[i].FindUniqueNameNode(name);
+                                if (found != null) return found;
+                        }
+                        return null;
+                }
+
+                // --- Godot named signals (connect/disconnect/emit_signal) ---
+                // Known signal names bind to the matching EventHandler field (snake_case ->
+                // PascalCase, plus common aliases like pressed -> OnClick); unknown names use
+                // a per-control registry. EmitSignal fires both the field and the registry.
+
+                private readonly Dictionary<string, List<EventHandler>> namedSignalHandlers =
+                        new Dictionary<string, List<EventHandler>>(StringComparer.OrdinalIgnoreCase);
+
+                private static readonly Dictionary<string, string[]> SignalAliases =
+                        new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+                {
+                                { "pressed", new[] { "OnClick" } },
+                                { "toggled", new[] { "OnCheckedChanged", "ValueChanged", "Toggled" } },
+                                { "value_changed", new[] { "ValueChanged", "OnCheckedChanged" } },
+                                { "item_selected", new[] { "SelectionChanged", "ItemSelected" } },
+                                { "item_activated", new[] { "ItemActivated" } },
+                                { "button_down", new[] { "ButtonDown" } },
+                                { "button_up", new[] { "ButtonUp" } },
+                        };
+
+                private static string SignalToFieldName(string signal)
+                {
+                        if (string.IsNullOrEmpty(signal)) return string.Empty;
+                        string[] parts = signal.Split('_');
+                        System.Text.StringBuilder builder = new System.Text.StringBuilder();
+                        for (int i = 0; i < parts.Length; i++)
+                        {
+                                if (parts[i].Length == 0) continue;
+                                builder.Append(char.ToUpperInvariant(parts[i][0]));
+                                if (parts[i].Length > 1) builder.Append(parts[i].Substring(1));
+                        }
+                        return builder.ToString();
+                }
+
+                private System.Reflection.FieldInfo FindSignalField(string signal)
+                {
+                        string fieldName = SignalToFieldName(signal);
+                        System.Type type = GetType();
+                        System.Reflection.FieldInfo field = type.GetField(fieldName, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                        if (field != null && field.FieldType == typeof(EventHandler)) return field;
+                        string[] aliases;
+                        if (SignalAliases.TryGetValue(signal ?? string.Empty, out aliases))
+                        {
+                                for (int i = 0; i < aliases.Length; i++)
+                                {
+                                        field = type.GetField(aliases[i], System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                                        if (field != null && field.FieldType == typeof(EventHandler)) return field;
+                                }
+                        }
+                        return null;
+                }
+
+                /// <summary>Godot connect(signal, callable): subscribes a handler to a named signal (core signals and common leaf signals bind to their EventHandler fields).</summary>
+                public void Connect(string signal, EventHandler handler)
+                {
+                        if (string.IsNullOrEmpty(signal)) throw new ArgumentException("Signal name must not be empty.", nameof(signal));
+                        if (handler == null) throw new ArgumentNullException(nameof(handler));
+                        System.Reflection.FieldInfo field = FindSignalField(signal);
+                        if (field != null)
+                        {
+                                EventHandler existing = field.GetValue(this) as EventHandler;
+                                if (existing == null || System.Array.IndexOf(existing.GetInvocationList(), (Delegate)handler) < 0) field.SetValue(this, existing + handler);
+                                return;
+                        }
+                        List<EventHandler> handlers;
+                        if (!namedSignalHandlers.TryGetValue(signal, out handlers))
+                        {
+                                handlers = new List<EventHandler>();
+                                namedSignalHandlers[signal] = handlers;
+                        }
+                        if (!handlers.Contains(handler)) handlers.Add(handler);
+                }
+
+                /// <summary>Godot disconnect(signal, callable). Returns whether a connection was removed.</summary>
+                public bool Disconnect(string signal, EventHandler handler)
+                {
+                        if (string.IsNullOrEmpty(signal) || handler == null) return false;
+                        System.Reflection.FieldInfo field = FindSignalField(signal);
+                        if (field != null)
+                        {
+                                EventHandler existing = field.GetValue(this) as EventHandler;
+                                if (existing == null) return false;
+                                EventHandler updated = (EventHandler)Delegate.Remove(existing, handler);
+                                if (updated == existing) return false;
+                                field.SetValue(this, updated);
+                                return true;
+                        }
+                        List<EventHandler> handlers;
+                        return namedSignalHandlers.TryGetValue(signal, out handlers) && handlers.Remove(handler);
+                }
+
+                /// <summary>Whether a handler is connected to the named signal.</summary>
+                public bool IsConnected(string signal, EventHandler handler)
+                {
+                        if (string.IsNullOrEmpty(signal) || handler == null) return false;
+                        System.Reflection.FieldInfo field = FindSignalField(signal);
+                        if (field != null)
+                        {
+                                EventHandler existing = field.GetValue(this) as EventHandler;
+                                if (existing == null) return false;
+                                Delegate[] list = existing.GetInvocationList();
+                                for (int i = 0; i < list.Length; i++) if (list[i] == (Delegate)handler) return true;
+                                return false;
+                        }
+                        List<EventHandler> handlers;
+                        return namedSignalHandlers.TryGetValue(signal, out handlers) && handlers.Contains(handler);
+                }
+
+                /// <summary>Godot has_connections(signal).</summary>
+                public bool HasConnections(string signal)
+                {
+                        if (string.IsNullOrEmpty(signal)) return false;
+                        System.Reflection.FieldInfo field = FindSignalField(signal);
+                        if (field != null)
+                        {
+                                EventHandler existing = field.GetValue(this) as EventHandler;
+                                if (existing != null && existing.GetInvocationList().Length > 0) return true;
+                        }
+                        List<EventHandler> handlers;
+                        return namedSignalHandlers.TryGetValue(signal, out handlers) && handlers.Count > 0;
+                }
+
+                /// <summary>Names of signals with at least one connection (field-bound or registry).</summary>
+                public List<string> GetConnectedSignals()
+                {
+                        var result = new List<string>();
+                        foreach (KeyValuePair<string, List<EventHandler>> pair in namedSignalHandlers)
+                        {
+                                if (pair.Value.Count > 0) result.Add(pair.Key);
+                        }
+                        return result;
+                }
+
+                /// <summary>Godot emit_signal(signal): fires the signal's field handlers and any registry handlers.</summary>
+                public void EmitSignal(string signal)
+                {
+                        if (string.IsNullOrEmpty(signal)) return;
+                        System.Reflection.FieldInfo field = FindSignalField(signal);
+                        if (field != null)
+                        {
+                                EventHandler existing = field.GetValue(this) as EventHandler;
+                                if (existing != null) existing.Invoke(this, EventArgs.Empty);
+                        }
+                        List<EventHandler> handlers;
+                        if (namedSignalHandlers.TryGetValue(signal, out handlers))
+                        {
+                                foreach (EventHandler handler in handlers.ToArray()) handler.Invoke(this, EventArgs.Empty);
+                        }
+                }
+
                 protected GLControl(BaseRenderer renderer)
                 {
                         Renderer = renderer;
@@ -1391,7 +2355,7 @@ namespace LibRender2.Primitives
                 /// <summary>Tests whether a given screen point lies within this control's interactive bounds (input coordinates are global, so the test runs against GlobalLocation).</summary>
                 public virtual bool HitTest(int x, int y)
                 {
-                        return IsVisible && Enabled && MouseFilter != GLMouseFilter.Ignore &&
+                        return IsVisible && Enabled && GetMouseFilterWithOverride() != GLMouseFilter.Ignore &&
                                x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y;
                 }
 

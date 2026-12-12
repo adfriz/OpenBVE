@@ -10,6 +10,9 @@ namespace LibRender2.Primitives
 	/// </summary>
 	public class GLPanelContainer : GLContainer
 	{
+
+		/// <summary>Sorting container: owns child rects (Godot Container).</summary>
+		public override bool IsSortingContainer => true;
 		private readonly GLPanel background;
 
 		/// <summary>Corner rounding of the themed background.</summary>

@@ -21,6 +21,9 @@ namespace LibRender2.Primitives
 	/// </summary>
 	public class GLAspectRatioContainer : GLContainer
 	{
+
+		/// <summary>Sorting container: owns child rects (Godot Container).</summary>
+		public override bool IsSortingContainer => true;
 		public GLAspectMode Mode = GLAspectMode.Fill;
 		public float Padding = 0f;
 		/// <summary>Explicit width/height ratio (Godot AspectRatioContainer.ratio). Zero or negative means "derive from the child's minimum size".</summary>

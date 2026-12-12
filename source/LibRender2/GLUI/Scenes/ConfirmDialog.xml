@@ -1,0 +1,15 @@
+<GLScene>
+  <!-- Premade confirm dialog card: title, wrapped message, right-aligned buttons.
+       Wire %OkButton / %CancelButton / %MessageLabel / %TitleLabel from the host. -->
+  <Node name="ConfirmDialog" type="GLPanelContainer" padding="12" custom_minimum_size="320,0">
+    <Node name="Column" type="GLVBoxContainer" spacing="12">
+      <Node name="TitleLabel" type="GLLabel" text="Confirm" unique_name="true"/>
+      <Node name="MessageLabel" type="GLLabel" text="Are you sure?" autowrap_mode="Word" size_flags_horizontal="ExpandFill" unique_name="true"/>
+      <Node name="ButtonRow" type="GLHBoxContainer" spacing="8">
+        <Node name="Spacer" type="GLSpacer" size_flags_horizontal="ExpandFill"/>
+        <Node name="CancelButton" type="GLButton" text="Cancel" unique_name="true"/>
+        <Node name="OkButton" type="GLButton" text="OK" unique_name="true"/>
+      </Node>
+    </Node>
+  </Node>
+</GLScene>

@@ -14,6 +14,30 @@ namespace LibRender2.Primitives
                 /// </summary>
                 private bool popupOwnsPointer;
 
+                /// <summary>Whether this container owns its children's rects during its sort (Godot Container vs plain Control parent). Sorting-container children report LayoutMode.Container and ignore anchors.</summary>
+                public virtual bool IsSortingContainer => false;
+
+                /// <summary>All descendants (and self) in the named group, depth-first (Godot SceneTree.get_nodes_in_group, rooted at this subtree).</summary>
+                public List<GLControl> GetNodesInGroup(string group)
+                {
+                        var result = new List<GLControl>();
+                        CollectGroup(group, result);
+                        return result;
+                }
+
+                private void CollectGroup(string group, List<GLControl> result)
+                {
+                        if (IsInGroup(group)) result.Add(this);
+                        for (int i = 0; i < Children.Count; i++)
+                        {
+                                GLControl child = Children[i];
+                                if (child == null) continue;
+                                GLContainer childContainer = child as GLContainer;
+                                if (childContainer != null) childContainer.CollectGroup(group, result);
+                                else if (child.IsInGroup(group)) result.Add(child);
+                        }
+                }
+
                 protected GLContainer(BaseRenderer renderer) : base(renderer)
                 {
                 }
@@ -35,6 +59,8 @@ namespace LibRender2.Primitives
                         child.Parent = this;
                         child.SyncOffsetsFromParent();
                         Children.Add(child);
+                        // Godot: a node added under an in-tree parent enters the tree immediately.
+                        if (IsInsideTree) child.EnterTree();
                         QueueSort();
                         return child;
                 }
@@ -102,6 +128,8 @@ namespace LibRender2.Primitives
                                         }
                                 }
                         }
+                        // Godot: a node removed from the tree exits it (before detaching).
+                        if (child.IsInsideTree) child.ExitTree();
                         if (ReferenceEquals(child.Parent, this)) child.Parent = null;
                         QueueSort();
                         return true;
@@ -249,13 +277,18 @@ namespace LibRender2.Primitives
                 public override void Draw()
                 {
                         if (!IsVisible) return;
+                        // Hosts never call EnterTree() by hand: a root container enters the tree
+                        // (firing _enter_tree/_ready bottom-up) on its first draw, like a Godot
+                        // viewport entering the scene root. Children added later under an
+                        // in-tree parent enter immediately via Add.
+                        if (!IsInsideTree && Parent == null) EnterTree();
                         // Sort only when dirty or children were just bound: ancestor sorts already recursed into this subtree this frame, and re-sorting at every Draw level multiplied frame cost by tree depth (visible as lag on mouse-move/resize frames).
                         bool boundAny = BindChildren();
                         if (boundAny || IsLayoutDirty) PerformLayout();
                         for (int i = 0; i < Children.Count; i++)
                         {
                                 if (!Children[i].IsVisible) continue;
-                                if (Children[i].ClipToParent && ClipChildren)
+                                if (Children[i].ClipToParent && (ClipChildren || ClipContents))
                                 {
                                         // Skip drawing children which lie entirely outside this container's bounds
                                         if (Children[i].GlobalLocation.X + Children[i].Size.X < GlobalLocation.X ||
@@ -286,8 +319,8 @@ namespace LibRender2.Primitives
                 /// <summary>Tests whether the given point lies within this container or any of its visible children</summary>
                 public override bool HitTest(int x, int y)
                 {
-                        if (!IsVisible || !Enabled || MouseFilter == GLMouseFilter.Ignore) return false;
-                        if (MouseFilter == GLMouseFilter.Stop &&
+                        if (!IsVisible || !Enabled || GetMouseFilterWithOverride() == GLMouseFilter.Ignore) return false;
+                        if (GetMouseFilterWithOverride() == GLMouseFilter.Stop &&
                             x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X && y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y) return true;
                         for (int i = 0; i < Children.Count; i++)
                         {

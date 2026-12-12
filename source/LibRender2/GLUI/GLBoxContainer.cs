@@ -38,6 +38,9 @@ namespace LibRender2.Primitives
 
         public class GLBoxContainer : GLContainer
         {
+
+		/// <summary>Sorting container: owns child rects (Godot Container).</summary>
+		public override bool IsSortingContainer => true;
                 public BoxDirection Direction = BoxDirection.Vertical;
                 public float Spacing = 4f;
                 /// <summary>Padding applied to all sides of the container before laying out children</summary>
@@ -79,7 +82,7 @@ namespace LibRender2.Primitives
                         return System.Math.Max(own, bound);
                 }
 
-                /// <summary>Cross-axis minimum size used by GetMinimumSize(): the bound minimum only. Falling back to the child's current Size made this container's intrinsic minimum depend on allocated size — a Fill child's cross size is parent-determined, so after a window restore the stale maximized width won over correct custom minimums and centred content shifted off-window.</summary>
+                /// <summary>Cross-axis minimum size used by GetMinimumSize(): the bound minimum only. Falling back to the child's current Size made this container's intrinsic minimum depend on allocated size - a Fill child's cross size is parent-determined, so after a window restore the stale maximized width won over correct custom minimums and centred content shifted off-window.</summary>
                 private double CrossMinimum(GLControl child)
                 {
                         bool horizontal = Direction == BoxDirection.Horizontal;
@@ -105,6 +108,37 @@ namespace LibRender2.Primitives
                                 visible++;
                         }
                         return horizontal ? new Vector2((float)main, (float)cross) : new Vector2((float)cross, (float)main);
+                }
+
+                /// <summary>Godot Container maximum size with propagate_maximum_size: main axis sums the propagating children's combined maximums, cross axis takes their largest; an unlimited child makes that axis unlimited. Returns unlimited when no child propagates.</summary>
+                public override Vector2 GetMaximumSize()
+                {
+                        bool horizontal = Direction == BoxDirection.Horizontal;
+                        double main = Padding * 2.0;
+                        double cross = Padding * 2.0;
+                        bool any = false;
+                        bool mainUnlimited = false;
+                        bool crossUnlimited = false;
+                        int visible = 0;
+                        for (int i = 0; i < Children.Count; i++)
+                        {
+                                GLControl child = Children[i];
+                                if (child == null || !child.IsVisible) continue;
+                                if (!child.PropagateMaximumSize) continue;
+                                any = true;
+                                Vector2 childMax = child.GetCombinedMaximumSize();
+                                double childMain = horizontal ? childMax.X : childMax.Y;
+                                double childCross = horizontal ? childMax.Y : childMax.X;
+                                if (childMain < 0.0) mainUnlimited = true;
+                                else main += childMain + (visible > 0 ? Spacing : 0.0);
+                                if (childCross < 0.0) crossUnlimited = true;
+                                else if (childCross + Padding * 2.0 > cross) cross = childCross + Padding * 2.0;
+                                visible++;
+                        }
+                        if (!any) return new Vector2(-1.0, -1.0);
+                        double w = horizontal ? (mainUnlimited ? -1.0 : main) : (crossUnlimited ? -1.0 : cross);
+                        double h = horizontal ? (crossUnlimited ? -1.0 : cross) : (mainUnlimited ? -1.0 : main);
+                        return new Vector2(w, h);
                 }
 
                 /// <summary>Positions children along the container's layout direction and recurses into them (Godot BoxContainer sort).</summary>

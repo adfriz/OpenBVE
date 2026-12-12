@@ -102,7 +102,7 @@ namespace LibRender2.Primitives
                 public GLLabel(BaseRenderer renderer) : base(renderer)
                 {
                         IsVisible = true;
-                        Font = Renderer.Fonts.NormalFont;
+                        Font = Renderer == null ? null : Renderer.Fonts.NormalFont;
                         Size = new Vector2(100, 20);
                         BackgroundColor = new Color128(0, 0, 0, 0); // Transparent by default
                 }

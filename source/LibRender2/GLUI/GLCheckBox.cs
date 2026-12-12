@@ -59,7 +59,8 @@ namespace LibRender2.Primitives
 			Size = new Vector2(160, 24);
 		}
 
-		public void Toggle()
+		/// <summary>Flips Checked and fires OnCheckedChanged (virtual so GLCheckButton can add its toggled signal).</summary>
+		public virtual void Toggle()
 		{
 			Checked = !Checked;
 			OnCheckedChanged?.Invoke(this, EventArgs.Empty);

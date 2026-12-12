@@ -55,6 +55,7 @@
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Drawing" />
+    <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Backgrounds\Background.cs" />
@@ -199,6 +200,11 @@
     <Compile Include="GLUI\GLTextUtils.cs" />
     <Compile Include="GLUI\GLSignal.cs" />
     <Compile Include="GLUI\GLDivider.cs" />
+    <Compile Include="GLUI\GLThemeResource.cs" />
+    <Compile Include="GLUI\GLSeparator.cs" />
+    <Compile Include="GLUI\GLMenuButton.cs" />
+    <Compile Include="GLUI\GLDerivedControls.cs" />
+    <Compile Include="GLUI\GLScene.cs" />
     <Compile Include="GLUI\GLUI.cs" />
     <Compile Include="GLUI\GLButtonRow.cs" />
     <Compile Include="GLUI\GLColorRect.cs" />
@@ -267,6 +273,8 @@
   <ItemGroup>
     <!-- Shaders are grouped by purpose on disk, but manifest names stay flat
          (LibRender2.<file>) so the loaders and #include directives need no changes. -->
+    <!-- Premade GLUI scenes: editable XML component trees, loaded via GLScene.InstantiatePremade. -->
+    <EmbeddedResource Include="GLUI\Scenes\*.xml" />
     <EmbeddedResource Include="..\..\assets\Shaders\core\*.vert;..\..\assets\Shaders\core\*.frag">
       <LogicalName>LibRender2.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>

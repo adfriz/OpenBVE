@@ -1,0 +1,9 @@
+<GLScene>
+  <!-- Premade toolbar row: title on the left, one action button on the right.
+       Wire %TitleLabel and %ActionButton. -->
+  <Node name="ToolbarRow" type="GLHBoxContainer" spacing="8">
+    <Node name="TitleLabel" type="GLLabel" text="Title" unique_name="true"/>
+    <Node name="Spacer" type="GLSpacer" size_flags_horizontal="ExpandFill"/>
+    <Node name="ActionButton" type="GLButton" text="Action" unique_name="true"/>
+  </Node>
+</GLScene>

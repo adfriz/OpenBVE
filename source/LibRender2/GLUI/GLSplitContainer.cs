@@ -14,6 +14,9 @@ namespace LibRender2.Primitives
 	/// <summary>A reusable container with two panes separated by a draggable divider.</summary>
 	public class GLSplitContainer : GLContainer
 	{
+
+		/// <summary>Sorting container: owns child rects (Godot Container).</summary>
+		public override bool IsSortingContainer => true;
 		public float DividerThickness = 8f;
 
 		public readonly GLPanel Panel1;

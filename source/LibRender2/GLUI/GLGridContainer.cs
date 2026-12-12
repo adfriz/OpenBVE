@@ -6,6 +6,9 @@ namespace LibRender2.Primitives
 	/// <summary>Godot-style container which arranges visible children in a fixed-column grid.</summary>
 	public class GLGridContainer : GLContainer
 	{
+
+		/// <summary>Sorting container: owns child rects (Godot Container).</summary>
+		public override bool IsSortingContainer => true;
 		public int Columns = 2;
 		public float HorizontalSpacing = 4f;
 		public float VerticalSpacing = 4f;

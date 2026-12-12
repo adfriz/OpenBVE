@@ -256,7 +256,7 @@ namespace LibRender2.Primitives
 		/// </summary>
 		private sealed class PageContent : GLCenterContainer
 		{
-			internal GLOptionsPanel Owner;
+			internal new GLOptionsPanel Owner;
 			internal int PageIndex;
 
 			public PageContent(BaseRenderer renderer, GLOptionsPanel owner, int pageIndex) : base(renderer)

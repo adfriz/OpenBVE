@@ -1,0 +1,7 @@
+<GLScene>
+  <!-- Premade labelled text field row. Wire %CaptionLabel and %ValueField. -->
+  <Node name="FieldRow" type="GLHBoxContainer" spacing="8">
+    <Node name="CaptionLabel" type="GLLabel" text="Field" custom_minimum_size="90,0" unique_name="true"/>
+    <Node name="ValueField" type="GLTextField" size_flags_horizontal="ExpandFill" unique_name="true"/>
+  </Node>
+</GLScene>

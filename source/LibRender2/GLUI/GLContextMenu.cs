@@ -27,7 +27,7 @@ namespace LibRender2.Primitives
 		public void Add(string text, EventHandler onClick)
 		{
 			entries.Add(new Entry { Text = text ?? string.Empty, Click = onClick });
-			float width = GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, text ?? string.Empty) + 24f;
+			float width = GLTextUtils.MeasureWidth(Renderer == null ? null : Renderer.Fonts.NormalFont, text ?? string.Empty) + 24f;
 			if (width > itemWidth) itemWidth = width;
 		}
 

@@ -751,5 +751,98 @@ namespace LibRender2.Primitives
 		public static GLDivider Divider(BaseRenderer renderer) => new GLDivider(renderer);
 
 		public static GLSectionHeader Section(BaseRenderer renderer, string text) => new GLSectionHeader(renderer, text);
+
+		/// <summary>Godot HSeparator: horizontal dividing line.</summary>
+		public static GLHSeparator HSeparator(BaseRenderer renderer) => new GLHSeparator(renderer);
+
+		/// <summary>Godot VSeparator: vertical dividing line.</summary>
+		public static GLVSeparator VSeparator(BaseRenderer renderer) => new GLVSeparator(renderer);
+
+		/// <summary>Godot MenuButton: button with a popup menu (add items with AddItem).</summary>
+		public static GLMenuButton MenuButton(BaseRenderer renderer, string text)
+		{
+			return new GLMenuButton(renderer) { Text = text ?? string.Empty };
+		}
+
+		/// <summary>Godot SpinBox: numeric edit field with steppers (GLNumericUpDown under its Godot name).</summary>
+		public static GLSpinBox SpinBox(BaseRenderer renderer, float value, float minimum, float maximum, float increment, string format = "0.##")
+		{
+			return new GLSpinBox(renderer)
+			{
+				Value = value,
+				Minimum = minimum,
+				Maximum = maximum,
+				Increment = increment,
+				ValueFormat = format,
+				FocusMode = GLFocusMode.All
+			};
+		}
+
+		/// <summary>Godot OptionButton: button with a dropdown item list (GLDropdown under its Godot name).</summary>
+		public static GLOptionButton OptionButton(BaseRenderer renderer, IEnumerable<string> items, int selected)
+		{
+			var option = new GLOptionButton(renderer) { FocusMode = GLFocusMode.All };
+			if (items != null) option.Items.AddRange(items);
+			option.SelectedIndex = selected;
+			return option;
+		}
+
+		/// <summary>Godot CheckButton: button-style toggle checkbox.</summary>
+		public static GLCheckButton CheckButton(BaseRenderer renderer, string text, bool value = false)
+		{
+			return new GLCheckButton(renderer) { Text = text ?? string.Empty, Checked = value, FocusMode = GLFocusMode.All };
+		}
+
+		/// <summary>Godot HSlider.</summary>
+		public static GLHSlider HSlider(BaseRenderer renderer, double value, double minimum, double maximum, string format = "0.00")
+		{
+			var slider = new GLHSlider(renderer)
+			{
+				Minimum = minimum,
+				Maximum = maximum,
+				ShowValue = true,
+				ValueFormat = format,
+				FocusMode = GLFocusMode.All
+			};
+			slider.SetValue(value);
+			return slider;
+		}
+
+		/// <summary>Godot VSlider.</summary>
+		public static GLVSlider VSlider(BaseRenderer renderer, double value, double minimum, double maximum, string format = "0.00")
+		{
+			var slider = new GLVSlider(renderer)
+			{
+				Minimum = minimum,
+				Maximum = maximum,
+				ShowValue = true,
+				ValueFormat = format,
+				FocusMode = GLFocusMode.All
+			};
+			slider.SetValue(value);
+			return slider;
+		}
+
+		/// <summary>Instantiates an editable XML GUI scene (see GLScene). The optional owner receives to="." connection callbacks.</summary>
+		public static GLControl Scene(BaseRenderer renderer, string xml, object owner = null)
+		{
+			return GLScene.Load(xml).Instantiate(renderer, owner);
+		}
+
+		/// <summary>Instantiates a shipped premade XML component (ConfirmDialog, FieldRow, SectionCard, ToolbarRow).</summary>
+		public static GLControl Premade(BaseRenderer renderer, string name, object owner = null)
+		{
+			return GLScene.InstantiatePremade(name, renderer, owner);
+		}
+
+		/// <summary>Deep-clones a control tree (Godot duplicate()). Events are not copied; rewire on the clone.</summary>
+		public static GLControl Duplicate(GLControl source) => GLScene.Duplicate(source);
+
+		/// <summary>Assigns a Godot Theme resource to this control's subtree and returns the control.</summary>
+		public static T WithTheme<T>(this T control, GLThemeResource theme) where T : GLControl
+		{
+			control.Theme = theme;
+			return control;
+		}
 	}
 }

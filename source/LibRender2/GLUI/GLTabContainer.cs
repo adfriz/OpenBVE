@@ -9,6 +9,9 @@ namespace LibRender2.Primitives
 {
         public class GLTabContainer : GLContainer
         {
+
+		/// <summary>Sorting container: owns child rects (Godot Container).</summary>
+		public override bool IsSortingContainer => true;
                 public List<string> TabTitles = new List<string>();
                 public List<GLControl> TabContents = new List<GLControl>();
                 public int SelectedTab = 0;

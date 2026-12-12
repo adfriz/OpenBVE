@@ -10,6 +10,9 @@ namespace LibRender2.Primitives
 	/// </summary>
 	public class GLFlowContainer : GLContainer
 	{
+
+		/// <summary>Sorting container: owns child rects (Godot Container).</summary>
+		public override bool IsSortingContainer => true;
 		public BoxDirection Direction = BoxDirection.Horizontal;
 		public float Spacing = 4f;
 		public float Padding = 0f;

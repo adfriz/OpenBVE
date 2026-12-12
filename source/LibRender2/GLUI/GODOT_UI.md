@@ -124,6 +124,80 @@ GLUI ships reusable nodes/factories so prefabs don't re-implement boilerplate
   plus chainable `ExpandHorizontal/ExpandVertical/FillHorizontal/FillVertical/
   Anchor/FullRect/Center/Preset/SizeFlags/Named/Focusable` helpers.
 
+## Theme resources, lifecycle, groups, named signals
+
+Beyond colours, GLUI now has Godot's full theme model:
+
+| Godot | GLUI |
+| --- | --- |
+| `Theme` resource (per-type colors/constants/fonts/font sizes/icons/styleboxes) | `GLThemeResource` (+ `GLStyleBox` for styleboxes), `GLThemeResource.DefaultTheme` as project fallback |
+| `Control.theme`, `theme_type_variation`, `theme_changed` | `Theme`, `ThemeTypeVariation`, `ThemeChanged` event (fires on any local theme change; `BeginBulkThemeOverride`/`EndBulkThemeOverride` batch it) |
+| `add_theme_*_override` for **all** kinds | `AddThemeConstantOverride`/`AddThemeFontOverride`/`AddThemeFontSizeOverride`/`AddThemeIconOverride`/`AddThemeStyleboxOverride` (+ remove/has), colours keep the existing GLStyle storage |
+| `get_theme_constant/font/font_size/icon/stylebox/color(name, type)` | same names; resolution: local override → own theme (variation, then class-name type) → ancestor themes (nearest first) → `DefaultTheme`; `StyleColor` consults theme-resource colours between GLStyle and the global palette |
+| `MarginContainer` margins from theme constants | `margin_left/top/right/bottom` constants win over the margin fields |
+| `_enter_tree`/`_exit_tree`/`_ready`, `tree_entered`/`tree_exited`/`ready` | `OnEnterTree`/`OnExitTree`/`OnReady` + `TreeEntered`/`TreeExited`/`Ready`; a root container enters on its first `Draw`, children added under an in-tree parent enter immediately, removal exits |
+| `add_to_group`/`is_in_group`/`get_nodes_in_group` | `AddToGroup`/`RemoveFromGroup`/`IsInGroup` + `GLContainer.GetNodesInGroup` |
+| `%UniqueName` lookup | `UniqueNameInOwner` flag + `%Name` segments in `GetNode` |
+| `connect(signal, callable)`, `emit_signal`, `has_connections` | `Connect`/`Disconnect`/`IsConnected`/`HasConnections`/`EmitSignal`: known names bind to the EventHandler fields (`resized`, `pressed`→`OnClick`, ...), others use a per-control registry |
+| `layout_mode` | `LayoutMode` (Container under sorting parents, Anchors/Position/Uncontrolled otherwise; setting Anchors/Position toggles `UseAnchors`) |
+| `get_anchors_preset()`, `get_rect()`, `get_global_rect()`, `get_screen_position()`, `get_parent_area_size()`, `get_parent_control()` | same names |
+| `pivot_offset(+ratio)`, `get_combined_pivot_offset()` | same names (stored and combined; rotation/scale are not applied by the rect renderer — deviation) |
+| CanvasItem `modulate`/`self_modulate` | stored + `GetEffectiveModulate()`/`GetInheritedModulate()` chain math (leaf draws still take explicit colours — deviation: not yet multiplied into every draw) |
+| `tooltip_text`, `_get_tooltip`, `_make_custom_tooltip` | `TooltipText`, `GetTooltip(at)`, `MakeCustomTooltip(text)`; hosts poll the hovered control (GLTooltip is the bubble) |
+| `mouse_default_cursor_shape`, `_get_cursor_shape` | `MouseDefaultCursorShape`, `GetCursorShape(at)` (hosts apply the shape) |
+| `focus_behavior_recursive` / `mouse_behavior_recursive` | `FocusBehaviorRecursive`/`MouseBehaviorRecursive` + `GetFocusModeWithOverride()`/`GetMouseFilterWithOverride()`; `CanFocus`/`HitTest` honour them |
+| `clip_contents` | `ClipContents` (containers cull fully-outside children when set, like `ClipChildren`) |
+| `propagate_maximum_size` | `PropagateMaximumSize`; `GLBoxContainer.GetMaximumSize()` folds propagating children's maximums |
+| `update_maximum_size()` | `UpdateMaximumSize()` (self + ancestors fire `MaximumSizeChanged`) |
+| `_get_drag_data`/`_can_drop_data`/`_drop_data`, `force_drag`, `is_drag_successful` | virtuals + `ForceDrag(data)`/`DragDrop(at, data)`/`IsDragSuccessful()`; pointer routing stays with the host (deviation: no automatic drag session/preview) |
+
+## XML scenes and premade components (`GLScene`)
+
+Reusable GUI trees are not only C# classes: a scene is an editable XML document
+(the GLUI equivalent of a Godot `.tscn`, in OpenBVE's XML idiom), so component trees
+can be hand-edited, diffed and shipped as data files:
+
+```xml
+<GLScene>
+  <Node name="Root" type="VBoxContainer" spacing="12">
+    <Node name="Title" type="Label" text="Hello" unique_name="true"/>
+    <Node name="OkButton" type="Button" text="OK"/>
+  </Node>
+  <Connection signal="pressed" from="OkButton" to="." method="OnOk"/>
+</GLScene>
+```
+
+- `GLScene.Load(xml)` / `LoadFromFile(path)`, then `Instantiate(renderer, owner)` —
+  each call builds a fully independent tree (Godot instancing). `to="."` connections
+  call methods on the owner object (`(object, EventArgs)` or parameterless);
+  node-to-node connections use the same resolution. Hosts wire the rest by name/%unique.
+- Types resolve by GL class name, GL-stripped name, or Godot name (`VBoxContainer`,
+  `Label`, `LineEdit`→`GLTextField`, ...); custom nodes register with
+  `GLScene.RegisterType(name, factory)` (Godot `class_name`).
+- Properties are attributes (or `<Property name value>` children, which win): numbers,
+  booleans, enums by name/number, `Vector2` as `x,y`, colours as `r,g,b,a` or `#RRGGBB`,
+  lists as `a;b;c`. Names accept Godot snake_case (`custom_minimum_size`,
+  `size_flags_horizontal`, `anchor_right`) or the C# member name. Unknown types or
+  properties fail fast with the scene path.
+- `groups="a,b"`, `unique_name="true"`, and non-default core properties (anchors,
+  offsets, size flags, pivot, modulate, tooltip, clip, focus/mouse behaviour) round-trip.
+- `GLScene.Save(root)` writes any built tree back to editable XML (non-default members
+  only, diffed against a fresh instance); `Load(Save(x)).Instantiate(...)` rebuilds it.
+- `GLScene.Duplicate(root)` is Godot `duplicate()`: deep-clones structure, properties,
+  style, theme state and groups — event handlers are not copied (rewire, or save/load
+  a scene so connections rebuild). Textures/fonts/Theme resources stay shared references.
+- Shipped premades live in `GLUI/Scenes/*.xml` (embedded resources, editable copies can
+  be overridden next to your data): **ConfirmDialog** (title/message/OK+Cancel),
+  **FieldRow** (caption + expanding text field), **SectionCard** (heading + body slot),
+  **ToolbarRow** (title + spacer + action button). Instantiate with
+  `GLScene.InstantiatePremade(name, renderer)` / `GLUI.Premade(...)` / `GLUI.Scene(...)`.
+
+New Godot-named nodes: `GLHSeparator`/`GLVSeparator` (theme stylebox "separator"),
+`GLMenuButton` (button + popup, `IdPressed` GLSignal<int>), `GLSpinBox`
+(GLNumericUpDown under its Godot name), `GLOptionButton` (GLDropdown), `GLCheckButton`
+(button-style checkbox with `ButtonPressed`/`Toggled`), `GLHSlider`/`GLVSlider`
+(`GLSlider.Orientation`; vertical fills bottom-up, horizontal math unchanged).
+
 ## Building a reusable prefab (the rules)
 
 1. Pick a root container node for the prefab (`GLVBoxContainer`,
@@ -147,7 +221,7 @@ GLUI ships reusable nodes/factories so prefabs don't re-implement boilerplate
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 106 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 138 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -159,10 +233,25 @@ aspect-ratio fitting, event firing + dirty propagation, reparenting,
 `minimum_size_changed` ancestor propagation, container
 mouse-entered/exited routing, always-on anchors for plain-container
 children (offset-synced rects, right-anchor growth, pre-parented rects
-preserved), and local/global location conversion (round-trips, nested
+preserved), local/global location conversion (round-trips, nested
 parents, every container sort under an offset parent assigning local
 rects with identical globals, and the storage flip itself: local storage
-with parent-chain global sums) — all passing.
+with parent-chain global sums), `LayoutMode` derivation, rect helpers,
+pivot combining, modulate chain math, tooltip/cursor virtuals,
+drag-and-drop virtuals + `ForceDrag`/`DragDrop`, `UpdateMaximumSize`
+ancestor propagation, theme-resource resolution (override > variation >
+type > ancestor > default; bulk `theme_changed`; MarginContainer theme
+margins; separator stylebox minimums), recursive focus/mouse behaviour,
+tree lifecycle ordering (enter top-down, ready bottom-up once, late-add
+enter+ready, remove exit, first-Draw root entry), groups, `%unique`
+lookup, named signals (field-bound, registry, disconnect), box
+`propagate_maximum_size`, separator/menu-button/check-button/spin-box/
+option-button factories, H/V slider axis math, XML scenes (load,
+instantiate-twice independence, property forms incl. `<Property>`,
+enum/Vector2/colour parsing, unknown type/property errors, Save→Load
+round-trip, connection wiring to owner methods, Duplicate semantics)
+and the four shipped premade scenes — all passing. Full `OpenBve` and
+`RouteViewer` Debug builds pass against the new core.
 
 ## Deviations: resolved
 
@@ -218,3 +307,16 @@ with parent-chain global sums) — all passing.
   overlay root, the message-log save overlay escaping its window). In
   Godot these are `Window` nodes owned by the viewport; here the single
   host window owns them. Accepted as the window-system boundary.
+- **Rotation/scale and modulate do not transform drawing.** `PivotOffset`
+  (+ratio) is stored and combined like Godot, and modulate chain math is
+  exposed (`GetEffectiveModulate`), but the rect renderer is axis-aligned
+  and leaf draws take explicit colours, so neither is multiplied into
+  every draw yet. Accepted until a transform/modulate-aware draw path exists.
+- **Drag sessions are host-routed.** The `_get_drag_data`/`_can_drop_data`/
+  `_drop_data` virtuals, `ForceDrag` and `DragDrop` are Godot-shaped, but
+  starting/hovering/previewing a drag is the host's job (as with popups);
+  there is no automatic viewport drag session. Accepted as the input boundary.
+- **XML scenes do not serialize event connections or resources.** Connections
+  are rebuilt from `<Connection>` elements (or code) at instantiate time;
+  textures/fonts/themes are referenced by host code, not embedded. This
+  matches the "editable data file + host script" split of the C# prefabs.

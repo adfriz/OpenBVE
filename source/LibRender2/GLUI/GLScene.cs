@@ -1,0 +1,921 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Xml;
+using OpenBveApi.Colors;
+using OpenBveApi.Math;
+
+namespace LibRender2.Primitives
+{
+	/// <summary>
+	/// An editable XML GUI scene (the GLUI equivalent of a Godot .tscn): a tree of named
+	/// controls with properties, plus signal connections to a host "script" object.
+	/// Scenes are plain XML so they can be hand-edited and diffed like the rest of
+	/// OpenBVE's data files:
+	/// <code>
+	/// &lt;GLScene&gt;
+	///   &lt;Node name="Root" type="VBoxContainer" spacing="12"&gt;
+	///     &lt;Node name="Title" type="Label" text="Hello" unique_name="true"/&gt;
+	///     &lt;Node name="OkButton" type="Button" text="OK"/&gt;
+	///   &lt;/Node&gt;
+	///   &lt;Connection signal="pressed" from="OkButton" to="." method="OnOk"/&gt;
+	/// &lt;/GLScene&gt;
+	/// &lt;/code&gt;
+	/// Property attributes accept Godot snake_case (custom_minimum_size,
+	/// size_flags_horizontal, anchor_right...) or the C# member name. Values are parsed
+	/// by member type: numbers, booleans, enums (name or number), Vector2 as "x,y" and
+	/// Color128 as "r,g,b,a" (0..1) or "#RRGGBB"/"#AARRGGBB". Children of &lt;Property&gt;
+	/// elements work too (&lt;Property name="text" value="Hi"/&gt;), and win over attributes.
+	/// <para>
+	/// Instantiating the same scene twice produces two fully independent trees (Godot
+	/// instancing): hosts wire controls by name/unique name (%Title) and connect code
+	/// signals either through &lt;Connection&gt; elements (target "." = the owner object
+	/// passed to Instantiate) or directly in code.
+	/// </para>
+	/// </summary>
+	public sealed class GLScene
+	{
+		private readonly XmlDocument document;
+		private XmlElement rootNodeElement;
+		private readonly List<XmlElement> connectionElements = new List<XmlElement>();
+
+		private GLScene(XmlDocument document, XmlElement rootNodeElement)
+		{
+			this.document = document;
+			this.rootNodeElement = rootNodeElement;
+		}
+
+		// --- Type registry (Godot class_name equivalent) ---
+
+		private static readonly Dictionary<string, Func<BaseRenderer, GLControl>> typeRegistry =
+			new Dictionary<string, Func<BaseRenderer, GLControl>>(StringComparer.OrdinalIgnoreCase);
+
+		static GLScene()
+		{
+			RegisterBuiltins();
+		}
+
+		private static void Register(string name, Func<BaseRenderer, GLControl> factory)
+		{
+			typeRegistry[name] = factory;
+		}
+
+		private static void RegisterControl<T>(string godotAlias = null) where T : GLControl
+		{
+			string className = typeof(T).Name;
+			Register(className, renderer => (GLControl)Activator.CreateInstance(typeof(T), renderer));
+			if (className.StartsWith("GL")) Register(className.Substring(2), renderer => (GLControl)Activator.CreateInstance(typeof(T), renderer));
+			if (!string.IsNullOrEmpty(godotAlias)) Register(godotAlias, renderer => (GLControl)Activator.CreateInstance(typeof(T), renderer));
+		}
+
+		private static void RegisterBuiltins()
+		{
+			RegisterControl<GLVBoxContainer>();
+			RegisterControl<GLHBoxContainer>();
+			RegisterControl<GLBoxContainer>();
+			RegisterControl<GLMarginContainer>();
+			RegisterControl<GLCenterContainer>();
+			RegisterControl<GLGridContainer>();
+			RegisterControl<GLHFlowContainer>();
+			RegisterControl<GLVFlowContainer>();
+			RegisterControl<GLPanelContainer>();
+			RegisterControl<GLAspectRatioContainer>();
+			RegisterControl<GLScrollContainer>();
+			RegisterControl<GLSplitContainer>();
+			RegisterControl<GLHSplitContainer>();
+			RegisterControl<GLVSplitContainer>();
+			RegisterControl<GLTabContainer>();
+			RegisterControl<GLAnchorRoot>();
+			RegisterControl<GLLabel>();
+			RegisterControl<GLButton>();
+			RegisterControl<GLTabButton>();
+			RegisterControl<GLCheckBox>();
+			RegisterControl<GLRadioButton>();
+			RegisterControl<GLCheckButton>();
+			RegisterControl<GLToggle>();
+			RegisterControl<GLLinkButton>();
+			RegisterControl<GLIconButton>();
+			RegisterControl<GLTextureRect>();
+			RegisterControl<GLColorRect>();
+			RegisterControl<GLNinePatchRect>();
+			RegisterControl<GLReferenceRect>();
+			RegisterControl<GLPanel>();
+			RegisterControl<GLProgressBar>();
+			RegisterControl<GLRadialProgressBar>();
+			RegisterControl<GLTextureProgressBar>();
+			RegisterControl<GLSlider>();
+			RegisterControl<GLHSlider>();
+			RegisterControl<GLVSlider>();
+			RegisterControl<GLScrollBar>();
+			RegisterControl<GLHScrollBar>();
+			RegisterControl<GLVScrollBar>();
+			RegisterControl<GLNumericUpDown>();
+			RegisterControl<GLSpinBox>();
+			RegisterControl<GLScrubControl>();
+			RegisterControl<GLDropdown>();
+			RegisterControl<GLOptionButton>();
+			RegisterControl<GLEditableComboBox>();
+			RegisterControl<GLTextField>("LineEdit");
+			RegisterControl<GLMultilineTextbox>("TextEdit");
+			RegisterControl<GLIconListBox>("ItemList");
+			RegisterControl<GLSearchBox>();
+			RegisterControl<GLDivider>();
+			RegisterControl<GLSeparator>();
+			RegisterControl<GLHSeparator>();
+			RegisterControl<GLVSeparator>();
+			RegisterControl<GLSpacer>();
+			RegisterControl<GLBadge>();
+			RegisterControl<GLRichTextLabel>();
+			RegisterControl<GLTabBar>();
+			RegisterControl<GLContextMenu>();
+			RegisterControl<GLMenuButton>();
+			RegisterControl<GLPopupPanel>();
+			RegisterControl<GLColorPicker>();
+			RegisterControl<GLColorSwatch>();
+		}
+
+		/// <summary>Registers a custom control type for scene instantiation (Godot class_name). The factory receives the scene's renderer.</summary>
+		public static void RegisterType(string typeName, Func<BaseRenderer, GLControl> factory)
+		{
+			if (string.IsNullOrEmpty(typeName)) throw new ArgumentException("Type name must not be empty.", nameof(typeName));
+			if (factory == null) throw new ArgumentNullException(nameof(factory));
+			typeRegistry[typeName] = factory;
+		}
+
+		/// <summary>Whether a scene type name resolves (class name, GL-stripped name, or Godot alias).</summary>
+		public static bool IsTypeRegistered(string typeName)
+		{
+			return !string.IsNullOrEmpty(typeName) && typeRegistry.ContainsKey(typeName);
+		}
+
+		/// <summary>Creates a control of a registered scene type (used by Duplicate for unregistered types as a fallback via this registry).</summary>
+		internal static GLControl CreateRegistered(string typeName, BaseRenderer renderer)
+		{
+			Func<BaseRenderer, GLControl> factory;
+			return typeName != null && typeRegistry.TryGetValue(typeName, out factory) ? factory(renderer) : null;
+		}
+
+		// --- Loading ---
+
+		/// <summary>Parses a scene from XML text (a &lt;GLScene&gt; wrapper or a bare root &lt;Node&gt;).</summary>
+		public static GLScene Load(string xml)
+		{
+			if (string.IsNullOrEmpty(xml)) throw new ArgumentException("Scene XML must not be empty.", nameof(xml));
+			var doc = new XmlDocument { PreserveWhitespace = false };
+			try
+			{
+				doc.LoadXml(xml);
+			}
+			catch (XmlException ex)
+			{
+				throw new FormatException("Invalid GL scene XML: " + ex.Message, ex);
+			}
+			XmlElement rootElement = doc.DocumentElement;
+			if (rootElement == null) throw new FormatException("GL scene XML has no root element.");
+			var scene = new GLScene(doc, null);
+			XmlElement nodeRoot;
+			if (rootElement.LocalName == "GLScene")
+			{
+				nodeRoot = null;
+				foreach (XmlNode child in rootElement.ChildNodes)
+				{
+					XmlElement element = child as XmlElement;
+					if (element == null) continue;
+					if (element.LocalName == "Node" && nodeRoot == null) nodeRoot = element;
+					else if (element.LocalName == "Connection") scene.connectionElements.Add(element);
+				}
+				if (nodeRoot == null) throw new FormatException("GL scene has no root <Node> element.");
+			}
+			else if (rootElement.LocalName == "Node")
+			{
+				nodeRoot = rootElement;
+			}
+			else
+			{
+				throw new FormatException("GL scene root must be <GLScene> or <Node>, got <" + rootElement.LocalName + ">.");
+			}
+			scene.rootNodeElement = nodeRoot;
+			return scene;
+		}
+
+		/// <summary>Loads a scene from an XML file.</summary>
+		public static GLScene LoadFromFile(string path)
+		{
+			if (string.IsNullOrEmpty(path)) throw new ArgumentException("Path must not be empty.", nameof(path));
+			return Load(File.ReadAllText(path));
+		}
+
+		/// <summary>The declared root node type name (for diagnostics).</summary>
+		public string RootTypeName => rootNodeElement.GetAttribute("type");
+
+		/// <summary>
+		/// Builds a fresh, independent tree from this scene (Godot instantiate()).
+		/// The optional owner is the connection target for to="." and receives no other
+		/// special treatment; every node's Owner is set to the scene root.
+		/// </summary>
+		public GLControl Instantiate(BaseRenderer renderer, object owner = null)
+		{
+			GLControl root = BuildNode(rootNodeElement, renderer, "/" + (rootNodeElement.GetAttribute("name") ?? string.Empty));
+			// Godot scene ownership: every descendant is owned by the scene root.
+			SetOwners(root, root);
+			foreach (XmlElement connection in connectionElements) WireConnection(connection, root, owner);
+			return root;
+		}
+
+		private static void SetOwners(GLControl node, GLControl sceneRoot)
+		{
+			if (!ReferenceEquals(node, sceneRoot)) node.Owner = sceneRoot;
+			GLContainer container = node as GLContainer;
+			if (container == null) return;
+			foreach (GLControl child in container.GetChildren()) SetOwners(child, sceneRoot);
+		}
+
+		private void WireConnection(XmlElement element, GLControl sceneRoot, object owner)
+		{
+			string signal = element.GetAttribute("signal");
+			string from = element.GetAttribute("from");
+			string to = element.GetAttribute("to");
+			string method = element.GetAttribute("method");
+			if (string.IsNullOrEmpty(signal) || string.IsNullOrEmpty(method))
+				throw new FormatException("Scene <Connection> requires signal and method attributes.");
+			GLControl source = string.IsNullOrEmpty(from) || from == "." ? sceneRoot : sceneRoot.GetNode(from);
+			if (source == null) throw new FormatException("Scene connection source not found: \"" + from + "\".");
+			object target;
+			if (string.IsNullOrEmpty(to) || to == ".")
+			{
+				target = owner;
+				if (target == null)
+					throw new InvalidOperationException("Scene connection \"" + signal + "\" targets the scene owner (to=\".\") but no owner was passed to Instantiate.");
+			}
+			else
+			{
+				target = sceneRoot.GetNode(to);
+				if (target == null) throw new FormatException("Scene connection target not found: \"" + to + "\".");
+			}
+			MethodInfo methodInfo = ResolveCallable(target.GetType(), method);
+			if (methodInfo == null)
+				throw new FormatException("Scene connection method \"" + method + "\" not found on " + target.GetType().Name + ".");
+			source.Connect(signal, (sender, args) => InvokeCallable(target, methodInfo, sender));
+		}
+
+		private static MethodInfo ResolveCallable(Type type, string method)
+		{
+			MethodInfo[] methods = type.GetMethods(BindingFlags.Public | BindingFlags.Instance);
+			MethodInfo fallback = null;
+			for (int i = 0; i < methods.Length; i++)
+			{
+				MethodInfo candidate = methods[i];
+				if (candidate.Name != method || candidate.ReturnType != typeof(void)) continue;
+				ParameterInfo[] parameters = candidate.GetParameters();
+				if (parameters.Length == 2 && parameters[0].ParameterType == typeof(object) && parameters[1].ParameterType == typeof(EventArgs)) return candidate;
+				if (parameters.Length == 0 && fallback == null) fallback = candidate;
+				else if (parameters.Length == 1 && parameters[0].ParameterType == typeof(object) && fallback == null) fallback = candidate;
+				else if (parameters.Length == 1 && parameters[0].ParameterType == typeof(GLControl) && fallback == null) fallback = candidate;
+			}
+			return fallback;
+		}
+
+		private static void InvokeCallable(object target, MethodInfo method, object sender)
+		{
+			ParameterInfo[] parameters = method.GetParameters();
+			object[] args;
+			if (parameters.Length == 0) args = new object[0];
+			else if (parameters.Length == 2) args = new[] { sender, EventArgs.Empty };
+			else if (parameters[0].ParameterType == typeof(GLControl)) args = new[] { sender as GLControl };
+			else args = new[] { sender };
+			method.Invoke(target, args);
+		}
+
+		private GLControl BuildNode(XmlElement element, BaseRenderer renderer, string path)
+		{
+			string typeName = element.GetAttribute("type");
+			if (string.IsNullOrEmpty(typeName))
+				throw new FormatException("Scene <Node> at " + path + " has no type attribute.");
+			Func<BaseRenderer, GLControl> factory;
+			if (!typeRegistry.TryGetValue(typeName, out factory))
+				throw new FormatException("Unknown GL scene type \"" + typeName + "\" at " + path + ". Register custom types with GLScene.RegisterType.");
+			GLControl control = factory(renderer);
+			string name = element.GetAttribute("name");
+			if (!string.IsNullOrEmpty(name)) control.Name = name;
+			if (ParseBoolAttribute(element, "unique_name")) control.UniqueNameInOwner = true;
+			string groupsAttr = element.GetAttribute("groups");
+			if (!string.IsNullOrEmpty(groupsAttr))
+			{
+				foreach (string group in groupsAttr.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) control.AddToGroup(group.Trim());
+			}
+
+			// Attributes other than the reserved ones are properties (Godot writes them the same way).
+			foreach (XmlAttribute attribute in element.Attributes)
+			{
+				string attributeName = attribute.Name;
+				if (attributeName == "name" || attributeName == "type" || attributeName == "unique_name" || attributeName == "groups" || attributeName == "parent") continue;
+				SetProperty(control, attributeName, attribute.Value, path);
+			}
+			// Nested child nodes and explicit <Property> elements (properties win over attributes).
+			GLContainer container = control as GLContainer;
+			foreach (XmlNode childNode in element.ChildNodes)
+			{
+				XmlElement child = childNode as XmlElement;
+				if (child == null) continue;
+				if (child.LocalName == "Node")
+				{
+					if (container == null)
+						throw new FormatException("Scene node " + path + " (" + typeName + ") has children but is not a container.");
+					string childName = child.GetAttribute("name");
+					GLControl childControl = BuildNode(child, renderer, path + "/" + (string.IsNullOrEmpty(childName) ? child.GetAttribute("type") : childName));
+					container.AddChild(childControl);
+				}
+				else if (child.LocalName == "Property")
+				{
+					string propertyName = child.GetAttribute("name");
+					string value = child.HasAttribute("value") ? child.GetAttribute("value") : child.InnerText.Trim();
+					if (string.IsNullOrEmpty(propertyName)) throw new FormatException("Scene <Property> at " + path + " has no name attribute.");
+					SetProperty(control, propertyName, value, path);
+				}
+			}
+			return control;
+		}
+
+		private static bool ParseBoolAttribute(XmlElement element, string name)
+		{
+			if (!element.HasAttribute(name)) return false;
+			return ParseBool(element.GetAttribute(name));
+		}
+
+		private static bool ParseBool(string value)
+		{
+			value = (value ?? string.Empty).Trim();
+			return string.Equals(value, "true", StringComparison.OrdinalIgnoreCase) || value == "1" ||
+			       string.Equals(value, "yes", StringComparison.OrdinalIgnoreCase);
+		}
+
+		// --- Property setting by member type ---
+
+		private sealed class MemberAccessor
+		{
+			internal PropertyInfo Property;
+			internal FieldInfo Field;
+			internal Type MemberType => Property != null ? Property.PropertyType : Field.FieldType;
+		}
+
+		private static readonly Dictionary<string, MemberAccessor> memberCache =
+			new Dictionary<string, MemberAccessor>(StringComparer.OrdinalIgnoreCase);
+
+		private static string NormalizeMemberName(string name)
+		{
+			if (string.IsNullOrEmpty(name)) return string.Empty;
+			if (name.IndexOf('_') < 0) return name;
+			string[] parts = name.Split('_');
+			var builder = new StringBuilder();
+			for (int i = 0; i < parts.Length; i++)
+			{
+				if (parts[i].Length == 0) continue;
+				builder.Append(char.ToUpperInvariant(parts[i][0]));
+				if (parts[i].Length > 1) builder.Append(parts[i].Substring(1));
+			}
+			return builder.ToString();
+		}
+
+		private static MemberAccessor FindMember(Type type, string propertyName)
+		{
+			string cacheKey = type.FullName + "|" + propertyName;
+			MemberAccessor cached;
+			if (memberCache.TryGetValue(cacheKey, out cached)) return cached;
+			string normalized = NormalizeMemberName(propertyName);
+			MemberAccessor result = null;
+			PropertyInfo[] properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+			for (int i = 0; i < properties.Length; i++)
+			{
+				PropertyInfo property = properties[i];
+				if (!property.CanWrite || property.GetIndexParameters().Length > 0) continue;
+				if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase) ||
+				    string.Equals(property.Name, normalized, StringComparison.OrdinalIgnoreCase))
+				{
+					result = new MemberAccessor { Property = property };
+					break;
+				}
+			}
+			if (result == null)
+			{
+				FieldInfo[] fields = type.GetFields(BindingFlags.Public | BindingFlags.Instance);
+				for (int i = 0; i < fields.Length; i++)
+				{
+					FieldInfo field = fields[i];
+					if (field.IsInitOnly) continue;
+					if (string.Equals(field.Name, propertyName, StringComparison.OrdinalIgnoreCase) ||
+					    string.Equals(field.Name, normalized, StringComparison.OrdinalIgnoreCase))
+					{
+						result = new MemberAccessor { Field = field };
+						break;
+					}
+				}
+			}
+			memberCache[cacheKey] = result;
+			return result;
+		}
+
+		internal static void SetProperty(GLControl control, string propertyName, string value, string context = null)
+		{
+			string where = string.IsNullOrEmpty(context) ? control.GetType().Name : context;
+			// List-valued members (e.g. GLDropdown.Items): semicolon-separated strings.
+			MemberAccessor member = FindMember(control.GetType(), propertyName);
+			if (member == null && string.Equals(NormalizeMemberName(propertyName), "Items", StringComparison.OrdinalIgnoreCase))
+			{
+				// Readonly List<string> fields are not settable members; fill them instead.
+				FieldInfo itemsField = control.GetType().GetField("Items", BindingFlags.Public | BindingFlags.Instance);
+				if (itemsField != null && itemsField.FieldType == typeof(List<string>))
+				{
+					var list = (List<string>)itemsField.GetValue(control);
+					list.Clear();
+					if (!string.IsNullOrEmpty(value))
+					{
+						foreach (string item in value.Split(';')) list.Add(item);
+					}
+					return;
+				}
+			}
+			if (member == null)
+				throw new FormatException("Unknown property \"" + propertyName + "\" on " + control.GetType().Name + " (scene node " + where + ").");
+			object parsed = ParseValue(value, member.MemberType, propertyName, where);
+			try
+			{
+				if (member.Property != null) member.Property.SetValue(control, parsed, null);
+				else member.Field.SetValue(control, parsed);
+			}
+			catch (Exception ex)
+			{
+				throw new FormatException("Could not set property \"" + propertyName + "\" on " + control.GetType().Name + " (scene node " + where + "): " + ex.Message, ex);
+			}
+		}
+
+		internal static object ParseValue(string value, Type targetType, string propertyName, string context)
+		{
+			Type type = Nullable.GetUnderlyingType(targetType) ?? targetType;
+			string text = value ?? string.Empty;
+			try
+			{
+				if (type == typeof(string)) return text;
+				if (type == typeof(bool)) return ParseBool(text);
+				if (type == typeof(int)) return int.Parse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture);
+				if (type == typeof(long)) return long.Parse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture);
+				if (type == typeof(float)) return float.Parse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture);
+				if (type == typeof(double)) return double.Parse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture);
+				if (type.IsEnum)
+				{
+					try { return Enum.Parse(type, text.Trim(), true); }
+					catch (ArgumentException) { return Enum.ToObject(type, int.Parse(text.Trim(), CultureInfo.InvariantCulture)); }
+				}
+				if (type == typeof(Vector2)) return ParseVector2(text);
+				if (type == typeof(Color128)) return ParseColor(text);
+				if (type == typeof(List<string>))
+				{
+					var list = new List<string>();
+					if (!string.IsNullOrEmpty(text)) list.AddRange(text.Split(';'));
+					return list;
+				}
+				if (type == typeof(string[])) return string.IsNullOrEmpty(text) ? new string[0] : text.Split(';');
+			}
+			catch (Exception ex) when (!(ex is FormatException))
+			{
+				throw new FormatException("Invalid value \"" + text + "\" for property \"" + propertyName + "\" (" + type.Name + ") at " + context + ".", ex);
+			}
+			throw new FormatException("Property \"" + propertyName + "\" has unsupported type " + type.Name + " at " + context + ".");
+		}
+
+		private static Vector2 ParseVector2(string text)
+		{
+			string trimmed = (text ?? string.Empty).Trim();
+			string[] parts = trimmed.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+			if (parts.Length != 2) throw new FormatException("Vector2 value must be \"x,y\", got \"" + text + "\".");
+			return new Vector2(double.Parse(parts[0], CultureInfo.InvariantCulture), double.Parse(parts[1], CultureInfo.InvariantCulture));
+		}
+
+		private static Color128 ParseColor(string text)
+		{
+			string trimmed = (text ?? string.Empty).Trim();
+			Color128 color;
+			if (trimmed.StartsWith("#") && GLTextUtils.TryParseColorHex(trimmed, out color)) return color;
+			string[] parts = trimmed.Split(',');
+			if (parts.Length == 3 || parts.Length == 4)
+			{
+				float r = float.Parse(parts[0].Trim(), CultureInfo.InvariantCulture);
+				float g = float.Parse(parts[1].Trim(), CultureInfo.InvariantCulture);
+				float b = float.Parse(parts[2].Trim(), CultureInfo.InvariantCulture);
+				float a = parts.Length == 4 ? float.Parse(parts[3].Trim(), CultureInfo.InvariantCulture) : 1f;
+				return new Color128(r, g, b, a);
+			}
+			throw new FormatException("Color value must be \"r,g,b[,a]\" (0..1) or \"#RRGGBB\", got \"" + text + "\".");
+		}
+
+		// --- Saving (tree -> editable XML) ---
+
+		private static readonly HashSet<string> SaveSkipMembers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+		{
+			"Parent", "Children", "Root", "Owner", "Renderer", "Style", "Theme", "Texture",
+			"Location", "Position", "GlobalLocation", "GlobalPosition", "LocalLocation", "Begin", "End",
+			"IsInsideTree", "CanFocus", "HasFocus", "DesiredWidth", "DesiredHeight", "LayoutMode",
+			"Name", "Visible", "CustomMinimumSize", "CustomMaximumSize", "MinSize",
+			"AnchorLeft", "AnchorTop", "AnchorRight", "AnchorBottom",
+			"OffsetLeft", "OffsetTop", "OffsetRight", "OffsetBottom",
+			"SizeFlagsHorizontal", "SizeFlagsVertical", "SizeFlagsStretchRatio", "StretchRatio",
+			"PivotOffset", "PivotOffsetRatio", "Modulate", "SelfModulate", "TooltipText", "ClipContents",
+			"PropagateMaximumSize", "FocusMode", "MouseFilter", "MouseDefaultCursorShape",
+			"FocusBehaviorRecursive", "MouseBehaviorRecursive", "UniqueNameInOwner"
+		};
+
+		/// <summary>Serializes a control tree to editable scene XML (connections are code-side and are not written; events are never serialized).</summary>
+		public static string Save(GLControl root)
+		{
+			if (root == null) throw new ArgumentNullException(nameof(root));
+			var doc = new XmlDocument();
+			XmlElement sceneElement = doc.CreateElement("GLScene");
+			doc.AppendChild(sceneElement);
+			sceneElement.AppendChild(WriteNode(doc, root, root.Renderer));
+			var settings = new XmlWriterSettings { Indent = true, OmitXmlDeclaration = true, NewLineChars = "\r\n" };
+			var builder = new StringBuilder();
+			using (XmlWriter writer = XmlWriter.Create(builder, settings)) doc.Save(writer);
+			return builder.ToString();
+		}
+
+		private static XmlElement WriteNode(XmlDocument doc, GLControl control, BaseRenderer renderer)
+		{
+			XmlElement element = doc.CreateElement("Node");
+			element.SetAttribute("name", control.Name ?? string.Empty);
+			element.SetAttribute("type", control.GetType().Name);
+			if (control.UniqueNameInOwner) element.SetAttribute("unique_name", "true");
+			List<string> groups = control.GetGroups();
+			if (groups.Count > 0) element.SetAttribute("groups", string.Join(",", groups.ToArray()));
+
+			// Core Godot properties first (only when non-default).
+			if (control.UseAnchors)
+			{
+				SetAttrIf(element, "anchor_left", FormatFloat(control.AnchorLeft), control.AnchorLeft != 0f);
+				SetAttrIf(element, "anchor_top", FormatFloat(control.AnchorTop), control.AnchorTop != 0f);
+				SetAttrIf(element, "anchor_right", FormatFloat(control.AnchorRight), control.AnchorRight != 0f);
+				SetAttrIf(element, "anchor_bottom", FormatFloat(control.AnchorBottom), control.AnchorBottom != 0f);
+				SetAttrIf(element, "offset_left", FormatFloat(control.OffsetLeft), control.OffsetLeft != 0f);
+				SetAttrIf(element, "offset_top", FormatFloat(control.OffsetTop), control.OffsetTop != 0f);
+				SetAttrIf(element, "offset_right", FormatFloat(control.OffsetRight), control.OffsetRight != 0f);
+				SetAttrIf(element, "offset_bottom", FormatFloat(control.OffsetBottom), control.OffsetBottom != 0f);
+			}
+			Vector2 customMin = control.CustomMinimumSize;
+			if (customMin.X != 0.0 || customMin.Y != 0.0) element.SetAttribute("custom_minimum_size", FormatVector2(customMin));
+			Vector2 customMax = control.CustomMaximumSize;
+			if (customMax.X != -1.0 || customMax.Y != -1.0) element.SetAttribute("custom_maximum_size", FormatVector2(customMax));
+			if (control.SizeFlagsHorizontal != GLSizeFlags.Fill) element.SetAttribute("size_flags_horizontal", FormatEnum(control.SizeFlagsHorizontal));
+			if (control.SizeFlagsVertical != GLSizeFlags.Fill) element.SetAttribute("size_flags_vertical", FormatEnum(control.SizeFlagsVertical));
+			if (Math.Abs(control.StretchRatio - 1f) > 0.0001f) element.SetAttribute("size_flags_stretch_ratio", FormatFloat(control.StretchRatio));
+			if (!control.IsVisible) element.SetAttribute("visible", "false");
+			if (control.PivotOffset.X != 0.0 || control.PivotOffset.Y != 0.0) element.SetAttribute("pivot_offset", FormatVector2(control.PivotOffset));
+			if (control.PivotOffsetRatio.X != 0f || control.PivotOffsetRatio.Y != 0f) element.SetAttribute("pivot_offset_ratio", FormatVector2(control.PivotOffsetRatio));
+			if (!IsWhite(control.Modulate)) element.SetAttribute("modulate", FormatColor(control.Modulate));
+			if (!IsWhite(control.SelfModulate)) element.SetAttribute("self_modulate", FormatColor(control.SelfModulate));
+			if (!string.IsNullOrEmpty(control.TooltipText)) element.SetAttribute("tooltip_text", control.TooltipText);
+			if (control.ClipContents) element.SetAttribute("clip_contents", "true");
+			if (control.PropagateMaximumSize) element.SetAttribute("propagate_maximum_size", "true");
+			if (control.FocusMode != GLFocusMode.None) element.SetAttribute("focus_mode", FormatEnum(control.FocusMode));
+			if (control.MouseFilter != GLMouseFilter.Stop) element.SetAttribute("mouse_filter", FormatEnum(control.MouseFilter));
+			if (control.MouseDefaultCursorShape != GLCursorShape.Arrow) element.SetAttribute("mouse_default_cursor_shape", FormatEnum(control.MouseDefaultCursorShape));
+			if (control.FocusBehaviorRecursive != GLFocusBehaviorRecursive.Inherited) element.SetAttribute("focus_behavior_recursive", FormatEnum(control.FocusBehaviorRecursive));
+			if (control.MouseBehaviorRecursive != GLMouseBehaviorRecursive.Inherited) element.SetAttribute("mouse_behavior_recursive", FormatEnum(control.MouseBehaviorRecursive));
+
+			WriteSerializableMembers(doc, element, control, renderer);
+
+			GLContainer container = control as GLContainer;
+			if (container != null)
+			{
+				foreach (GLControl child in container.GetChildren())
+				{
+					if (child != null) element.AppendChild(WriteNode(doc, child, renderer));
+				}
+			}
+			return element;
+		}
+
+		private static void SetAttrIf(XmlElement element, string name, string value, bool condition)
+		{
+			if (condition) element.SetAttribute(name, value);
+		}
+
+		private static bool IsWhite(Color128 color)
+		{
+			return Math.Abs(color.R - 1f) < 0.0001f && Math.Abs(color.G - 1f) < 0.0001f && Math.Abs(color.B - 1f) < 0.0001f && Math.Abs(color.A - 1f) < 0.0001f;
+		}
+
+		private static void WriteSerializableMembers(XmlDocument doc, XmlElement element, GLControl control, BaseRenderer renderer)
+		{
+			// Default instance of the same type for diffing (only when creatable headlessly).
+			GLControl defaults = null;
+			try { defaults = CreateRegistered(control.GetType().Name, renderer); }
+			catch { defaults = null; }
+
+			Type type = control.GetType();
+			foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+			{
+				if (!property.CanWrite || !property.CanRead || property.GetIndexParameters().Length > 0) continue;
+				WriteMemberIfChanged(element, control, defaults, property.Name, property.PropertyType,
+					() => property.GetValue(control, null), defaults == null ? null : (Func<object>)(() => property.GetValue(defaults, null)));
+			}
+			foreach (FieldInfo field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+			{
+				if (field.IsInitOnly) continue;
+				if (typeof(Delegate).IsAssignableFrom(field.FieldType)) continue;
+				FieldInfo captured = field;
+				WriteMemberIfChanged(element, control, defaults, field.Name, field.FieldType,
+					() => captured.GetValue(control), defaults == null ? null : (Func<object>)(() => captured.GetValue(defaults)));
+			}
+			// Readonly List<string> members (GLDropdown.Items): emit as items="a;b;c".
+			foreach (FieldInfo field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+			{
+				if (field.FieldType != typeof(List<string>) || SaveSkipMembers.Contains(field.Name)) continue;
+				if (element.HasAttribute(field.Name)) continue;
+				var list = field.GetValue(control) as List<string>;
+				if (list == null || list.Count == 0) continue;
+				bool usable = true;
+				foreach (string item in list) if (item != null && item.Contains(";")) usable = false;
+				if (usable) element.SetAttribute(field.Name.ToLowerInvariant(), string.Join(";", list.ToArray()));
+			}
+		}
+
+		private static void WriteMemberIfChanged(XmlElement element, GLControl control, GLControl defaults, string memberName, Type memberType,
+			Func<object> getValue, Func<object> getDefault)
+		{
+			if (SaveSkipMembers.Contains(memberName)) return;
+			if (!IsSerializableType(memberType)) return;
+			object value;
+			try { value = getValue(); }
+			catch { return; }
+			if (getDefault != null)
+			{
+				object defaultValue;
+				try { defaultValue = getDefault(); }
+				catch { return; }
+				if (ValuesEqual(value, defaultValue)) return;
+			}
+			string formatted = FormatValue(value, memberType);
+			if (formatted == null) return;
+			// Attribute names are XML-safe lower-camel forms of the member names.
+			element.SetAttribute(ToAttributeName(memberName), formatted);
+		}
+
+		private static string ToAttributeName(string memberName)
+		{
+			// PascalCase -> snake_case (Text -> text, BoxSize -> box_size, ValueFormat -> value_format).
+			var builder = new StringBuilder();
+			for (int i = 0; i < memberName.Length; i++)
+			{
+				char c = memberName[i];
+				if (char.IsUpper(c))
+				{
+					if (i > 0) builder.Append('_');
+					builder.Append(char.ToLowerInvariant(c));
+				}
+				else builder.Append(c);
+			}
+			return builder.ToString();
+		}
+
+		private static bool IsSerializableType(Type type)
+		{
+			Type underlying = Nullable.GetUnderlyingType(type) ?? type;
+			return underlying == typeof(string) || underlying == typeof(bool) || underlying == typeof(int) ||
+			       underlying == typeof(long) || underlying == typeof(float) || underlying == typeof(double) ||
+			       underlying == typeof(Vector2) || underlying == typeof(Color128) || underlying.IsEnum ||
+			       underlying == typeof(List<string>) || underlying == typeof(string[]);
+		}
+
+		private static bool ValuesEqual(object a, object b)
+		{
+			if (ReferenceEquals(a, b)) return true;
+			if (a == null || b == null) return false;
+			if (a is Vector2 && b is Vector2) return (Vector2)a == (Vector2)b;
+			if (a is Color128 && b is Color128)
+			{
+				Color128 ca = (Color128)a, cb = (Color128)b;
+				return ca.R == cb.R && ca.G == cb.G && ca.B == cb.B && ca.A == cb.A;
+			}
+			if (a is float && b is float) return Math.Abs((float)a - (float)b) < 0.000001f;
+			if (a is double && b is double) return Math.Abs((double)a - (double)b) < 0.0000001;
+			if (a is List<string> && b is List<string>)
+			{
+				var la = (List<string>)a;
+				var lb = (List<string>)b;
+				if (la.Count != lb.Count) return false;
+				for (int i = 0; i < la.Count; i++) if (la[i] != lb[i]) return false;
+				return true;
+			}
+			return a.Equals(b);
+		}
+
+		private static string FormatValue(object value, Type memberType)
+		{
+			if (value == null) return null;
+			Type type = Nullable.GetUnderlyingType(memberType) ?? memberType;
+			if (type == typeof(string)) return (string)value;
+			if (type == typeof(bool)) return (bool)value ? "true" : "false";
+			if (type == typeof(int)) return ((int)value).ToString(CultureInfo.InvariantCulture);
+			if (type == typeof(long)) return ((long)value).ToString(CultureInfo.InvariantCulture);
+			if (type == typeof(float)) return FormatFloat((float)value);
+			if (type == typeof(double)) return FormatDouble((double)value);
+			if (type == typeof(Vector2)) return FormatVector2((Vector2)value);
+			if (type == typeof(Color128)) return FormatColor((Color128)value);
+			if (type.IsEnum) return FormatEnum(value);
+			if (type == typeof(List<string>))
+			{
+				var list = (List<string>)value;
+				foreach (string item in list) if (item != null && item.Contains(";")) return null;
+				return string.Join(";", list.ToArray());
+			}
+			if (type == typeof(string[])) return string.Join(";", (string[])value);
+			return null;
+		}
+
+		private static string FormatEnum(object value)
+		{
+			string name = Enum.GetName(value.GetType(), value);
+			return name ?? Convert.ToInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
+		}
+
+		internal static string FormatFloat(float value) => FormatDouble(value);
+
+		internal static string FormatDouble(double value)
+		{
+			if (Math.Abs(value - Math.Round(value)) < 0.0005) return ((long)Math.Round(value)).ToString(CultureInfo.InvariantCulture);
+			return value.ToString("0.###", CultureInfo.InvariantCulture);
+		}
+
+		internal static string FormatVector2(Vector2 value) => FormatDouble(value.X) + "," + FormatDouble(value.Y);
+
+		internal static string FormatColor(Color128 color)
+		{
+			return FormatFloat(color.R) + "," + FormatFloat(color.G) + "," + FormatFloat(color.B) + "," + FormatFloat(color.A);
+		}
+
+		// --- Duplicate (Godot Node.duplicate) ---
+
+		/// <summary>
+		/// Deep-clones a control tree (Godot duplicate()): structure, properties, style,
+		/// theme state, groups and unique-name flags are copied; event handler fields are
+		/// NOT copied (rewire them on the clone, or use a GLScene so connections rebuild).
+		/// Resources (textures, fonts, the Theme resource) are shared by reference, as in Godot.
+		/// </summary>
+		public static GLControl Duplicate(GLControl source)
+		{
+			if (source == null) throw new ArgumentNullException(nameof(source));
+			GLControl clone = DuplicateNode(source);
+			SetOwners(clone, clone);
+			return clone;
+		}
+
+		private static GLControl DuplicateNode(GLControl source)
+		{
+			GLControl clone = CreateRegistered(source.GetType().Name, source.Renderer);
+			if (clone == null)
+			{
+				// Unregistered type: allocate without running the constructor and restore the renderer.
+				clone = (GLControl)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(source.GetType());
+				SetRendererField(clone, source.Renderer);
+			}
+			CopyMembers(source, clone);
+			GLContainer sourceContainer = source as GLContainer;
+			GLContainer cloneContainer = clone as GLContainer;
+			if (sourceContainer != null && cloneContainer != null)
+			{
+				foreach (GLControl child in sourceContainer.GetChildren())
+				{
+					if (child != null) cloneContainer.AddChild(DuplicateNode(child));
+				}
+			}
+			return clone;
+		}
+
+		private static void SetRendererField(GLControl clone, BaseRenderer renderer)
+		{
+			FieldInfo field = typeof(GLControl).GetField("Renderer", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+			if (field != null) field.SetValue(clone, renderer);
+		}
+
+		private static void CopyMembers(GLControl source, GLControl clone)
+		{
+			Type type = source.GetType();
+			try
+			{
+				if (clone.Style == null && source.Style != null) clone.Style = source.Style.Clone();
+				else if (source.Style != null) clone.Style = source.Style.Clone();
+			}
+			catch { }
+			try { clone.CopyThemeStateFrom(source); } catch { }
+			try { clone.CopyGroupsFrom(source); } catch { }
+			try { clone.UniqueNameInOwner = source.UniqueNameInOwner; } catch { }
+
+			foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+			{
+				if (!property.CanWrite || !property.CanRead || property.GetIndexParameters().Length > 0) continue;
+				if (SaveSkipMembers.Contains(property.Name) && !IsCopyableCoreProperty(property.Name)) continue;
+				if (typeof(Delegate).IsAssignableFrom(property.PropertyType)) continue;
+				try
+				{
+					object value = property.GetValue(source, null);
+					property.SetValue(clone, value, null);
+				}
+				catch { }
+			}
+			foreach (FieldInfo field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+			{
+				if (field.IsInitOnly) continue;
+				if (typeof(Delegate).IsAssignableFrom(field.FieldType)) continue;
+				if (field.Name == "Parent" || field.Name == "Children") continue;
+				try
+				{
+					object value = field.GetValue(source);
+					field.SetValue(clone, value);
+				}
+				catch { }
+			}
+		}
+
+		private static bool IsCopyableCoreProperty(string name)
+		{
+			// Core properties that ARE plain state and must clone even though Save writes them itself.
+			switch (name)
+			{
+				case "CustomMinimumSize":
+				case "CustomMaximumSize":
+				case "AnchorLeft":
+				case "AnchorTop":
+				case "AnchorRight":
+				case "AnchorBottom":
+				case "OffsetLeft":
+				case "OffsetTop":
+				case "OffsetRight":
+				case "OffsetBottom":
+				case "SizeFlagsHorizontal":
+				case "SizeFlagsVertical":
+				case "StretchRatio":
+				case "SizeFlagsStretchRatio":
+				case "PivotOffset":
+				case "PivotOffsetRatio":
+				case "Modulate":
+				case "SelfModulate":
+				case "TooltipText":
+				case "ClipContents":
+				case "PropagateMaximumSize":
+				case "FocusMode":
+				case "MouseFilter":
+				case "MouseDefaultCursorShape":
+				case "FocusBehaviorRecursive":
+				case "MouseBehaviorRecursive":
+				case "Visible":
+				case "Location":
+				case "Position":
+					return true;
+				default:
+					return false;
+			}
+		}
+
+		// --- Embedded premade scenes (GLUI/Scenes/*.xml) ---
+
+		/// <summary>Names of the premade scenes shipped as embedded XML (ConfirmDialog, FieldRow, SectionCard, ToolbarRow).</summary>
+		public static string[] AvailablePremades
+		{
+			get
+			{
+				var names = new List<string>();
+				Assembly assembly = typeof(GLScene).Assembly;
+				foreach (string resourceName in assembly.GetManifestResourceNames())
+				{
+					if (resourceName.StartsWith("LibRender2.GLUI.Scenes.") && resourceName.EndsWith(".xml"))
+					{
+						string shortName = resourceName.Substring("LibRender2.GLUI.Scenes.".Length, resourceName.Length - "LibRender2.GLUI.Scenes.".Length - ".xml".Length);
+						names.Add(shortName);
+					}
+				}
+				names.Sort(StringComparer.OrdinalIgnoreCase);
+				return names.ToArray();
+			}
+		}
+
+		/// <summary>Reads a premade scene's XML text (embedded resource).</summary>
+		public static string LoadPremadeXml(string name)
+		{
+			if (string.IsNullOrEmpty(name)) throw new ArgumentException("Premade scene name must not be empty.", nameof(name));
+			Assembly assembly = typeof(GLScene).Assembly;
+			using (Stream stream = assembly.GetManifestResourceStream("LibRender2.GLUI.Scenes." + name + ".xml"))
+			{
+				if (stream == null)
+					throw new ArgumentException("No premade GL scene named \"" + name + "\". Available: " + string.Join(", ", AvailablePremades) + ".", nameof(name));
+				using (var reader = new StreamReader(stream)) return reader.ReadToEnd();
+			}
+		}
+
+		/// <summary>Instantiates a shipped premade scene by name (see AvailablePremades).</summary>
+		public static GLControl InstantiatePremade(string name, BaseRenderer renderer, object owner = null)
+		{
+			return Load(LoadPremadeXml(name)).Instantiate(renderer, owner);
+		}
+	}
+}

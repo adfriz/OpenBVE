@@ -14,6 +14,9 @@ namespace LibRender2.Primitives
         /// </remarks>
         public class GLScrollContainer : GLContainer
         {
+
+		/// <summary>Sorting container: owns child rects (Godot Container).</summary>
+		public override bool IsSortingContainer => true;
                 private readonly GLScrollState scroll = new GLScrollState();
 
                 /// <summary>The current vertical scroll offset in pixels (0 = top)</summary>
@@ -80,7 +83,7 @@ namespace LibRender2.Primitives
                         ClipChildren = true;
                 }
 
-                /// <summary>Viewport minimum size (Godot ScrollContainer): never the content size on either axis. The container is sized by its parent and scrolls when the content exceeds the viewport; reporting content size made anchored parents clamp the viewport to the previous content size — on height that left MaxScroll at 0 (no scrollbar at small windows), on width it pushed the scrollbar off-window after maximize/restore. Stretching containers report padding + scrollbar width; non-stretching ones keep the widest child's width. Parents wanting natural size set CustomMinimumSize explicitly.</summary>
+                /// <summary>Viewport minimum size (Godot ScrollContainer): never the content size on either axis. The container is sized by its parent and scrolls when the content exceeds the viewport; reporting content size made anchored parents clamp the viewport to the previous content size - on height that left MaxScroll at 0 (no scrollbar at small windows), on width it pushed the scrollbar off-window after maximize/restore. Stretching containers report padding + scrollbar width; non-stretching ones keep the widest child's width. Parents wanting natural size set CustomMinimumSize explicitly.</summary>
                 public override Vector2 GetMinimumSize()
                 {
                         double width = Padding * 2.0;

@@ -5,6 +5,9 @@ namespace LibRender2.Primitives
 	/// <summary>Godot-style container which centres each child inside its own bounds.</summary>
 	public class GLCenterContainer : GLContainer
 	{
+
+		/// <summary>Sorting container: owns child rects (Godot Container).</summary>
+		public override bool IsSortingContainer => true;
 		public GLCenterContainer(BaseRenderer renderer) : base(renderer)
 		{
 			IsVisible = true;
