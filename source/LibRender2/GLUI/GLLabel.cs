@@ -35,10 +35,10 @@ namespace LibRender2.Primitives
             }
         }
                 private Color128? textColor;
-                /// <summary>Label colour; defaults to the theme text colour when not set explicitly.</summary>
+                /// <summary>Label colour. An explicitly assigned colour wins; otherwise resolves through the theme chain (ancestor styles/theme resources, "font_color") before the palette text colour — so one Theme on a root restyles every label, and a local assignment overrides it.</summary>
                 public Color128 TextColor
                 {
-                        get => textColor ?? GLTheme.Text;
+                        get => textColor ?? StyleColor(GLStyleKey.FontColor, () => GLTheme.Text);
                         set => textColor = value;
                 }
                 /// <summary>The font used to measure and draw the text</summary>

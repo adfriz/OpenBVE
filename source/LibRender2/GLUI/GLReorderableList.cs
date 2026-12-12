@@ -241,7 +241,7 @@ namespace LibRender2.Primitives
 
 			if (dropFlashAlpha > 0.0)
 			{
-				Renderer.Rectangle.Draw(null, new Vector2(innerLeft, (float)dropFlashY - 1f), new Vector2(innerWidth, 3f), GLTheme.WithAlpha(GLTheme.Accent, 0.8f * (float)dropFlashAlpha));
+				Renderer.Rectangle.Draw(null, new Vector2(innerLeft, (float)dropFlashY - 1f), new Vector2(innerWidth, 3f), GLTheme.WithAlpha(StyleColor(GLStyleKey.Accent, () => GLTheme.Accent), 0.8f * (float)dropFlashAlpha));
 			}
 			if (!dragging || dragged == null) return;
 			float ga = (float)grabAlpha;
@@ -252,21 +252,21 @@ namespace LibRender2.Primitives
 			}
 
 			float ia = (float)indicatorAlpha * (PointerInList ? 1f : 0.25f);
-			Renderer.Rectangle.Draw(null, new Vector2(innerLeft, (float)indicatorY - 3f), new Vector2(innerWidth, 7f), GLTheme.WithAlpha(GLTheme.Accent, 0.2f * ia));
-			Renderer.Rectangle.Draw(null, new Vector2(innerLeft, (float)indicatorY - 1f), new Vector2(innerWidth, 2f), GLTheme.WithAlpha(GLTheme.AccentHover, 0.95f * ia));
+			Renderer.Rectangle.Draw(null, new Vector2(innerLeft, (float)indicatorY - 3f), new Vector2(innerWidth, 7f), GLTheme.WithAlpha(StyleColor(GLStyleKey.Accent, () => GLTheme.Accent), 0.2f * ia));
+			Renderer.Rectangle.Draw(null, new Vector2(innerLeft, (float)indicatorY - 1f), new Vector2(innerWidth, 2f), GLTheme.WithAlpha(StyleColor(GLStyleKey.AccentHover, () => GLTheme.AccentHover), 0.95f * ia));
 
 			float gx = (float)(ghostX - grabOffsetX);
 			float gy = (float)(ghostY - grabOffsetY);
 			Vector2 ghostPos = new Vector2(gx, gy);
 			Vector2 ghostSize = new Vector2(innerWidth, GLTheme.RowHeight);
 			Renderer.Rectangle.DrawRounded(null, new Vector2(gx + 3f, gy + 4f), ghostSize, 6f, GLTheme.WithAlpha(Color128.Black, 0.45f * ga));
-			Renderer.Rectangle.DrawRounded(null, ghostPos, ghostSize, 6f, GLTheme.WithAlpha(GLTheme.GhostBackground, ga));
-			Renderer.Rectangle.Draw(null, ghostPos, new Vector2(ghostSize.X, 2f), GLTheme.WithAlpha(GLTheme.Accent, ga));
+			Renderer.Rectangle.DrawRounded(null, ghostPos, ghostSize, 6f, GLTheme.WithAlpha(StyleColor(GLStyleKey.GhostBackground, () => GLTheme.GhostBackground), ga));
+			Renderer.Rectangle.Draw(null, ghostPos, new Vector2(ghostSize.X, 2f), GLTheme.WithAlpha(StyleColor(GLStyleKey.Accent, () => GLTheme.Accent), ga));
 			if (DragIcon != null)
 			{
-				Renderer.Rectangle.Draw(DragIcon, new Vector2(gx + 4f, gy + 3f), new Vector2(GLTheme.IconSize, GLTheme.IconSize), GLTheme.WithAlpha(GLTheme.Icon, ga));
+				Renderer.Rectangle.Draw(DragIcon, new Vector2(gx + 4f, gy + 3f), new Vector2(GLTheme.IconSize, GLTheme.IconSize), GLTheme.WithAlpha(StyleColor(GLStyleKey.Icon, () => GLTheme.Icon), ga));
 			}
-			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, DragTitle(dragged), new Vector2(gx + 28f, gy + 3f), TextAlignment.TopLeft, GLTheme.WithAlpha(GLTheme.Icon, ga));
+			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, DragTitle(dragged), new Vector2(gx + 28f, gy + 3f), TextAlignment.TopLeft, GLTheme.WithAlpha(StyleColor(GLStyleKey.Icon, () => GLTheme.Icon), ga));
 		}
 	}
 }

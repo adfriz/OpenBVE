@@ -58,18 +58,18 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			Renderer.Rectangle.Draw(null, GlobalLocation, Size, GLTheme.PanelBackground);
-			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, GlobalLocation, Size, StyleColor(GLStyleKey.PanelBackground, () => GLTheme.PanelBackground));
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
 			for (int i = 0; i < entries.Count; i++)
 			{
 				if (i == openIndex || i == hoverIndex)
 				{
 					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X + i * ItemWidth, GlobalLocation.Y),
-						new Vector2(ItemWidth, (float)Size.Y), GLTheme.ControlHover);
+						new Vector2(ItemWidth, (float)Size.Y), StyleColor(GLStyleKey.ControlHover, () => GLTheme.ControlHover));
 				}
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, entries[i].Title,
 					new Vector2(GlobalLocation.X + i * ItemWidth + 8f, GlobalLocation.Y + 5f),
-					TextAlignment.TopLeft, GLTheme.Text);
+					TextAlignment.TopLeft, StyleColor(GLStyleKey.Text, () => GLTheme.Text));
 			}
 			base.Draw();
 			DrawFocusRing();

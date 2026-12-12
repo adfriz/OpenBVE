@@ -394,7 +394,7 @@ namespace LibRender2.Primitives
 			// be left behind by another input handler after the pointer has moved away.
 			if (LastPointerX >= 0 && LastPointerY >= 0) UpdateCursor(LastPointerX, LastPointerY);
 			float radius = GLTheme.PanelRadius;
-			Color128 panel = GLTheme.PanelBackground;
+			Color128 panel = StyleColor(GLStyleKey.PanelBackground, () => GLTheme.PanelBackground);
 			panel.A *= GLTheme.PanelOpacity;
 			if (GLTheme.BackdropBlur > 0f && GLBackdropBlur.Available && GLBackdropBlur.TextureName != 0)
 			{
@@ -410,17 +410,18 @@ namespace LibRender2.Primitives
 			}
 			if (ShadowStrength > 0f)
 			{
-				Renderer.Rectangle.DrawShadow(GlobalLocation, Size, radius, GLTheme.ShadowColor,
+				Renderer.Rectangle.DrawShadow(GlobalLocation, Size, radius, StyleColor(GLStyleKey.Shadow, () => GLTheme.ShadowColor),
 					GLTheme.ShadowOffsetX, GLTheme.ShadowOffsetY, GLTheme.ShadowBlur, GLTheme.ShadowAlpha * ShadowStrength);
 			}
 			Renderer.Rectangle.DrawStyled(null, GlobalLocation, Size, radius, panel, GLTheme.PanelGradient,
-				new Vector2(0f, GLTheme.GradientStrength), GLTheme.ControlBorder, GLTheme.PanelBorderWidth);
-			Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, GlobalLocation.Y + TitleHeight - 1f), new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+				new Vector2(0f, GLTheme.GradientStrength), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder), GLTheme.PanelBorderWidth);
+			Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, GlobalLocation.Y + TitleHeight - 1f), new Vector2(Size.X, 1f), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Title,
-				new Vector2(GlobalLocation.X + Margin, GlobalLocation.Y + 2f), TextAlignment.TopLeft, GLTheme.Accent);
+				new Vector2(GlobalLocation.X + Margin, GlobalLocation.Y + 2f), TextAlignment.TopLeft, StyleColor(GLStyleKey.Accent, () => GLTheme.Accent));
 			if (hoveredEdges != ResizeEdge.None)
 			{
-				Color128 highlight = new Color128(GLTheme.Accent.R, GLTheme.Accent.G, GLTheme.Accent.B, 0.55f);
+				Color128 accent = StyleColor(GLStyleKey.Accent, () => GLTheme.Accent);
+				Color128 highlight = new Color128(accent.R, accent.G, accent.B, 0.55f);
 				if ((hoveredEdges & ResizeEdge.Left) != 0) Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(3f, Size.Y), highlight);
 				if ((hoveredEdges & ResizeEdge.Right) != 0) Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X + Size.X - 3f, GlobalLocation.Y), new Vector2(3f, Size.Y), highlight);
 				if ((hoveredEdges & ResizeEdge.Top) != 0) Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 3f), highlight);
@@ -433,8 +434,8 @@ namespace LibRender2.Primitives
 			{
 				float gx = (float)(GlobalLocation.X + Size.X - GripSize);
 				float gy = (float)(GlobalLocation.Y + Size.Y - GripSize);
-				Renderer.Rectangle.Draw(null, new Vector2(gx + 3f, gy + GripSize - 4f), new Vector2(GripSize - 6f, 1f), GLTheme.Accent);
-				Renderer.Rectangle.Draw(null, new Vector2(gx + GripSize - 4f, gy + 3f), new Vector2(1f, GripSize - 6f), GLTheme.Accent);
+				Renderer.Rectangle.Draw(null, new Vector2(gx + 3f, gy + GripSize - 4f), new Vector2(GripSize - 6f, 1f), StyleColor(GLStyleKey.Accent, () => GLTheme.Accent));
+				Renderer.Rectangle.Draw(null, new Vector2(gx + GripSize - 4f, gy + 3f), new Vector2(1f, GripSize - 6f), StyleColor(GLStyleKey.Accent, () => GLTheme.Accent));
 			}
 		}
 

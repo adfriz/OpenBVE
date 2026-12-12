@@ -81,7 +81,7 @@ namespace LibRender2.Primitives
 			}
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text,
 				new Vector2(x + BoxSize + 6f, (float)GlobalLocation.Y + 3f), TextAlignment.TopLeft,
-				Enabled ? TextColor : GLTheme.DimmedText);
+				Enabled ? TextColor : StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText));
 			DrawFocusRing();
 		}
 

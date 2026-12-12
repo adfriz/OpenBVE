@@ -18,7 +18,7 @@ namespace LibRender2.Primitives
                 {
                         IsVisible = true;
                         Size = new Vector2(160, 24);
-                        SetThemeBackground(() => GLTheme.ControlBackground);
+                        SetThemeBackground(() => StyleColor(GLStyleKey.ControlBackground, () => GLTheme.ControlBackground));
                 }
 
                 /// <summary>Godot minimum size: wide enough for the longest item plus the arrow, one row tall.</summary>
@@ -57,14 +57,14 @@ namespace LibRender2.Primitives
                         if (!IsVisible) return;
                         bool dimmed = !Enabled;
                         // Draw main box
-                        Color128 boxBg = dimmed ? GLTheme.PanelBackground
-                                : Expanded ? GLTheme.ControlHover : BackgroundColor;
+                        Color128 boxBg = dimmed ? StyleColor(GLStyleKey.PanelBackground, () => GLTheme.PanelBackground)
+                                : Expanded ? StyleColor(GLStyleKey.ControlHover, () => GLTheme.ControlHover) : BackgroundColor;
                         Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, GLTheme.PanelRadius, boxBg);
                         // Draw border
-                        Color128 border = dimmed ? GLTheme.ControlBorder : GLTheme.Accent;
+                        Color128 border = dimmed ? StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder) : StyleColor(GLStyleKey.Accent, () => GLTheme.Accent);
                         Renderer.Rectangle.DrawRounded(null, GlobalLocation, new Vector2(Size.X, 1.0), 4f, border);
                         // Draw arrow indicator
-                        Color128 arrowColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
+                        Color128 arrowColor = dimmed ? StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText) : StyleColor(GLStyleKey.Text, () => GLTheme.Text);
                         float arrowX = (float)(GlobalLocation.X + Size.X - 18);
                         float arrowY = (float)(GlobalLocation.Y + (Size.Y - 5) / 2);
                         if (Expanded)
@@ -86,7 +86,7 @@ namespace LibRender2.Primitives
 
                         if (SelectedIndex >= 0 && SelectedIndex < Items.Count)
                         {
-                                Color128 textColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
+                                Color128 textColor = dimmed ? StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText) : StyleColor(GLStyleKey.Text, () => GLTheme.Text);
                                 Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Items[SelectedIndex], new Vector2(GlobalLocation.X + 8, GlobalLocation.Y + 2), TextAlignment.TopLeft, textColor);
                         }
 
@@ -151,9 +151,9 @@ namespace LibRender2.Primitives
                                 : new Vector2(GlobalLocation.X, GlobalLocation.Y + Size.Y);
 
                         // Draw overlay background
-                        Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), GLTheme.PanelRadius, GLTheme.WithAlpha(GLTheme.ControlBackground, 0.95f));
+                        Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), GLTheme.PanelRadius, GLTheme.WithAlpha(StyleColor(GLStyleKey.ControlBackground, () => GLTheme.ControlBackground), 0.95f));
                         // Draw overlay border
-                        Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), GLTheme.PanelRadius, GLTheme.AccentPress);
+                        Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), GLTheme.PanelRadius, StyleColor(GLStyleKey.AccentPress, () => GLTheme.AccentPress));
 
                         for (int i = 0; i < Items.Count; i++)
                         {
@@ -162,13 +162,13 @@ namespace LibRender2.Primitives
                                         : new Vector2(GlobalLocation.X, GlobalLocation.Y + Size.Y + i * itemHeight);
                                 if (i == SelectedIndex)
                                 {
-                                        Renderer.Rectangle.Draw(null, itemLoc, new Vector2(Size.X, itemHeight), Color128.Orange);
+                                        Renderer.Rectangle.Draw(null, itemLoc, new Vector2(Size.X, itemHeight), StyleColor(GLStyleKey.AccentPress, () => GLTheme.AccentPress));
                                 }
                                 else if (i == hoveredIndex)
                                 {
-                                        Renderer.Rectangle.Draw(null, itemLoc, new Vector2(Size.X, itemHeight), GLTheme.ControlHover);
+                                        Renderer.Rectangle.Draw(null, itemLoc, new Vector2(Size.X, itemHeight), StyleColor(GLStyleKey.ControlHover, () => GLTheme.ControlHover));
                                 }
-                                Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Items[i], new Vector2(itemLoc.X + 8, itemLoc.Y + 2), TextAlignment.TopLeft, GLTheme.Text);
+                                Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Items[i], new Vector2(itemLoc.X + 8, itemLoc.Y + 2), TextAlignment.TopLeft, StyleColor(GLStyleKey.Text, () => GLTheme.Text));
                         }
                 }
 

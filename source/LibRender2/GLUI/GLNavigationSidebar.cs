@@ -89,7 +89,7 @@ namespace LibRender2.Primitives
 		}
 
 		private Color128? panelColor;
-		public Color128 PanelColor { get => panelColor ?? GLTheme.PanelBackground; set { panelColor = value; BackgroundColor = value; QueueSort(); } }
+		public Color128 PanelColor { get => panelColor ?? StyleColor(GLStyleKey.PanelBackground, () => GLTheme.PanelBackground); set { panelColor = value; BackgroundColor = value; QueueSort(); } }
 
 		/// <summary>Raised when a navigation item is clicked, with its index.</summary>
 		public EventHandler<int> ItemClicked;

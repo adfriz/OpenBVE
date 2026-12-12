@@ -58,12 +58,12 @@ namespace LibRender2.Primitives
 			for (int i = 0; i < segments.Count; i++)
 			{
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, segments[i], new Vector2(x, y),
-					TextAlignment.TopLeft, i == segments.Count - 1 ? GLTheme.Text : GLTheme.Accent);
+					TextAlignment.TopLeft, i == segments.Count - 1 ? StyleColor(GLStyleKey.Text, () => GLTheme.Text) : StyleColor(GLStyleKey.Accent, () => GLTheme.Accent));
 				x += GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, segments[i]);
 				if (i < segments.Count - 1)
 				{
 					Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Separator, new Vector2(x, y),
-						TextAlignment.TopLeft, GLTheme.DimmedText);
+						TextAlignment.TopLeft, StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText));
 					x += GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, Separator);
 				}
 			}

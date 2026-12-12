@@ -86,7 +86,7 @@ namespace LibRender2.Primitives
 		public GLDirectoryBrowser(BaseRenderer renderer) : base(renderer)
 		{
 			IsVisible = true;
-			SetThemeBackground(() => GLTheme.ControlBackground);
+			SetThemeBackground(() => StyleColor(GLStyleKey.ControlBackground, () => GLTheme.ControlBackground));
 			FolderIcon = LoadIcon("icon_folder.png");
 			FileIcon = LoadIcon("icon_route.png");
 		}
@@ -288,9 +288,9 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			Renderer.Rectangle.Draw(null, GlobalLocation, Size, BackgroundColor);
-			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(CurrentPath, (float)(Size.X - 12f)),
-				new Vector2(GlobalLocation.X + 6f, GlobalLocation.Y + 5f), TextAlignment.TopLeft, GLTheme.Accent);
+				new Vector2(GlobalLocation.X + 6f, GlobalLocation.Y + 5f), TextAlignment.TopLeft, StyleColor(GLStyleKey.Accent, () => GLTheme.Accent));
 
 			for (int i = firstVisible; i < entries.Count && i < firstVisible + RowsVisible; i++)
 			{
@@ -299,7 +299,7 @@ namespace LibRender2.Primitives
 				if (i == selectedIndex || i == hoveredIndex)
 				{
 					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y), new Vector2(RowWidth, RowHeight),
-						i == selectedIndex ? GLTheme.ControlHover : GLTheme.ControlBackground);
+						i == selectedIndex ? StyleColor(GLStyleKey.ControlHover, () => GLTheme.ControlHover) : StyleColor(GLStyleKey.ControlBackground, () => GLTheme.ControlBackground));
 				}
 				if (entry.Icon != null)
 				{
@@ -308,7 +308,7 @@ namespace LibRender2.Primitives
 				}
 				float textX = (float)(GlobalLocation.X + (entry.Icon == null ? 6f : IconSize + 10f));
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(entry.Name, RowWidth - (float)(textX - GlobalLocation.X) - 6f),
-					new Vector2(textX, y + 4f), TextAlignment.TopLeft, GLTheme.Text);
+					new Vector2(textX, y + 4f), TextAlignment.TopLeft, StyleColor(GLStyleKey.Text, () => GLTheme.Text));
 			}
 
 			DrawScrollbar();
@@ -321,10 +321,10 @@ namespace LibRender2.Primitives
 			float x = (float)(GlobalLocation.X + Size.X - ScrollbarWidth);
 			float trackY = (float)(GlobalLocation.Y + HeaderHeight);
 			float trackHeight = (float)(Size.Y - HeaderHeight);
-			Renderer.Rectangle.Draw(null, new Vector2(x, trackY), new Vector2(ScrollbarWidth, trackHeight), GLTheme.PanelBackground);
+			Renderer.Rectangle.Draw(null, new Vector2(x, trackY), new Vector2(ScrollbarWidth, trackHeight), StyleColor(GLStyleKey.PanelBackground, () => GLTheme.PanelBackground));
 			float handleHeight = System.Math.Max(16f, trackHeight * RowsVisible / entries.Count);
 			float handleY = trackY + firstVisible / (float)(entries.Count - RowsVisible) * (trackHeight - handleHeight);
-			Renderer.Rectangle.Draw(null, new Vector2(x, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
+			Renderer.Rectangle.Draw(null, new Vector2(x, handleY), new Vector2(ScrollbarWidth, handleHeight), StyleColor(GLStyleKey.ScrollbarHandle, () => GLTheme.ScrollbarHandle));
 		}
 
 		public override void SyncPointer()

@@ -69,15 +69,15 @@ namespace LibRender2.Primitives
                         if (!IsVisible) return;
                         bool dimmed = !Enabled;
                         // Draw toggle switch track, right-aligned within the control's bounds
-                        Color128 track = dimmed ? GLTheme.DisabledColor
-                                : CurrentlySelected ? GLTheme.ControlHover : TrackColor;
+                        Color128 track = dimmed ? StyleColor(GLStyleKey.Disabled, () => GLTheme.DisabledColor)
+                                : CurrentlySelected ? StyleColor(GLStyleKey.ControlHover, () => GLTheme.ControlHover) : TrackColor;
                         float trackX = (float)(GlobalLocation.X + Size.X - TrackWidth);
                         float trackY = (float)(GlobalLocation.Y + (Size.Y - TrackHeight) / 2.0);
                         Renderer.Rectangle.DrawRounded(null, new Vector2(trackX, trackY), new Vector2(TrackWidth, TrackHeight), TrackHeight / 2f, track);
 
                         // Draw knob
                         float knobX = Checked ? trackX + TrackWidth - KnobSize - 3f : trackX + 3f;
-                        Color128 knobColor = dimmed ? GLTheme.DisabledColor
+                        Color128 knobColor = dimmed ? StyleColor(GLStyleKey.Disabled, () => GLTheme.DisabledColor)
                                 : Checked ? KnobCheckedColor : KnobUncheckedColor;
                         float knobY = trackY + (TrackHeight - KnobSize) / 2f;
                         Renderer.Rectangle.DrawRounded(null, new Vector2(knobX, knobY), new Vector2(KnobSize, KnobSize), KnobSize / 3f, knobColor);
@@ -85,7 +85,7 @@ namespace LibRender2.Primitives
                         // Draw label text
                         if (!string.IsNullOrEmpty(Text))
                         {
-                                Color128 labelColor = dimmed ? GLTheme.DimmedText : TextColor;
+                                Color128 labelColor = dimmed ? StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText) : TextColor;
                                 Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text, new Vector2(GlobalLocation.X + TrackWidth + 8f, GlobalLocation.Y + 1), TextAlignment.TopLeft, labelColor);
                         }
 

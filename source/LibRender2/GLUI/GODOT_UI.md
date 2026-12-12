@@ -133,7 +133,7 @@ Beyond colours, GLUI now has Godot's full theme model:
 | `Theme` resource (per-type colors/constants/fonts/font sizes/icons/styleboxes) | `GLThemeResource` (+ `GLStyleBox` for styleboxes), `GLThemeResource.DefaultTheme` as project fallback |
 | `Control.theme`, `theme_type_variation`, `theme_changed` | `Theme`, `ThemeTypeVariation`, `ThemeChanged` event (fires on any local theme change; `BeginBulkThemeOverride`/`EndBulkThemeOverride` batch it) |
 | `add_theme_*_override` for **all** kinds | `AddThemeConstantOverride`/`AddThemeFontOverride`/`AddThemeFontSizeOverride`/`AddThemeIconOverride`/`AddThemeStyleboxOverride` (+ remove/has), colours keep the existing GLStyle storage |
-| `get_theme_constant/font/font_size/icon/stylebox/color(name, type)` | same names; resolution: local override → own theme (variation, then class-name type) → ancestor themes (nearest first) → `DefaultTheme`; `StyleColor` consults theme-resource colours between GLStyle and the global palette |
+| `get_theme_constant/font/font_size/icon/stylebox/color(name, type)` | same names; resolution: local override → own theme (variation, then class-name type) → ancestor themes (nearest first) → `DefaultTheme`; `StyleColor` consults theme-resource colours between GLStyle and the global palette. Generic draw roles (`Text`, `DimmedText`, `Border`, `Accent`/`AccentHover`/`AccentPress`, `ControlBackground`, `PanelBackground`, `ControlHover`, `ScrollbarTrack`/`ScrollbarHandle`, `Icon`, `Disabled`, `Shadow`, and `font_color` for `GLLabel`) resolve through the same chain in custom-drawn controls too, so assigning one Theme to a root restyles the whole subtree while a local property/`ThemeOverrides` value wins for that one control. Palette metrics (`PanelRadius`, `IconSize`, ...) still come from `GLTheme` |
 | `MarginContainer` margins from theme constants | `margin_left/top/right/bottom` constants win over the margin fields |
 | `_enter_tree`/`_exit_tree`/`_ready`, `tree_entered`/`tree_exited`/`ready` | `OnEnterTree`/`OnExitTree`/`OnReady` + `TreeEntered`/`TreeExited`/`Ready`; a root container enters on its first `Draw`, children added under an in-tree parent enter immediately, removal exits |
 | `add_to_group`/`is_in_group`/`get_nodes_in_group` | `AddToGroup`/`RemoveFromGroup`/`IsInGroup` + `GLContainer.GetNodesInGroup` |
@@ -330,7 +330,7 @@ Start from the tree shape — the tag is the control:
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 304 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 314 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -380,7 +380,9 @@ hidden logo, `Show(...)` data binding), premade-instance composition with
 root-property overrides, easy-authoring shorthand (element-as-type tags,
 `Row`/`Column`, `unique`, `expand_*`, `margin` shorthands, `WxH`/uniform
 sizes, did-you-mean errors for unknown type/property/element/enum values),
-and the converted modal family (`GLDialog` Yes/No
+one-Theme-tree influence with local override winning (button/label colours,
+margin constant, live theme change, XML tree + assigned Theme), and the
+converted modal family (`GLDialog` Yes/No
 result flow, `GLInputDialog` one-field form + cancel, `GLTextViewPanel` log
 binding, `GLFileDialog` browser/name-field nodes) constructed headlessly.
 Full `OpenBve` and `RouteViewer` Debug builds pass against the new

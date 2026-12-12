@@ -55,17 +55,17 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, 4f, GLTheme.PanelBackground);
-			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, 4f, StyleColor(GLStyleKey.PanelBackground, () => GLTheme.PanelBackground));
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
 			for (int i = 0; i < entries.Count; i++)
 			{
 				float y = (float)(GlobalLocation.Y + i * ItemHeight);
 				if (CurrentlySelected && y <= LastPointerY && y + ItemHeight >= LastPointerY)
 				{
-					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y), new Vector2(Size.X, ItemHeight), GLTheme.ControlHover);
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y), new Vector2(Size.X, ItemHeight), StyleColor(GLStyleKey.ControlHover, () => GLTheme.ControlHover));
 				}
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, entries[i].Text,
-					new Vector2(GlobalLocation.X + 8f, y + 4f), TextAlignment.TopLeft, GLTheme.Text);
+					new Vector2(GlobalLocation.X + 8f, y + 4f), TextAlignment.TopLeft, StyleColor(GLStyleKey.Text, () => GLTheme.Text));
 			}
 		}
 

@@ -53,7 +53,7 @@ namespace LibRender2.Primitives
 		{
 			IsVisible = true;
 			Size = new Vector2(200, 28);
-			SetThemeBackground(() => GLTheme.ControlBackground);
+			SetThemeBackground(() => StyleColor(GLStyleKey.ControlBackground, () => GLTheme.ControlBackground));
 		}
 
 		private float MeasurePrefix(int length)
@@ -108,7 +108,7 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, GLTheme.PanelRadius, BackgroundColor);
-			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
 
 			bool empty = string.IsNullOrEmpty(text);
 			float x = (float)(GlobalLocation.X + Border) - scrollX;
@@ -117,14 +117,14 @@ namespace LibRender2.Primitives
 			{
 				float start = MeasurePrefix(SelectionMin);
 				float width = MeasurePrefix(SelectionMax) - start;
-				Renderer.Rectangle.Draw(null, new Vector2(x + start, y), new Vector2(width, Size.Y - 8f), GLTheme.AccentPress);
+				Renderer.Rectangle.Draw(null, new Vector2(x + start, y), new Vector2(width, Size.Y - 8f), StyleColor(GLStyleKey.AccentPress, () => GLTheme.AccentPress));
 			}
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, empty ? Placeholder : text,
-				new Vector2(x, y), TextAlignment.TopLeft, empty ? GLTheme.DimmedText : GLTheme.Text);
+				new Vector2(x, y), TextAlignment.TopLeft, empty ? StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText) : StyleColor(GLStyleKey.Text, () => GLTheme.Text));
 
 			if (FocusedControl == this)
 			{
-				Renderer.Rectangle.Draw(null, new Vector2(x + MeasurePrefix(caret), y), new Vector2(1.5f, Size.Y - 8f), GLTheme.Accent);
+				Renderer.Rectangle.Draw(null, new Vector2(x + MeasurePrefix(caret), y), new Vector2(1.5f, Size.Y - 8f), StyleColor(GLStyleKey.Accent, () => GLTheme.Accent));
 			}
 			DrawFocusRing();
 		}

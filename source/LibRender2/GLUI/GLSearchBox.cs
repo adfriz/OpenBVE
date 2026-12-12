@@ -24,8 +24,8 @@ namespace LibRender2.Primitives
 			if (string.IsNullOrEmpty(Text)) return;
 			float x = (float)(GlobalLocation.X + Size.X - 18);
 			float y = (float)(GlobalLocation.Y + Size.Y / 2.0);
-			Renderer.Rectangle.Draw(null, new Vector2(x, y - 4f), new Vector2(8f, 1.5f), GLTheme.DimmedText);
-			Renderer.Rectangle.Draw(null, new Vector2(x, y + 4f), new Vector2(8f, 1.5f), GLTheme.DimmedText);
+			Renderer.Rectangle.Draw(null, new Vector2(x, y - 4f), new Vector2(8f, 1.5f), StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText));
+			Renderer.Rectangle.Draw(null, new Vector2(x, y + 4f), new Vector2(8f, 1.5f), StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText));
 		}
 
 		public override void MouseDown(int x, int y)

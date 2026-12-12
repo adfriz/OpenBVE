@@ -39,7 +39,7 @@ namespace LibRender2.Primitives
                         IsVisible = true;
                         MaxValue = 100.0;
                         Size = new Vector2(160, 20);
-                        SetThemeBackground(() => GLTheme.ControlBackground);
+                        SetThemeBackground(() => StyleColor(GLStyleKey.ControlBackground, () => GLTheme.ControlBackground));
                 }
 
                 /// <summary>Sliders need enough length to drag precisely (vertical sliders reserve only the knob width plus the readout).</summary>
@@ -87,10 +87,10 @@ namespace LibRender2.Primitives
                         if (!IsVisible) return;
                         bool dimmed = !Enabled;
                         double ratio = Ratio;
-                        Color128 trackBg = dimmed ? GLTheme.PanelBackground : BackgroundColor;
-                        Color128 fillColor = dimmed ? new Color128(0.4f, 0.4f, 0.4f, 1f) : GLTheme.Accent;
+                        Color128 trackBg = dimmed ? StyleColor(GLStyleKey.PanelBackground, () => GLTheme.PanelBackground) : BackgroundColor;
+                        Color128 fillColor = dimmed ? new Color128(0.4f, 0.4f, 0.4f, 1f) : StyleColor(GLStyleKey.Accent, () => GLTheme.Accent);
                         Color128 knobColor = dimmed ? new Color128(0.35f, 0.35f, 0.35f, 1f)
-                                : drag.Active ? GLTheme.AccentHover : GLTheme.AccentPress;
+                                : drag.Active ? StyleColor(GLStyleKey.AccentHover, () => GLTheme.AccentHover) : StyleColor(GLStyleKey.AccentPress, () => GLTheme.AccentPress);
                         if (IsVertical)
                         {
                                 double centerX = GlobalLocation.X + Size.X / 2.0 - 2.0;
@@ -103,7 +103,7 @@ namespace LibRender2.Primitives
                                 Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X + 2.0, knobY), new Vector2(Size.X - 4.0, 12.0), knobColor);
                                 if (ShowValue)
                                 {
-                                        Color128 valueColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
+                                        Color128 valueColor = dimmed ? StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText) : StyleColor(GLStyleKey.Text, () => GLTheme.Text);
                                         Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Value.ToString(ValueFormat), new Vector2((float)(GlobalLocation.X + Size.X + 4.0), (float)(knobY - 2.0)), TextAlignment.TopLeft, valueColor);
                                 }
                         }
@@ -121,7 +121,7 @@ namespace LibRender2.Primitives
                                 Renderer.Rectangle.Draw(null, new Vector2(knobX, GlobalLocation.Y + 2.0), new Vector2(12.0, Size.Y - 4.0), knobColor);
                                 if (ShowValue)
                                 {
-                                        Color128 valueColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
+                                        Color128 valueColor = dimmed ? StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText) : StyleColor(GLStyleKey.Text, () => GLTheme.Text);
                                         Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Value.ToString(ValueFormat), new Vector2((float)(GlobalLocation.X + trackWidth + 4.0), GlobalLocation.Y + 2), TextAlignment.TopLeft, valueColor);
                                 }
                         }

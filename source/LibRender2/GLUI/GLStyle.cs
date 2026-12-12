@@ -11,6 +11,8 @@ namespace LibRender2.Primitives
 		public const string AccentHover = "AccentHover";
 		public const string AccentPress = "AccentPress";
 		public const string Text = "Text";
+		/// <summary>Godot Label font colour item name, resolved through the theme chain by GLLabel.</summary>
+		public const string FontColor = "font_color";
 		public const string DimmedText = "DimmedText";
 		public const string Disabled = "Disabled";
 		public const string Border = "Border";
@@ -18,6 +20,7 @@ namespace LibRender2.Primitives
 		public const string ControlHover = "ControlHover";
 		public const string PanelBackground = "PanelBackground";
 		public const string PanelGradient = "PanelGradient";
+		public const string GhostBackground = "GhostBackground";
 		public const string Shadow = "Shadow";
 		public const string ScrollbarTrack = "ScrollbarTrack";
 		public const string ScrollbarHandle = "ScrollbarHandle";

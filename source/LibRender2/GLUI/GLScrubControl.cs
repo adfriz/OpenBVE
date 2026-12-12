@@ -64,7 +64,7 @@ namespace LibRender2.Primitives
 		{
 			IsVisible = true;
 			Size = new Vector2(160f, 24f);
-			SetThemeBackground(() => GLTheme.ControlBackground);
+			SetThemeBackground(() => StyleColor(GLStyleKey.ControlBackground, () => GLTheme.ControlBackground));
 		}
 
 		/// <summary>Godot minimum size for the scrub field.</summary>
@@ -396,28 +396,28 @@ namespace LibRender2.Primitives
 		private void DrawArrowButton(bool left, GLButtonState state)
 		{
 			double x = left ? GlobalLocation.X : GlobalLocation.X + Size.X - ArrowWidth;
-			Color128 background = GLTheme.WithAlpha(GLTheme.Icon, 0.12f);
-			Color128 border = GLTheme.ControlBorder;
-			Color128 arrow = GLTheme.Icon;
+			Color128 background = GLTheme.WithAlpha(StyleColor(GLStyleKey.Icon, () => GLTheme.Icon), 0.12f);
+			Color128 border = StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder);
+			Color128 arrow = StyleColor(GLStyleKey.Icon, () => GLTheme.Icon);
 			switch (state)
 			{
 				case GLButtonState.Disabled:
-					background = GLTheme.WithAlpha(GLTheme.Icon, 0.04f);
-					arrow = GLTheme.DimmedText;
+					background = GLTheme.WithAlpha(StyleColor(GLStyleKey.Icon, () => GLTheme.Icon), 0.04f);
+					arrow = StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText);
 					break;
 				case GLButtonState.Hover:
-					background = GLTheme.WithAlpha(GLTheme.Accent, 0.45f);
-					border = GLTheme.AccentHover;
-					arrow = GLTheme.Icon;
+					background = GLTheme.WithAlpha(StyleColor(GLStyleKey.Accent, () => GLTheme.Accent), 0.45f);
+					border = StyleColor(GLStyleKey.AccentHover, () => GLTheme.AccentHover);
+					arrow = StyleColor(GLStyleKey.Icon, () => GLTheme.Icon);
 					break;
 				case GLButtonState.Pressed:
-					background = GLTheme.WithAlpha(GLTheme.AccentPress, 0.5f);
-					arrow = GLTheme.Icon;
+					background = GLTheme.WithAlpha(StyleColor(GLStyleKey.AccentPress, () => GLTheme.AccentPress), 0.5f);
+					arrow = StyleColor(GLStyleKey.Icon, () => GLTheme.Icon);
 					break;
 				case GLButtonState.HoverPressed:
-					background = GLTheme.WithAlpha(GLTheme.AccentPress, 0.65f);
-					border = GLTheme.AccentHover;
-					arrow = GLTheme.Icon;
+					background = GLTheme.WithAlpha(StyleColor(GLStyleKey.AccentPress, () => GLTheme.AccentPress), 0.65f);
+					border = StyleColor(GLStyleKey.AccentHover, () => GLTheme.AccentHover);
+					arrow = StyleColor(GLStyleKey.Icon, () => GLTheme.Icon);
 					break;
 			}
 			Renderer.Rectangle.DrawRounded(null, new Vector2(x, GlobalLocation.Y), new Vector2(ArrowWidth, Size.Y), 4f, background);
@@ -429,23 +429,23 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			bool dimmed = !Enabled;
-			Color128 background = dimmed ? GLTheme.PanelBackground : CurrentlySelected ? GLTheme.ControlHover : BackgroundColor;
+			Color128 background = dimmed ? StyleColor(GLStyleKey.PanelBackground, () => GLTheme.PanelBackground) : CurrentlySelected ? StyleColor(GLStyleKey.ControlHover, () => GLTheme.ControlHover) : BackgroundColor;
 			Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, 6f, background);
 
 			if (ShowSlider && !dimmed && Maximum > Minimum)
 			{
 				float ratio = (Value - Minimum) / (Maximum - Minimum);
 				Renderer.Rectangle.DrawRounded(null, GlobalLocation, new Vector2(Size.X * ratio, Size.Y), 6f,
-					GLTheme.WithAlpha(GLTheme.Accent, CurrentlySelected ? 0.45f : 0.35f));
+					GLTheme.WithAlpha(StyleColor(GLStyleKey.Accent, () => GLTheme.Accent), CurrentlySelected ? 0.45f : 0.35f));
 			}
 
-			Color128 border = dimmed ? GLTheme.ControlBorder
+			Color128 border = dimmed ? StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder)
 				: IsEditing ? Color128.Orange
-				: CurrentlySelected ? GLTheme.AccentHover : GLTheme.Accent;
+				: CurrentlySelected ? StyleColor(GLStyleKey.AccentHover, () => GLTheme.AccentHover) : StyleColor(GLStyleKey.Accent, () => GLTheme.Accent);
 			Renderer.Rectangle.DrawRounded(null, GlobalLocation, new Vector2(Size.X, 1f), 4f, border);
 
 			string text = IsEditing ? input : Value.ToString(ValueFormat, System.Globalization.CultureInfo.CurrentCulture);
-			Color128 textColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
+			Color128 textColor = dimmed ? StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText) : StyleColor(GLStyleKey.Text, () => GLTheme.Text);
 			float textX = TextStartX(text);
 			float textY = (float)(GlobalLocation.Y + (Size.Y - GLTextUtils.MeasureHeight(Renderer.Fonts.NormalFont, text)) * 0.5);
 			if (IsEditing && HasSelection)
@@ -454,7 +454,7 @@ namespace LibRender2.Primitives
 				float selectionX = TextStartX(input) + GLTextUtils.MeasureWidth(font, input.Substring(0, SelectionMin));
 				float selectionWidth = GLTextUtils.MeasureWidth(font, input.Substring(SelectionMin, SelectionMax - SelectionMin));
 				Renderer.Rectangle.Draw(null, new Vector2(selectionX, GlobalLocation.Y + 3f),
-					new Vector2(selectionWidth, Size.Y - 6f), GLTheme.WithAlpha(GLTheme.Accent, 0.45f));
+					new Vector2(selectionWidth, Size.Y - 6f), GLTheme.WithAlpha(StyleColor(GLStyleKey.Accent, () => GLTheme.Accent), 0.45f));
 			}
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, text,
 				new Vector2(textX, textY), TextAlignment.TopLeft, textColor);
@@ -462,7 +462,7 @@ namespace LibRender2.Primitives
 			if (IsEditing && !HasSelection && CaretVisible)
 			{
 				Renderer.Rectangle.Draw(null, new Vector2(CaretX, GlobalLocation.Y + 3f),
-					new Vector2(2f, Size.Y - 6f), GLTheme.AccentHover);
+					new Vector2(2f, Size.Y - 6f), StyleColor(GLStyleKey.AccentHover, () => GLTheme.AccentHover));
 			}
 
 			if (ShowStepArrows)

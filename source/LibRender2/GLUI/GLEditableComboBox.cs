@@ -101,18 +101,18 @@ namespace LibRender2.Primitives
 			float y = (float)ListTop;
 			float width = (float)Size.X;
 			float height = (float)ListHeight;
-			Renderer.Rectangle.DrawRounded(null, new Vector2(x, y), new Vector2(width, height), 4f, GLTheme.ControlBackground);
-			Renderer.Rectangle.Draw(null, new Vector2(x, y), new Vector2(width, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.DrawRounded(null, new Vector2(x, y), new Vector2(width, height), 4f, StyleColor(GLStyleKey.ControlBackground, () => GLTheme.ControlBackground));
+			Renderer.Rectangle.Draw(null, new Vector2(x, y), new Vector2(width, 1f), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
 			for (int i = 0; i < items.Count && i * ItemHeight < height; i++)
 			{
 				float rowY = y + i * ItemHeight;
 				if (i == selectedIndex || i == hoveredIndex)
 				{
 					Renderer.Rectangle.Draw(null, new Vector2(x, rowY), new Vector2(width, ItemHeight - 1f),
-						i == selectedIndex ? GLTheme.ControlHover : GLTheme.ControlBackground);
+						i == selectedIndex ? StyleColor(GLStyleKey.ControlHover, () => GLTheme.ControlHover) : StyleColor(GLStyleKey.ControlBackground, () => GLTheme.ControlBackground));
 				}
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, items[i],
-					new Vector2(x + 6f, rowY + 4f), TextAlignment.TopLeft, GLTheme.Text);
+					new Vector2(x + 6f, rowY + 4f), TextAlignment.TopLeft, StyleColor(GLStyleKey.Text, () => GLTheme.Text));
 			}
 		}
 

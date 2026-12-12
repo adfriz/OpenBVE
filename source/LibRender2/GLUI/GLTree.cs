@@ -78,7 +78,7 @@ namespace LibRender2.Primitives
 			IsVisible = true;
 			Size = new Vector2(420, 240);
 			FocusMode = GLFocusMode.All;
-			SetThemeBackground(() => GLTheme.ControlBackground);
+			SetThemeBackground(() => StyleColor(GLStyleKey.ControlBackground, () => GLTheme.ControlBackground));
 		}
 
 		private float EffectiveRowHeight => HasThemeConstant("row_height") ? GetThemeConstant("row_height") : RowHeight;
@@ -291,7 +291,7 @@ namespace LibRender2.Primitives
 			RebuildVisible();
 			float rowHeight = EffectiveRowHeight;
 			Renderer.Rectangle.Draw(null, GlobalLocation, Size, BackgroundColor);
-			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
 			bool needsScrollbar = visibleItems.Count > VisibleRows;
 			float contentWidth = needsScrollbar ? (float)Size.X - ScrollbarWidth : (float)Size.X;
 
@@ -303,18 +303,18 @@ namespace LibRender2.Primitives
 				float y = (float)(GlobalLocation.Y + (row - scroll) * rowHeight);
 				if (ReferenceEquals(item, selectedItem))
 				{
-					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y), new Vector2(contentWidth, rowHeight), GLTheme.ControlHover);
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y), new Vector2(contentWidth, rowHeight), StyleColor(GLStyleKey.ControlHover, () => GLTheme.ControlHover));
 				}
 				float x = (float)(GlobalLocation.X + depth * IndentWidth);
 				if (!item.IsLeaf)
 				{
 					Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, item.Expanded ? "-" : "+",
-						new Vector2(x + 2f, y + 3f), TextAlignment.TopLeft, GLTheme.DimmedText);
+						new Vector2(x + 2f, y + 3f), TextAlignment.TopLeft, StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText));
 				}
 				float textX = x + ExpanderWidth;
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, item.Text,
 					new Vector2(textX, y + 3f), TextAlignment.TopLeft,
-					Enabled ? GLTheme.Text : GLTheme.DimmedText);
+					Enabled ? StyleColor(GLStyleKey.Text, () => GLTheme.Text) : StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText));
 			}
 			DrawScrollbar();
 			DrawFocusRing();
@@ -325,10 +325,10 @@ namespace LibRender2.Primitives
 			if (visibleItems.Count <= VisibleRows) return;
 			float sx = (float)(GlobalLocation.X + Size.X - ScrollbarWidth);
 			float height = (float)Size.Y;
-			Renderer.Rectangle.Draw(null, new Vector2(sx, (float)GlobalLocation.Y), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
+			Renderer.Rectangle.Draw(null, new Vector2(sx, (float)GlobalLocation.Y), new Vector2(ScrollbarWidth, height), StyleColor(GLStyleKey.ScrollbarTrack, () => GLTheme.ScrollbarTrack));
 			float handleHeight = System.Math.Max(16f, height * VisibleRows / visibleItems.Count);
 			float handleY = (float)(GlobalLocation.Y + scroll / (double)System.Math.Max(1, visibleItems.Count - VisibleRows) * (height - handleHeight));
-			Renderer.Rectangle.Draw(null, new Vector2(sx, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
+			Renderer.Rectangle.Draw(null, new Vector2(sx, handleY), new Vector2(ScrollbarWidth, handleHeight), StyleColor(GLStyleKey.ScrollbarHandle, () => GLTheme.ScrollbarHandle));
 		}
 
 		public override void MouseDown(int x, int y)

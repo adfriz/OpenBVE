@@ -78,7 +78,7 @@ namespace LibRender2.Primitives
 		{
 			IsVisible = true;
 			Size = new Vector2(480, 200);
-			SetThemeBackground(() => GLTheme.PanelBackground);
+			SetThemeBackground(() => StyleColor(GLStyleKey.PanelBackground, () => GLTheme.PanelBackground));
 		}
 
 		public void Add(string text, Texture icon = null, string badge = null, Color128? badgeColor = null, string[] lines = null)
@@ -189,7 +189,7 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			Renderer.Rectangle.Draw(null, GlobalLocation, Size, BackgroundColor);
-			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
 			OpenGlFont titleFont = Renderer.Fonts.NormalFont;
 			OpenGlFont lineFont = Renderer.Fonts.SmallFont;
 			float cardWidth = CardWidthActual;
@@ -211,7 +211,7 @@ namespace LibRender2.Primitives
 					}
 					if (isSelected)
 					{
-						Color128 border = GLTheme.Accent;
+						Color128 border = StyleColor(GLStyleKey.Accent, () => GLTheme.Accent);
 						float borderWidth = 2f;
 						Renderer.Rectangle.Draw(null, point, new Vector2(size.X, borderWidth), border);
 						Renderer.Rectangle.Draw(null, new Vector2(point.X, point.Y + size.Y - borderWidth), new Vector2(size.X, borderWidth), border);
@@ -230,7 +230,7 @@ namespace LibRender2.Primitives
 							Renderer.Rectangle.Draw(item.Icon, thumbPoint, new Vector2(thumbSize, thumbSize), Color128.White);
 							if (!string.IsNullOrEmpty(item.Badge))
 							{
-								Color128 badgeColor = item.BadgeColor ?? GLTheme.Accent;
+								Color128 badgeColor = item.BadgeColor ?? StyleColor(GLStyleKey.Accent, () => GLTheme.Accent);
 								float badgeWidth = (float)System.Math.Min(thumbSize + 14f,
 									GLTextUtils.MeasureWidth(lineFont, item.Badge) + 10f);
 								Renderer.Rectangle.DrawRounded(null, thumbPoint, new Vector2(badgeWidth, lineFont.FontSize + 5f), GLTheme.PanelRadius * 0.5f, badgeColor);
@@ -243,14 +243,14 @@ namespace LibRender2.Primitives
 					float textWidth = (float)System.Math.Max(0.0, point.X + size.X - textX - 8f);
 					float textY = (float)(point.Y + 6f);
 					Renderer.OpenGlString.Draw(titleFont, Truncate(item.Text, titleFont, textWidth),
-						new Vector2(textX, textY), TextAlignment.TopLeft, GLTheme.Text);
+						new Vector2(textX, textY), TextAlignment.TopLeft, StyleColor(GLStyleKey.Text, () => GLTheme.Text));
 					textY += titleFont.FontSize + 3f;
 					int lines = System.Math.Min(3, item.Lines.Length);
 					for (int l = 0; l < lines; l++)
 					{
 						if (string.IsNullOrEmpty(item.Lines[l])) continue;
 						Renderer.OpenGlString.Draw(lineFont, Truncate(item.Lines[l], lineFont, textWidth),
-							new Vector2(textX, textY), TextAlignment.TopLeft, GLTheme.DimmedText);
+							new Vector2(textX, textY), TextAlignment.TopLeft, StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText));
 						textY += lineFont.FontSize + 2f;
 					}
 				}
@@ -264,10 +264,10 @@ namespace LibRender2.Primitives
 			if (TotalRows <= VisibleRows) return;
 			float x = (float)(GlobalLocation.X + Size.X - ScrollbarWidth);
 			float height = (float)Size.Y;
-			Renderer.Rectangle.Draw(null, new Vector2(x, GlobalLocation.Y), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
+			Renderer.Rectangle.Draw(null, new Vector2(x, GlobalLocation.Y), new Vector2(ScrollbarWidth, height), StyleColor(GLStyleKey.ScrollbarTrack, () => GLTheme.ScrollbarTrack));
 			float handleHeight = System.Math.Max(16f, height * VisibleRows / TotalRows);
 			float handleY = (float)(GlobalLocation.Y + scrollRow / (double)System.Math.Max(1, TotalRows - VisibleRows) * (height - handleHeight));
-			Renderer.Rectangle.Draw(null, new Vector2(x, GlobalLocation.Y + handleY - GlobalLocation.Y), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
+			Renderer.Rectangle.Draw(null, new Vector2(x, GlobalLocation.Y + handleY - GlobalLocation.Y), new Vector2(ScrollbarWidth, handleHeight), StyleColor(GLStyleKey.ScrollbarHandle, () => GLTheme.ScrollbarHandle));
 		}
 
 		public override void MouseMove(int x, int y)

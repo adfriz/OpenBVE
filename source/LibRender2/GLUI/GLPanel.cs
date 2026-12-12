@@ -26,7 +26,7 @@ namespace LibRender2.Primitives
 
 		public GLPanel(BaseRenderer renderer) : base(renderer)
 		{
-			SetThemeBackground(() => GLTheme.PanelBackground);
+			SetThemeBackground(() => StyleColor(GLStyleKey.PanelBackground, () => GLTheme.PanelBackground));
 			IsVisible = true;
 		}
 

@@ -60,7 +60,7 @@ namespace LibRender2.Primitives
 		{
 			IsVisible = true;
 			Size = new Vector2(420, 240);
-			SetThemeBackground(() => GLTheme.ControlBackground);
+			SetThemeBackground(() => StyleColor(GLStyleKey.ControlBackground, () => GLTheme.ControlBackground));
 		}
 
 		public void AddColumn(string title, float width)
@@ -113,15 +113,15 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			Renderer.Rectangle.Draw(null, GlobalLocation, Size, BackgroundColor);
-			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
 
 			float x = (float)GlobalLocation.X;
 			float headerY = (float)GlobalLocation.Y;
 			for (int i = 0; i < columns.Count; i++)
 			{
-				Renderer.Rectangle.Draw(null, new Vector2(x + columns[i].Width - 1f, headerY), new Vector2(1f, Size.Y), GLTheme.ControlBorder);
+				Renderer.Rectangle.Draw(null, new Vector2(x + columns[i].Width - 1f, headerY), new Vector2(1f, Size.Y), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
 				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(columns[i].Title, columns[i].Width - 8f),
-					new Vector2(x + 4f, headerY + 4f), TextAlignment.TopLeft, GLTheme.Accent);
+					new Vector2(x + 4f, headerY + 4f), TextAlignment.TopLeft, StyleColor(GLStyleKey.Accent, () => GLTheme.Accent));
 				x += columns[i].Width;
 			}
 
@@ -130,7 +130,7 @@ namespace LibRender2.Primitives
 				float y = (float)(GlobalLocation.Y + RowHeight + (row - scroll) * RowHeight);
 				if (row == selected)
 				{
-					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y), new Vector2(Size.X - ScrollbarWidth, RowHeight), GLTheme.ControlHover);
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y), new Vector2(Size.X - ScrollbarWidth, RowHeight), StyleColor(GLStyleKey.ControlHover, () => GLTheme.ControlHover));
 				}
 				float cellX = (float)GlobalLocation.X;
 				string[] values = rows[row];
@@ -138,7 +138,7 @@ namespace LibRender2.Primitives
 				{
 					string value = col < values.Length ? values[col] : string.Empty;
 					Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Truncate(value, columns[col].Width - 8f),
-						new Vector2(cellX + 4f, y + 4f), TextAlignment.TopLeft, GLTheme.Text);
+						new Vector2(cellX + 4f, y + 4f), TextAlignment.TopLeft, StyleColor(GLStyleKey.Text, () => GLTheme.Text));
 					cellX += columns[col].Width;
 				}
 			}
@@ -151,10 +151,10 @@ namespace LibRender2.Primitives
 			if (rows.Count <= VisibleRows) return;
 			float sx = (float)(GlobalLocation.X + Size.X - ScrollbarWidth);
 			float height = (float)Size.Y - RowHeight;
-			Renderer.Rectangle.Draw(null, new Vector2(sx, (float)GlobalLocation.Y + RowHeight), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
+			Renderer.Rectangle.Draw(null, new Vector2(sx, (float)GlobalLocation.Y + RowHeight), new Vector2(ScrollbarWidth, height), StyleColor(GLStyleKey.ScrollbarTrack, () => GLTheme.ScrollbarTrack));
 			float handleHeight = System.Math.Max(16f, height * VisibleRows / rows.Count);
 			float handleY = (float)(GlobalLocation.Y + RowHeight + scroll / (double)System.Math.Max(1, rows.Count - VisibleRows) * (height - handleHeight));
-			Renderer.Rectangle.Draw(null, new Vector2(sx, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
+			Renderer.Rectangle.Draw(null, new Vector2(sx, handleY), new Vector2(ScrollbarWidth, handleHeight), StyleColor(GLStyleKey.ScrollbarHandle, () => GLTheme.ScrollbarHandle));
 		}
 
 		public override void MouseDown(int x, int y)

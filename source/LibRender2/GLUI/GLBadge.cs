@@ -34,7 +34,7 @@ namespace LibRender2.Primitives
 			Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, (float)(Size.Y / 2.0), BadgeColor);
 			Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, Text,
 				new Vector2(GlobalLocation.X + Padding, GlobalLocation.Y + (float)(Size.Y - Renderer.Fonts.NormalFont.FontSize) / 2f),
-				TextAlignment.TopLeft, GLTheme.Text);
+				TextAlignment.TopLeft, StyleColor(GLStyleKey.Text, () => GLTheme.Text));
 			DrawFocusRing();
 		}
 	}

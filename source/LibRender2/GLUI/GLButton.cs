@@ -211,7 +211,7 @@ namespace LibRender2.Primitives
                                 : Text;
                         Vector2 textSize = font.MeasureString(label);
                         Vector2 textPos = new Vector2(GlobalLocation.X + (Size.X - textSize.X) / 2.0, GlobalLocation.Y + (Size.Y - textSize.Y) / 2.0);
-                        Color128 labelColor = State == GLButtonState.Disabled ? GLTheme.DimmedText : TextColor;
+                        Color128 labelColor = State == GLButtonState.Disabled ? StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText) : TextColor;
                         // On saturated accent backgrounds the theme text colour can
                         // clash (near-black on mid-blue in the light palette);
                         // fall back to white when it contrasts better.

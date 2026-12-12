@@ -51,7 +51,7 @@ namespace LibRender2.Primitives
                 {
                         IsVisible = true;
                         Size = new Vector2(120, 24);
-                        SetThemeBackground(() => GLTheme.ControlBackground);
+                        SetThemeBackground(() => StyleColor(GLStyleKey.ControlBackground, () => GLTheme.ControlBackground));
                 }
 
                 /// <summary>Godot minimum size: swatch, hex readout and arrow wide, one row tall.</summary>
@@ -341,18 +341,18 @@ namespace LibRender2.Primitives
                         if (!IsVisible) return;
                         bool dimmed = !Enabled;
                         // Draw main box
-                        Color128 boxBg = dimmed ? GLTheme.PanelBackground
-                                : Expanded ? GLTheme.ControlHover : BackgroundColor;
+                        Color128 boxBg = dimmed ? StyleColor(GLStyleKey.PanelBackground, () => GLTheme.PanelBackground)
+                                : Expanded ? StyleColor(GLStyleKey.ControlHover, () => GLTheme.ControlHover) : BackgroundColor;
                         Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, 6f, boxBg);
                         // Draw border
-                        Color128 border = dimmed ? GLTheme.ControlBorder : GLTheme.Accent;
+                        Color128 border = dimmed ? StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder) : StyleColor(GLStyleKey.Accent, () => GLTheme.Accent);
                         Renderer.Rectangle.DrawRounded(null, GlobalLocation, new Vector2(Size.X, 1.0), 6f, border);
                         // Draw swatch
                         float swatchY = (float)(GlobalLocation.Y + (Size.Y - 18) / 2);
-                        Color128 swatchColor = dimmed ? GLTheme.ControlBorder : ToColor128(SelectedColor);
+                        Color128 swatchColor = dimmed ? StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder) : ToColor128(SelectedColor);
                         Renderer.Rectangle.DrawRounded(null, new Vector2(GlobalLocation.X + 8, swatchY), new Vector2(22, 18), 3f, swatchColor);
                         // Draw arrow indicator
-                        Color128 arrowColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
+                        Color128 arrowColor = dimmed ? StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText) : StyleColor(GLStyleKey.Text, () => GLTheme.Text);
                         float arrowX = (float)(GlobalLocation.X + Size.X - 18);
                         float arrowY = (float)(GlobalLocation.Y + (Size.Y - 5) / 2);
                         if (Expanded)
@@ -372,7 +372,7 @@ namespace LibRender2.Primitives
                                 Renderer.Rectangle.Draw(null, new Vector2(arrowX + 4, arrowY + 4), new Vector2(1, 1), arrowColor);
                         }
 
-                        Color128 textColor = dimmed ? GLTheme.DimmedText : GLTheme.Text;
+                        Color128 textColor = dimmed ? StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText) : StyleColor(GLStyleKey.Text, () => GLTheme.Text);
                         Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, ToHex(SelectedColor), new Vector2(GlobalLocation.X + 8 + 22 + 6, GlobalLocation.Y + 2), TextAlignment.TopLeft, textColor);
 
                         if (!dimmed) DrawFocusRing();
@@ -389,7 +389,7 @@ namespace LibRender2.Primitives
                         {
                                 // Restricted mode: a grid of the supplied palette instead of the continuous wheel
                                 Vector2 gridLoc = PaletteGridLocation();
-                                Color128 marker = GLTheme.Accent;
+                                Color128 marker = StyleColor(GLStyleKey.Accent, () => GLTheme.Accent);
                                 for (int i = 0; i < Palette.Length; i++)
                                 {
                                         float x = (float)(gridLoc.X + (i % PaletteColumns) * PaletteCell);
@@ -441,8 +441,8 @@ namespace LibRender2.Primitives
                                 StepperGeometry(k, out Vector2 minusLoc, out Vector2 plusLoc, out float rowY);
                                 Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, names[k], new Vector2(overlayLoc.X + 8, rowY + 4), TextAlignment.TopLeft, Color128.White);
                                 Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, values[k].ToString(), new Vector2(overlayLoc.X + 64, rowY + 4), TextAlignment.TopLeft, Color128.White);
-                                Renderer.Rectangle.DrawRounded(null, minusLoc, new Vector2(24, 22), 3f, GLTheme.ControlBorder);
-                                Renderer.Rectangle.DrawRounded(null, plusLoc, new Vector2(24, 22), 3f, GLTheme.ControlBorder);
+                                Renderer.Rectangle.DrawRounded(null, minusLoc, new Vector2(24, 22), 3f, StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
+                                Renderer.Rectangle.DrawRounded(null, plusLoc, new Vector2(24, 22), 3f, StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
                                 DrawCentered("+", plusLoc, 24, 22);
                                 DrawCentered("-", minusLoc, 24, 22);
                         }
@@ -456,7 +456,7 @@ namespace LibRender2.Primitives
                                 // Click to switch between free RGB and the restricted palette
                                 string modeText = PaletteMode ? "RGB" : Palette.Length + "col";
                                 ModeButtonGeometry(out Vector2 modeLoc, out Vector2 modeSize);
-                                Renderer.Rectangle.DrawRounded(null, modeLoc, modeSize, 3f, GLTheme.ControlBorder);
+                                Renderer.Rectangle.DrawRounded(null, modeLoc, modeSize, 3f, StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
                                 DrawCentered(modeText, modeLoc, (float)modeSize.X, (float)modeSize.Y);
                         }
                 }
