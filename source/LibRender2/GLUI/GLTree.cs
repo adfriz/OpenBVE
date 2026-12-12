@@ -320,7 +320,12 @@ namespace LibRender2.Primitives
 					float iconSize = System.Math.Min(16f, rowHeight - 4f);
 					if (iconSize > 0)
 					{
-						Renderer.Rectangle.Draw(item.Icon, new Vector2(textX + 2f, y + (rowHeight - iconSize) * 0.5f), new Vector2(iconSize, iconSize), OpenBveApi.Colors.Color128.White);
+						// Tint by the theme icon colour (Godot remaps icon colours for light themes the same way):
+						// raw Godot glyphs are pale green, near-invisible on light row backgrounds (WCAG contrast).
+						var iconTint = item == selectedItem
+							? StyleColor(GLStyleKey.Text, () => GLTheme.Text)
+							: StyleColor(GLStyleKey.Icon, () => GLTheme.Icon);
+						Renderer.Rectangle.Draw(item.Icon, new Vector2(textX + 2f, y + (rowHeight - iconSize) * 0.5f), new Vector2(iconSize, iconSize), iconTint);
 						textX += iconSize + 4f;
 					}
 				}
