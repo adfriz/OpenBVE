@@ -1940,31 +1940,109 @@ namespace LibRender2.Primitives
                         set => rotation = (float)(value * 0.017453292519943295);
                 }
 
-                /// <summary>Effective rotation including ancestors (CanvasItem transforms accumulate down the tree).</summary>
+                /// <summary>Effective rotation including ancestors (CanvasItem transforms accumulate down the tree). Ancestors with offset_transform enabled and visual_only do not pass their rotation to descendants.</summary>
                 public float GetEffectiveRotation()
                 {
                         float result = rotation;
-                        for (GLControl ancestor = Parent; ancestor != null; ancestor = ancestor.Parent) result += ancestor.rotation;
+                        for (GLControl ancestor = Parent; ancestor != null; ancestor = ancestor.Parent)
+                        {
+                                if (ancestor.offsetTransformEnabled && ancestor.offsetTransformVisualOnly) continue;
+                                result += ancestor.rotation;
+                        }
                         return result;
                 }
 
-                /// <summary>Effective scale including ancestors (component-wise product).</summary>
+                /// <summary>Effective scale including ancestors (component-wise product; visual-only offsettransform ancestors are skipped like rotation).</summary>
                 public Vector2 GetEffectiveScale()
                 {
                         double x = scale.X, y = scale.Y;
                         for (GLControl ancestor = Parent; ancestor != null; ancestor = ancestor.Parent)
                         {
+                                if (ancestor.offsetTransformEnabled && ancestor.offsetTransformVisualOnly) continue;
                                 x *= ancestor.scale.X;
                                 y *= ancestor.scale.Y;
                         }
                         return new Vector2(x, y);
                 }
 
-                /// <summary>Global pivot point (top-left + combined pivot offset) — the point Scale/Rotation pivot around in draw space. Ancestor rotation is not re-applied to the pivot position itself (single-level transforms are exact; deeply nested rotated pivots are approximate).</summary>
+                // --- Godot 4.8 offset_transform_* (aliases over the pivot/scale/rotation state above) ---
+
+                private bool offsetTransformEnabled;
+                private bool offsetTransformVisualOnly = true;
+                private Vector2 offsetTransformPosition;
+                private Vector2 offsetTransformPositionRatio;
+
+                /// <summary>Godot offset_transform_enabled: gates the offset-position contribution (the CanvasItem scale/rotation/pivot always apply). Default false, as in Godot.</summary>
+                public bool OffsetTransformEnabled
+                {
+                        get => offsetTransformEnabled;
+                        set => offsetTransformEnabled = value;
+                }
+
+                /// <summary>Godot offset_transform_visual_only (default true): when enabled together with this, the transform applies only to this control's own drawing, not its children's.</summary>
+                public bool OffsetTransformVisualOnly
+                {
+                        get => offsetTransformVisualOnly;
+                        set => offsetTransformVisualOnly = value;
+                }
+
+                /// <summary>Godot offset_transform_pivot: alias for PivotOffset (same state).</summary>
+                public Vector2 OffsetTransformPivot
+                {
+                        get => PivotOffset;
+                        set => PivotOffset = value;
+                }
+
+                /// <summary>Godot offset_transform_pivot_ratio: alias for PivotOffsetRatio (same state).</summary>
+                public Vector2 OffsetTransformPivotRatio
+                {
+                        get => PivotOffsetRatio;
+                        set => PivotOffsetRatio = value;
+                }
+
+                /// <summary>Godot offset_transform_scale: alias for Scale (same state).</summary>
+                public Vector2 OffsetTransformScale
+                {
+                        get => Scale;
+                        set => Scale = value;
+                }
+
+                /// <summary>Godot offset_transform_rotation: alias for Rotation (same state, radians).</summary>
+                public float OffsetTransformRotation
+                {
+                        get => Rotation;
+                        set => Rotation = value;
+                }
+
+                /// <summary>Godot offset_transform_position: pixel offset added to the draw position (only while OffsetTransformEnabled).</summary>
+                public Vector2 OffsetTransformPosition
+                {
+                        get => offsetTransformPosition;
+                        set => offsetTransformPosition = value;
+                }
+
+                /// <summary>Godot offset_transform_position_ratio: fraction of the parent area size added to the draw position (only while enabled).</summary>
+                public Vector2 OffsetTransformPositionRatio
+                {
+                        get => offsetTransformPositionRatio;
+                        set => offsetTransformPositionRatio = value;
+                }
+
+                /// <summary>Effective offset-transform position contribution: position + ratio * parent area size, or zero while disabled.</summary>
+                public Vector2 GetOffsetTransformPosition()
+                {
+                        if (!offsetTransformEnabled) return new Vector2(0.0, 0.0);
+                        Vector2 parentSize = GetParentAreaSize();
+                        return new Vector2(offsetTransformPosition.X + offsetTransformPositionRatio.X * parentSize.X,
+                                offsetTransformPosition.Y + offsetTransformPositionRatio.Y * parentSize.Y);
+                }
+
+                /// <summary>Global pivot point (top-left + offset-transform position + combined pivot offset) — the point Scale/Rotation pivot around in draw space. Ancestor rotation is not re-applied to the pivot position itself (single-level transforms are exact; deeply nested rotated pivots are approximate).</summary>
                 public Vector2 GetGlobalPivot()
                 {
                         Vector2 pivot = GetCombinedPivotOffset();
-                        return new Vector2(GlobalLocation.X + pivot.X, GlobalLocation.Y + pivot.Y);
+                        Vector2 offset = GetOffsetTransformPosition();
+                        return new Vector2(GlobalLocation.X + offset.X + pivot.X, GlobalLocation.Y + offset.Y + pivot.Y);
                 }
 
                 /// <summary>Axis-aligned bounds of the visually transformed rect (scale + rotation around the pivot) — Godot's transformed draw rect, for hosts that need it (guides, drag previews).</summary>
@@ -1974,11 +2052,14 @@ namespace LibRender2.Primitives
                         Vector2 effectiveScale = GetEffectiveScale();
                         float effectiveRotation = GetEffectiveRotation();
                         double cos = System.Math.Cos(effectiveRotation), sin = System.Math.Sin(effectiveRotation);
+                        Vector2 offsetPosition = GetOffsetTransformPosition();
+                        double originX = GlobalLocation.X + offsetPosition.X;
+                        double originY = GlobalLocation.Y + offsetPosition.Y;
                         double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
                         for (int i = 0; i < 4; i++)
                         {
-                                double cx = GlobalLocation.X + (i == 1 || i == 2 ? size.X : 0.0);
-                                double cy = GlobalLocation.Y + (i >= 2 ? size.Y : 0.0);
+                                double cx = originX + (i == 1 || i == 2 ? size.X : 0.0);
+                                double cy = originY + (i >= 2 ? size.Y : 0.0);
                                 double dx = (cx - pivot.X) * effectiveScale.X;
                                 double dy = (cy - pivot.Y) * effectiveScale.Y;
                                 double rx = pivot.X + dx * cos - dy * sin;

@@ -276,6 +276,12 @@ namespace OpenBve {
 				SetProcessDPIAware();
 			}
 
+			// --- hidden live GLUI render self-test (--glui-render-test[=path.png]) ---
+			if (GLRenderSelfTest.IsRequested(args)) {
+				GLRenderSelfTest.Run(args);
+				return;
+			}
+
 			// --- show the main (OpenTK-window GLUI) menu if necessary ---
 			if (result.RouteFile == null | result.TrainFolder == null) {
 				Joysticks.RefreshJoysticks();

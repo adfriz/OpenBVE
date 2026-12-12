@@ -120,8 +120,11 @@ namespace LibRender2.Primitives
 						double childH = (child.SizeFlagsVertical & GLSizeFlags.Fill) != 0
 							? rowHeights[row]
 							: System.Math.Min(rowHeights[row], min.Y);
-						child.Size = new Vector2((float)System.Math.Max(0.0, childW), (float)System.Math.Max(0.0, childH));
-						child.LocalLocation = new Vector2((float)childX, (float)y);
+						childW = System.Math.Max(0.0, childW);
+						child.Size = new Vector2((float)childW, (float)System.Math.Max(0.0, childH));
+						// Godot RTL: columns run right-to-left (first column at the right edge).
+						double cellX = IsLayoutRtl() ? Size.X - childX - childW : childX;
+						child.LocalLocation = new Vector2((float)cellX, (float)y);
 						child.PerformLayout();
 					}
 					x += columnWidths[col] + HorizontalSpacing;

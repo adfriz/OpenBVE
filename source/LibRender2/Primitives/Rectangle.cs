@@ -95,9 +95,15 @@ namespace LibRender2.Primitives
 			}
 
 			Matrix4D.CreateOrthographicOffCenter(0.0f, renderer.Screen.Width, renderer.Screen.Height, 0.0f, -1.0f, 1.0f, out Matrix4D ProjectionMatrix);
-			Shader.Activate();
-			Shader.SetCurrentProjectionMatrix(ProjectionMatrix);
-			Shader.SetCurrentModelViewMatrix(Matrix4D.Identity);
+			// A failed shader compile leaves Shader null (caught above); every draw path
+			// already no-ops on a null Shader, so guard here too instead of taking the
+			// whole renderer down with an NRE that hides the real compile error.
+			if (Shader != null)
+			{
+				Shader.Activate();
+				Shader.SetCurrentProjectionMatrix(ProjectionMatrix);
+				Shader.SetCurrentModelViewMatrix(Matrix4D.Identity);
+			}
 		}
 
 		public void Update()

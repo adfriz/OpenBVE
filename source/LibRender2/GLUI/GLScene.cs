@@ -135,6 +135,8 @@ namespace LibRender2.Primitives
 			RegisterControl<GLPopupPanel>();
 			RegisterControl<GLColorPicker>();
 			RegisterControl<GLColorSwatch>();
+			RegisterControl<GLTree>();
+			RegisterControl<GLTableView>();
 		}
 
 		/// <summary>Registers a custom control type for scene instantiation (Godot class_name). The factory receives the scene's renderer.</summary>
@@ -523,7 +525,10 @@ namespace LibRender2.Primitives
 			"SizeFlagsHorizontal", "SizeFlagsVertical", "SizeFlagsStretchRatio", "StretchRatio",
 			"PivotOffset", "PivotOffsetRatio", "Modulate", "SelfModulate", "TooltipText", "ClipContents",
 			"PropagateMaximumSize", "FocusMode", "MouseFilter", "MouseDefaultCursorShape",
-			"FocusBehaviorRecursive", "MouseBehaviorRecursive", "UniqueNameInOwner"
+			"FocusBehaviorRecursive", "MouseBehaviorRecursive", "UniqueNameInOwner",
+			"Scale", "Rotation", "RotationDegrees",
+			"OffsetTransformEnabled", "OffsetTransformVisualOnly", "OffsetTransformPivot", "OffsetTransformPivotRatio",
+			"OffsetTransformScale", "OffsetTransformRotation", "OffsetTransformPosition", "OffsetTransformPositionRatio"
 		};
 
 		/// <summary>Serializes a control tree to editable scene XML (connections are code-side and are not written; events are never serialized).</summary>
@@ -571,6 +576,15 @@ namespace LibRender2.Primitives
 			if (!control.IsVisible) element.SetAttribute("visible", "false");
 			if (control.PivotOffset.X != 0.0 || control.PivotOffset.Y != 0.0) element.SetAttribute("pivot_offset", FormatVector2(control.PivotOffset));
 			if (control.PivotOffsetRatio.X != 0f || control.PivotOffsetRatio.Y != 0f) element.SetAttribute("pivot_offset_ratio", FormatVector2(control.PivotOffsetRatio));
+			if (Math.Abs(control.Scale.X - 1.0) > 0.0001 || Math.Abs(control.Scale.Y - 1.0) > 0.0001) element.SetAttribute("scale", FormatVector2(control.Scale));
+			if (Math.Abs(control.Rotation) > 0.00001f) element.SetAttribute("rotation", FormatFloat(control.Rotation));
+			if (control.OffsetTransformEnabled)
+			{
+				element.SetAttribute("offset_transform_enabled", "true");
+				if (control.OffsetTransformPosition.X != 0f || control.OffsetTransformPosition.Y != 0f) element.SetAttribute("offset_transform_position", FormatVector2(control.OffsetTransformPosition));
+				if (control.OffsetTransformPositionRatio.X != 0f || control.OffsetTransformPositionRatio.Y != 0f) element.SetAttribute("offset_transform_position_ratio", FormatVector2(control.OffsetTransformPositionRatio));
+				if (!control.OffsetTransformVisualOnly) element.SetAttribute("offset_transform_visual_only", "false");
+			}
 			if (!IsWhite(control.Modulate)) element.SetAttribute("modulate", FormatColor(control.Modulate));
 			if (!IsWhite(control.SelfModulate)) element.SetAttribute("self_modulate", FormatColor(control.SelfModulate));
 			if (!string.IsNullOrEmpty(control.TooltipText)) element.SetAttribute("tooltip_text", control.TooltipText);
@@ -858,6 +872,12 @@ namespace LibRender2.Primitives
 				case "SizeFlagsStretchRatio":
 				case "PivotOffset":
 				case "PivotOffsetRatio":
+				case "Scale":
+				case "Rotation":
+				case "OffsetTransformEnabled":
+				case "OffsetTransformVisualOnly":
+				case "OffsetTransformPosition":
+				case "OffsetTransformPositionRatio":
 				case "Modulate":
 				case "SelfModulate":
 				case "TooltipText":

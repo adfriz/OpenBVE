@@ -95,11 +95,31 @@ namespace LibRender2.Primitives
 
 				if (Direction == BoxDirection.Horizontal)
 				{
-					child.LocalLocation = new Vector2(main, cross);
+					// Godot RTL: rows run right-to-left (first child at the right edge, wrapping lines still stack top-down).
+					if (IsLayoutRtl())
+					{
+						double innerMain = Size.X - Padding * 2.0;
+						double mirroredMain = Padding + (innerMain - (main - Padding) - mainSize);
+						child.LocalLocation = new Vector2(mirroredMain, cross);
+					}
+					else
+					{
+						child.LocalLocation = new Vector2(main, cross);
+					}
 				}
 				else
 				{
-					child.LocalLocation = new Vector2(cross, main);
+					// Godot RTL: flow columns run right-to-left (first column at the right edge).
+					if (IsLayoutRtl())
+					{
+						double innerCross = Size.X - Padding * 2.0;
+						double mirroredCross = Padding + (innerCross - (cross - Padding) - crossSize);
+						child.LocalLocation = new Vector2(mirroredCross, main);
+					}
+					else
+					{
+						child.LocalLocation = new Vector2(cross, main);
+					}
 				}
 				main += mainSize + Spacing;
 				if (crossSize > lineCross) lineCross = crossSize;

@@ -23,32 +23,32 @@ void main()
 {
 	if(gl_VertexID == 0)
 	{
-		viewPos = uCurrentModelViewMatrix * vec4(vec3(xform(uPoint)), 1.0);
+		viewPos = uCurrentModelViewMatrix * vec4(xform(uPoint), 0.0, 1.0);
 		textureCoord = vec2(0,0);
 	}
 	else if (gl_VertexID == 1)
 	{
-		viewPos = uCurrentModelViewMatrix * vec4(vec3(xform(uPoint + vec2(uSize.x, 0.0))), 1.0);
+		viewPos = uCurrentModelViewMatrix * vec4(xform(uPoint + vec2(uSize.x, 0.0)), 0.0, 1.0);
 		textureCoord = vec2(uCoordinates.x,0);
 	}
 	else if (gl_VertexID == 2)
 	{
-		viewPos = uCurrentModelViewMatrix * vec4(vec3(xform(uPoint + uSize)), 1.0);
+		viewPos = uCurrentModelViewMatrix * vec4(xform(uPoint + uSize), 0.0, 1.0);
 		textureCoord = uCoordinates;
 	}
 	else if (gl_VertexID == 3)
 	{
-		viewPos = uCurrentModelViewMatrix * vec4(vec3(xform(uPoint)), 1.0);
+		viewPos = uCurrentModelViewMatrix * vec4(xform(uPoint), 0.0, 1.0);
 		textureCoord = vec2(0,0);
 	}
 	else if (gl_VertexID == 4)
 	{
-		viewPos = uCurrentModelViewMatrix * vec4(vec3(xform(uPoint + vec2(0.0, uSize.y))), 1.0);
+		viewPos = uCurrentModelViewMatrix * vec4(xform(uPoint + vec2(0.0, uSize.y)), 0.0, 1.0);
 		textureCoord = vec2(0, uCoordinates.y);
 	}
 	else if (gl_VertexID == 5)
 	{
-		viewPos = uCurrentModelViewMatrix * vec4(vec3(xform(uPoint + uSize)), 1.0);
+		viewPos = uCurrentModelViewMatrix * vec4(xform(uPoint + uSize), 0.0, 1.0);
 		textureCoord = uCoordinates;
 	}
 

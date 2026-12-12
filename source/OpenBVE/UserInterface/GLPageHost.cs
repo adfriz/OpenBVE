@@ -103,6 +103,10 @@ namespace OpenBve {
 		private bool built;
 
 		internal NewRenderer Renderer => sharedRenderer;
+		/// <summary>The shared renderer without needing a host instance (self-test tooling).</summary>
+		internal static NewRenderer SharedRenderer => sharedRenderer;
+		/// <summary>When true, initialisation failure skips the modal error dialog (set by GLRenderSelfTest so automated runs cannot hang).</summary>
+		internal static bool SuppressFailureDialog;
 		internal bool Ready => sharedReady && built && !Failed;
 		internal bool Failed { get; private set; }
 
@@ -264,7 +268,10 @@ namespace OpenBve {
 					// ignored
 				}
 				try {
-					MessageBox.Show($"The OpenGL launcher could not be initialised.\n\n{ex.Message}", "OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
+					// Self-test/automation runs must never block on a modal dialog.
+					if (!SuppressFailureDialog) {
+						MessageBox.Show($"The OpenGL launcher could not be initialised.\n\n{ex.Message}", "OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
+					}
 				} catch {
 					// ignored
 				}

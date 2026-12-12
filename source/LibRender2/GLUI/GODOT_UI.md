@@ -223,7 +223,7 @@ New Godot-named nodes: `GLHSeparator`/`GLVSeparator` (theme stylebox "separator"
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 187 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 232 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -259,10 +259,15 @@ snapshots captured during real `Draw()` calls, state restored afterwards),
 box mirroring (explicit, inherited, and Locale/ar-EG), and the full drag
 session lifecycle (below-threshold no-start, preview shown/following,
 drop-target resolution, drop delivery, cancel, stray-release safety) —
-all passing. Full `OpenBve` and `RouteViewer` Debug builds pass against
-the new core. Note: the recording renderer proves the state the container
-pushes and the colour the shader path uploads (same `ApplyUiModulate`
-helper); the rotated-quad pixels themselves need a live GL context.
+all passing, plus offset_transform alias/gating/visual-only checks, Grid/
+Flow RTL mirroring, and GLTree hierarchy/selection/expansion/keyboard/mouse
+checks. Full `OpenBve` and `RouteViewer` Debug builds pass against the new
+core. Live proof: hidden `--glui-render-test` mode in the OpenBVE host
+(`GLRenderSelfTest`) renders this tree on the real shared renderer, reads the
+framebuffer back and pixel-checks it (modulated red = exactly (255,0,0),
+45° bar extends down-right with the unrotated corner empty, scaled coverage,
+ancestor-chain dark red, green modulated label) and saves a PNG screenshot —
+all passing, exit 0.
 
 ## Deviations: resolved
 
@@ -325,19 +330,22 @@ helper); the rotated-quad pixels themselves need a live GL context.
   composition, and popups drawn outside a container loop (dropdown overlays,
   window frames drawn directly by hosts) don't inherit the state. Layout and
   hit-testing intentionally ignore the transform, like Godot.
-- **`offset_transform_*` (Godot 4.8) is not implemented** as separate
-  properties; `PivotOffset`/`Scale`/`Rotation` + `GetDrawRect()` cover the
-  visual-only subset. Accepted: the inspector-facing offset-transform block
-  can be added as aliases over the same state when a prefab needs it.
+- **`offset_transform_*` (Godot 4.8) are aliases over the CanvasItem state**
+  (`OffsetTransformPivot/PivotRatio/Scale/Rotation` ↔ `PivotOffset(+Ratio)`/
+  `Scale`/`Rotation`); `OffsetTransformPosition(+Ratio)` adds a gated draw
+  offset (`OffsetTransformEnabled`, default false like Godot), and
+  `OffsetTransformVisualOnly` stops an enabled ancestor's scale/rotation
+  from propagating to descendants. GLScene round-trips them.
 - **Theme sounds are not implemented.** There is no audio-stream resource in
   the GLUI theme model (`GLThemeResource` holds colours/constants/fonts/
   icons/styleboxes); `play_theme_sound` has no GLUI counterpart to play.
   Accepted until a UI sound resource exists.
-- **`Tree` (hierarchical) is not implemented; `GLTableView` is the flat
-  equivalent** (columns + string rows, selection, scrolling). A hierarchical
-  tree node can be composed from containers + `GLTree`-style data when needed.
-- **RTL mirroring covers horizontal box containers only.** `IsLayoutRtl()`
-  resolves correctly everywhere, but Grid/Flow containers don't mirror yet.
+- **`GLTree` is hierarchical** (`GLTreeItem` data: text/children/expanded/tag;
+  expanders, selection, keyboard navigation, double-click activation, scrolling
+  — the `GLTableView` patterns with depth). It is a flat-drawn item list, not
+  per-row child Controls like Godot's editor Tree internals.
+- **RTL mirroring covers Box, Grid and Flow containers.** `IsLayoutRtl()`
+  resolves everywhere; Grid mirrors columns, HFlow rows and VFlow columns.
 - **XML scenes do not serialize event connections or resources.** Connections
   are rebuilt from `<Connection>` elements (or code) at instantiate time;
   textures/fonts/themes are referenced by host code, not embedded. This

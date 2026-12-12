@@ -1,0 +1,415 @@
+using System;
+using System.Collections.Generic;
+using OpenBveApi.Graphics;
+using OpenBveApi.Math;
+using OpenTK.Input;
+
+namespace LibRender2.Primitives
+{
+	/// <summary>
+	/// One node of a GLTree hierarchy (Godot TreeItem): text, expansion state and
+	/// children. Items are plain data owned by their GLTree; mutate them through the
+	/// tree (AddItem/Clear) so selection and scrolling stay consistent.
+	/// </summary>
+	public sealed class GLTreeItem
+	{
+		/// <summary>Display text.</summary>
+		public string Text = string.Empty;
+		/// <summary>Parent item, or null for a root item.</summary>
+		public GLTreeItem Parent;
+		/// <summary>Child items, in display order.</summary>
+		public readonly List<GLTreeItem> Children = new List<GLTreeItem>();
+		/// <summary>Whether children are shown (expander state).</summary>
+		public bool Expanded = true;
+		/// <summary>Free-form host payload (Godot TreeItem metadata).</summary>
+		public object Tag;
+		/// <summary>Depth in the hierarchy (0 = root).</summary>
+		public int Depth
+		{
+			get
+			{
+				int depth = 0;
+				for (GLTreeItem current = Parent; current != null; current = current.Parent) depth++;
+				return depth;
+			}
+		}
+		/// <summary>Whether this item has no children.</summary>
+		public bool IsLeaf => Children.Count == 0;
+	}
+
+	/// <summary>
+	/// Godot Tree: a hierarchical item list with expand/collapse, selection, keyboard
+	/// navigation and scrolling (the flat GLTableView patterns, extended with depth).
+	/// Rows flatten depth-first; only descendants of expanded items are visible.
+	/// </summary>
+	public class GLTree : GLControl
+	{
+		/// <summary>Root items, in display order.</summary>
+		public readonly List<GLTreeItem> Roots = new List<GLTreeItem>();
+		/// <summary>Row height in pixels (theme constant "row_height" wins when set).</summary>
+		public float RowHeight = 24f;
+		/// <summary>Indentation per depth level.</summary>
+		public float IndentWidth = 16f;
+		/// <summary>Width reserved for the +/- expander glyph.</summary>
+		public float ExpanderWidth = 14f;
+		/// <summary>Scrollbar width (reserved at the right edge when content overflows).</summary>
+		public float ScrollbarWidth = 8f;
+
+		/// <summary>Emitted when the selected item changes (Godot item_selected).</summary>
+		public EventHandler ItemSelected;
+		/// <summary>Emitted when the selected item is activated by double-click or Space/Enter (Godot item_activated).</summary>
+		public EventHandler ItemActivated;
+		/// <summary>Emitted when an item is expanded (Godot item_expanded).</summary>
+		public EventHandler ItemExpanded;
+		/// <summary>Emitted when an item is collapsed (Godot item_collapsed).</summary>
+		public EventHandler ItemCollapsed;
+
+		private GLTreeItem selectedItem;
+		private int scroll;
+		private int lastClickRow = -1;
+		private int lastClickTime;
+
+		private readonly List<GLTreeItem> visibleItems = new List<GLTreeItem>();
+		private readonly List<int> visibleDepths = new List<int>();
+		private bool visibleDirty = true;
+
+		public GLTree(BaseRenderer renderer) : base(renderer)
+		{
+			IsVisible = true;
+			Size = new Vector2(420, 240);
+			FocusMode = GLFocusMode.All;
+			SetThemeBackground(() => GLTheme.ControlBackground);
+		}
+
+		private float EffectiveRowHeight => HasThemeConstant("row_height") ? GetThemeConstant("row_height") : RowHeight;
+
+		/// <summary>Gets/sets the selected item (null clears). Setting a non-null item expands its ancestors and scrolls it into view, then fires ItemSelected.</summary>
+		public GLTreeItem SelectedItem
+		{
+			get => selectedItem;
+			set
+			{
+				if (ReferenceEquals(selectedItem, value)) return;
+				selectedItem = value;
+				if (value != null)
+				{
+					for (GLTreeItem ancestor = value.Parent; ancestor != null; ancestor = ancestor.Parent) ancestor.Expanded = true;
+					visibleDirty = true;
+					RebuildVisible();
+					int row = visibleItems.IndexOf(value);
+					if (row >= 0) EnsureRowVisible(row);
+				}
+				ItemSelected?.Invoke(this, EventArgs.Empty);
+			}
+		}
+
+		/// <summary>Row index of the selection in the visible flattening, or -1.</summary>
+		public int SelectedRowIndex
+		{
+			get
+			{
+				RebuildVisible();
+				return selectedItem == null ? -1 : visibleItems.IndexOf(selectedItem);
+			}
+		}
+
+		/// <summary>Number of currently visible rows.</summary>
+		public int VisibleItemCount
+		{
+			get { RebuildVisible(); return visibleItems.Count; }
+		}
+
+		/// <summary>Total items in the hierarchy (all depths, collapsed included).</summary>
+		public int TotalItemCount
+		{
+			get
+			{
+				int count = 0;
+				foreach (GLTreeItem root in Roots) count += CountRecursive(root);
+				return count;
+			}
+		}
+
+		private static int CountRecursive(GLTreeItem item)
+		{
+			int count = 1;
+			foreach (GLTreeItem child in item.Children) count += CountRecursive(child);
+			return count;
+		}
+
+		public override bool HandlesMouseWheel => true;
+
+		/// <summary>Adds an item under a parent (null = root) and returns it.</summary>
+		public GLTreeItem AddItem(string text, GLTreeItem parent = null)
+		{
+			var item = new GLTreeItem { Text = text ?? string.Empty, Parent = parent };
+			if (parent == null) Roots.Add(item);
+			else parent.Children.Add(item);
+			visibleDirty = true;
+			UpdateMinimumSize();
+			return item;
+		}
+
+		/// <summary>Removes all items and clears the selection.</summary>
+		public void Clear()
+		{
+			Roots.Clear();
+			selectedItem = null;
+			scroll = 0;
+			visibleDirty = true;
+			UpdateMinimumSize();
+		}
+
+		/// <summary>Copy of the currently visible items, depth-first.</summary>
+		public List<GLTreeItem> GetVisibleItems()
+		{
+			RebuildVisible();
+			return new List<GLTreeItem>(visibleItems);
+		}
+
+		/// <summary>Visible item at a row index, or null when out of range.</summary>
+		public GLTreeItem GetItemAtRow(int row)
+		{
+			RebuildVisible();
+			return row >= 0 && row < visibleItems.Count ? visibleItems[row] : null;
+		}
+
+		/// <summary>Slash-separated sibling indices from the root (Godot-style item path, e.g. "0/2/1"), or empty when the item is not in this tree.</summary>
+		public string GetItemPath(GLTreeItem item)
+		{
+			if (item == null) return string.Empty;
+			var parts = new List<string>();
+			GLTreeItem current = item;
+			while (current != null)
+			{
+				if (current.Parent == null)
+				{
+					int rootIndex = Roots.IndexOf(current);
+					if (rootIndex < 0) return string.Empty;
+					parts.Add(rootIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
+					break;
+				}
+				int index = current.Parent.Children.IndexOf(current);
+				if (index < 0) return string.Empty;
+				parts.Add(index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+				current = current.Parent;
+			}
+			parts.Reverse();
+			return string.Join("/", parts.ToArray());
+		}
+
+		/// <summary>Expands an item's ancestors and scrolls until the item is visible (selection unchanged).</summary>
+		public void EnsureVisible(GLTreeItem item)
+		{
+			if (item == null) return;
+			for (GLTreeItem ancestor = item.Parent; ancestor != null; ancestor = ancestor.Parent) ancestor.Expanded = true;
+			visibleDirty = true;
+			RebuildVisible();
+			int row = visibleItems.IndexOf(item);
+			if (row >= 0) EnsureRowVisible(row);
+		}
+
+		/// <summary>Sets expansion state, firing ItemExpanded/ItemCollapsed.</summary>
+		public void SetExpanded(GLTreeItem item, bool expanded)
+		{
+			if (item == null || item.Expanded == expanded) return;
+			item.Expanded = expanded;
+			visibleDirty = true;
+			if (expanded) ItemExpanded?.Invoke(this, EventArgs.Empty);
+			else ItemCollapsed?.Invoke(this, EventArgs.Empty);
+			UpdateMinimumSize();
+		}
+
+		private void RebuildVisible()
+		{
+			if (!visibleDirty) return;
+			visibleItems.Clear();
+			visibleDepths.Clear();
+			foreach (GLTreeItem root in Roots) Flatten(root, 0);
+			visibleDirty = false;
+			ClampScroll();
+		}
+
+		private void Flatten(GLTreeItem item, int depth)
+		{
+			visibleItems.Add(item);
+			visibleDepths.Add(depth);
+			if (!item.Expanded) return;
+			foreach (GLTreeItem child in item.Children) Flatten(child, depth + 1);
+		}
+
+		private int VisibleRows => System.Math.Max(1, (int)(Size.Y / EffectiveRowHeight));
+
+		private void ClampScroll()
+		{
+			if (scroll < 0) scroll = 0;
+			int max = System.Math.Max(0, visibleItems.Count - VisibleRows);
+			if (scroll > max) scroll = max;
+		}
+
+		private void EnsureRowVisible(int row)
+		{
+			if (row < scroll) scroll = row;
+			if (row >= scroll + VisibleRows) scroll = row - VisibleRows + 1;
+			ClampScroll();
+		}
+
+		private int RowAt(int y)
+		{
+			if (y < GlobalLocation.Y || y > GlobalLocation.Y + Size.Y) return -1;
+			int row = scroll + (int)((y - GlobalLocation.Y) / EffectiveRowHeight);
+			return row >= 0 && row < visibleItems.Count && row < scroll + VisibleRows ? row : -1;
+		}
+
+		private float MeasureText(string text)
+		{
+			if (string.IsNullOrEmpty(text)) return 0f;
+			if (Renderer == null || Renderer.Fonts == null || Renderer.Fonts.NormalFont == null) return text.Length * 7f;
+			return GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, text);
+		}
+
+		/// <summary>Godot Tree minimum size: widest item (indent + expander + text) by visible rows tall.</summary>
+		public override Vector2 GetMinimumSize()
+		{
+			RebuildVisible();
+			float width = 0f;
+			foreach (GLTreeItem root in Roots) width = System.Math.Max(width, WidestInSubtree(root));
+			float height = System.Math.Max(1, visibleItems.Count) * EffectiveRowHeight;
+			return new Vector2(width, height);
+		}
+
+		private float WidestInSubtree(GLTreeItem item)
+		{
+			float w = item.Depth * IndentWidth + ExpanderWidth + MeasureText(item.Text) + 8f;
+			foreach (GLTreeItem child in item.Children) w = System.Math.Max(w, WidestInSubtree(child));
+			return w;
+		}
+
+		public override void Draw()
+		{
+			if (!IsVisible) return;
+			RebuildVisible();
+			float rowHeight = EffectiveRowHeight;
+			Renderer.Rectangle.Draw(null, GlobalLocation, Size, BackgroundColor);
+			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), GLTheme.ControlBorder);
+			bool needsScrollbar = visibleItems.Count > VisibleRows;
+			float contentWidth = needsScrollbar ? (float)Size.X - ScrollbarWidth : (float)Size.X;
+
+			int end = System.Math.Min(visibleItems.Count, scroll + VisibleRows);
+			for (int row = scroll; row < end; row++)
+			{
+				GLTreeItem item = visibleItems[row];
+				int depth = visibleDepths[row];
+				float y = (float)(GlobalLocation.Y + (row - scroll) * rowHeight);
+				if (ReferenceEquals(item, selectedItem))
+				{
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y), new Vector2(contentWidth, rowHeight), GLTheme.ControlHover);
+				}
+				float x = (float)(GlobalLocation.X + depth * IndentWidth);
+				if (!item.IsLeaf)
+				{
+					Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, item.Expanded ? "-" : "+",
+						new Vector2(x + 2f, y + 3f), TextAlignment.TopLeft, GLTheme.DimmedText);
+				}
+				float textX = x + ExpanderWidth;
+				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, item.Text,
+					new Vector2(textX, y + 3f), TextAlignment.TopLeft,
+					Enabled ? GLTheme.Text : GLTheme.DimmedText);
+			}
+			DrawScrollbar();
+			DrawFocusRing();
+		}
+
+		private void DrawScrollbar()
+		{
+			if (visibleItems.Count <= VisibleRows) return;
+			float sx = (float)(GlobalLocation.X + Size.X - ScrollbarWidth);
+			float height = (float)Size.Y;
+			Renderer.Rectangle.Draw(null, new Vector2(sx, (float)GlobalLocation.Y), new Vector2(ScrollbarWidth, height), GLTheme.ScrollbarTrack);
+			float handleHeight = System.Math.Max(16f, height * VisibleRows / visibleItems.Count);
+			float handleY = (float)(GlobalLocation.Y + scroll / (double)System.Math.Max(1, visibleItems.Count - VisibleRows) * (height - handleHeight));
+			Renderer.Rectangle.Draw(null, new Vector2(sx, handleY), new Vector2(ScrollbarWidth, handleHeight), GLTheme.ScrollbarHandle);
+		}
+
+		public override void MouseDown(int x, int y)
+		{
+			if (!IsVisible || !Enabled) return;
+			FocusedControl = this;
+			RebuildVisible();
+			int row = RowAt(y);
+			if (row < 0) return;
+			GLTreeItem item = visibleItems[row];
+			int depth = visibleDepths[row];
+			float expanderX = (float)(GlobalLocation.X + depth * IndentWidth);
+			bool onExpander = !item.IsLeaf && x >= expanderX && x < expanderX + ExpanderWidth;
+			int now = Environment.TickCount;
+			bool doubleClick = row == lastClickRow && ReferenceEquals(item, selectedItem) && now - lastClickTime < 600;
+			lastClickRow = row;
+			lastClickTime = now;
+			SelectedItem = item;
+			if (onExpander)
+			{
+				SetExpanded(item, !item.Expanded);
+			}
+			else if (doubleClick)
+			{
+				ItemActivated?.Invoke(this, EventArgs.Empty);
+			}
+		}
+
+		public override void MouseWheel(int delta)
+		{
+			scroll += delta > 0 ? -3 : 3;
+			ClampScroll();
+		}
+
+		public override void KeyDown(Key key)
+		{
+			RebuildVisible();
+			switch (key)
+			{
+				case Key.Up:
+					SelectRowStep(-1);
+					break;
+				case Key.Down:
+					SelectRowStep(1);
+					break;
+				case Key.PageUp:
+					SelectRowStep(-VisibleRows);
+					break;
+				case Key.PageDown:
+					SelectRowStep(VisibleRows);
+					break;
+				case Key.Home:
+					if (visibleItems.Count > 0) SelectedItem = visibleItems[0];
+					break;
+				case Key.End:
+					if (visibleItems.Count > 0) SelectedItem = visibleItems[visibleItems.Count - 1];
+					break;
+				case Key.Left:
+					if (selectedItem != null && !selectedItem.IsLeaf && selectedItem.Expanded) SetExpanded(selectedItem, false);
+					else if (selectedItem != null && selectedItem.Parent != null) SelectedItem = selectedItem.Parent;
+					break;
+				case Key.Right:
+					if (selectedItem != null && !selectedItem.IsLeaf && !selectedItem.Expanded) SetExpanded(selectedItem, true);
+					else if (selectedItem != null && selectedItem.Children.Count > 0) SelectedItem = selectedItem.Children[0];
+					break;
+				case Key.Space:
+				case Key.Enter:
+					if (selectedItem != null) ItemActivated?.Invoke(this, EventArgs.Empty);
+					break;
+				default:
+					return;
+			}
+		}
+
+		private void SelectRowStep(int delta)
+		{
+			if (visibleItems.Count == 0) return;
+			int row = SelectedRowIndex;
+			int next = row < 0 ? (delta >= 0 ? 0 : visibleItems.Count - 1) : row + delta;
+			next = System.Math.Max(0, System.Math.Min(visibleItems.Count - 1, next));
+			SelectedItem = visibleItems[next];
+		}
+	}
+}
