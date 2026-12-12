@@ -337,7 +337,8 @@ namespace LibRender2.Primitives
 				target = sceneRoot.GetNode(to);
 				if (target == null) throw new FormatException("Scene connection target not found: \"" + to + "\".");
 			}
-			MethodInfo methodInfo = ResolveCallable(target.GetType(), method);
+			string[] binds = ParseBinds(element.GetAttribute("binds"));
+			MethodInfo methodInfo = ResolveCallable(target.GetType(), method, binds);
 			if (methodInfo == null)
 			{
 				var methodNames = new List<string>();
@@ -348,24 +349,77 @@ namespace LibRender2.Primitives
 				string suggestion = SuggestName(method, methodNames);
 				throw new FormatException("Scene connection method \"" + method + "\" not found on " + target.GetType().Name + "." +
 					(suggestion != null ? " Did you mean \"" + suggestion + "\"?" : "") +
-					" Methods must be public void, with no parameters, (object, EventArgs), (object), or (GLControl).");
+					" Methods must be public void, with no parameters, (object, EventArgs), (object), or (GLControl)" +
+					(binds != null ? ", optionally followed by one parameter per binds=\"a;b\" value (string/int/float/bool/enum)." : "."));
 			}
-			source.RecordSceneConnection(signal, target, method);
+			if (binds != null) ValidateBinds(methodInfo, binds, method);
+			source.RecordSceneConnection(signal, target, method, binds != null ? string.Join(";", binds) : null);
 			ParameterInfo[] parameters = methodInfo.GetParameters();
-			if (parameters.Length == 2 && parameters[0].ParameterType == typeof(object) && parameters[1].ParameterType == typeof(EventArgs))
+			if (binds == null && parameters.Length == 2 && parameters[0].ParameterType == typeof(object) && parameters[1].ParameterType == typeof(EventArgs))
 			{
 				// Bind directly so the live handler stays serializable (target + method) for GLScene.Save.
 				source.Connect(signal, (EventHandler)Delegate.CreateDelegate(typeof(EventHandler), target, methodInfo));
 			}
 			else
 			{
-				source.Connect(signal, (sender, args) => InvokeCallable(target, methodInfo, sender));
+				source.Connect(signal, (sender, args) => InvokeCallable(target, methodInfo, sender, binds));
 			}
 		}
 
-		private static MethodInfo ResolveCallable(Type type, string method)
+		/// <summary>Splits a connection binds attribute ("a;b") into values, or null when absent/blank (Godot connect binds).</summary>
+		private static string[] ParseBinds(string bindsAttribute)
+		{
+			if (string.IsNullOrWhiteSpace(bindsAttribute)) return null;
+			string[] parts = bindsAttribute.Split(';');
+			for (int i = 0; i < parts.Length; i++) parts[i] = parts[i].Trim();
+			return parts;
+		}
+
+		private static int CallableBaseCount(ParameterInfo[] parameters, int bindsCount)
+		{
+			if (parameters.Length == bindsCount) return 0;
+			if (parameters.Length == bindsCount + 2 && parameters[0].ParameterType == typeof(object) && parameters[1].ParameterType == typeof(EventArgs)) return 2;
+			if (parameters.Length == bindsCount + 1 && (parameters[0].ParameterType == typeof(object) || parameters[0].ParameterType == typeof(GLControl))) return 1;
+			return -1;
+		}
+
+		private static void ValidateBinds(MethodInfo method, string[] binds, string context)
+		{
+			ParameterInfo[] parameters = method.GetParameters();
+			int baseCount = CallableBaseCount(parameters, binds.Length);
+			try
+			{
+				for (int i = 0; i < binds.Length; i++) ParseValue(binds[i], parameters[baseCount + i].ParameterType, "binds", context);
+			}
+			catch (Exception ex) when (!(ex is FormatException))
+			{
+				throw new FormatException("Scene connection binds for method \"" + method.Name + "\" are invalid: " + ex.Message, ex);
+			}
+		}
+
+		private static MethodInfo ResolveCallable(Type type, string method, string[] binds = null)
 		{
 			MethodInfo[] methods = type.GetMethods(BindingFlags.Public | BindingFlags.Instance);
+			if (binds != null)
+			{
+				foreach (int baseCount in new[] { 2, 1, 0 })
+				{
+					foreach (MethodInfo candidate in methods)
+					{
+						if (candidate.Name != method || candidate.ReturnType != typeof(void)) continue;
+						ParameterInfo[] parameters = candidate.GetParameters();
+						if (CallableBaseCount(parameters, binds.Length) != baseCount) continue;
+						bool convertible = true;
+						for (int i = 0; i < binds.Length && convertible; i++)
+						{
+							try { ParseValue(binds[i], parameters[baseCount + i].ParameterType, "binds", method); }
+							catch { convertible = false; }
+						}
+						if (convertible) return candidate;
+					}
+				}
+				return null;
+			}
 			MethodInfo fallback = null;
 			for (int i = 0; i < methods.Length; i++)
 			{
@@ -380,15 +434,32 @@ namespace LibRender2.Primitives
 			return fallback;
 		}
 
-		private static void InvokeCallable(object target, MethodInfo method, object sender)
+		private static void InvokeCallable(object target, MethodInfo method, object sender, string[] binds = null)
 		{
 			ParameterInfo[] parameters = method.GetParameters();
-			object[] args;
-			if (parameters.Length == 0) args = new object[0];
-			else if (parameters.Length == 2) args = new[] { sender, EventArgs.Empty };
-			else if (parameters[0].ParameterType == typeof(GLControl)) args = new[] { sender as GLControl };
-			else args = new[] { sender };
-			method.Invoke(target, args);
+			if (binds == null)
+			{
+				object[] args;
+				if (parameters.Length == 0) args = new object[0];
+				else if (parameters.Length == 2) args = new[] { sender, EventArgs.Empty };
+				else if (parameters[0].ParameterType == typeof(GLControl)) args = new[] { sender as GLControl };
+				else args = new[] { sender };
+				method.Invoke(target, args);
+				return;
+			}
+			int baseCount = CallableBaseCount(parameters, binds.Length);
+			var boundArgs = new List<object>();
+			if (baseCount == 2)
+			{
+				boundArgs.Add(sender);
+				boundArgs.Add(EventArgs.Empty);
+			}
+			else if (baseCount == 1)
+			{
+				boundArgs.Add(parameters[0].ParameterType == typeof(GLControl) ? (object)(sender as GLControl) : sender);
+			}
+			for (int i = 0; i < binds.Length; i++) boundArgs.Add(ParseValue(binds[i], parameters[baseCount + i].ParameterType, "binds", method.Name));
+			method.Invoke(target, boundArgs.ToArray());
 		}
 
 		private static void ApplyThemeOverride(GLControl control, XmlElement element, string path)
@@ -863,7 +934,7 @@ namespace LibRender2.Primitives
 				}
 				foreach (GLSceneConnectionRecord record in control.GetSceneConnectionRecords())
 				{
-					EmitConnection(doc, sceneElement, paths, seen, control, record.Signal, record.Target, record.Method);
+					EmitConnection(doc, sceneElement, paths, seen, control, record.Signal, record.Target, record.Method, record.Binds);
 				}
 			}
 		}
@@ -881,7 +952,7 @@ namespace LibRender2.Primitives
 		}
 
 		private static void EmitConnection(XmlDocument doc, XmlElement sceneElement, Dictionary<GLControl, string> paths, HashSet<string> seen,
-			GLControl source, string signal, object target, string methodName)
+			GLControl source, string signal, object target, string methodName, string binds = null)
 		{
 			if (string.IsNullOrEmpty(signal) || string.IsNullOrEmpty(methodName) || methodName.Contains("<") || target == null) return;
 			string to;
@@ -896,13 +967,14 @@ namespace LibRender2.Primitives
 			}
 			string from;
 			if (!paths.TryGetValue(source, out from)) return;
-			string key = source.GetCanonicalSignalName(signal) + "\n" + from + "\n" + to + "\n" + methodName;
+			string key = source.GetCanonicalSignalName(signal) + "\n" + from + "\n" + to + "\n" + methodName + "\n" + (binds ?? string.Empty);
 			if (!seen.Add(key)) return;
 			XmlElement element = doc.CreateElement("Connection");
 			element.SetAttribute("signal", signal);
 			element.SetAttribute("from", from);
 			element.SetAttribute("to", to);
 			element.SetAttribute("method", methodName);
+			if (!string.IsNullOrEmpty(binds)) element.SetAttribute("binds", binds);
 			sceneElement.AppendChild(element);
 		}
 
@@ -1222,13 +1294,14 @@ namespace LibRender2.Primitives
 				}
 				foreach (GLSceneConnectionRecord record in sourceControl.GetSceneConnectionRecords())
 				{
-					ApplyCopiedConnection(applied, cloneControl, record.Signal, record.Target, record.Method, map);
+					ApplyCopiedConnection(applied, cloneControl, record.Signal, record.Target, record.Method, map, record.Binds);
 				}
 			}
 		}
 
-		private static void ApplyCopiedConnection(Dictionary<GLControl, HashSet<string>> applied, GLControl cloneControl, string signal, object target, string methodName, Dictionary<GLControl, GLControl> map)
+		private static void ApplyCopiedConnection(Dictionary<GLControl, HashSet<string>> applied, GLControl cloneControl, string signal, object target, string methodName, Dictionary<GLControl, GLControl> map, string bindsText = null)
 		{
+			string[] binds = ParseBinds(bindsText);
 			object newTarget = target;
 			GLControl targetControl = target as GLControl;
 			GLControl mapped;
@@ -1239,20 +1312,20 @@ namespace LibRender2.Primitives
 				keys = new HashSet<string>();
 				applied[cloneControl] = keys;
 			}
-			string key = cloneControl.GetCanonicalSignalName(signal) + "\n" + methodName + "\n" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(newTarget);
+			string key = cloneControl.GetCanonicalSignalName(signal) + "\n" + methodName + "\n" + (bindsText ?? string.Empty) + "\n" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(newTarget);
 			if (!keys.Add(key)) return;
-			MethodInfo methodInfo = ResolveCallable(newTarget.GetType(), methodName);
+			MethodInfo methodInfo = ResolveCallable(newTarget.GetType(), methodName, binds);
 			if (methodInfo == null) return;
 			ParameterInfo[] parameters = methodInfo.GetParameters();
-			if (parameters.Length == 2 && parameters[0].ParameterType == typeof(object) && parameters[1].ParameterType == typeof(EventArgs))
+			if (binds == null && parameters.Length == 2 && parameters[0].ParameterType == typeof(object) && parameters[1].ParameterType == typeof(EventArgs))
 			{
 				cloneControl.Connect(signal, (EventHandler)Delegate.CreateDelegate(typeof(EventHandler), newTarget, methodInfo));
 			}
 			else
 			{
-				cloneControl.Connect(signal, (sender, args) => InvokeCallable(newTarget, methodInfo, sender));
+				cloneControl.Connect(signal, (sender, args) => InvokeCallable(newTarget, methodInfo, sender, binds));
 			}
-			cloneControl.RecordSceneConnection(signal, newTarget, methodName);
+			cloneControl.RecordSceneConnection(signal, newTarget, methodName, bindsText);
 		}
 
 		private static GLControl DuplicateNode(GLControl source, Dictionary<GLControl, GLControl> map)

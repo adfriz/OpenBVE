@@ -276,6 +276,8 @@ namespace LibRender2.Primitives
                 public string Signal;
                 public object Target;
                 public string Method;
+                /// <summary>Semicolon-joined bound arguments (Godot connection binds), or null.</summary>
+                public string Binds;
         }
 
         /// <summary>An abstract OpenGL based control</summary>
@@ -2670,9 +2672,9 @@ namespace LibRender2.Primitives
                 private readonly List<GLSceneConnectionRecord> sceneConnectionRecords = new List<GLSceneConnectionRecord>();
 
                 /// <summary>Records a GLScene-wired connection (called by GLScene.WireConnection) so Save can serialize it back to a <c>&lt;Connection&gt;</c> element.</summary>
-                internal void RecordSceneConnection(string signal, object target, string method)
+                internal void RecordSceneConnection(string signal, object target, string method, string binds = null)
                 {
-                        sceneConnectionRecords.Add(new GLSceneConnectionRecord { Signal = signal, Target = target, Method = method });
+                        sceneConnectionRecords.Add(new GLSceneConnectionRecord { Signal = signal, Target = target, Method = method, Binds = binds });
                 }
 
                 internal List<GLSceneConnectionRecord> GetSceneConnectionRecords() => new List<GLSceneConnectionRecord>(sceneConnectionRecords);

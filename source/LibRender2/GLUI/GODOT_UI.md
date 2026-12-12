@@ -298,7 +298,10 @@ Start from the tree shape — the tag is the control:
 
 - **Wiring:** `<Connection signal="pressed" from="OkButton" to="." method="OnOk"/>`
   (`to="."` = the owner passed to `Instantiate`; methods are public void with
-  `(object, EventArgs)`, no args, `(object)`, or `(GLControl)`), or wire in code via
+  `(object, EventArgs)`, no args, `(object)`, or `(GLControl)`, optionally followed by
+  one parameter per `binds="a;b"` value — Godot-style binds, parsed by parameter type
+  (string/int/float/bool/enum) and validated at load; this is how one generic handler
+  serves many buttons, e.g. `method="TriggerCommand" binds="DoorsLeft"`), or wire in code via
   `%unique` names. Inside C# code, prefer typed events (`button.OnClick += ...`) over
   string `Connect` — the string form exists for XML/dynamic hosts.
 - **Switching pages (logic stays tiny):** two zero/low-code patterns. (1) Tabs:
@@ -350,7 +353,7 @@ Start from the tree shape — the tag is the control:
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 328 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 333 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -405,6 +408,7 @@ margin constant, live theme change, XML tree + assigned Theme),
 `corner_radius` theme constant (shared/per-type/explicit-wins, PanelContainer
 under a themed root), XML TabContainer children-as-pages
 (`current_tab` from markup, titles from node names, AddTab non-duplication),
+connection binds (per-button arguments, Save round-trip, load-time validation),
 and the
 converted modal family (`GLDialog` Yes/No
 result flow, `GLInputDialog` one-field form + cancel, `GLTextViewPanel` log

@@ -218,5 +218,37 @@ namespace OpenBve
 			}
 		}
 
+		/// <summary>
+		/// Executes a digital command through the normal control pipeline as a synthetic
+		/// press followed by release (the same path keyboard and cab touch buttons take),
+		/// e.g. for player-authored GLUI panels. Returns false when the command is an
+		/// analog command (continuous lever positions can't be expressed as a click).
+		/// </summary>
+		internal static bool TriggerCommand(Translations.Command command, int option = 0)
+		{
+			if (Interface.CurrentControls != null)
+			{
+				for (int i = 0; i < Interface.CurrentControls.Length; i++)
+				{
+					if (Interface.CurrentControls[i].Command == command && Interface.CurrentControls[i].InheritedType != Translations.CommandType.Digital)
+					{
+						return false;
+					}
+				}
+			}
+			Control control = new Control
+			{
+				Command = command,
+				Option = option,
+				Method = ControlMethod.Touch,
+				InheritedType = Translations.CommandType.Digital,
+				DigitalState = DigitalControlState.Pressed
+			};
+			ProcessDigitalControl(0.0, ref control);
+			control.DigitalState = DigitalControlState.Released;
+			ProcessDigitalControl(0.0, ref control);
+			return true;
+		}
+
 	}
 }

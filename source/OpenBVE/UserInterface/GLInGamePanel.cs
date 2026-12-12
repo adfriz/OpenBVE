@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using LibRender2;
 using LibRender2.Primitives;
+using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenTK.Input;
 using TrainManager;
@@ -113,6 +114,28 @@ namespace OpenBve
 			SetDoors(false, false);
 		}
 
+		/// <summary>
+		/// Generic player-wiring bridge: runs a named simulation command (e.g. DoorsLeft,
+		/// PowerIncrease, HornPrimary) through the same control pipeline as keybinds and
+		/// cab touch buttons. Train animations in .animated files follow the resulting
+		/// train state (door state, levers, horn...), so a GLUI button with
+		/// binds="DoorsLeft" drives the animation without any extra code.
+		/// Digital commands only; analog lever commands are logged and ignored.
+		/// </summary>
+		public void TriggerCommand(object sender, EventArgs e, string commandName)
+		{
+			Translations.Command command;
+			if (!Enum.TryParse(commandName ?? string.Empty, true, out command))
+			{
+				try { Program.FileSystem.AppendToLogFile("GLUI action panel: unknown command \"" + commandName + "\" (check the binds value against Translations.Command names)."); } catch { }
+				return;
+			}
+			if (!MainLoop.TriggerCommand(command))
+			{
+				try { Program.FileSystem.AppendToLogFile("GLUI action panel: command \"" + commandName + "\" is analog and cannot be triggered by a button click."); } catch { }
+			}
+		}
+
 		/// <summary>Same checks as the DoorsLeft/DoorsRight keybinds (ProcessControls.Digital): respect automatic door modes, otherwise open/close via the train API.</summary>
 		private static void SetDoors(bool left, bool? open)
 		{
@@ -134,7 +157,12 @@ namespace OpenBve
 			"<GLScene>\n" +
 			"  <!-- In-game GLUI action panel. Edit this file, then close/reopen with F9 to apply.\n" +
 			"       Buttons are wired below to methods baked into the app (ToggleLeftDoors etc.).\n" +
-			"       Add/remove/rearrange buttons freely; keep the method names. -->\n" +
+			"       Add/remove/rearrange buttons freely; keep the method names.\n" +
+			"       Generic example (animated functions follow train state, so triggering a\n" +
+			"       command animates anything bound to that state in .animated files):\n" +
+			"         <Button name=\"MyButton\" text=\"My action\"/>\n" +
+			"         <Connection signal=\"pressed\" from=\"MyButton\" to=\".\" method=\"TriggerCommand\" binds=\"DoorsLeft\"/>\n" +
+			"       Command names: DoorsLeft, DoorsRight, PowerIncrease, BrakeDecrease, HornPrimary, ... -->\n" +
 			"  <PanelContainer name=\"ActionPanel\" padding=\"12\">\n" +
 			"    <VBoxContainer spacing=\"8\">\n" +
 			"      <Label text=\"Actions (F9 closes)\" unique=\"true\"/>\n" +
