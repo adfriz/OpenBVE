@@ -284,6 +284,8 @@ namespace LibRender2.Primitives
                         // viewport entering the scene root. Children added later under an
                         // in-tree parent enter immediately via Add.
                         if (!IsInsideTree && Parent == null) EnterTree();
+                        // Root tick: advance layout-state transitions and variable references with real elapsed time before sorting/drawing.
+                        if (Parent == null) TickLayoutStatesAndReferences();
                         // Sort only when dirty or children were just bound: ancestor sorts already recursed into this subtree this frame, and re-sorting at every Draw level multiplied frame cost by tree depth (visible as lag on mouse-move/resize frames).
                         bool boundAny = BindChildren();
                         if (boundAny || IsLayoutDirty) PerformLayout();

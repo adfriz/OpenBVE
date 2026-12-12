@@ -232,6 +232,7 @@
     <Compile Include="GLUI\GLSlider.cs" />
     <Compile Include="GLUI\GLLayoutUnits.cs" />
     <Compile Include="GLUI\GLLayoutExporter.cs" />
+    <Compile Include="GLUI\GLLayoutState.cs" />
     <Compile Include="GLUI\GLNumericUpDown.cs" />
     <Compile Include="GLUI\GLTabContainer.cs" />
     <Compile Include="GLUI\Label.cs" />

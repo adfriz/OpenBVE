@@ -206,6 +206,126 @@ namespace LibRender2.Primitives
 			return typeName != null && typeRegistry.TryGetValue(typeName, out factory) ? factory(renderer) : null;
 		}
 
+		// --- Gum-style components: named definitions with default variables, variants inheriting a base ---
+
+		private sealed class ComponentDefinition
+		{
+			public string BaseName;
+			public Func<BaseRenderer, GLControl> Factory;
+			public Dictionary<string, string> Defaults;
+		}
+
+		private static readonly Dictionary<string, ComponentDefinition> componentRegistry =
+			new Dictionary<string, ComponentDefinition>(StringComparer.OrdinalIgnoreCase);
+
+		/// <summary>
+		/// Registers a reusable component (Gum-style): a factory plus default variable values
+		/// (property name to string value, applied through the same property parsing as XML).
+		/// Instances created from XML (<c>&lt;MyCard text="Hi"/&gt;</c>) or <see cref="InstantiateComponent"/>
+		/// apply the defaults first, then instance attributes win.
+		/// </summary>
+		public static void RegisterComponent(string name, Func<BaseRenderer, GLControl> factory, IDictionary<string, string> defaults = null)
+		{
+			if (string.IsNullOrEmpty(name)) throw new ArgumentException("Component name must not be empty.", nameof(name));
+			if (factory == null) throw new ArgumentNullException(nameof(factory));
+			componentRegistry[name] = new ComponentDefinition
+			{
+				Factory = factory,
+				Defaults = defaults != null ? new Dictionary<string, string>(defaults, StringComparer.OrdinalIgnoreCase) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+			};
+			// Scene instantiation resolves the raw factory; BuildNode applies the merged defaults once.
+			RegisterType(name, renderer => ResolveComponentFactory(name, new HashSet<string>(StringComparer.OrdinalIgnoreCase))(renderer));
+		}
+
+		/// <summary>
+		/// Registers a component variant inheriting another component (Gum "is-a"): instances are
+		/// created by the base component's factory, with defaults merged base-first, then
+		/// <paramref name="defaults"/>, then any instance attributes.
+		/// </summary>
+		public static void RegisterComponentVariant(string name, string baseName, IDictionary<string, string> defaults = null)
+		{
+			if (string.IsNullOrEmpty(name)) throw new ArgumentException("Component name must not be empty.", nameof(name));
+			if (string.IsNullOrEmpty(baseName)) throw new ArgumentException("Base component name must not be empty.", nameof(baseName));
+			componentRegistry[name] = new ComponentDefinition
+			{
+				BaseName = baseName,
+				Defaults = defaults != null ? new Dictionary<string, string>(defaults, StringComparer.OrdinalIgnoreCase) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+			};
+			RegisterType(name, renderer => ResolveComponentFactory(name, new HashSet<string>(StringComparer.OrdinalIgnoreCase))(renderer));
+		}
+
+		/// <summary>Whether a name is a registered component.</summary>
+		public static bool IsComponentRegistered(string name)
+		{
+			return !string.IsNullOrEmpty(name) && componentRegistry.ContainsKey(name);
+		}
+
+		/// <summary>
+		/// Creates a component instance in code: raw factory from the (inherited) definition, then the
+		/// merged default variables (base first) applied through normal property parsing.
+		/// </summary>
+		public static GLControl InstantiateComponent(string name, BaseRenderer renderer)
+		{
+			if (string.IsNullOrEmpty(name) || !componentRegistry.ContainsKey(name))
+				throw new ArgumentException("No GLUI component named \"" + name + "\" is registered.", nameof(name));
+			GLControl instance = ResolveComponentFactory(name, new HashSet<string>(StringComparer.OrdinalIgnoreCase))(renderer);
+			Dictionary<string, string> defaults;
+			if (TryGetMergedComponentDefaults(name, out defaults))
+			{
+				foreach (KeyValuePair<string, string> setting in defaults)
+				{
+					SetProperty(instance, setting.Key, setting.Value, name);
+				}
+			}
+			return instance;
+		}
+
+		private static Func<BaseRenderer, GLControl> ResolveComponentFactory(string name, HashSet<string> seen)
+		{
+			ComponentDefinition definition;
+			if (string.IsNullOrEmpty(name) || !componentRegistry.TryGetValue(name, out definition))
+				throw new InvalidOperationException("No GLUI component named \"" + name + "\" is registered.");
+			if (!seen.Add(name))
+				throw new InvalidOperationException("GLUI component inheritance cycle detected at \"" + name + "\".");
+			if (!string.IsNullOrEmpty(definition.BaseName))
+			{
+				return ResolveComponentFactory(definition.BaseName, seen);
+			}
+			return definition.Factory;
+		}
+
+		private static bool TryGetMergedComponentDefaults(string name, out Dictionary<string, string> merged)
+		{
+			merged = null;
+			ComponentDefinition definition;
+			if (string.IsNullOrEmpty(name) || !componentRegistry.TryGetValue(name, out definition)) return false;
+			var chain = new List<ComponentDefinition>();
+			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			for (ComponentDefinition current = definition; current != null;)
+			{
+				string currentName = null;
+				foreach (string key in componentRegistry.Keys)
+				{
+					if (ReferenceEquals(componentRegistry[key], current)) { currentName = key; break; }
+				}
+				if (currentName != null && !seen.Add(currentName))
+					throw new InvalidOperationException("GLUI component inheritance cycle detected at \"" + currentName + "\".");
+				chain.Add(current);
+				if (string.IsNullOrEmpty(current.BaseName)) break;
+				ComponentDefinition next;
+				if (!componentRegistry.TryGetValue(current.BaseName, out next))
+					throw new InvalidOperationException("GLUI component \"" + currentName + "\" inherits unknown base component \"" + current.BaseName + "\".");
+				current = next;
+			}
+			chain.Reverse();
+			merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+			foreach (ComponentDefinition link in chain)
+			{
+				foreach (KeyValuePair<string, string> setting in link.Defaults) merged[setting.Key] = setting.Value;
+			}
+			return true;
+		}
+
 		// --- Loading ---
 
 		/// <summary>Whether an element denotes a control node: algebraic &lt;Node&gt;, a premade &lt;Instance&gt;, or any registered type name used as the tag (&lt;Label&gt;, &lt;Column&gt;, ...).</summary>
@@ -583,6 +703,16 @@ namespace LibRender2.Primitives
 			if (!string.IsNullOrEmpty(groupsAttr))
 			{
 				foreach (string group in groupsAttr.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) control.AddToGroup(group.Trim());
+			}
+
+			// Component default variables (merged base-first) apply before instance attributes, so XML wins.
+			Dictionary<string, string> componentDefaults;
+			if (TryGetMergedComponentDefaults(typeName, out componentDefaults))
+			{
+				foreach (KeyValuePair<string, string> setting in componentDefaults)
+				{
+					SetProperty(control, setting.Key, setting.Value, path);
+				}
 			}
 
 			// Attributes other than the reserved ones are properties (Godot writes them the same way).

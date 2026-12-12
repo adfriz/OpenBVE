@@ -1690,6 +1690,213 @@ namespace LibRender2.Primitives
                         if (layoutSuspendCount == 0 && performLayout) PerformLayout();
                 }
 
+                // --- Gum-style named layout states, transitions, and variable references ---
+
+                private sealed class LayoutStateTransition
+                {
+                        public GLLayoutState Start;
+                        public GLLayoutState Target;
+                        public double Duration;
+                        public double Elapsed;
+                        public GLEasing Easing;
+                }
+
+                private Dictionary<string, GLLayoutState> layoutStates;
+                private LayoutStateTransition activeLayoutTransition;
+                private Dictionary<string, Func<double>> variableReferences;
+                private DateTime lastRootTickUtc = DateTime.MinValue;
+
+                /// <summary>Names of the layout states defined on this control (Gum-style named states).</summary>
+                public List<string> LayoutStateNames
+                {
+                        get { return layoutStates == null ? new List<string>() : new List<string>(layoutStates.Keys); }
+                }
+
+                /// <summary>Whether a timed transition to a layout state is currently running on this control.</summary>
+                public bool HasActiveLayoutStateTransition => activeLayoutTransition != null;
+
+                /// <summary>Captures the current rect/visuals as a named state on this control (redefining replaces it).</summary>
+                public GLLayoutState DefineLayoutState(string name)
+                {
+                        if (string.IsNullOrEmpty(name)) throw new ArgumentException("Layout state name must not be empty.", nameof(name));
+                        if (layoutStates == null) layoutStates = new Dictionary<string, GLLayoutState>(StringComparer.OrdinalIgnoreCase);
+                        GLLayoutState state = GLLayoutState.Capture(this);
+                        layoutStates[name] = state;
+                        return state;
+                }
+
+                /// <summary>Looks up a named layout state defined on this control.</summary>
+                public bool TryGetLayoutState(string name, out GLLayoutState state)
+                {
+                        state = null;
+                        return name != null && layoutStates != null && layoutStates.TryGetValue(name, out state);
+                }
+
+                /// <summary>Applies a named layout state instantly. Returns false when the name is unknown.</summary>
+                public bool ApplyLayoutState(string name)
+                {
+                        GLLayoutState state;
+                        if (!TryGetLayoutState(name, out state)) return false;
+                        CancelLayoutStateTransition();
+                        state.ApplyTo(this);
+                        return true;
+                }
+
+                /// <summary>Blends from the current state toward a named state by <paramref name="t"/> (0 = current, 1 = target) and applies the result.</summary>
+                public bool BlendLayoutState(string name, double t)
+                {
+                        GLLayoutState target;
+                        if (!TryGetLayoutState(name, out target)) return false;
+                        GLLayoutState.Capture(this).BlendedTo(target, t).ApplyTo(this);
+                        return true;
+                }
+
+                /// <summary>Starts (or replaces) a timed transition to a named layout state. Progress is driven by
+                /// <see cref="UpdateLayoutStates"/> (root containers also tick automatically in Draw with real elapsed time).</summary>
+                public bool TransitionToLayoutState(string name, double durationSeconds, GLEasing easing = GLEasing.Linear)
+                {
+                        GLLayoutState target;
+                        if (!TryGetLayoutState(name, out target)) return false;
+                        if (durationSeconds <= 0.0)
+                        {
+                                activeLayoutTransition = null;
+                                target.ApplyTo(this);
+                                return true;
+                        }
+                        activeLayoutTransition = new LayoutStateTransition
+                        {
+                                Start = GLLayoutState.Capture(this),
+                                Target = target,
+                                Duration = durationSeconds,
+                                Elapsed = 0.0,
+                                Easing = easing
+                        };
+                        return true;
+                }
+
+                /// <summary>Stops any running layout-state transition, leaving the control at its current blended values.</summary>
+                public void CancelLayoutStateTransition()
+                {
+                        activeLayoutTransition = null;
+                }
+
+                /// <summary>
+                /// Advances this control's layout-state transition by <paramref name="deltaSeconds"/> and evaluates
+                /// variable references, recursing into children. Variable references evaluate first, then the
+                /// transition applies (an active transition wins over references for the properties it drives).
+                /// </summary>
+                public void UpdateLayoutStates(double deltaSeconds)
+                {
+                        EvaluateVariableReferences();
+                        if (activeLayoutTransition != null)
+                        {
+                                activeLayoutTransition.Elapsed += Math.Max(0.0, deltaSeconds);
+                                double rawT = activeLayoutTransition.Duration > 0.0
+                                        ? activeLayoutTransition.Elapsed / activeLayoutTransition.Duration
+                                        : 1.0;
+                                double t = GLEasingMath.Apply(activeLayoutTransition.Easing, rawT);
+                                activeLayoutTransition.Start.BlendedTo(activeLayoutTransition.Target, t).ApplyTo(this);
+                                if (rawT >= 1.0) activeLayoutTransition = null;
+                        }
+                        GLContainer container = this as GLContainer;
+                        if (container != null)
+                        {
+                                foreach (GLControl child in container.GetChildren()) child.UpdateLayoutStates(deltaSeconds);
+                        }
+                }
+
+                /// <summary>Root-container frame tick called from Draw: advances transitions and variable references with real elapsed time (clamped).</summary>
+                internal void TickLayoutStatesAndReferences()
+                {
+                        DateTime now = DateTime.UtcNow;
+                        double delta = lastRootTickUtc == DateTime.MinValue ? 0.0 : (now - lastRootTickUtc).TotalSeconds;
+                        lastRootTickUtc = now;
+                        if (delta > 0.25) delta = 0.25;
+                        if (delta < 0.0) delta = 0.0;
+                        UpdateLayoutStates(delta);
+                }
+
+                private static string NormalizeVariableName(string propertyName)
+                {
+                        return (propertyName ?? string.Empty).Trim().Replace("_", string.Empty).ToLowerInvariant();
+                }
+
+                /// <summary>
+                /// Binds a numeric property to a live evaluation (Gum-style variable reference):
+                /// "X", "Y", "Width", "Height" (Gum-unit aware), "Rotation", "RotationDegrees",
+                /// "ScaleX", "ScaleY", or "Alpha" (0..1 modulate alpha). Evaluated by
+                /// <see cref="UpdateLayoutStates"/>, at the start of PerformLayout, and by the root Draw tick.
+                /// </summary>
+                public void SetVariableReference(string propertyName, Func<double> evaluate)
+                {
+                        string key = NormalizeVariableName(propertyName);
+                        switch (key)
+                        {
+                                case "x":
+                                case "y":
+                                case "width":
+                                case "height":
+                                case "rotation":
+                                case "rotationdegrees":
+                                case "scalex":
+                                case "scaley":
+                                case "alpha":
+                                        break;
+                                default:
+                                        throw new ArgumentException("Unsupported variable-reference property \"" + propertyName + "\". Supported: X, Y, Width, Height, Rotation, RotationDegrees, ScaleX, ScaleY, Alpha.", nameof(propertyName));
+                        }
+                        if (evaluate == null) throw new ArgumentNullException(nameof(evaluate));
+                        if (variableReferences == null) variableReferences = new Dictionary<string, Func<double>>();
+                        variableReferences[key] = evaluate;
+                }
+
+                /// <summary>Removes a variable reference. Returns false when none was bound.</summary>
+                public bool RemoveVariableReference(string propertyName)
+                {
+                        return variableReferences != null && variableReferences.Remove(NormalizeVariableName(propertyName));
+                }
+
+                /// <summary>Whether a variable reference is bound for the property.</summary>
+                public bool HasVariableReference(string propertyName)
+                {
+                        return variableReferences != null && variableReferences.ContainsKey(NormalizeVariableName(propertyName));
+                }
+
+                /// <summary>Evaluates this control's variable references and recurses into children.</summary>
+                public void UpdateVariableReferences()
+                {
+                        EvaluateVariableReferences();
+                        GLContainer container = this as GLContainer;
+                        if (container != null)
+                        {
+                                foreach (GLControl child in container.GetChildren()) child.UpdateVariableReferences();
+                        }
+                }
+
+                private void EvaluateVariableReferences()
+                {
+                        if (variableReferences == null || variableReferences.Count == 0) return;
+                        foreach (KeyValuePair<string, Func<double>> reference in variableReferences)
+                        {
+                                double value = reference.Value();
+                                switch (reference.Key)
+                                {
+                                        case "x": X = (float)value; break;
+                                        case "y": Y = (float)value; break;
+                                        case "width": Width = (float)value; break;
+                                        case "height": Height = (float)value; break;
+                                        case "rotation": Rotation = (float)value; break;
+                                        case "rotationdegrees": RotationDegrees = (float)value; break;
+                                        case "scalex": Scale = new Vector2(value, Scale.Y); break;
+                                        case "scaley": Scale = new Vector2(Scale.X, value); break;
+                                        case "alpha":
+                                                double a = Math.Max(0.0, Math.Min(1.0, value));
+                                                Modulate = new Color128(Modulate.R, Modulate.G, Modulate.B, (float)a);
+                                                break;
+                                }
+                        }
+                }
+
                 /// <summary>Top-left corner relative to the anchors (Godot get_begin()).</summary>
                 public Vector2 Begin
                 {
@@ -3049,6 +3256,7 @@ namespace LibRender2.Primitives
                 public virtual void PerformLayout()
                 {
                         if (IsLayoutSuspended) return;
+                        EvaluateVariableReferences();
                         ClearLayoutDirty();
                 }
 

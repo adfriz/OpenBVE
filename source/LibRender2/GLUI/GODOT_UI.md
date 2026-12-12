@@ -363,11 +363,14 @@ legacy defaults, so existing layouts are unchanged:
 | `SuspendLayout`/`ResumeLayout` (batching, dirty queueing) | Same names on `GLControl`: nestable; `PerformLayout` no-ops while suspended in every container/panel override and the dirty flags stay queued; the final `ResumeLayout` runs the pass. |
 | Whole-pixel layout | `SnapLayoutToPixels` (self or any ancestor): rect assignments round to whole pixels in the `Location`/`Size` setters (the choke point every sort assigns through), anchor sorts, and `FitChild`. |
 | `LayoutExporter` (absolute layout as JSON) | `GLLayoutExporter.ToLayoutJson(root)` / `ExportLayoutJson(root, path)`: `type`, `name`, absolute `x/y/width/height`, effective `visible`, `text` for labels/buttons, recursive `children`. Diagnostics/tooling only — scenes stay XML. |
+| Named states + animated transitions between them | `GLLayoutState` snapshots (location/size/rotation/scale/modulate/visibility/enabled) with `BlendedTo` interpolation; per-control named store via `DefineLayoutState`/`ApplyLayoutState`/`BlendLayoutState`, timed `TransitionToLayoutState(name, seconds, GLEasing)` driven by `UpdateLayoutStates(dt)` (root containers also tick in `Draw`). Discrete flags switch at the midpoint. |
+| Variable references (values driven by other variables/formulas) | `SetVariableReference("Width", () => other.Width * 0.5)` for `X/Y/Width/Height` (unit-aware), `Rotation`, `RotationDegrees`, `ScaleX/ScaleY`, `Alpha`; evaluated on `UpdateLayoutStates`, in root `Draw`, and at the start of `PerformLayout`. |
+| Components with defaults, inheritance ("is-a"), instances | `GLScene.RegisterComponent(name, factory, defaults)` and `RegisterComponentVariant(name, baseName, defaults)`: defaults merge base-first through normal property parsing, then XML instance attributes win. `GLScene.InstantiateComponent(name, renderer)` for code. |
 
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 368 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 399 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -429,7 +432,9 @@ converted modal family (`GLDialog` Yes/No
 result flow, `GLInputDialog` one-field form + cancel, `GLTextViewPanel` log
 binding, `GLFileDialog` browser/name-field nodes) constructed headlessly.
 Gum-style units (code + XML), suspend/resume layout queueing, whole-pixel
-snapping, and the layout JSON exporter are covered too.
+snapping, the layout JSON exporter, named layout states with eased
+transitions, variable references, and component defaults/variants are
+covered too.
 Full `OpenBve` and `RouteViewer` Debug builds pass against the new
 core. Live proof: hidden `--glui-render-test` mode in the OpenBVE host
 (`GLRenderSelfTest`) renders this tree on the real shared renderer, reads the
