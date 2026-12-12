@@ -255,8 +255,7 @@ namespace LibRender2.Primitives
                 public override void Draw()
                 {
                         if (!IsVisible) return;
-                        // Layout is deterministic and idempotent: run it each frame so input and draw agree
-                        PerformLayout();
+                        // Sorting happens in base.Draw, gated on IsLayoutDirty/newly bound children (ancestor sorts already recursed this frame); the background below uses this box's own rect.
                         if (DrawBackground)
                         {
                                 Color128 bg = KeyboardFocused ? FocusColor : (CurrentlySelected ? HoverColor : BackgroundColor);

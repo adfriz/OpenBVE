@@ -79,7 +79,7 @@ namespace LibRender2.Primitives
 				selectedTab = value;
 				tabButtons[selectedTab].Selected = true;
 				EnsureTabVisible(selectedTab);
-				TabChanged?.Invoke(this, selectedTab);
+				MarkLayoutDirty(); TabChanged?.Invoke(this, selectedTab);
 			}
 		}
 
@@ -123,7 +123,7 @@ namespace LibRender2.Primitives
 				strip.Children.Add(tab);
 			}
 			strip.Children.Add(nextButton);
-			firstVisibleTab = 0;
+			firstVisibleTab = 0; MarkLayoutDirty();
 			selectedTab = -1;
 			if (tabButtons.Length > 0)
 			{

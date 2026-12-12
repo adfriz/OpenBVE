@@ -101,7 +101,7 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			PerformLayout();
+			// Sorting happens in base.Draw (gated on IsLayoutDirty/newly bound children); the background uses this panel's own rect.
 			background.DrawBackground();
 			base.Draw();
 		}

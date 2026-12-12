@@ -108,20 +108,23 @@ namespace LibRender2.Primitives
                 }
 
                 /// <summary>Assigns Parent (and syncs anchor offsets) for children added via the raw Children list, recursing into child containers. Sorts call this first so LocalLocation assignments resolve against the right parent.</summary>
-                protected void BindChildren()
+                protected bool BindChildren()
                 {
+                        bool boundAny = false;
                         for (int i = 0; i < Children.Count; i++)
                         {
                                 GLControl child = Children[i];
                                 if (child == null) continue;
                                 if (!ReferenceEquals(child.Parent, this))
                                 {
+                                        boundAny = true;
                                         child.Parent = this;
                                         child.SyncOffsetsFromParent();
                                 }
                                 GLContainer childContainer = child as GLContainer;
-                                if (childContainer != null) childContainer.BindChildren();
+                                if (childContainer != null && childContainer.BindChildren()) boundAny = true;
                         }
+                        return boundAny;
                 }
 
                 /// <summary>Finds a named child, optionally searching the whole subtree.</summary>
@@ -246,8 +249,9 @@ namespace LibRender2.Primitives
                 public override void Draw()
                 {
                         if (!IsVisible) return;
-                        BindChildren();
-                        PerformLayout();
+                        // Sort only when dirty or children were just bound: ancestor sorts already recursed into this subtree this frame, and re-sorting at every Draw level multiplied frame cost by tree depth (visible as lag on mouse-move/resize frames).
+                        bool boundAny = BindChildren();
+                        if (boundAny || IsLayoutDirty) PerformLayout();
                         for (int i = 0; i < Children.Count; i++)
                         {
                                 if (!Children[i].IsVisible) continue;

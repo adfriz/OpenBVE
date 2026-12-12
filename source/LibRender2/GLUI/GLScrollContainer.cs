@@ -20,7 +20,7 @@ namespace LibRender2.Primitives
                 public double ScrollOffset
                 {
                         get => scroll.Offset;
-                        set { scroll.Offset = value; scroll.Clamp(); }
+                        set { scroll.Offset = value; scroll.Clamp(); MarkLayoutDirty(); }
                 }
                 /// <summary>The maximum valid scroll offset</summary>
                 public double MaxScroll
@@ -80,16 +80,23 @@ namespace LibRender2.Primitives
                         ClipChildren = true;
                 }
 
-                /// <summary>Viewport minimum size (Godot ScrollContainer): the widest child's width, but not the content height. The container is sized by its parent and scrolls when the content is taller than the viewport; reporting the full content height as the minimum made anchored parents clamp the viewport to the content height, leaving nothing to scroll (MaxScroll always 0, no scrollbar at small window sizes). Parents wanting natural height set CustomMinimumSize explicitly.</summary>
+                /// <summary>Viewport minimum size (Godot ScrollContainer): never the content size on either axis. The container is sized by its parent and scrolls when the content exceeds the viewport; reporting content size made anchored parents clamp the viewport to the previous content size — on height that left MaxScroll at 0 (no scrollbar at small windows), on width it pushed the scrollbar off-window after maximize/restore. Stretching containers report padding + scrollbar width; non-stretching ones keep the widest child's width. Parents wanting natural size set CustomMinimumSize explicitly.</summary>
                 public override Vector2 GetMinimumSize()
                 {
                         double width = Padding * 2.0;
-                        for (int i = 0; i < Children.Count; i++)
+                        if (StretchChildren)
                         {
-                                GLControl child = Children[i];
-                                if (child == null || !child.IsVisible) continue;
-                                Vector2 min = child.GetEffectiveMinimumSize();
-                                if (min.X + Padding * 2.0 > width) width = min.X + Padding * 2.0;
+                                width += ScrollbarWidth;
+                        }
+                        else
+                        {
+                                for (int i = 0; i < Children.Count; i++)
+                                {
+                                        GLControl child = Children[i];
+                                        if (child == null || !child.IsVisible) continue;
+                                        Vector2 min = child.GetEffectiveMinimumSize();
+                                        if (min.X + Padding * 2.0 > width) width = min.X + Padding * 2.0;
+                                }
                         }
                         return new Vector2((float)width, (float)(Padding * 2.0));
                 }
@@ -126,8 +133,11 @@ namespace LibRender2.Primitives
                                 child.PerformLayout();
                         }
                         ContentHeight = y > 0 ? y - Spacing : 0.0;
+                        double offsetBeforeClamp = scroll.Offset;
                         MaxScroll = System.Math.Max(0.0, ContentHeight - ViewportHeight);
                         ClampScroll();
+                        // Stay dirty if clamping moved the offset after child rects were baked with the old offset, so Draw re-sorts once more this frame; otherwise clear (Draw gates its sort on IsLayoutDirty).
+                        if (scroll.Offset == offsetBeforeClamp) ClearLayoutDirty();
 
 					// A child only needs to intersect the viewport. Tall children such as expanded
 					// sections are clipped by Draw() below instead of vanishing as soon as one edge
@@ -146,7 +156,7 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			PerformLayout();
+			if (IsLayoutDirty) PerformLayout();
 			bool wasScissored = GL.IsEnabled(EnableCap.ScissorTest);
 			int[] previous = new int[4];
 			if (wasScissored) GL.GetInteger(GetPName.ScissorBox, previous);
