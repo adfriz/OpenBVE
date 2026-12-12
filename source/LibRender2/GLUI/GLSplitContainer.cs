@@ -1,4 +1,5 @@
 using System;
+using OpenBveApi.Colors;
 using OpenBveApi.Math;
 using OpenTK.Input;
 
@@ -29,6 +30,7 @@ namespace LibRender2.Primitives
 		public double SplitPosition = 0.5;
 
 		private bool dragging;
+		private bool pointerOnDivider;
 
 		public override bool IsPointerCaptured => dragging;
 
@@ -73,7 +75,12 @@ namespace LibRender2.Primitives
 
 		private float DividerExtent => Orientation == GLSplitOrientation.Vertical ? (float)Size.X : (float)Size.Y;
 
-		private float DividerOffset => (float)(DividerExtent * SplitPosition);
+		// Clamped first-pane extent from the last layout. The divider bar and hit zone must use
+		// this, not the raw fraction: when a pane is clamped to its minimum, fraction*extent
+		// would float the bar inside the neighbouring pane, away from the real edge.
+		private double clampedFirstExtent;
+
+		private float DividerOffset => (float)clampedFirstExtent;
 
 		private bool IsOnDivider(int x, int y)
 		{
@@ -104,6 +111,7 @@ namespace LibRender2.Primitives
 			double minSecond = Orientation == GLSplitOrientation.Vertical ? PaneBoundMinimum(Panel2).X : PaneBoundMinimum(Panel2).Y;
 			double maxFirst = extent - DividerThickness - minSecond;
 			if (maxFirst >= minFirst) first = OpenTK.MathHelper.Clamp(first, minFirst, maxFirst);
+			clampedFirstExtent = first;
 			double second = System.Math.Max(0.0, extent - first - DividerThickness);
 			// Local-space assignment (parent-relative migration).
 			if (Orientation == GLSplitOrientation.Vertical)
@@ -131,15 +139,29 @@ namespace LibRender2.Primitives
 			// SplitPosition changes via drag/keyboard call PerformLayout() themselves.
 			if (IsLayoutDirty) PerformLayout();
 			base.Draw();
+			// Affordance: the bar thickens and turns accent on hover/drag, with grip dots in the
+			// middle, so the divider reads as draggable at a glance (not just on hover-cursor).
+			bool hot = dragging || pointerOnDivider;
+			float thick = hot ? DividerThickness + 4f : DividerThickness;
+			Color128 barColor = hot ? GLTheme.Accent : GLTheme.ControlBorder;
+			Color128 gripColor = hot ? Color128.White : GLTheme.Icon;
 			if (Orientation == GLSplitOrientation.Vertical)
 			{
-				Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X + DividerOffset - DividerThickness / 2f, GlobalLocation.Y),
-					new Vector2(DividerThickness, (float)Size.Y), GLTheme.ControlBorder);
+				float cx = (float)GlobalLocation.X + DividerOffset;
+				Renderer.Rectangle.Draw(null, new Vector2(cx - thick / 2f, GlobalLocation.Y),
+					new Vector2(thick, (float)Size.Y), barColor);
+				float cy = (float)(GlobalLocation.Y + Size.Y * 0.5);
+				for (int i = -1; i <= 1; i++)
+					Renderer.Rectangle.Draw(null, new Vector2(cx - 2f, cy + i * 14f - 2f), new Vector2(4f, 4f), gripColor);
 			}
 			else
 			{
-				Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, GlobalLocation.Y + DividerOffset - DividerThickness / 2f),
-					new Vector2((float)Size.X, DividerThickness), GLTheme.ControlBorder);
+				float cy = (float)GlobalLocation.Y + DividerOffset;
+				Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, cy - thick / 2f),
+					new Vector2((float)Size.X, thick), barColor);
+				float cx = (float)(GlobalLocation.X + Size.X * 0.5);
+				for (int i = -1; i <= 1; i++)
+					Renderer.Rectangle.Draw(null, new Vector2(cx + i * 14f - 2f, cy - 2f), new Vector2(4f, 4f), gripColor);
 			}
 			DrawFocusRing();
 		}
@@ -168,10 +190,28 @@ namespace LibRender2.Primitives
 		public override void MouseMove(int x, int y)
 		{
 			// Resize cursor over the divider (and while dragging it), like GLWindow's edge cursors.
+			// Nested splits: an inner split must not reset the cursor to Default when an ancestor
+			// split is hovered/dragging (routing reaches inner splits after outer ones).
+			pointerOnDivider = IsOnDivider(x, y);
+			bool onDivider = dragging || pointerOnDivider;
+			GLSplitOrientation cursorOrientation = Orientation;
+			if (!onDivider)
+			{
+				for (GLControl ancestor = Parent; ancestor != null; ancestor = ancestor.Parent)
+				{
+					GLSplitContainer ancestorSplit = ancestor as GLSplitContainer;
+					if (ancestorSplit != null && (ancestorSplit.dragging || ancestorSplit.IsOnDivider(x, y)))
+					{
+						onDivider = true;
+						cursorOrientation = ancestorSplit.Orientation;
+						break;
+					}
+				}
+			}
 			try
 			{
-				Renderer.SetCursor(dragging || IsOnDivider(x, y)
-					? Orientation == GLSplitOrientation.Vertical ? AvailableCursors.GetResizeCursor() : AvailableCursors.GetVerticalResizeCursor()
+				Renderer.SetCursor(onDivider
+					? cursorOrientation == GLSplitOrientation.Vertical ? AvailableCursors.GetResizeCursor() : AvailableCursors.GetVerticalResizeCursor()
 					: OpenTK.MouseCursor.Default);
 			}
 			catch
