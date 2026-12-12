@@ -33,6 +33,8 @@ namespace LibRender2.Primitives
 		private readonly GLPanel previewViewport;
 		private readonly GLVBoxContainer propertiesList;
 		private int insertCounter;
+		private Vector2 fitViewportSize;
+		private bool fitViewportApplied;
 
 		private string filePath;
 		private long lastWriteTicks;
@@ -55,6 +57,9 @@ namespace LibRender2.Primitives
 
 		/// <summary>The node currently selected in the tree inspector, or null.</summary>
 		public GLControl SelectedNode { get; private set; }
+
+		/// <summary>Whether canvas drags/resizes snap to the 10px grid (Gum-style snap-to-grid; canvas grid lines are every 20px).</summary>
+		public bool SnapToGrid = true;
 
 		public GLSceneEditorPanel(BaseRenderer renderer) : base(renderer)
 		{
@@ -105,9 +110,13 @@ namespace LibRender2.Primitives
 			leftColumn.AddChild(treePanel);
 
 			previewScroll = new GLScrollContainer(renderer);
+			previewScroll.Padding = 24f; // reserved top/left ruler bands (Gum-tool style)
 			previewScroll.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
 			previewScroll.SizeFlagsVertical = GLSizeFlags.ExpandFill;
-			previewViewport = new GLPanel(renderer);
+			previewViewport = new CanvasViewport(renderer);
+			previewViewport.CornerRadius = 4f;
+			previewViewport.BorderThickness = 1.5f;
+			previewViewport.SetThemeBackground(CanvasColor);
 			previewScroll.AddChild(previewViewport);
 			var previewPanel = SectionPanel(renderer, "Canvas", previewScroll);
 			previewPanel.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
@@ -127,7 +136,10 @@ namespace LibRender2.Primitives
 		/// <summary>Wraps a region in a titled panel so editor areas (shelf, tree, canvas, properties) are visually separated.</summary>
 		private static GLPanelContainer SectionPanel(BaseRenderer renderer, string title, GLControl content)
 		{
-			var panel = new GLPanelContainer(renderer) { Padding = 6f };
+			// Launcher-card treatment: card background, visible border, rounded corners and a soft
+			// shadow so the pane separates from the window panel behind it (border defaults to 0 = invisible).
+			var panel = new GLPanelContainer(renderer) { Padding = 8f, CornerRadius = 8f, BorderThickness = 1.5f, DropShadow = true };
+			panel.SetPanelThemeBackground(() => GLTheme.CardBackground);
 			var column = new GLVBoxContainer(renderer) { Spacing = 4f };
 			// Same section-header treatment as the launcher's grouped sections.
 			var header = new GLSectionHeader(renderer, title);
@@ -208,6 +220,74 @@ namespace LibRender2.Primitives
 			PollHotReload();
 			base.Draw();
 			DrawSelectionOutline();
+			DrawRulers();
+		}
+
+		/// <summary>After the normal layout, keeps the canvas surface sized to the visible scroll area.</summary>
+		public override void PerformLayout()
+		{
+			base.PerformLayout();
+			FitPreviewViewport();
+		}
+
+		/// <summary>
+		/// Sizes the preview: the scene root keeps its own size (XML size / minimum, with a usable
+		/// floor so fill layouts preview properly) on a canvas surface that fills the visible
+		/// scroll area when the root is smaller, so the canvas grid stays visible around it.
+		/// </summary>
+		private void FitPreviewViewport()
+		{
+			if (previewRoot == null || previewViewport == null || IsLayoutSuspended) return;
+			Vector2 min = previewRoot.GetCombinedMinimumSize();
+			var rootSize = new Vector2(Math.Max(Math.Max(previewRoot.Size.X, min.X), 560.0), Math.Max(Math.Max(previewRoot.Size.Y, min.Y), 360.0));
+			Vector2 size = rootSize;
+			if (previewScroll != null)
+			{
+				// Visible canvas area (inside the ruler-band padding and scrollbar). The scroll
+				// container re-sizes the viewport child to its inner width each layout, so the
+				// desired size must be compared against the cache below, not the live rect:
+				// assigning every layout re-dirtied the whole tree and fought the scroll sort.
+				double availW = previewScroll.Size.X - previewScroll.Padding * 2.0 - previewScroll.ScrollbarWidth;
+				double availH = previewScroll.Size.Y - previewScroll.Padding * 2.0;
+				if (availW > 0) size.X = Math.Max(size.X, availW);
+				if (availH > 0) size.Y = Math.Max(size.Y, availH);
+			}
+			if (fitViewportApplied && size == fitViewportSize && previewRoot.Size == rootSize) return;
+			previewRoot.Size = rootSize;
+			previewViewport.Size = size;
+			previewViewport.CustomMinimumSize = size;
+			fitViewportSize = size;
+			fitViewportApplied = true;
+		}
+
+		/// <summary>Canvas surface colour derived from the panel background: darker on light themes, lighter on dark themes.</summary>
+		private static Color128 CanvasColor()
+		{
+			Color128 panel = GLTheme.PanelBackground;
+			float luminance = 0.299f * panel.R + 0.587f * panel.G + 0.114f * panel.B;
+			float factor = luminance > 0.5f ? 0.80f : 2.6f;
+			return new Color128(Math.Min(1f, panel.R * factor), Math.Min(1f, panel.G * factor), Math.Min(1f, panel.B * factor), panel.A);
+		}
+
+		/// <summary>The editor canvas surface: panel background plus a subtle measurement grid behind the preview root.</summary>
+		private sealed class CanvasViewport : GLPanel
+		{
+			internal CanvasViewport(BaseRenderer renderer) : base(renderer)
+			{
+			}
+
+			public override void DrawBackground()
+			{
+				base.DrawBackground();
+				if (Renderer == null || Renderer.Rectangle == null) return;
+				Vector2 origin = GlobalLocation;
+				Color128 minor = GLTheme.WithAlpha(GLTheme.Text, 0.07f);
+				Color128 major = GLTheme.WithAlpha(GLTheme.Text, 0.15f);
+				for (int step = 1; step * 20f < Size.X - 1f; step++)
+					Renderer.Rectangle.Draw(null, new Vector2(origin.X + step * 20f, origin.Y + 1f), new Vector2(1f, Size.Y - 2f), step % 5 == 0 ? major : minor);
+				for (int step = 1; step * 20f < Size.Y - 1f; step++)
+					Renderer.Rectangle.Draw(null, new Vector2(origin.X + 1f, origin.Y + step * 20f), new Vector2(Size.X - 2f, 1f), step % 5 == 0 ? major : minor);
+			}
 		}
 
 		// --- Component shelf ---
@@ -310,9 +390,25 @@ namespace LibRender2.Primitives
 		private Vector2 dragStartPoint;
 		private Vector2 dragStartLocation;
 		private bool draggingPreviewNode;
+		private GLControl resizingNode;
+		private int resizeHandle;
+		private Vector2 resizeStartPoint;
+		private Vector2 resizeStartLocation;
+		private Vector2 resizeStartSize;
 
 		public override void MouseDown(int x, int y)
 		{
+			// Gum-style resize handles on the current selection win over click-select/drag-move.
+			int handle;
+			if (TryHitResizeHandle(x, y, out handle))
+			{
+				resizingNode = SelectedNode;
+				resizeHandle = handle;
+				resizeStartPoint = new Vector2(x, y);
+				resizeStartLocation = resizingNode.Location;
+				resizeStartSize = resizingNode.Size;
+				return;
+			}
 			GLControl hit;
 			if (TryHitPreview(x, y, out hit))
 			{
@@ -331,11 +427,33 @@ namespace LibRender2.Primitives
 
 		public override void MouseMove(int x, int y)
 		{
+			if (resizingNode != null)
+			{
+				float dx = x - (float)resizeStartPoint.X;
+				float dy = y - (float)resizeStartPoint.Y;
+				Vector2 loc = resizeStartLocation;
+				Vector2 size = resizeStartSize;
+				if ((resizeHandle & 4) != 0) size.X = resizeStartSize.X + dx;
+				if ((resizeHandle & 1) != 0) { loc.X = resizeStartLocation.X + dx; size.X = resizeStartSize.X - dx; }
+				if ((resizeHandle & 8) != 0) size.Y = resizeStartSize.Y + dy;
+				if ((resizeHandle & 2) != 0) { loc.Y = resizeStartLocation.Y + dy; size.Y = resizeStartSize.Y - dy; }
+				size = new Vector2(Math.Max(8.0, size.X), Math.Max(8.0, size.Y));
+				if (SnapToGrid)
+				{
+					loc = new Vector2(SnapValue(loc.X), SnapValue(loc.Y));
+					size = new Vector2(Math.Max(8.0, SnapValue(size.X)), Math.Max(8.0, SnapValue(size.Y)));
+				}
+				resizingNode.Location = loc;
+				resizingNode.Size = size;
+				return;
+			}
 			if (draggingPreviewNode && dragNode != null)
 			{
-				dragNode.Location = new Vector2(
+				Vector2 loc = new Vector2(
 					dragStartLocation.X + (x - dragStartPoint.X),
 					dragStartLocation.Y + (y - dragStartPoint.Y));
+				if (SnapToGrid) loc = new Vector2(SnapValue(loc.X), SnapValue(loc.Y));
+				dragNode.Location = loc;
 				return;
 			}
 			base.MouseMove(x, y);
@@ -343,6 +461,11 @@ namespace LibRender2.Primitives
 
 		public override void MouseUp(int x, int y)
 		{
+			if (resizingNode != null)
+			{
+				resizingNode = null;
+				return;
+			}
 			if (draggingPreviewNode)
 			{
 				draggingPreviewNode = false;
@@ -390,7 +513,10 @@ namespace LibRender2.Primitives
 
 		private void DrawSelectionOutline()
 		{
-			if (SelectedNode == null || previewRoot == null || Renderer == null || Renderer.Rectangle == null) return;
+			if (previewRoot == null || Renderer == null || Renderer.Rectangle == null) return;
+			// Gum-style dotted canvas boundary around the scene root, always visible.
+			DrawDottedRect(previewRoot.GetGlobalRect(), GLTheme.WithAlpha(GLTheme.DimmedText, 0.85f));
+			if (SelectedNode == null) return;
 			GLRect rect = SelectedNode.GetGlobalRect();
 			Vector2 origin = previewScroll.GlobalLocation;
 			if (rect.Position.X + rect.Size.X < origin.X || rect.Position.X > origin.X + previewScroll.Size.X
@@ -401,6 +527,111 @@ namespace LibRender2.Primitives
 			Renderer.Rectangle.Draw(null, new Vector2(rect.Position.X, rect.Position.Y + rect.Size.Y - t), new Vector2(rect.Size.X, t), color);
 			Renderer.Rectangle.Draw(null, rect.Position, new Vector2(t, rect.Size.Y), color);
 			Renderer.Rectangle.Draw(null, new Vector2(rect.Position.X + rect.Size.X - t, rect.Position.Y), new Vector2(t, rect.Size.Y), color);
+			// Resize handles (Gum-style) for freely-positioned nodes.
+			if (CanDragOnCanvas(SelectedNode))
+			{
+				foreach (Vector2 center in GetHandleCenters(rect))
+				{
+					Renderer.Rectangle.Draw(null, new Vector2(center.X - 4f, center.Y - 4f), new Vector2(8f, 8f), Color128.White);
+					Renderer.Rectangle.Draw(null, new Vector2(center.X - 3f, center.Y - 3f), new Vector2(6f, 6f), color);
+				}
+			}
+		}
+
+		// Handle flags: 1=West, 2=North, 4=East, 8=South. Centers in NW,N,NE,E,SE,S,SW,W order.
+		private static readonly int[] HandleFlags = { 3, 2, 6, 4, 12, 8, 9, 1 };
+
+		private static Vector2[] GetHandleCenters(GLRect rect)
+		{
+			float x = (float)rect.Position.X, y = (float)rect.Position.Y;
+			float w = (float)rect.Size.X, h = (float)rect.Size.Y;
+			return new[]
+			{
+				new Vector2(x, y), new Vector2(x + w / 2f, y), new Vector2(x + w, y),
+				new Vector2(x + w, y + h / 2f), new Vector2(x + w, y + h), new Vector2(x + w / 2f, y + h),
+				new Vector2(x, y + h), new Vector2(x, y + h / 2f)
+			};
+		}
+
+		private bool TryHitResizeHandle(int x, int y, out int handle)
+		{
+			handle = 0;
+			if (SelectedNode == null || !CanDragOnCanvas(SelectedNode)) return false;
+			Vector2[] centers = GetHandleCenters(SelectedNode.GetGlobalRect());
+			for (int i = 0; i < centers.Length; i++)
+			{
+				if (Math.Abs(x - centers[i].X) <= 6f && Math.Abs(y - centers[i].Y) <= 6f)
+				{
+					handle = HandleFlags[i];
+					return true;
+				}
+			}
+			return false;
+		}
+
+		private static double SnapValue(double value) => Math.Round(value / 10.0) * 10.0;
+
+		private void DrawDottedRect(GLRect rect, Color128 color)
+		{
+			const float dash = 6f, gap = 5f, t = 1.5f;
+			float x0 = (float)rect.Position.X, y0 = (float)rect.Position.Y;
+			float x1 = x0 + (float)rect.Size.X, y1 = y0 + (float)rect.Size.Y;
+			for (float x = x0; x < x1; x += dash + gap)
+			{
+				float len = Math.Min(dash, x1 - x);
+				Renderer.Rectangle.Draw(null, new Vector2(x, y0), new Vector2(len, t), color);
+				Renderer.Rectangle.Draw(null, new Vector2(x, y1 - t), new Vector2(len, t), color);
+			}
+			for (float y = y0; y < y1; y += dash + gap)
+			{
+				float len = Math.Min(dash, y1 - y);
+				Renderer.Rectangle.Draw(null, new Vector2(x0, y), new Vector2(t, len), color);
+				Renderer.Rectangle.Draw(null, new Vector2(x1 - t, y), new Vector2(t, len), color);
+			}
+		}
+
+		/// <summary>Gum-style fixed rulers in the scroll padding bands (top/left), measuring canvas coordinates.</summary>
+		private void DrawRulers()
+		{
+			if (previewScroll == null || previewViewport == null || Renderer == null || Renderer.Rectangle == null) return;
+			float band = previewScroll.Padding;
+			if (band <= 0) return;
+			float tlx = (float)previewScroll.GlobalLocation.X, tly = (float)previewScroll.GlobalLocation.Y;
+			float w = (float)previewScroll.Size.X, h = (float)previewScroll.Size.Y;
+			if (w <= 0 || h <= 0) return;
+			Color128 bandBg = GLTheme.PanelBackground;
+			Renderer.Rectangle.Draw(null, new Vector2(tlx, tly), new Vector2(w, band), bandBg);
+			Renderer.Rectangle.Draw(null, new Vector2(tlx, tly + band), new Vector2(band, h - band), bandBg);
+			Color128 tickColor = GLTheme.WithAlpha(GLTheme.Text, 0.55f);
+			Color128 sepColor = GLTheme.WithAlpha(GLTheme.Icon, 0.35f);
+			Renderer.Rectangle.Draw(null, new Vector2(tlx, tly + band - 1f), new Vector2(w, 1f), sepColor);
+			Renderer.Rectangle.Draw(null, new Vector2(tlx + band - 1f, tly + band), new Vector2(1f, h - band), sepColor);
+			float originX = (float)previewViewport.GlobalLocation.X, originY = (float)previewViewport.GlobalLocation.Y;
+			bool hasFont = Renderer.Fonts != null && Renderer.Fonts.NormalFont != null;
+			// Horizontal ruler: ticks every 20px of canvas, labels every 100px.
+			int firstStepX = Math.Max(0, (int)Math.Floor((tlx + band - originX) / 20.0));
+			for (int step = firstStepX; ; step++)
+			{
+				float sx = originX + step * 20f;
+				if (sx > tlx + w - 1f) break;
+				bool major = step % 5 == 0;
+				float tickH = major ? 9f : 5f;
+				Renderer.Rectangle.Draw(null, new Vector2(sx, tly + band - tickH), new Vector2(1f, tickH), tickColor);
+				if (major && hasFont)
+					Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, (step * 20).ToString(), new Vector2(sx + 2f, tly + 3f), OpenBveApi.Graphics.TextAlignment.TopLeft, tickColor);
+			}
+			// Vertical ruler.
+			int firstStepY = Math.Max(0, (int)Math.Floor((tly + band - originY) / 20.0));
+			for (int step = firstStepY; ; step++)
+			{
+				float sy = originY + step * 20f;
+				if (sy > tly + h - 1f) break;
+				bool major = step % 5 == 0;
+				float tickW = major ? 9f : 5f;
+				Renderer.Rectangle.Draw(null, new Vector2(tlx + band - tickW, sy), new Vector2(tickW, 1f), tickColor);
+				if (major && hasFont)
+					Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, (step * 20).ToString(), new Vector2(tlx + 3f, sy + 2f), OpenBveApi.Graphics.TextAlignment.TopLeft, tickColor);
+			}
 		}
 
 		private void SetPreviewRoot(GLControl loaded)
@@ -410,13 +641,10 @@ namespace LibRender2.Primitives
 			if (previewRoot != null)
 			{
 				previewViewport.AddChild(previewRoot);
-				Vector2 size = previewRoot.Size;
-				Vector2 min = previewRoot.GetCombinedMinimumSize();
-				size = new Vector2(Math.Max(Math.Max(size.X, min.X), 560.0), Math.Max(Math.Max(size.Y, min.Y), 360.0));
-				previewViewport.Size = size;
-				previewViewport.CustomMinimumSize = size;
-				// Stretch the preview root to the viewport so fill/expand layouts preview at a usable width.
-				previewRoot.Size = size;
+				// Canvas sizing lives in FitPreviewViewport (also run from PerformLayout): the root
+				// keeps its own size on a canvas surface filling the visible scroll area.
+				fitViewportApplied = false;
+				FitPreviewViewport();
 			}
 			RefreshComponentShelf();
 			RebuildNodeTree();
@@ -528,8 +756,18 @@ namespace LibRender2.Primitives
 				return;
 			}
 			propertiesList.AddChild(GLUI.Label(Renderer, node.GetType().Name + (string.IsNullOrEmpty(node.Name) ? string.Empty : " \"" + node.Name + "\"")));
+			string currentCategory = null;
 			foreach (EditableProperty property in GetEditableProperties(node.GetType()))
 			{
+				// Gum Variables-tab-style category groups with section headers.
+				string category = PropertyCategory(property.Name);
+				if (category != currentCategory)
+				{
+					currentCategory = category;
+					var header = new GLSectionHeader(Renderer, category);
+					header.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
+					propertiesList.AddChild(header);
+				}
 				propertiesList.AddChild(CreatePropertyRow(node, property));
 			}
 		}
@@ -696,6 +934,38 @@ namespace LibRender2.Primitives
 			"Increment", "IntegerOnly", "ShowValue", "ShowSlider", "ValueFormat"
 		};
 
+		// --- Gum Variables-tab-style property categories ---
+
+		private static readonly HashSet<string> TransformPropertyNames = new HashSet<string> { "Rotation", "Scale" };
+		private static readonly HashSet<string> AppearancePropertyNames = new HashSet<string> { "BackgroundColor", "BorderColor", "BorderThickness", "CornerRadius", "Modulate", "TextColor", "Opacity" };
+		private static readonly HashSet<string> ContentPropertyNames = new HashSet<string> { "Text", "Source", "Texture", "Icon" };
+
+		private static string PropertyCategory(string name)
+		{
+			if (TransformPropertyNames.Contains(name)) return "Transform";
+			if (AppearancePropertyNames.Contains(name)) return "Appearance";
+			if (ContentPropertyNames.Contains(name)) return "Content";
+			if (name.StartsWith("Anchor") || name.StartsWith("Offset") || name.StartsWith("Grow") || name.Contains("Units")
+				|| name == "Location" || name == "Size" || name == "Width" || name == "Height" || name == "X" || name == "Y"
+				|| name == "CustomMinimumSize" || name == "CustomMaximumSize" || name == "LayoutDirection"
+				|| name == "StretchRatio" || name == "PivotOffset" || name == "SnapLayoutToPixels" || name == "Padding"
+				|| name == "ClipChildren" || name == "ClipToParent")
+				return "Layout";
+			return "Behavior";
+		}
+
+		private static int PropertyCategoryRank(string category)
+		{
+			switch (category)
+			{
+				case "Layout": return 0;
+				case "Transform": return 1;
+				case "Appearance": return 2;
+				case "Content": return 3;
+				default: return 4;
+			}
+		}
+
 		private static List<EditableProperty> GetEditableProperties(Type type)
 		{
 			var result = new List<EditableProperty>();
@@ -718,7 +988,11 @@ namespace LibRender2.Primitives
 				FieldInfo captured = field;
 				result.Add(new EditableProperty { Name = captured.Name, Type = captured.FieldType, Getter = target => captured.GetValue(target) });
 			}
-			result.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.Ordinal));
+			result.Sort((a, b) =>
+			{
+				int byCategory = PropertyCategoryRank(PropertyCategory(a.Name)).CompareTo(PropertyCategoryRank(PropertyCategory(b.Name)));
+				return byCategory != 0 ? byCategory : string.Compare(a.Name, b.Name, StringComparison.Ordinal);
+			});
 			return result;
 		}
 

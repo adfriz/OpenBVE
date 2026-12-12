@@ -31,7 +31,7 @@ namespace LibRender2.Primitives
 		}
 
 		/// <summary>Draws only the panel background and border, without children.</summary>
-		public void DrawBackground()
+		public virtual void DrawBackground()
 		{
 			if (!IsVisible) return;
 			GLPanelPainter.Draw(Renderer, Texture, GlobalLocation, Size, BackgroundColor, BorderColor,

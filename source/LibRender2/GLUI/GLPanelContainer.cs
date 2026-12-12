@@ -1,3 +1,4 @@
+using System;
 using OpenBveApi.Math;
 using OpenBveApi.Colors;
 
@@ -29,6 +30,8 @@ namespace LibRender2.Primitives
 		public Color128 BorderColor { get => background.BorderColor; set => background.BorderColor = value; }
 		/// <summary>Background colour of the panel (StyleBox fill); follows the theme unless set explicitly.</summary>
 		public Color128 BackgroundColor { get => background.BackgroundColor; set => background.BackgroundColor = value; }
+		/// <summary>Makes the panel background follow a theme colour (resolved through the inner background panel, so palette switches apply immediately).</summary>
+		public void SetPanelThemeBackground(Func<Color128> selector) => background.SetThemeBackground(selector);
 		/// <summary>Whether the themed background draws a soft drop shadow.</summary>
 		public bool DropShadow { get => background.DropShadow; set => background.DropShadow = value; }
 		/// <summary>Inner margin (StyleBox content margin) around the child.</summary>
