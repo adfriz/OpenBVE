@@ -1141,8 +1141,8 @@ namespace LibRender2.Primitives
                         offsetsSynced = true;
                 }
 
-                /// <summary>Syncs anchor offsets from the current rect against the current parent (called by GLContainer when parenting a child whose rect was set beforehand).</summary>
-                internal void SyncOffsetsFromParent() => SyncOffsetsFromRect();
+                /// <summary>Called by GLContainer when parenting a child: explicitly anchored children keep their preset offsets and derive their rect from anchors + parent size (Godot add_child behaviour — presets made before parenting must survive); plain children sync offsets from their current rect so legacy manual rects stay authoritative on parent resizes.</summary>
+                internal void SyncOffsetsFromParent() { if (UseAnchors) RefreshRectFromAnchors(); else SyncOffsetsFromRect(); }
 
                 /// <summary>
                 /// Recomputes location and size from the given parent bounds. Explicitly anchored
