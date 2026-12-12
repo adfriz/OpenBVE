@@ -88,32 +88,55 @@ namespace LibRender2.Primitives
 
 			// Component shelf (Gum-style): registered components first, then common controls.
 			// Clicking an entry inserts an instance into the selected container (or the preview root).
+			// Each region sits in its own titled PanelContainer so the panes read as separate areas.
 			var shelfScroll = new GLScrollContainer(renderer);
-			shelfScroll.CustomMinimumSize = new Vector2(0f, 170f);
+			shelfScroll.CustomMinimumSize = new Vector2(0f, 150f);
 			shelfScroll.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
 			componentShelf = new GLVBoxContainer(renderer) { Spacing = 4f };
 			shelfScroll.AddChild(componentShelf);
-			leftColumn.AddChild(shelfScroll);
+			leftColumn.AddChild(SectionPanel(renderer, "Components", shelfScroll));
 			RefreshComponentShelf();
 
 			nodeTree = new GLTree(renderer);
 			nodeTree.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			nodeTree.ItemSelected += (s, e) => OnNodeSelected();
-			leftColumn.AddChild(nodeTree);
+			var treePanel = SectionPanel(renderer, "Scene tree", nodeTree);
+			treePanel.SizeFlagsVertical = GLSizeFlags.ExpandFill;
+			leftColumn.AddChild(treePanel);
 
 			previewScroll = new GLScrollContainer(renderer);
 			previewScroll.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
 			previewScroll.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			previewViewport = new GLPanel(renderer);
 			previewScroll.AddChild(previewViewport);
-			mainRow.AddChild(previewScroll);
+			var previewPanel = SectionPanel(renderer, "Canvas", previewScroll);
+			previewPanel.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
+			previewPanel.SizeFlagsVertical = GLSizeFlags.ExpandFill;
+			mainRow.AddChild(previewPanel);
 
 			var propertiesScroll = new GLScrollContainer(renderer);
 			propertiesScroll.CustomMinimumSize = new Vector2(290f, 0f);
 			propertiesScroll.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			propertiesList = new GLVBoxContainer(renderer) { Spacing = 4f };
 			propertiesScroll.AddChild(propertiesList);
-			mainRow.AddChild(propertiesScroll);
+			var propertiesPanel = SectionPanel(renderer, "Properties", propertiesScroll);
+			propertiesPanel.SizeFlagsVertical = GLSizeFlags.ExpandFill;
+			mainRow.AddChild(propertiesPanel);
+		}
+
+		/// <summary>Wraps a region in a titled panel so editor areas (shelf, tree, canvas, properties) are visually separated.</summary>
+		private static GLPanelContainer SectionPanel(BaseRenderer renderer, string title, GLControl content)
+		{
+			var panel = new GLPanelContainer(renderer) { Padding = 6f };
+			var column = new GLVBoxContainer(renderer) { Spacing = 4f };
+			// Same section-header treatment as the launcher's grouped sections.
+			var header = new GLSectionHeader(renderer, title);
+			header.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
+			column.AddChild(header);
+			content.SizeFlagsVertical = GLSizeFlags.ExpandFill;
+			column.AddChild(content);
+			panel.AddChild(column);
+			return panel;
 		}
 
 		/// <summary>Opens (and previews) a scene file. Returns false and reports the error when loading fails.</summary>
