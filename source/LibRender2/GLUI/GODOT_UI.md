@@ -315,7 +315,11 @@ Start from the tree shape — the tag is the control:
   ```
   For one-off wiring that needs captured locals, `%unique` lookup + `OnClick +=` in
   host code is equally fine. Rule: XML owns structure and signal connections; one small
-  owner/controller class per screen owns behaviour.
+  owner/controller class per screen owns behaviour. Runtime-editable example (OpenBVE
+  host): the in-game action panel (F9) reloads `glui-actions.xml` from the Settings
+  folder on every open and instantiates it with the host panel class as owner, so a
+  player can edit buttons/layout in a text editor and drive baked-in actions (e.g.
+  toggle doors) with no recompile; a malformed file logs the error and stays closed.
 - **Errors teach the fix:** unknown type/property/enum/element errors include the scene
   path (`/Root/Panel/OkButton`) and a closest-match suggestion; invalid XML reports the
   parser's line/position. Fix that one line and reload.

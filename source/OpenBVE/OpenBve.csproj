@@ -273,6 +273,7 @@
     <Compile Include="UserInterface\formMain.GLDialogs.cs">
       <DependentUpon>formMain.cs</DependentUpon>
     </Compile>
+    <Compile Include="UserInterface\GLInGamePanel.cs" />
     <Compile Include="UserInterface\GLPageHost.cs" />
     <Compile Include="UserInterface\GLRenderSelfTest.cs" />
     <Compile Include="UserInterface\formMain.GLSidebar.cs">

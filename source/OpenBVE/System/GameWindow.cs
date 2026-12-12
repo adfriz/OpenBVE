@@ -127,8 +127,11 @@ namespace OpenBve
 			if(Program.Renderer.CurrentInterface != InterfaceType.Normal)
 			{
 				MainLoop.UpdateControlRepeats(0.0);
-				MainLoop.ProcessKeyboard();
-				MainLoop.ProcessControls(0.0);
+				if (!GLInGamePanel.Instance.IsOpen)
+				{
+					MainLoop.ProcessKeyboard();
+					MainLoop.ProcessControls(0.0);
+				}
 				if (Program.Renderer.CurrentInterface == InterfaceType.Pause)
 				{
 					Thread.Sleep(10);
@@ -136,6 +139,7 @@ namespace OpenBve
 				Program.Renderer.BeginFrame();
 				// RenderScene presents the composed scene before drawing the HUD/menu.
 				Program.Renderer.RenderScene(TimeElapsed, RealTimeElapsed);
+				GLInGamePanel.Instance.Draw();
 				SwapBuffers();
 				if (MainLoop.Quit != QuitMode.ContinueGame)
 				{
@@ -275,15 +279,24 @@ namespace OpenBve
 			Program.Renderer.BeginFrame();
 			// RenderScene presents the composed scene before drawing the HUD/menu.
 			Program.Renderer.RenderScene(TimeElapsed, RealTimeElapsed);
+			GLInGamePanel.Instance.Draw();
 			Program.Sounds.Update(TimeElapsed);
 			Program.Renderer.GameWindow.SwapBuffers();
 			Game.UpdateBlackBox();
 			// pause/menu
-			
-			MainLoop.UpdateControlRepeats(RealTimeElapsed);
-			MainLoop.ProcessKeyboard();
-			MainLoop.UpdateMouse(RealTimeElapsed);
-			MainLoop.ProcessControls(TimeElapsed);
+
+			if (GLInGamePanel.Instance.IsOpen)
+			{
+				// The XML action panel owns input while open (simulation keeps running).
+				MainLoop.UpdateControlRepeats(0.0);
+			}
+			else
+			{
+				MainLoop.UpdateControlRepeats(RealTimeElapsed);
+				MainLoop.ProcessKeyboard();
+				MainLoop.UpdateMouse(RealTimeElapsed);
+				MainLoop.ProcessControls(TimeElapsed);
+			}
 			if (Program.Joysticks.AttachedJoysticks.TryGetTypedValue(AbstractRailDriver.Guid, out AbstractRailDriver railDriver))
 			{
 				if (Interface.CurrentOptions.RailDriverMPH)
@@ -597,9 +610,51 @@ namespace OpenBve
 			base.OnClosing(e);
 		}
 
+		protected override void OnKeyDown(KeyboardKeyEventArgs e)
+		{
+			// F9 toggles the editable XML action panel; while it is open it captures keyboard/mouse.
+			if (e.Key == Key.F9)
+			{
+				GLInGamePanel.Instance.Toggle(Program.Renderer);
+				return;
+			}
+			if (GLInGamePanel.Instance.IsOpen)
+			{
+				GLInGamePanel.Instance.KeyDown(e.Key);
+				return;
+			}
+			base.OnKeyDown(e);
+		}
+
+		protected override void OnMouseDown(MouseButtonEventArgs e)
+		{
+			if (GLInGamePanel.Instance.IsOpen)
+			{
+				GLInGamePanel.Instance.MouseDown(e.X, e.Y);
+				return;
+			}
+			base.OnMouseDown(e);
+		}
+
+		protected override void OnMouseUp(MouseButtonEventArgs e)
+		{
+			if (GLInGamePanel.Instance.IsOpen)
+			{
+				GLInGamePanel.Instance.MouseUp(e.X, e.Y);
+				return;
+			}
+			base.OnMouseUp(e);
+		}
+
 		protected override void OnMouseMove(MouseMoveEventArgs e)
 		{
 			base.OnMouseMove(e);
+
+			if (GLInGamePanel.Instance.IsOpen)
+			{
+				GLInGamePanel.Instance.MouseMove(e.X, e.Y);
+				return;
+			}
 
 			if (Program.Renderer.CurrentInterface == InterfaceType.Normal)
 			{
