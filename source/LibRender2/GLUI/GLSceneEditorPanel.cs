@@ -28,7 +28,11 @@ namespace LibRender2.Primitives
 		private readonly GLLabel fileLabel;
 		private readonly GLLabel statusLabel;
 		private readonly GLTree nodeTree;
-		private readonly GLVBoxContainer componentShelf;
+		private readonly GLTree shelfTree;
+		private readonly GLPanel shelfPreview;
+		private readonly GLButton shelfInsertButton;
+		private string shelfPendingType;
+		private bool shelfPendingIsComponent;
 		private readonly GLScrollContainer previewScroll;
 		private readonly GLPanel previewViewport;
 		private readonly GLVBoxContainer propertiesList;
@@ -91,15 +95,25 @@ namespace LibRender2.Primitives
 			leftColumn.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			mainRow.AddChild(leftColumn);
 
-			// Component shelf (Gum-style): registered components first, then common controls.
-			// Clicking an entry inserts an instance into the selected container (or the preview root).
-			// Each region sits in its own titled PanelContainer so the panes read as separate areas.
-			var shelfScroll = new GLScrollContainer(renderer);
-			shelfScroll.CustomMinimumSize = new Vector2(0f, 150f);
-			shelfScroll.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
-			componentShelf = new GLVBoxContainer(renderer) { Spacing = 4f };
-			shelfScroll.AddChild(componentShelf);
-			leftColumn.AddChild(SectionPanel(renderer, "Components", shelfScroll));
+			// Component library (Gum-style element tree): grouped Components/Controls tree with a live
+			// preview of the selected entry. Click selects + previews; double-click or Insert adds it
+			// to the selected container (or the preview root). Sits in its own titled panel.
+			var shelfColumn = new GLVBoxContainer(renderer) { Spacing = 4f };
+			shelfPreview = new GLPanel(renderer) { CustomMinimumSize = new Vector2(0f, 72f), CornerRadius = 4f, BorderThickness = 1f };
+			shelfPreview.ClipChildren = true;
+			shelfColumn.AddChild(shelfPreview);
+			shelfTree = new GLTree(renderer);
+			shelfTree.CustomMinimumSize = new Vector2(0f, 168f);
+			shelfTree.SizeFlagsVertical = GLSizeFlags.ExpandFill;
+			shelfTree.ItemSelected += (s, e) => OnShelfItemSelected();
+			shelfTree.ItemActivated += (s, e) => InsertShelfSelection();
+			shelfColumn.AddChild(shelfTree);
+			shelfInsertButton = new GLButton(renderer) { Text = "Insert" };
+			shelfInsertButton.OnClick += (s, e) => InsertShelfSelection();
+			shelfColumn.AddChild(shelfInsertButton);
+			var shelfPanel = SectionPanel(renderer, "Components", shelfColumn);
+			shelfPanel.CustomMinimumSize = new Vector2(0f, 150f);
+			leftColumn.AddChild(shelfPanel);
 			RefreshComponentShelf();
 
 			nodeTree = new GLTree(renderer);
@@ -299,26 +313,102 @@ namespace LibRender2.Primitives
 			"PanelContainer", "VBoxContainer", "HBoxContainer", "ScrollContainer", "TextureRect"
 		};
 
+		private sealed class ShelfEntry
+		{
+			public string TypeName;
+			public bool IsComponent;
+		}
+
 		private void RefreshComponentShelf()
 		{
-			while (componentShelf.GetChildren().Count > 0) componentShelf.RemoveChild(componentShelf.GetChildren()[0]);
-			componentShelf.AddChild(GLUI.Label(Renderer, "Components"));
-			foreach (string componentName in GLScene.ComponentNames)
+			shelfTree.Clear();
+			shelfPendingType = null;
+			UpdateShelfPreview();
+			var componentNames = GLScene.ComponentNames;
+			if (componentNames.Count > 0)
 			{
-				string captured = componentName;
-				var button = new GLButton(Renderer) { Text = captured };
-				button.OnClick += (s, e) => InsertControl(captured, true);
-				componentShelf.AddChild(button);
+				GLTreeItem componentsRoot = shelfTree.AddItem("Components");
+				foreach (string componentName in componentNames)
+				{
+					GLTreeItem item = shelfTree.AddItem(componentName, componentsRoot);
+					item.Tag = new ShelfEntry { TypeName = componentName, IsComponent = true };
+				}
 			}
-			componentShelf.AddChild(GLUI.Label(Renderer, "Controls"));
+			GLTreeItem controlsRoot = shelfTree.AddItem("Controls");
 			foreach (string typeName in CommonControlTypes)
 			{
-				string captured = typeName;
-				var button = new GLButton(Renderer) { Text = captured };
-				button.OnClick += (s, e) => InsertControl(captured, false);
-				componentShelf.AddChild(button);
+				GLTreeItem item = shelfTree.AddItem(typeName, controlsRoot);
+				item.Tag = new ShelfEntry { TypeName = typeName, IsComponent = false };
 			}
 		}
+
+		private void OnShelfItemSelected()
+		{
+			ShelfEntry entry = shelfTree.SelectedItem != null ? shelfTree.SelectedItem.Tag as ShelfEntry : null;
+			shelfPendingType = entry != null ? entry.TypeName : null;
+			shelfPendingIsComponent = entry != null && entry.IsComponent;
+			UpdateShelfPreview();
+		}
+
+		private void InsertShelfSelection()
+		{
+			if (string.IsNullOrEmpty(shelfPendingType))
+			{
+				SetStatus("Select a component or control first.", true);
+				return;
+			}
+			InsertControl(shelfPendingType, shelfPendingIsComponent);
+		}
+
+		/// <summary>Shows a live instance of the pending shelf entry in the preview strip (sample text filled in).</summary>
+		private void UpdateShelfPreview()
+		{
+			while (shelfPreview.GetChildren().Count > 0) shelfPreview.RemoveChild(shelfPreview.GetChildren()[0]);
+			if (string.IsNullOrEmpty(shelfPendingType)) return;
+			GLControl control;
+			try
+			{
+				control = shelfPendingIsComponent ? GLScene.InstantiateComponent(shelfPendingType, Renderer) : GLScene.CreateRegistered(shelfPendingType, Renderer);
+			}
+			catch
+			{
+				return;
+			}
+			if (control == null) return;
+			SetSampleText(control, shelfPendingType);
+			Vector2 min = control.GetCombinedMinimumSize();
+			bool isContainer = control is GLContainer;
+			double w = Math.Min(Math.Max(min.X, isContainer ? 120.0 : 150.0), 176.0);
+			double h = Math.Min(Math.Max(min.Y, isContainer ? 48.0 : 26.0), 56.0);
+			control.Size = new Vector2(w, h);
+			control.Location = new Vector2(8f, 8f);
+			shelfPreview.AddChild(control);
+		}
+
+		private static void SetSampleText(GLControl control, string text)
+		{
+			Type type = control.GetType();
+			PropertyInfo property = type.GetProperty("Text", BindingFlags.Public | BindingFlags.Instance);
+			if (property != null && property.CanWrite && property.PropertyType == typeof(string))
+			{
+				property.SetValue(control, text, null);
+				return;
+			}
+			FieldInfo field = type.GetField("Text", BindingFlags.Public | BindingFlags.Instance);
+			if (field != null && !field.IsInitOnly && field.FieldType == typeof(string)) field.SetValue(control, text);
+		}
+
+		private static string GetSampleText(GLControl node)
+		{
+			Type type = node.GetType();
+			PropertyInfo property = type.GetProperty("Text", BindingFlags.Public | BindingFlags.Instance);
+			if (property != null && property.CanRead && property.PropertyType == typeof(string)) return property.GetValue(node, null) as string;
+			FieldInfo field = type.GetField("Text", BindingFlags.Public | BindingFlags.Instance);
+			if (field != null && field.FieldType == typeof(string)) return field.GetValue(node) as string;
+			return null;
+		}
+
+		private static string TruncateText(string text, int max) => text.Length <= max ? text : text.Substring(0, max - 3) + "...";
 
 		private void InsertControl(string typeName, bool isComponent)
 		{
@@ -663,7 +753,18 @@ namespace LibRender2.Primitives
 		private void BuildTreeItems(GLControl node, string indexPath, GLTreeItem parentItem)
 		{
 			string typeName = node.GetType().Name;
-			string text = string.IsNullOrEmpty(node.Name) ? typeName : node.Name + " (" + typeName + ")";
+			string text;
+			if (!string.IsNullOrEmpty(node.Name))
+			{
+				text = node.Name + " (" + typeName + ")";
+			}
+			else
+			{
+				// Unnamed nodes (common in hand-written XML) read as just the type, plus a text snippet when carried.
+				text = typeName;
+				string sample = GetSampleText(node);
+				if (!string.IsNullOrEmpty(sample)) text += " \"" + TruncateText(sample, 20) + "\"";
+			}
 			GLTreeItem item = nodeTree.AddItem(text, parentItem);
 			item.Tag = indexPath;
 			GLContainer container = node as GLContainer;
