@@ -1,0 +1,28 @@
+<GLScene>
+  <!-- In-game GLUI action panel. Edit this file, then close/reopen with F9 to apply.
+       Buttons are wired below to methods baked into the app (ToggleLeftDoors etc.).
+       Add/remove/rearrange buttons freely; keep the method names.
+       Generic example (animated functions follow train state, so triggering a
+       command animates anything bound to that state in .animated files):
+         <Button name="MyButton" text="My action"/>
+         <Connection signal="pressed" from="MyButton" to="." method="TriggerCommand" binds="DoorsLeft"/>
+       Or toggle an author Emit variable declared in .animated (Emit = MyDoor):
+         <Connection signal="pressed" from="MyButton" to="." method="TriggerEmit" binds="MyDoor"/>
+       Command names: DoorsLeft, DoorsRight, PowerIncrease, BrakeDecrease, HornPrimary, ...
+       Door scrubbers scrub the door position continuously (0 closed .. 1 open): -->
+  <PanelContainer name="ActionPanel" padding="12">
+    <VBoxContainer spacing="8">
+      <Label text="Actions (F9 closes)" unique="true"/>
+      <Label text="Left doors"/>
+      <ScrubControl name="LeftDoorScrub" minimum="0" maximum="1" value="0" increment="0.01" value_format="0.00" show_slider="true" expand_horizontal="true"/>
+      <Label text="Right doors"/>
+      <ScrubControl name="RightDoorScrub" minimum="0" maximum="1" value="0" increment="0.01" value_format="0.00" show_slider="true" expand_horizontal="true"/>
+      <Button name="CloseAll" text="Close all doors" expand_horizontal="true"/>
+      <Button name="CloseButton" text="Close panel"/>
+    </VBoxContainer>
+  </PanelContainer>
+  <Connection signal="value_changed" from="LeftDoorScrub" to="." method="OnLeftDoorScrubChanged"/>
+  <Connection signal="value_changed" from="RightDoorScrub" to="." method="OnRightDoorScrubChanged"/>
+  <Connection signal="pressed" from="CloseAll" to="." method="CloseAllDoors"/>
+  <Connection signal="pressed" from="CloseButton" to="." method="ClosePanel"/>
+</GLScene>

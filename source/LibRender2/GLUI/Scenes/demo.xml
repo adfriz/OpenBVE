@@ -1,0 +1,16 @@
+<GLScene>
+  <!-- Demo scene: a few common GLUI controls. Edit freely, Save writes back here. -->
+  <PanelContainer name="DemoPanel" padding="12">
+    <VBoxContainer spacing="8">
+      <Label text="GLUI demo" unique="true"/>
+      <Label text="Name"/>
+      <TextField name="NameField" text="OpenBVE"/>
+      <CheckBox name="EnabledBox" text="Enabled" checked="true"/>
+      <Label text="Volume"/>
+      <HSlider name="Volume" minimum="0" maximum="100" value="40" expand_horizontal="true"/>
+      <Label text="Loading"/>
+      <ProgressBar name="Loading" minimum="0" maximum="100" value="65" expand_horizontal="true"/>
+      <Button name="OkButton" text="OK" expand_horizontal="true"/>
+    </VBoxContainer>
+  </PanelContainer>
+</GLScene>

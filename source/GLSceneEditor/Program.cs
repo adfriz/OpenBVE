@@ -225,13 +225,24 @@ namespace GLSceneEditor
 				}
 			};
 
+			// No-arg start opens the shipped built-in door panel (pick others from the toolbar
+			// dropdown, including your Settings glui-actions.xml) instead of silently loading
+			// the live game panel file.
 			string file = initialFile;
-			if (string.IsNullOrEmpty(file) && fileSystem != null && !string.IsNullOrEmpty(fileSystem.SettingsFolder))
+			if (string.IsNullOrEmpty(file))
 			{
-				string defaultFile = System.IO.Path.Combine(fileSystem.SettingsFolder, "glui-actions.xml");
-				if (File.Exists(defaultFile))
+				string builtIn = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GLUI", "Scenes", "door-panel.xml");
+				if (File.Exists(builtIn))
 				{
-					file = defaultFile;
+					file = builtIn;
+				}
+				else if (fileSystem != null && !string.IsNullOrEmpty(fileSystem.SettingsFolder))
+				{
+					string defaultFile = System.IO.Path.Combine(fileSystem.SettingsFolder, "glui-actions.xml");
+					if (File.Exists(defaultFile))
+					{
+						file = defaultFile;
+					}
 				}
 			}
 			if (!string.IsNullOrEmpty(file))

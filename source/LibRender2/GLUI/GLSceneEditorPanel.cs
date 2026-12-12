@@ -26,7 +26,8 @@ namespace LibRender2.Primitives
 	/// </summary>
 	public sealed class GLSceneEditorPanel : GLPanelContainer
 	{
-		private readonly GLLabel fileLabel;
+		private readonly GLDropdown fileDropdown;
+		private readonly List<string> fileDropdownPaths = new List<string>();
 		private readonly GLLabel statusLabel;
 		private readonly GLTree nodeTree;
 		private readonly GLTree shelfTree;
@@ -41,6 +42,16 @@ namespace LibRender2.Primitives
 		private readonly GLScrollContainer previewScroll;
 		private readonly GLPanel previewViewport;
 		private readonly GLVBoxContainer propertiesList;
+		private GLVBoxContainer leftColumn;
+		private GLPanelContainer shelfPanel;
+		private GLPanelContainer treePanel;
+		private GLPanelContainer previewPanel;
+		private GLPanelContainer propertiesPanel;
+		private GLScrollContainer propertiesScroll;
+		private int dragSplitter;
+		private int hoverSplitter;
+		private Vector2 splitterStartPoint;
+		private Vector2 splitterStartMin;
 		private int insertCounter;
 		private Vector2 fitViewportSize;
 		private bool fitViewportApplied;
@@ -77,9 +88,19 @@ namespace LibRender2.Primitives
 			AddChild(column);
 
 			var toolbar = GLUI.Row(renderer, 6f);
-			fileLabel = GLUI.Label(renderer, "(no file)");
-			GLUI.ExpandHorizontal(fileLabel);
-			toolbar.AddChild(fileLabel);
+			// Scene picker: built-in shipped scenes (GLUI\Scenes) + the Settings panel file.
+			// Replaces the old read-only path label; nothing is auto-loaded silently any more.
+			fileDropdown = new GLDropdown(renderer);
+			GLUI.ExpandHorizontal(fileDropdown);
+			fileDropdown.SelectionChanged += (s, e) =>
+			{
+				if (fileDropdown.SelectedIndex >= 0 && fileDropdown.SelectedIndex < fileDropdownPaths.Count)
+				{
+					string chosen = fileDropdownPaths[fileDropdown.SelectedIndex];
+					if (!string.IsNullOrEmpty(chosen)) OpenFile(chosen);
+				}
+			};
+			toolbar.AddChild(fileDropdown);
 			var reloadButton = new GLButton(renderer) { Text = "Reload" };
 			reloadButton.OnClick += (s, e) => Reload();
 			var saveButton = new GLButton(renderer) { Text = "Save" };
@@ -95,7 +116,7 @@ namespace LibRender2.Primitives
 			mainRow.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			column.AddChild(mainRow);
 
-			var leftColumn = new GLVBoxContainer(renderer) { Spacing = 6f };
+			leftColumn = new GLVBoxContainer(renderer) { Spacing = 6f };
 			leftColumn.CustomMinimumSize = new Vector2(220f, 0f);
 			leftColumn.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			mainRow.AddChild(leftColumn);
@@ -116,7 +137,7 @@ namespace LibRender2.Primitives
 			shelfInsertButton = new GLButton(renderer) { Text = "Insert" };
 			shelfInsertButton.OnClick += (s, e) => InsertShelfSelection();
 			shelfColumn.AddChild(shelfInsertButton);
-			var shelfPanel = SectionPanel(renderer, "Components", shelfColumn);
+			shelfPanel = SectionPanel(renderer, "Components", shelfColumn);
 			shelfPanel.CustomMinimumSize = new Vector2(0f, 150f);
 			leftColumn.AddChild(shelfPanel);
 			RefreshComponentShelf();
@@ -124,7 +145,7 @@ namespace LibRender2.Primitives
 			nodeTree = new GLTree(renderer);
 			nodeTree.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			nodeTree.ItemSelected += (s, e) => OnNodeSelected();
-			var treePanel = SectionPanel(renderer, "Scene tree", nodeTree);
+			treePanel = SectionPanel(renderer, "Scene tree", nodeTree);
 			treePanel.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			leftColumn.AddChild(treePanel);
 
@@ -137,19 +158,20 @@ namespace LibRender2.Primitives
 			previewViewport.BorderThickness = 1.5f;
 			previewViewport.SetThemeBackground(CanvasColor);
 			previewScroll.AddChild(previewViewport);
-			var previewPanel = SectionPanel(renderer, "Canvas", previewScroll);
+			previewPanel = SectionPanel(renderer, "Canvas", previewScroll);
 			previewPanel.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
 			previewPanel.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			mainRow.AddChild(previewPanel);
 
-			var propertiesScroll = new GLScrollContainer(renderer);
+			propertiesScroll = new GLScrollContainer(renderer);
 			propertiesScroll.CustomMinimumSize = new Vector2(290f, 0f);
 			propertiesScroll.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			propertiesList = new GLVBoxContainer(renderer) { Spacing = 4f };
 			propertiesScroll.AddChild(propertiesList);
-			var propertiesPanel = SectionPanel(renderer, "Properties", propertiesScroll);
+			propertiesPanel = SectionPanel(renderer, "Properties", propertiesScroll);
 			propertiesPanel.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			mainRow.AddChild(propertiesPanel);
+			RefreshFileDropdown();
 		}
 
 		/// <summary>Wraps a region in a titled panel so editor areas (shelf, tree, canvas, properties) are visually separated.</summary>
@@ -170,12 +192,68 @@ namespace LibRender2.Primitives
 			return panel;
 		}
 
+		/// <summary>Settings-folder glui-actions.xml path (the live game panel file), or null when no file system is attached.</summary>
+		private string GetSettingsActionsPath()
+		{
+			try
+			{
+				string folder = Renderer != null && Renderer.fileSystem != null ? Renderer.fileSystem.SettingsFolder : null;
+				return string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, "glui-actions.xml");
+			}
+			catch
+			{
+				return null;
+			}
+		}
+
+		/// <summary>Rebuilds the toolbar scene dropdown: shipped built-in scenes first, then the Settings panel file when present.</summary>
+		private void RefreshFileDropdown()
+		{
+			fileDropdown.Items.Clear();
+			fileDropdownPaths.Clear();
+			string scenesDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GLUI", "Scenes");
+			if (Directory.Exists(scenesDir))
+			{
+				string[] files = Directory.GetFiles(scenesDir, "*.xml");
+				Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+				foreach (string file in files)
+				{
+					fileDropdownPaths.Add(file);
+					fileDropdown.Items.Add(Path.GetFileName(file) + " (built-in)");
+				}
+			}
+			string settingsFile = GetSettingsActionsPath();
+			if (settingsFile != null && File.Exists(settingsFile))
+			{
+				fileDropdownPaths.Add(settingsFile);
+				fileDropdown.Items.Add("glui-actions.xml (Settings)");
+			}
+			if (fileDropdownPaths.Count == 0)
+			{
+				fileDropdownPaths.Add(null);
+				fileDropdown.Items.Add("(no scenes)");
+			}
+			fileDropdown.SelectedIndex = 0;
+		}
+
+		private void SelectFileInDropdown(string path)
+		{
+			int index = fileDropdownPaths.FindIndex(p => p != null && string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+			if (index < 0)
+			{
+				fileDropdownPaths.Insert(0, path);
+				fileDropdown.Items.Insert(0, Path.GetFileName(path));
+				index = 0;
+			}
+			fileDropdown.SelectedIndex = index;
+		}
+
 		/// <summary>Opens (and previews) a scene file. Returns false and reports the error when loading fails.</summary>
 		public bool OpenFile(string path)
 		{
 			if (string.IsNullOrEmpty(path)) return false;
 			filePath = path;
-			fileLabel.Text = path;
+			SelectFileInDropdown(path);
 			return Reload();
 		}
 
@@ -240,6 +318,7 @@ namespace LibRender2.Primitives
 			base.Draw();
 			DrawSelectionOutline();
 			DrawRulers();
+			DrawSplitters();
 		}
 
 		/// <summary>After the normal layout, keeps the canvas surface sized to the visible scroll area.</summary>
@@ -576,6 +655,15 @@ namespace LibRender2.Primitives
 
 		public override void MouseDown(int x, int y)
 		{
+			// Panel splitters: drag the borders between shelf/tree/canvas/properties.
+			int splitter;
+			if (TryHitSplitter(x, y, out splitter))
+			{
+				dragSplitter = splitter;
+				splitterStartPoint = new Vector2(x, y);
+				splitterStartMin = splitter == 1 ? leftColumn.CustomMinimumSize : splitter == 2 ? propertiesScroll.CustomMinimumSize : shelfPanel.CustomMinimumSize;
+				return;
+			}
 			// Gum-style resize handles on the current selection win over click-select/drag-move.
 			int handle;
 			if (TryHitResizeHandle(x, y, out handle))
@@ -605,6 +693,22 @@ namespace LibRender2.Primitives
 
 		public override void MouseMove(int x, int y)
 		{
+			if (dragSplitter != 0)
+			{
+				if (dragSplitter == 1)
+					leftColumn.CustomMinimumSize = new Vector2(Math.Max(140.0, splitterStartMin.X + (x - splitterStartPoint.X)), splitterStartMin.Y);
+				else if (dragSplitter == 2)
+					propertiesScroll.CustomMinimumSize = new Vector2(Math.Max(200.0, splitterStartMin.X - (x - splitterStartPoint.X)), splitterStartMin.Y);
+				else
+					shelfPanel.CustomMinimumSize = new Vector2(splitterStartMin.X, Math.Max(110.0, splitterStartMin.Y + (y - splitterStartPoint.Y)));
+				PerformLayout();
+				return;
+			}
+			if (!draggingPreviewNode && resizingNode == null)
+			{
+				int hover;
+				hoverSplitter = TryHitSplitter(x, y, out hover) ? hover : 0;
+			}
 			if (resizingNode != null)
 			{
 				float dx = x - (float)resizeStartPoint.X;
@@ -639,6 +743,11 @@ namespace LibRender2.Primitives
 
 		public override void MouseUp(int x, int y)
 		{
+			if (dragSplitter != 0)
+			{
+				dragSplitter = 0;
+				return;
+			}
 			if (resizingNode != null)
 			{
 				resizingNode = null;
@@ -812,6 +921,50 @@ namespace LibRender2.Primitives
 			}
 		}
 
+		// --- Panel splitters: drag borders to resize Components/Canvas/Properties and shelf/tree ---
+
+		private bool TryHitSplitter(int x, int y, out int splitter)
+		{
+			splitter = 0;
+			if (leftColumn != null && leftColumn.Size.X > 0)
+			{
+				float leftRight = (float)(leftColumn.GlobalLocation.X + leftColumn.Size.X);
+				if (Math.Abs(x - leftRight) <= 4 && y >= leftColumn.GlobalLocation.Y && y <= leftColumn.GlobalLocation.Y + leftColumn.Size.Y) { splitter = 1; return true; }
+			}
+			if (previewPanel != null && previewPanel.Size.X > 0)
+			{
+				float midRight = (float)(previewPanel.GlobalLocation.X + previewPanel.Size.X);
+				if (Math.Abs(x - midRight) <= 4 && y >= previewPanel.GlobalLocation.Y && y <= previewPanel.GlobalLocation.Y + previewPanel.Size.Y) { splitter = 2; return true; }
+			}
+			if (shelfPanel != null && shelfPanel.Size.Y > 0 && leftColumn != null)
+			{
+				float shelfBottom = (float)(shelfPanel.GlobalLocation.Y + shelfPanel.Size.Y);
+				if (Math.Abs(y - shelfBottom) <= 4 && x >= leftColumn.GlobalLocation.X && x <= leftColumn.GlobalLocation.X + leftColumn.Size.X) { splitter = 3; return true; }
+			}
+			return false;
+		}
+
+		private void DrawSplitters()
+		{
+			if (Renderer == null || Renderer.Rectangle == null) return;
+			Color128 normal = GLTheme.WithAlpha(GLTheme.Icon, 0.35f);
+			if (leftColumn != null && leftColumn.Size.X > 0)
+			{
+				float x = (float)(leftColumn.GlobalLocation.X + leftColumn.Size.X) - 1f;
+				Renderer.Rectangle.Draw(null, new Vector2(x, (float)leftColumn.GlobalLocation.Y), new Vector2(2f, (float)leftColumn.Size.Y), hoverSplitter == 1 || dragSplitter == 1 ? GLTheme.Accent : normal);
+			}
+			if (previewPanel != null && previewPanel.Size.X > 0)
+			{
+				float x = (float)(previewPanel.GlobalLocation.X + previewPanel.Size.X) - 1f;
+				Renderer.Rectangle.Draw(null, new Vector2(x, (float)previewPanel.GlobalLocation.Y), new Vector2(2f, (float)previewPanel.Size.Y), hoverSplitter == 2 || dragSplitter == 2 ? GLTheme.Accent : normal);
+			}
+			if (shelfPanel != null && shelfPanel.Size.Y > 0 && leftColumn != null)
+			{
+				float y = (float)(shelfPanel.GlobalLocation.Y + shelfPanel.Size.Y) - 1f;
+				Renderer.Rectangle.Draw(null, new Vector2((float)leftColumn.GlobalLocation.X, y), new Vector2((float)leftColumn.Size.X, 2f), hoverSplitter == 3 || dragSplitter == 3 ? GLTheme.Accent : normal);
+			}
+		}
+
 		private void SetPreviewRoot(GLControl loaded)
 		{
 			while (previewViewport.GetChildren().Count > 0) previewViewport.RemoveChild(previewViewport.GetChildren()[0]);
@@ -931,7 +1084,7 @@ namespace LibRender2.Primitives
 
 		private void SetStatus(string text, bool isError)
 		{
-			statusLabel.Text = text;
+			statusLabel.Text = TruncateText(text, 120);
 			statusLabel.Modulate = isError ? new Color128(1f, 0.55f, 0.55f, 1f) : new Color128(1f, 1f, 1f, 1f);
 		}
 
@@ -945,7 +1098,8 @@ namespace LibRender2.Primitives
 				propertiesList.AddChild(GLUI.Label(Renderer, "Nothing selected."));
 				return;
 			}
-			propertiesList.AddChild(GLUI.Label(Renderer, node.GetType().Name + (string.IsNullOrEmpty(node.Name) ? string.Empty : " \"" + node.Name + "\"")));
+			// Truncated to the pane width: long type+name labels otherwise overflow the Properties pane.
+			propertiesList.AddChild(GLUI.Label(Renderer, TruncateText(node.GetType().Name + (string.IsNullOrEmpty(node.Name) ? string.Empty : " \"" + node.Name + "\""), 36)));
 			string currentCategory = null;
 			foreach (EditableProperty property in GetEditableProperties(node.GetType()))
 			{
