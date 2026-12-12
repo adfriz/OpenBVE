@@ -557,6 +557,19 @@ namespace LibRender2.Primitives
                         }
                 }
 
+                /// <summary>Whether any descendant of a container hit-tests at the point (used so MouseFilter.Ignore containers still route presses to their children).</summary>
+                private static bool HasHitDescendant(GLControl control, int x, int y)
+                {
+                        GLContainer container = control as GLContainer;
+                        if (container == null) return false;
+                        foreach (GLControl child in container.GetChildren())
+                        {
+                                if (child == null || !child.IsVisible) continue;
+                                if (child.HitTest(x, y) || HasHitDescendant(child, x, y)) return true;
+                        }
+                        return false;
+                }
+
                 public override void MouseDown(int x, int y)
                 {
                         if (!IsVisible || !Enabled) return;
@@ -616,12 +629,15 @@ namespace LibRender2.Primitives
                                 dragPressTarget = FindControlAt(x, y, null);
                                 dragPressPoint = new Vector2(x, y);
                         }
-                        // Topmost child (last added) wins
+                        // Topmost child (last added) wins. A MouseFilter.Ignore container
+                        // (e.g. a window's full-screen overlay root) hit-tests false for
+                        // itself but must still route the press to a hit descendant;
+                        // with no hit descendant the press falls through to content below.
                         for (int i = Children.Count - 1; i >= 0; i--)
                         {
                                 GLControl child = Children[i];
                                 if (!child.IsVisible) continue;
-                                if (child.HitTest(x, y))
+                                if (child.HitTest(x, y) || HasHitDescendant(child, x, y))
                                 {
                                         child.MouseDown(x, y);
                                         return;

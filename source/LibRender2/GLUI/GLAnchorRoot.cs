@@ -9,6 +9,10 @@ namespace LibRender2.Primitives
 		public GLAnchorRoot(BaseRenderer renderer) : base(renderer)
 		{
 			IsVisible = true;
+			// A layout root is never interactive itself; Ignore keeps its full-screen
+			// rect from swallowing clicks meant for content below it (container routing
+			// still descends into it via hit descendants).
+			MouseFilter = GLMouseFilter.Ignore;
 		}
 
 		public override void PerformLayout()

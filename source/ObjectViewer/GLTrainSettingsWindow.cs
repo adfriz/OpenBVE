@@ -34,6 +34,15 @@ namespace ObjectViewer
 		internal static void WaitTaskFinish() { }
 
 		internal void EnableUI() { Enabled = true; }
+
+		/// <summary>Opening the window always re-enables it: host load paths call DisableUI()
+		/// while loading, and a disabled window draws normally but HitTest/input routing
+		/// silently drops every click (children still look enabled).</summary>
+		public override void Show()
+		{
+			Enabled = true;
+			base.Show();
+		}
 		internal void DisableUI() { Enabled = false; }
 		internal void UpdateSpecsUI() { RefreshFromTrain(); }
 		internal void CloseUI_Async() { Hide(); }
