@@ -57,6 +57,8 @@ namespace LibRender2.Primitives
 		public float ExpanderWidth = 14f;
 		/// <summary>Scrollbar width (reserved at the right edge when content overflows).</summary>
 		public float ScrollbarWidth = 8f;
+		/// <summary>Upper bound applied to the content-derived minimum size per axis (negative = uncapped). Lets hosts keep a tree pane resizable/scrollable instead of letting the widest row or full row count dictate layout size.</summary>
+		public Vector2 MaximumMinimumSize = new Vector2(-1, -1);
 
 		/// <summary>Emitted when the selected item changes (Godot item_selected).</summary>
 		public EventHandler ItemSelected;
@@ -75,6 +77,11 @@ namespace LibRender2.Primitives
 		private readonly List<GLTreeItem> visibleItems = new List<GLTreeItem>();
 		private readonly List<int> visibleDepths = new List<int>();
 		private bool visibleDirty = true;
+		private int itemsVersion;
+		private int cachedMinimumVersion = -1;
+		private Vector2 cachedMinimumSize;
+		private float cachedRowHeight = -1f;
+		private Vector2 cachedMaximumMinimumSize;
 
 		public GLTree(BaseRenderer renderer) : base(renderer)
 		{
@@ -149,6 +156,7 @@ namespace LibRender2.Primitives
 			if (parent == null) Roots.Add(item);
 			else parent.Children.Add(item);
 			visibleDirty = true;
+			itemsVersion++;
 			UpdateMinimumSize();
 			return item;
 		}
@@ -160,6 +168,7 @@ namespace LibRender2.Primitives
 			selectedItem = null;
 			scroll = 0;
 			visibleDirty = true;
+			itemsVersion++;
 			UpdateMinimumSize();
 		}
 
@@ -218,6 +227,7 @@ namespace LibRender2.Primitives
 			if (item == null || item.Expanded == expanded) return;
 			item.Expanded = expanded;
 			visibleDirty = true;
+			itemsVersion++;
 			if (expanded) ItemExpanded?.Invoke(this, EventArgs.Empty);
 			else ItemCollapsed?.Invoke(this, EventArgs.Empty);
 			UpdateMinimumSize();
@@ -275,10 +285,21 @@ namespace LibRender2.Primitives
 		public override Vector2 GetMinimumSize()
 		{
 			RebuildVisible();
+			// Cached: layout passes query this constantly (every splitter-drag frame), and the
+			// widest-row walk re-measures every item text each time. Invalidated on structural
+			// changes (AddItem/Clear/SetExpanded) and row-height/cap changes.
+			float rowHeight = EffectiveRowHeight;
+			if (cachedMinimumVersion == itemsVersion && cachedRowHeight == rowHeight && cachedMaximumMinimumSize == MaximumMinimumSize) return cachedMinimumSize;
 			float width = 0f;
 			foreach (GLTreeItem root in Roots) width = System.Math.Max(width, WidestInSubtree(root));
-			float height = System.Math.Max(1, visibleItems.Count) * EffectiveRowHeight;
-			return new Vector2(width, height);
+			float height = System.Math.Max(1, visibleItems.Count) * rowHeight;
+			if (MaximumMinimumSize.X >= 0) width = System.Math.Min(width, (float)MaximumMinimumSize.X);
+			if (MaximumMinimumSize.Y >= 0) height = System.Math.Min(height, (float)MaximumMinimumSize.Y);
+			cachedMinimumSize = new Vector2(width, height);
+			cachedMinimumVersion = itemsVersion;
+			cachedRowHeight = rowHeight;
+			cachedMaximumMinimumSize = MaximumMinimumSize;
+			return cachedMinimumSize;
 		}
 
 		private float WidestInSubtree(GLTreeItem item)

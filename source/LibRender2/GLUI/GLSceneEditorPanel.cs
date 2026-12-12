@@ -42,16 +42,7 @@ namespace LibRender2.Primitives
 		private readonly GLScrollContainer previewScroll;
 		private readonly GLPanel previewViewport;
 		private readonly GLVBoxContainer propertiesList;
-		private GLVBoxContainer leftColumn;
-		private GLPanelContainer shelfPanel;
-		private GLPanelContainer treePanel;
-		private GLPanelContainer previewPanel;
-		private GLPanelContainer propertiesPanel;
 		private GLScrollContainer propertiesScroll;
-		private int dragSplitter;
-		private int hoverSplitter;
-		private Vector2 splitterStartPoint;
-		private Vector2 splitterStartMin;
 		private int insertCounter;
 		private Vector2 fitViewportSize;
 		private bool fitViewportApplied;
@@ -112,14 +103,20 @@ namespace LibRender2.Primitives
 			statusLabel = GLUI.Label(renderer, "Open a scene file to preview and edit it.");
 			column.AddChild(statusLabel);
 
-			var mainRow = GLUI.Row(renderer, 6f);
-			mainRow.SizeFlagsVertical = GLSizeFlags.ExpandFill;
-			column.AddChild(mainRow);
+			// Three-pane layout on the stock split containers (left | canvas | properties,
+			// shelf over scene-tree on the left): they own divider drag, drawing, and keys.
+			var outerSplit = new GLHSplitContainer(renderer) { SplitPosition = 0.19 };
+			outerSplit.SizeFlagsVertical = GLSizeFlags.ExpandFill;
+			column.AddChild(outerSplit);
+			ClearSplitPaneBackgrounds(outerSplit);
 
-			leftColumn = new GLVBoxContainer(renderer) { Spacing = 6f };
-			leftColumn.CustomMinimumSize = new Vector2(220f, 0f);
-			leftColumn.SizeFlagsVertical = GLSizeFlags.ExpandFill;
-			mainRow.AddChild(leftColumn);
+			var leftSplit = new GLVSplitContainer(renderer) { SplitPosition = 0.42 };
+			ClearSplitPaneBackgrounds(leftSplit);
+			outerSplit.Panel1.AddChild(leftSplit.FullRect());
+
+			var innerSplit = new GLHSplitContainer(renderer) { SplitPosition = 0.73 };
+			ClearSplitPaneBackgrounds(innerSplit);
+			outerSplit.Panel2.AddChild(innerSplit.FullRect());
 
 			// Component library (Gum-style element tree): grouped Components/Controls tree with a live
 			// preview of the selected entry. Click selects + previews; double-click or Insert adds it
@@ -129,7 +126,8 @@ namespace LibRender2.Primitives
 			shelfPreview.ClipChildren = true;
 			shelfColumn.AddChild(shelfPreview);
 			shelfTree = new GLTree(renderer);
-			shelfTree.CustomMinimumSize = new Vector2(0f, 168f);
+			shelfTree.CustomMinimumSize = new Vector2(0f, 190f);
+			shelfTree.MaximumMinimumSize = new Vector2(240f, 190f); // rows scroll inside instead of dictating pane size
 			shelfTree.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			shelfTree.ItemSelected += (s, e) => OnShelfItemSelected();
 			shelfTree.ItemActivated += (s, e) => InsertShelfSelection();
@@ -137,17 +135,17 @@ namespace LibRender2.Primitives
 			shelfInsertButton = new GLButton(renderer) { Text = "Insert" };
 			shelfInsertButton.OnClick += (s, e) => InsertShelfSelection();
 			shelfColumn.AddChild(shelfInsertButton);
-			shelfPanel = SectionPanel(renderer, "Components", shelfColumn);
+			var shelfPanel = SectionPanel(renderer, "Components", shelfColumn);
 			shelfPanel.CustomMinimumSize = new Vector2(0f, 150f);
-			leftColumn.AddChild(shelfPanel);
+			leftSplit.Panel1.AddChild(shelfPanel.FullRect());
 			RefreshComponentShelf();
 
 			nodeTree = new GLTree(renderer);
+			nodeTree.MaximumMinimumSize = new Vector2(240f, -1f); // widest-row text must not floor the left column width
 			nodeTree.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			nodeTree.ItemSelected += (s, e) => OnNodeSelected();
-			treePanel = SectionPanel(renderer, "Scene tree", nodeTree);
-			treePanel.SizeFlagsVertical = GLSizeFlags.ExpandFill;
-			leftColumn.AddChild(treePanel);
+			var treePanel = SectionPanel(renderer, "Scene tree", nodeTree);
+			leftSplit.Panel2.AddChild(treePanel.FullRect());
 
 			previewScroll = new GLScrollContainer(renderer);
 			previewScroll.Padding = 24f; // reserved top/left ruler bands (Gum-tool style)
@@ -158,20 +156,24 @@ namespace LibRender2.Primitives
 			previewViewport.BorderThickness = 1.5f;
 			previewViewport.SetThemeBackground(CanvasColor);
 			previewScroll.AddChild(previewViewport);
-			previewPanel = SectionPanel(renderer, "Canvas", previewScroll);
-			previewPanel.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
-			previewPanel.SizeFlagsVertical = GLSizeFlags.ExpandFill;
-			mainRow.AddChild(previewPanel);
+			var previewPanel = SectionPanel(renderer, "Canvas", previewScroll);
+			innerSplit.Panel1.AddChild(previewPanel.FullRect());
 
 			propertiesScroll = new GLScrollContainer(renderer);
 			propertiesScroll.CustomMinimumSize = new Vector2(290f, 0f);
 			propertiesScroll.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			propertiesList = new GLVBoxContainer(renderer) { Spacing = 4f };
 			propertiesScroll.AddChild(propertiesList);
-			propertiesPanel = SectionPanel(renderer, "Properties", propertiesScroll);
-			propertiesPanel.SizeFlagsVertical = GLSizeFlags.ExpandFill;
-			mainRow.AddChild(propertiesPanel);
+			var propertiesPanel = SectionPanel(renderer, "Properties", propertiesScroll);
+			innerSplit.Panel2.AddChild(propertiesPanel.FullRect());
 			RefreshFileDropdown();
+		}
+
+		/// <summary>Makes a split container's pane backgrounds transparent so the section cards float on the window panel.</summary>
+		private static void ClearSplitPaneBackgrounds(GLSplitContainer split)
+		{
+			split.Panel1.SetThemeBackground(() => new Color128(0f, 0f, 0f, 0f));
+			split.Panel2.SetThemeBackground(() => new Color128(0f, 0f, 0f, 0f));
 		}
 
 		/// <summary>Wraps a region in a titled panel so editor areas (shelf, tree, canvas, properties) are visually separated.</summary>
@@ -318,7 +320,6 @@ namespace LibRender2.Primitives
 			base.Draw();
 			DrawSelectionOutline();
 			DrawRulers();
-			DrawSplitters();
 		}
 
 		/// <summary>After the normal layout, keeps the canvas surface sized to the visible scroll area.</summary>
@@ -655,15 +656,6 @@ namespace LibRender2.Primitives
 
 		public override void MouseDown(int x, int y)
 		{
-			// Panel splitters: drag the borders between shelf/tree/canvas/properties.
-			int splitter;
-			if (TryHitSplitter(x, y, out splitter))
-			{
-				dragSplitter = splitter;
-				splitterStartPoint = new Vector2(x, y);
-				splitterStartMin = splitter == 1 ? leftColumn.CustomMinimumSize : splitter == 2 ? propertiesScroll.CustomMinimumSize : shelfPanel.CustomMinimumSize;
-				return;
-			}
 			// Gum-style resize handles on the current selection win over click-select/drag-move.
 			int handle;
 			if (TryHitResizeHandle(x, y, out handle))
@@ -693,22 +685,6 @@ namespace LibRender2.Primitives
 
 		public override void MouseMove(int x, int y)
 		{
-			if (dragSplitter != 0)
-			{
-				if (dragSplitter == 1)
-					leftColumn.CustomMinimumSize = new Vector2(Math.Max(140.0, splitterStartMin.X + (x - splitterStartPoint.X)), splitterStartMin.Y);
-				else if (dragSplitter == 2)
-					propertiesScroll.CustomMinimumSize = new Vector2(Math.Max(200.0, splitterStartMin.X - (x - splitterStartPoint.X)), splitterStartMin.Y);
-				else
-					shelfPanel.CustomMinimumSize = new Vector2(splitterStartMin.X, Math.Max(110.0, splitterStartMin.Y + (y - splitterStartPoint.Y)));
-				PerformLayout();
-				return;
-			}
-			if (!draggingPreviewNode && resizingNode == null)
-			{
-				int hover;
-				hoverSplitter = TryHitSplitter(x, y, out hover) ? hover : 0;
-			}
 			if (resizingNode != null)
 			{
 				float dx = x - (float)resizeStartPoint.X;
@@ -743,11 +719,6 @@ namespace LibRender2.Primitives
 
 		public override void MouseUp(int x, int y)
 		{
-			if (dragSplitter != 0)
-			{
-				dragSplitter = 0;
-				return;
-			}
 			if (resizingNode != null)
 			{
 				resizingNode = null;
@@ -921,50 +892,6 @@ namespace LibRender2.Primitives
 			}
 		}
 
-		// --- Panel splitters: drag borders to resize Components/Canvas/Properties and shelf/tree ---
-
-		private bool TryHitSplitter(int x, int y, out int splitter)
-		{
-			splitter = 0;
-			if (leftColumn != null && leftColumn.Size.X > 0)
-			{
-				float leftRight = (float)(leftColumn.GlobalLocation.X + leftColumn.Size.X);
-				if (Math.Abs(x - leftRight) <= 4 && y >= leftColumn.GlobalLocation.Y && y <= leftColumn.GlobalLocation.Y + leftColumn.Size.Y) { splitter = 1; return true; }
-			}
-			if (previewPanel != null && previewPanel.Size.X > 0)
-			{
-				float midRight = (float)(previewPanel.GlobalLocation.X + previewPanel.Size.X);
-				if (Math.Abs(x - midRight) <= 4 && y >= previewPanel.GlobalLocation.Y && y <= previewPanel.GlobalLocation.Y + previewPanel.Size.Y) { splitter = 2; return true; }
-			}
-			if (shelfPanel != null && shelfPanel.Size.Y > 0 && leftColumn != null)
-			{
-				float shelfBottom = (float)(shelfPanel.GlobalLocation.Y + shelfPanel.Size.Y);
-				if (Math.Abs(y - shelfBottom) <= 4 && x >= leftColumn.GlobalLocation.X && x <= leftColumn.GlobalLocation.X + leftColumn.Size.X) { splitter = 3; return true; }
-			}
-			return false;
-		}
-
-		private void DrawSplitters()
-		{
-			if (Renderer == null || Renderer.Rectangle == null) return;
-			Color128 normal = GLTheme.WithAlpha(GLTheme.Icon, 0.35f);
-			if (leftColumn != null && leftColumn.Size.X > 0)
-			{
-				float x = (float)(leftColumn.GlobalLocation.X + leftColumn.Size.X) - 1f;
-				Renderer.Rectangle.Draw(null, new Vector2(x, (float)leftColumn.GlobalLocation.Y), new Vector2(2f, (float)leftColumn.Size.Y), hoverSplitter == 1 || dragSplitter == 1 ? GLTheme.Accent : normal);
-			}
-			if (previewPanel != null && previewPanel.Size.X > 0)
-			{
-				float x = (float)(previewPanel.GlobalLocation.X + previewPanel.Size.X) - 1f;
-				Renderer.Rectangle.Draw(null, new Vector2(x, (float)previewPanel.GlobalLocation.Y), new Vector2(2f, (float)previewPanel.Size.Y), hoverSplitter == 2 || dragSplitter == 2 ? GLTheme.Accent : normal);
-			}
-			if (shelfPanel != null && shelfPanel.Size.Y > 0 && leftColumn != null)
-			{
-				float y = (float)(shelfPanel.GlobalLocation.Y + shelfPanel.Size.Y) - 1f;
-				Renderer.Rectangle.Draw(null, new Vector2((float)leftColumn.GlobalLocation.X, y), new Vector2((float)leftColumn.Size.X, 2f), hoverSplitter == 3 || dragSplitter == 3 ? GLTheme.Accent : normal);
-			}
-		}
-
 		private void SetPreviewRoot(GLControl loaded)
 		{
 			while (previewViewport.GetChildren().Count > 0) previewViewport.RemoveChild(previewViewport.GetChildren()[0]);
@@ -1092,6 +1019,7 @@ namespace LibRender2.Primitives
 
 		private void RebuildPropertyList(GLControl node)
 		{
+			if (propertiesScroll != null) propertiesScroll.ScrollOffset = 0;
 			while (propertiesList.GetChildren().Count > 0) propertiesList.RemoveChild(propertiesList.GetChildren()[0]);
 			if (node == null)
 			{

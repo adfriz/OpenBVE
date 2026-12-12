@@ -185,6 +185,7 @@ namespace GLSceneEditor
 		private void Init()
 		{
 			VSync = VSyncMode.On;
+			renderer.GameWindow = this; // GLUI cursors (split dividers, edges) route through this
 			FileDrop += HandleFileDrop;
 		}
 

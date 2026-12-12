@@ -101,7 +101,10 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			PerformLayout();
+			// Gate like GLContainer.Draw: unconditional layout here re-sorted both panes every
+			// frame (full subtree), which made split-hosting editors laggy even when idle.
+			// SplitPosition changes via drag/keyboard call PerformLayout() themselves.
+			if (IsLayoutDirty) PerformLayout();
 			base.Draw();
 			if (Orientation == GLSplitOrientation.Vertical)
 			{
@@ -139,6 +142,16 @@ namespace LibRender2.Primitives
 
 		public override void MouseMove(int x, int y)
 		{
+			// Resize cursor over the divider (and while dragging it), like GLWindow's edge cursors.
+			try
+			{
+				Renderer.SetCursor(dragging || IsOnDivider(x, y)
+					? Orientation == GLSplitOrientation.Vertical ? AvailableCursors.GetResizeCursor() : AvailableCursors.GetVerticalResizeCursor()
+					: OpenTK.MouseCursor.Default);
+			}
+			catch
+			{
+			}
 			if (dragging)
 			{
 				double extent = Orientation == GLSplitOrientation.Vertical ? Size.X : Size.Y;
