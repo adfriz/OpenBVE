@@ -254,6 +254,17 @@ namespace LibRender2.Primitives
 			RegisterType(name, renderer => ResolveComponentFactory(name, new HashSet<string>(StringComparer.OrdinalIgnoreCase))(renderer));
 		}
 
+		/// <summary>Names of all registered components (for tooling such as the scene editor's component shelf), sorted.</summary>
+		public static List<string> ComponentNames
+		{
+			get
+			{
+				var names = new List<string>(componentRegistry.Keys);
+				names.Sort(StringComparer.OrdinalIgnoreCase);
+				return names;
+			}
+		}
+
 		/// <summary>Whether a name is a registered component.</summary>
 		public static bool IsComponentRegistered(string name)
 		{
@@ -408,10 +419,13 @@ namespace LibRender2.Primitives
 		/// special treatment; every node's Owner is set to the scene root.
 		/// </summary>
 		private object instantiateOwner;
+		private bool instantiateTolerant;
 
-		public GLControl Instantiate(BaseRenderer renderer, object owner = null)
+		/// <param name="tolerateMissingOwnerMethods">Preview/editor mode: to="." connections with no owner, or whose method does not exist on the owner, are skipped instead of throwing.</param>
+		public GLControl Instantiate(BaseRenderer renderer, object owner = null, bool tolerateMissingOwnerMethods = false)
 		{
 			instantiateOwner = owner;
+			instantiateTolerant = tolerateMissingOwnerMethods;
 			GLControl root;
 			try
 			{
@@ -423,7 +437,14 @@ namespace LibRender2.Primitives
 			}
 			// Godot scene ownership: every descendant is owned by the scene root.
 			SetOwners(root, root);
-			foreach (XmlElement connection in connectionElements) WireConnection(connection, root, owner);
+			try
+			{
+				foreach (XmlElement connection in connectionElements) WireConnection(connection, root, owner);
+			}
+			finally
+			{
+				instantiateTolerant = false;
+			}
 			return root;
 		}
 
@@ -473,7 +494,10 @@ namespace LibRender2.Primitives
 			{
 				target = owner;
 				if (target == null)
+				{
+					if (instantiateTolerant) return;
 					throw new InvalidOperationException("Scene connection \"" + signal + "\" targets the scene owner (to=\".\") but no owner was passed to Instantiate.");
+				}
 			}
 			else
 			{
@@ -482,6 +506,7 @@ namespace LibRender2.Primitives
 			}
 			string[] binds = ParseBinds(element.GetAttribute("binds"));
 			MethodInfo methodInfo = ResolveCallable(target.GetType(), method, binds);
+			if (methodInfo == null && instantiateTolerant) return;
 			if (methodInfo == null)
 			{
 				var methodNames = new List<string>();

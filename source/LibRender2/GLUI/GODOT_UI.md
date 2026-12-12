@@ -366,11 +366,12 @@ legacy defaults, so existing layouts are unchanged:
 | Named states + animated transitions between them | `GLLayoutState` snapshots (location/size/rotation/scale/modulate/visibility/enabled) with `BlendedTo` interpolation; per-control named store via `DefineLayoutState`/`ApplyLayoutState`/`BlendLayoutState`, timed `TransitionToLayoutState(name, seconds, GLEasing)` driven by `UpdateLayoutStates(dt)` (root containers also tick in `Draw`). Discrete flags switch at the midpoint. |
 | Variable references (values driven by other variables/formulas) | `SetVariableReference("Width", () => other.Width * 0.5)` for `X/Y/Width/Height` (unit-aware), `Rotation`, `RotationDegrees`, `ScaleX/ScaleY`, `Alpha`; evaluated on `UpdateLayoutStates`, in root `Draw`, and at the start of `PerformLayout`. |
 | Components with defaults, inheritance ("is-a"), instances | `GLScene.RegisterComponent(name, factory, defaults)` and `RegisterComponentVariant(name, baseName, defaults)`: defaults merge base-first through normal property parsing, then XML instance attributes win. `GLScene.InstantiateComponent(name, renderer)` for code. |
+| Visual editor with live preview + hot reload | `GLSceneEditorPanel` hosted by the standalone `GLSceneEditor` app (`bin_debug\GLSceneEditor.exe [scene.xml]`, drag-and-drop opens files, defaults to the shared `glui-actions.xml`): canvas preview with click-select/drag-move and selection outline, GLTree node inspector (selection preserved by index path across reloads), component shelf (registered components + common controls insert into the selected container), curated property grid (bool/string/enum/numeric/Vector2 editors applied through `GLScene.SetProperty`), hot reload on file change (polls in Draw; last-good preview kept on errors; preview instantiation tolerates missing owner connections), and `Save` via `GLScene.Save`. |
 
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 399 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 429 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -433,7 +434,8 @@ result flow, `GLInputDialog` one-field form + cancel, `GLTextViewPanel` log
 binding, `GLFileDialog` browser/name-field nodes) constructed headlessly.
 Gum-style units (code + XML), suspend/resume layout queueing, whole-pixel
 snapping, the layout JSON exporter, named layout states with eased
-transitions, variable references, and component defaults/variants are
+transitions, variable references, component defaults/variants, and the
+scene editor host (open/tree-select/property edits/hot reload/save) are
 covered too.
 Full `OpenBve` and `RouteViewer` Debug builds pass against the new
 core. Live proof: hidden `--glui-render-test` mode in the OpenBVE host

@@ -107,8 +107,8 @@ namespace LibRender2.Primitives
 			}
 		}
 
-		/// <summary>Container derived classes add their content to (anchored below the title bar, above the footer). It fills the content area; compose content with containers inside it like any Godot Control.</summary>
-		protected GLMarginContainer ContentContainer => contentContainer;
+		/// <summary>Container derived classes and hosts add their content to (anchored below the title bar, above the footer). It fills the content area; compose content with containers inside it like any Godot Control.</summary>
+		public GLMarginContainer ContentContainer => contentContainer;
 
 		/// <summary>
 		/// Top-level overlay root covering the whole host screen (anchored so its rect is

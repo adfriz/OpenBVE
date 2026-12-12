@@ -86,6 +86,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ObjectViewer", "source\Obje
 		{F714A9FA-1C4B-456B-BACF-D6763223A81C} = {F714A9FA-1C4B-456B-BACF-D6763223A81C}
 	EndProjectSection
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GLSceneEditor", "source\GLSceneEditor\GLSceneEditor.csproj", "{984719AB-D803-4978-BD81-EEEB7108DEEA}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ObjectBender", "source\ObjectBender\ObjectBender.csproj", "{BD5997E4-736B-4FDC-9837-752BA446F78A}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LBAHeader", "source\DevTools\LBAHeader\LBAHeader.csproj", "{E9B64673-65B7-4D77-A4DB-4B441A7C9197}"
@@ -388,6 +390,18 @@ Global
 		{F1E0F444-D09A-487E-8AFA-B8223E0D8671}.Release|Mixed Platforms.Build.0 = Release|Any CPU
 		{F1E0F444-D09A-487E-8AFA-B8223E0D8671}.Release|x86.ActiveCfg = Release|Any CPU
 		{F1E0F444-D09A-487E-8AFA-B8223E0D8671}.Release|x86.Build.0 = Release|Any CPU
+		{984719AB-D803-4978-BD81-EEEB7108DEEA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{984719AB-D803-4978-BD81-EEEB7108DEEA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{984719AB-D803-4978-BD81-EEEB7108DEEA}.Debug|Mixed Platforms.ActiveCfg = Debug|Any CPU
+		{984719AB-D803-4978-BD81-EEEB7108DEEA}.Debug|Mixed Platforms.Build.0 = Debug|Any CPU
+		{984719AB-D803-4978-BD81-EEEB7108DEEA}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{984719AB-D803-4978-BD81-EEEB7108DEEA}.Debug|x86.Build.0 = Debug|Any CPU
+		{984719AB-D803-4978-BD81-EEEB7108DEEA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{984719AB-D803-4978-BD81-EEEB7108DEEA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{984719AB-D803-4978-BD81-EEEB7108DEEA}.Release|Mixed Platforms.ActiveCfg = Release|Any CPU
+		{984719AB-D803-4978-BD81-EEEB7108DEEA}.Release|Mixed Platforms.Build.0 = Release|Any CPU
+		{984719AB-D803-4978-BD81-EEEB7108DEEA}.Release|x86.ActiveCfg = Release|Any CPU
+		{984719AB-D803-4978-BD81-EEEB7108DEEA}.Release|x86.Build.0 = Release|Any CPU
 		{BD5997E4-736B-4FDC-9837-752BA446F78A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{BD5997E4-736B-4FDC-9837-752BA446F78A}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{BD5997E4-736B-4FDC-9837-752BA446F78A}.Debug|Mixed Platforms.ActiveCfg = Debug|Any CPU
