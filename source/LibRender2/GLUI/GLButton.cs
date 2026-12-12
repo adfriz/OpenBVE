@@ -61,10 +61,10 @@ namespace LibRender2.Primitives
                 public bool Flat = false;
 
                 private float? cornerRadius;
-                /// <summary>Corner rounding from the theme palette (<see cref="GLTheme.PanelRadius"/>) unless set explicitly. Zero keeps the classic square look.</summary>
+                /// <summary>Corner rounding from the theme ("corner_radius" constant, else palette PanelRadius) unless set explicitly. Zero keeps the classic square look.</summary>
                 public float CornerRadius
                 {
-                        get => cornerRadius ?? GLTheme.PanelRadius;
+                        get => cornerRadius ?? GetThemeCornerRadius();
                         set => cornerRadius = value;
                 }
 

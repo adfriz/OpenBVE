@@ -107,7 +107,7 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, GLTheme.PanelRadius, BackgroundColor);
+			Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, GetThemeCornerRadius(), BackgroundColor);
 			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
 
 			bool empty = string.IsNullOrEmpty(text);

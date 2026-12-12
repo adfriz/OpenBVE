@@ -15,8 +15,14 @@ namespace LibRender2.Primitives
 		public override bool IsSortingContainer => true;
 		private readonly GLPanel background;
 
-		/// <summary>Corner rounding of the themed background.</summary>
-		public float CornerRadius { get => background.CornerRadius; set => background.CornerRadius = value; }
+		private float? cornerRadiusOverride;
+
+		/// <summary>Corner rounding of the themed background: explicit value if set, else the theme "corner_radius" constant (resolved through this container's theme chain — the background panel itself is not parented), else palette PanelRadius.</summary>
+		public float CornerRadius
+		{
+			get => cornerRadiusOverride ?? GetThemeCornerRadius();
+			set { cornerRadiusOverride = value; background.CornerRadius = value; }
+		}
 		/// <summary>Border thickness of the themed background.</summary>
 		public float BorderThickness { get => background.BorderThickness; set => background.BorderThickness = value; }
 		/// <summary>Border colour of the themed background.</summary>
@@ -31,7 +37,7 @@ namespace LibRender2.Primitives
 		public GLPanelContainer(BaseRenderer renderer) : base(renderer)
 		{
 			IsVisible = true;
-			background = new GLPanel(renderer) { CornerRadius = 6f };
+			background = new GLPanel(renderer);
 		}
 
 		/// <summary>The content child: the first visible child.</summary>
@@ -62,6 +68,8 @@ namespace LibRender2.Primitives
 			BindChildren();
 			background.Location = GlobalLocation;
 			background.Size = Size;
+			// The background panel is not in the parent chain, so push the container-resolved radius into it.
+			background.CornerRadius = CornerRadius;
 
 			GLControl content = ContentChild;
 			if (content != null)

@@ -24,7 +24,7 @@ namespace LibRender2.Primitives
 		private float? cornerRadius;
 		/// <summary>Corner rounding from the theme palette unless set explicitly.</summary>
 		public float CornerRadius {
-			get => cornerRadius ?? GLTheme.PanelRadius;
+			get => cornerRadius ?? GetThemeCornerRadius();
 			set => cornerRadius = value;
 		}
 		public float BackgroundAlpha = 0.55f;

@@ -60,7 +60,7 @@ namespace LibRender2.Primitives
 		private float? cornerRadius;
 		/// <summary>Section corner rounding from the theme palette unless set explicitly.</summary>
 		public float CornerRadius {
-			get => cornerRadius ?? GLTheme.PanelRadius;
+			get => cornerRadius ?? GetThemeCornerRadius();
 			set { cornerRadius = value; base.CornerRadius = value; QueueSort(); }
 		}
 		// Padding is inherited from GLPanelContainer (the panel content inset) - same meaning here.

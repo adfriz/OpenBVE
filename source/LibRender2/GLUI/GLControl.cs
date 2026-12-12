@@ -966,6 +966,13 @@ namespace LibRender2.Primitives
                         return TryResolveThemeConstant(name, type, out value);
                 }
 
+                /// <summary>Corner radius resolved through the theme chain: the "corner_radius" theme constant (local override, then this control's theme/variation, ancestor themes, default theme; type-specific or shared) when defined, otherwise the palette PanelRadius. Instance CornerRadius properties layer their own explicit value on top of this.</summary>
+                public float GetThemeCornerRadius()
+                {
+                        int value;
+                        return TryResolveThemeConstant("corner_radius", "", out value) ? value : GLTheme.PanelRadius;
+                }
+
                 internal bool TryResolveThemeConstant(string name, string type, out int value)
                 {
                         string themeType = EffectiveThemeType(type);

@@ -207,7 +207,7 @@ namespace LibRender2.Primitives
 					bool isHovered = i == hovered;
 					if (isSelected || isHovered)
 					{
-						Renderer.Rectangle.DrawRounded(null, point, size, GLTheme.PanelRadius, GLTheme.CardHover);
+						Renderer.Rectangle.DrawRounded(null, point, size, GetThemeCornerRadius(), GLTheme.CardHover);
 					}
 					if (isSelected)
 					{
@@ -233,7 +233,7 @@ namespace LibRender2.Primitives
 								Color128 badgeColor = item.BadgeColor ?? StyleColor(GLStyleKey.Accent, () => GLTheme.Accent);
 								float badgeWidth = (float)System.Math.Min(thumbSize + 14f,
 									GLTextUtils.MeasureWidth(lineFont, item.Badge) + 10f);
-								Renderer.Rectangle.DrawRounded(null, thumbPoint, new Vector2(badgeWidth, lineFont.FontSize + 5f), GLTheme.PanelRadius * 0.5f, badgeColor);
+								Renderer.Rectangle.DrawRounded(null, thumbPoint, new Vector2(badgeWidth, lineFont.FontSize + 5f), GetThemeCornerRadius() * 0.5f, badgeColor);
 								Renderer.OpenGlString.Draw(lineFont, Truncate(item.Badge, lineFont, badgeWidth - 8f),
 									new Vector2(thumbPoint.X + 4f, thumbPoint.Y + 2f), TextAlignment.TopLeft, Color128.White);
 							}

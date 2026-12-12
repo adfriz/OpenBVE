@@ -29,7 +29,7 @@ namespace LibRender2.Primitives
 		private float? cornerRadius;
 		/// <summary>Corner radius of that hover background, from the theme palette unless set explicitly</summary>
 		public float CornerRadius {
-			get => cornerRadius ?? GLTheme.PanelRadius;
+			get => cornerRadius ?? GetThemeCornerRadius();
 			set => cornerRadius = value;
 		}
 		/// <summary>Size at which the artwork is drawn; the hit target keeps its own <see cref="GLControl.Size"/></summary>

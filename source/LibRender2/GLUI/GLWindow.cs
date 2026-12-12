@@ -393,7 +393,7 @@ namespace LibRender2.Primitives
 			// Refresh from the last pointer position every frame so a resize cursor can never
 			// be left behind by another input handler after the pointer has moved away.
 			if (LastPointerX >= 0 && LastPointerY >= 0) UpdateCursor(LastPointerX, LastPointerY);
-			float radius = GLTheme.PanelRadius;
+			float radius = GetThemeCornerRadius();
 			Color128 panel = StyleColor(GLStyleKey.PanelBackground, () => GLTheme.PanelBackground);
 			panel.A *= GLTheme.PanelOpacity;
 			if (GLTheme.BackdropBlur > 0f && GLBackdropBlur.Available && GLBackdropBlur.TextureName != 0)

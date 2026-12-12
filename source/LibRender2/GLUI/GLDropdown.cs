@@ -59,7 +59,7 @@ namespace LibRender2.Primitives
                         // Draw main box
                         Color128 boxBg = dimmed ? StyleColor(GLStyleKey.PanelBackground, () => GLTheme.PanelBackground)
                                 : Expanded ? StyleColor(GLStyleKey.ControlHover, () => GLTheme.ControlHover) : BackgroundColor;
-                        Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, GLTheme.PanelRadius, boxBg);
+                        Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, GetThemeCornerRadius(), boxBg);
                         // Draw border
                         Color128 border = dimmed ? StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder) : StyleColor(GLStyleKey.Accent, () => GLTheme.Accent);
                         Renderer.Rectangle.DrawRounded(null, GlobalLocation, new Vector2(Size.X, 1.0), 4f, border);
@@ -151,9 +151,9 @@ namespace LibRender2.Primitives
                                 : new Vector2(GlobalLocation.X, GlobalLocation.Y + Size.Y);
 
                         // Draw overlay background
-                        Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), GLTheme.PanelRadius, GLTheme.WithAlpha(StyleColor(GLStyleKey.ControlBackground, () => GLTheme.ControlBackground), 0.95f));
+                        Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), GetThemeCornerRadius(), GLTheme.WithAlpha(StyleColor(GLStyleKey.ControlBackground, () => GLTheme.ControlBackground), 0.95f));
                         // Draw overlay border
-                        Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), GLTheme.PanelRadius, StyleColor(GLStyleKey.AccentPress, () => GLTheme.AccentPress));
+                        Renderer.Rectangle.DrawRounded(null, overlayLoc, new Vector2(Size.X, overlayHeight), GetThemeCornerRadius(), StyleColor(GLStyleKey.AccentPress, () => GLTheme.AccentPress));
 
                         for (int i = 0; i < Items.Count; i++)
                         {
