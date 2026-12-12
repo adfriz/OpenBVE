@@ -236,7 +236,7 @@ namespace ObjectViewer {
 	        {
 		        // quit
 		        Renderer.TextureManager.UnloadAllTextures(false);
-		        formTrain.WaitTaskFinish();
+		        GLTrainSettingsWindow.WaitTaskFinish();
 	        }
 	    }
 
@@ -245,6 +245,12 @@ namespace ObjectViewer {
 
 		internal static void MouseWheelEvent(object sender, MouseWheelEventArgs e)
 		{
+			var trainSettings = GLTrainSettingsWindow.Instance;
+			if (trainSettings != null && trainSettings.IsVisible && (trainSettings.IsPointerInside || trainSettings.IsDragging))
+			{
+				trainSettings.MouseWheel(e.Delta);
+				return;
+			}
 			// The message log takes the wheel when the pointer is over it, otherwise the camera zooms.
 			if (MessageLog != null && MessageLog.IsVisible && (MessageLog.IsPointerInside || MessageLog.HasModalOverlay))
 			{
@@ -269,6 +275,12 @@ namespace ObjectViewer {
 
 		internal static void MouseMoveEvent(object sender, MouseMoveEventArgs e)
 		{
+			var trainSettings = GLTrainSettingsWindow.Instance;
+			if (trainSettings != null && trainSettings.IsVisible)
+			{
+				trainSettings.MouseMove(e.X, e.Y);
+				if (trainSettings.HitTest(e.X, e.Y) || trainSettings.IsDragging) return;
+			}
 			if (MessageLog != null && MessageLog.IsVisible)
 			{
 				MessageLog.MouseMove(e.X, e.Y);
@@ -285,6 +297,14 @@ namespace ObjectViewer {
 
 		internal static void MouseEvent(object sender, MouseButtonEventArgs e)
 	    {
+			var trainSettings = GLTrainSettingsWindow.Instance;
+			if (trainSettings != null && trainSettings.IsVisible && e.IsPressed) trainSettings.SyncPointer();
+			if (trainSettings != null && trainSettings.IsVisible && (trainSettings.HitTest(e.X, e.Y) || trainSettings.IsDragging))
+			{
+				if (e.IsPressed) trainSettings.MouseDown(e.X, e.Y);
+				else trainSettings.MouseUp(e.X, e.Y);
+				return;
+			}
 			if (MessageLog != null && MessageLog.IsVisible && e.IsPressed) MessageLog.SyncPointer();
 			// Clicks outside the log cannot reach it, so let it drop any stale keyboard focus
 			if (MessageLog != null && MessageLog.IsVisible && e.IsPressed) MessageLog.ClearFocusOutside(e.X, e.Y);
@@ -488,7 +508,7 @@ namespace ObjectViewer {
 
 			Renderer.Reset();
 		    Game.Reset();
-			formTrain.Instance?.DisableUI();
+			GLTrainSettingsWindow.Instance?.DisableUI();
 			foreach (string currentFile in filesToRefresh)
 			{
 			    try
@@ -579,7 +599,7 @@ namespace ObjectViewer {
 
 			NearestTrain.UpdateSpecs();
 			NearestTrain.Apply();
-			formTrain.Instance?.EnableUI();
+			GLTrainSettingsWindow.Instance?.EnableUI();
 
 		    Renderer.InitializeVisibility();
 		    Renderer.UpdateViewingDistances(600);
@@ -723,7 +743,7 @@ namespace ObjectViewer {
 			// NOTE: Renderer.Reset() / Game.Reset() are deferred to the commit so the old
 			// scene graph survives until the atomic swap (no blank screen; backdrop covers it).
 			// (Train commit runs RefreshObjects, which performs its own teardown.)
-			formTrain.Instance?.DisableUI();
+			GLTrainSettingsWindow.Instance?.DisableUI();
 
 			loadFiles = workItems;
 			loadResults = new UnifiedObject[workItems.Count];
@@ -1105,7 +1125,7 @@ namespace ObjectViewer {
 					commitTimer.Stop();
 					loadTimer.Stop();
 					Interface.AddMessage(MessageType.Critical, false, "Object load failed after " + loadTimer.ElapsedMilliseconds + " ms (" + loadFatalError + ").");
-					formTrain.Instance?.EnableUI();
+					GLTrainSettingsWindow.Instance?.EnableUI();
 					Renderer.GameWindow.Title = "Object Viewer";
 				}
 				else
@@ -1170,7 +1190,7 @@ namespace ObjectViewer {
 
 						NearestTrain.UpdateSpecs();
 						NearestTrain.Apply();
-						formTrain.Instance?.EnableUI();
+						GLTrainSettingsWindow.Instance?.EnableUI();
 
 						Renderer.InitializeVisibility();
 						Renderer.UpdateViewingDistances(600);
@@ -1227,7 +1247,7 @@ namespace ObjectViewer {
 					commitTimer.Stop();
 					loadTimer.Stop();
 					Interface.AddMessage(MessageType.Critical, false, "Object load failed after " + loadTimer.ElapsedMilliseconds + " ms (" + loadFatalError + ").");
-					formTrain.Instance?.EnableUI();
+					GLTrainSettingsWindow.Instance?.EnableUI();
 					Renderer.GameWindow.Title = "Object Viewer";
 				}
 				else
@@ -1384,6 +1404,12 @@ namespace ObjectViewer {
 			if (e.Key == Key.F9)
 			{
 				ToggleMessageLog();
+				return;
+			}
+			// While train settings are up, keys go to the GLUI window (Escape closes it).
+			if (GLTrainSettingsWindow.Instance != null && GLTrainSettingsWindow.Instance.IsVisible)
+			{
+				GLTrainSettingsWindow.Instance.KeyDown(e.Key);
 				return;
 			}
 			// While the log is up, navigation keys scroll it and Escape closes it.
@@ -1581,7 +1607,7 @@ namespace ObjectViewer {
 	                {
 		                return;
 	                }
-					formTrain.ShowTrainSettings();
+					GLTrainSettingsWindow.ShowTrainSettings();
                     break;
 	            case Key.G:
 	                Renderer.OptionCoordinateSystem = !Renderer.OptionCoordinateSystem;

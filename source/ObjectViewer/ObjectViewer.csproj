@@ -84,12 +84,7 @@
     <Reference Include="System.Windows.Forms" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="formTrain.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="formTrain.Designer.cs">
-      <DependentUpon>formTrain.cs</DependentUpon>
-    </Compile>
+    <Compile Include="GLTrainSettingsWindow.cs" />
     <Compile Include="FunctionScripts.cs" />
     <Compile Include="Game\Menu.cs" />
     <Compile Include="Game\Menu.SingleMenu.cs" />
@@ -109,9 +104,6 @@
     <Compile Include="Trains\PluginState.cs" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="formTrain.resx">
-      <DependentUpon>formTrain.cs</DependentUpon>
-    </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\LibRender2\LibRender2.csproj">

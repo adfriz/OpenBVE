@@ -150,7 +150,7 @@ namespace ObjectViewer.Trains
 				RequiredApply = true;
 			}
 
-			formTrain.Instance?.UpdateSpecsUI();
+			GLTrainSettingsWindow.Instance?.UpdateSpecsUI();
 		}
 
 		/// <summary>

@@ -407,6 +407,7 @@ namespace ObjectViewer.Graphics
 			}
 			// The message log is a modeless overlay, so it draws on top of both the scene and the menu.
 			Program.MessageLog?.Draw();
+			GLTrainSettingsWindow.Instance?.Draw();
 			// finalize
 			PopMatrix(MatrixMode.Projection);
 			PopMatrix(MatrixMode.Modelview);

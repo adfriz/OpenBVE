@@ -409,7 +409,7 @@ namespace ObjectViewer
 
         protected override void OnUnload(EventArgs e)
 		{
-			formTrain.Instance?.CloseUI_Async();
+			GLTrainSettingsWindow.Instance?.CloseUI_Async();
 		}
     }
 }
