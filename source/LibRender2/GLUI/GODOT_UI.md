@@ -371,7 +371,7 @@ legacy defaults, so existing layouts are unchanged:
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 453 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 457 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox

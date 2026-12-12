@@ -7,6 +7,7 @@ using System.Reflection;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
+using OpenTK.Graphics.OpenGL;
 
 namespace LibRender2.Primitives
 {
@@ -46,6 +47,7 @@ namespace LibRender2.Primitives
 		private int insertCounter;
 		private Vector2 fitViewportSize;
 		private bool fitViewportApplied;
+		private Vector2 previewRootAuthoredSize;
 
 		private string filePath;
 		private long lastWriteTicks;
@@ -75,14 +77,17 @@ namespace LibRender2.Primitives
 		public GLSceneEditorPanel(BaseRenderer renderer) : base(renderer)
 		{
 			Padding = 8f;
-			var column = new GLVBoxContainer(renderer) { Spacing = 6f };
-			AddChild(column);
+			// The editor shell is itself a GLScene (GLUI/EditorScene.xml — dogfooding the format):
+			// static layout lives in XML, this constructor only wires the named nodes and
+			// configures editor-specific pieces. Dynamic content (shelf entries, tree items,
+			// property rows) is still built in code.
+			GLScene.RegisterType("CanvasViewport", r => new CanvasViewport(r));
+			string editorScenePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GLUI", "EditorScene.xml");
+			GLControl root = GLScene.LoadFromFile(editorScenePath).Instantiate(Renderer, this, true);
+			AddChild(root);
 
-			var toolbar = GLUI.Row(renderer, 6f);
 			// Scene picker: built-in shipped scenes (GLUI\Scenes) + the Settings panel file.
-			// Replaces the old read-only path label; nothing is auto-loaded silently any more.
-			fileDropdown = new GLDropdown(renderer);
-			GLUI.ExpandHorizontal(fileDropdown);
+			fileDropdown = (GLDropdown)root.GetNode("%FileDropdown");
 			fileDropdown.SelectionChanged += (s, e) =>
 			{
 				if (fileDropdown.SelectedIndex >= 0 && fileDropdown.SelectedIndex < fileDropdownPaths.Count)
@@ -91,107 +96,36 @@ namespace LibRender2.Primitives
 					if (!string.IsNullOrEmpty(chosen)) OpenFile(chosen);
 				}
 			};
-			toolbar.AddChild(fileDropdown);
-			var reloadButton = new GLButton(renderer) { Text = "Reload" };
-			reloadButton.OnClick += (s, e) => Reload();
-			var saveButton = new GLButton(renderer) { Text = "Save" };
-			saveButton.OnClick += (s, e) => Save();
-			toolbar.AddChild(reloadButton);
-			toolbar.AddChild(saveButton);
-			column.AddChild(toolbar);
+			((GLButton)root.GetNode("%ReloadButton")).OnClick += (s, e) => Reload();
+			((GLButton)root.GetNode("%SaveButton")).OnClick += (s, e) => Save();
+			statusLabel = (GLLabel)root.GetNode("%StatusLabel");
 
-			statusLabel = GLUI.Label(renderer, "Open a scene file to preview and edit it.");
-			column.AddChild(statusLabel);
-
-			// Three-pane layout on the stock split containers (left | canvas | properties,
-			// shelf over scene-tree on the left): they own divider drag, drawing, and keys.
-			var outerSplit = new GLHSplitContainer(renderer) { SplitPosition = 0.19 };
-			outerSplit.SizeFlagsVertical = GLSizeFlags.ExpandFill;
-			column.AddChild(outerSplit);
-			ClearSplitPaneBackgrounds(outerSplit);
-
-			var leftSplit = new GLVSplitContainer(renderer) { SplitPosition = 0.42 };
-			ClearSplitPaneBackgrounds(leftSplit);
-			outerSplit.Panel1.AddChild(leftSplit.FullRect());
-
-			var innerSplit = new GLHSplitContainer(renderer) { SplitPosition = 0.73 };
-			ClearSplitPaneBackgrounds(innerSplit);
-			outerSplit.Panel2.AddChild(innerSplit.FullRect());
-
-			// Component library (Gum-style element tree): grouped Components/Controls tree with a live
-			// preview of the selected entry. Click selects + previews; double-click or Insert adds it
-			// to the selected container (or the preview root). Sits in its own titled panel.
-			var shelfColumn = new GLVBoxContainer(renderer) { Spacing = 4f };
-			shelfPreview = new GLPanel(renderer) { CustomMinimumSize = new Vector2(0f, 72f), CornerRadius = 4f, BorderThickness = 1f };
+			// Component library wiring (layout in EditorScene.xml).
+			shelfPreview = (GLPanel)root.GetNode("%ShelfPreview");
 			shelfPreview.ClipChildren = true;
-			shelfColumn.AddChild(shelfPreview);
-			shelfTree = new GLTree(renderer);
+			shelfTree = (GLTree)root.GetNode("%ShelfTree");
 			shelfTree.CustomMinimumSize = new Vector2(0f, 190f);
 			shelfTree.MaximumMinimumSize = new Vector2(240f, 190f); // rows scroll inside instead of dictating pane size
-			shelfTree.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			shelfTree.ItemSelected += (s, e) => OnShelfItemSelected();
 			shelfTree.ItemActivated += (s, e) => InsertShelfSelection();
-			shelfColumn.AddChild(shelfTree);
-			shelfInsertButton = new GLButton(renderer) { Text = "Insert" };
+			shelfInsertButton = (GLButton)root.GetNode("%ShelfInsertButton");
 			shelfInsertButton.OnClick += (s, e) => InsertShelfSelection();
-			shelfColumn.AddChild(shelfInsertButton);
-			var shelfPanel = SectionPanel(renderer, "Components", shelfColumn);
-			shelfPanel.CustomMinimumSize = new Vector2(0f, 150f);
-			leftSplit.Panel1.AddChild(shelfPanel.FullRect());
 			RefreshComponentShelf();
 
-			nodeTree = new GLTree(renderer);
+			nodeTree = (GLTree)root.GetNode("%NodeTree");
 			nodeTree.MaximumMinimumSize = new Vector2(240f, -1f); // widest-row text must not floor the left column width
-			nodeTree.SizeFlagsVertical = GLSizeFlags.ExpandFill;
 			nodeTree.ItemSelected += (s, e) => OnNodeSelected();
-			var treePanel = SectionPanel(renderer, "Scene tree", nodeTree);
-			leftSplit.Panel2.AddChild(treePanel.FullRect());
 
-			previewScroll = new GLScrollContainer(renderer);
-			previewScroll.Padding = 24f; // reserved top/left ruler bands (Gum-tool style)
-			previewScroll.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
-			previewScroll.SizeFlagsVertical = GLSizeFlags.ExpandFill;
-			previewViewport = new CanvasViewport(renderer);
+			previewScroll = (GLScrollContainer)root.GetNode("%PreviewScroll");
+			previewViewport = (CanvasViewport)root.GetNode("%PreviewViewport");
 			previewViewport.CornerRadius = 4f;
 			previewViewport.BorderThickness = 1.5f;
 			previewViewport.SetThemeBackground(CanvasColor);
-			previewScroll.AddChild(previewViewport);
-			var previewPanel = SectionPanel(renderer, "Canvas", previewScroll);
-			innerSplit.Panel1.AddChild(previewPanel.FullRect());
 
-			propertiesScroll = new GLScrollContainer(renderer);
-			propertiesScroll.CustomMinimumSize = new Vector2(290f, 0f);
-			propertiesScroll.SizeFlagsVertical = GLSizeFlags.ExpandFill;
-			propertiesList = new GLVBoxContainer(renderer) { Spacing = 4f };
-			propertiesScroll.AddChild(propertiesList);
-			var propertiesPanel = SectionPanel(renderer, "Properties", propertiesScroll);
-			innerSplit.Panel2.AddChild(propertiesPanel.FullRect());
+			propertiesScroll = (GLScrollContainer)root.GetNode("%PropertiesScroll");
+			propertiesScroll.CustomMinimumSize = new Vector2(290f, 0f); // keep the pane usable; also set in EditorScene.xml, forced here so split clamps always see it
+			propertiesList = (GLVBoxContainer)root.GetNode("%PropertiesList");
 			RefreshFileDropdown();
-		}
-
-		/// <summary>Makes a split container's pane backgrounds transparent so the section cards float on the window panel.</summary>
-		private static void ClearSplitPaneBackgrounds(GLSplitContainer split)
-		{
-			split.Panel1.SetThemeBackground(() => new Color128(0f, 0f, 0f, 0f));
-			split.Panel2.SetThemeBackground(() => new Color128(0f, 0f, 0f, 0f));
-		}
-
-		/// <summary>Wraps a region in a titled panel so editor areas (shelf, tree, canvas, properties) are visually separated.</summary>
-		private static GLPanelContainer SectionPanel(BaseRenderer renderer, string title, GLControl content)
-		{
-			// Launcher-card treatment: card background, visible border, rounded corners and a soft
-			// shadow so the pane separates from the window panel behind it (border defaults to 0 = invisible).
-			var panel = new GLPanelContainer(renderer) { Padding = 8f, CornerRadius = 8f, BorderThickness = 1.5f, DropShadow = true };
-			panel.SetPanelThemeBackground(() => GLTheme.CardBackground);
-			var column = new GLVBoxContainer(renderer) { Spacing = 4f };
-			// Same section-header treatment as the launcher's grouped sections.
-			var header = new GLSectionHeader(renderer, title);
-			header.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
-			column.AddChild(header);
-			content.SizeFlagsVertical = GLSizeFlags.ExpandFill;
-			column.AddChild(content);
-			panel.AddChild(column);
-			return panel;
 		}
 
 		/// <summary>Settings-folder glui-actions.xml path (the live game panel file), or null when no file system is attached.</summary>
@@ -338,7 +272,9 @@ namespace LibRender2.Primitives
 		{
 			if (previewRoot == null || previewViewport == null || IsLayoutSuspended) return;
 			Vector2 min = previewRoot.GetCombinedMinimumSize();
-			var rootSize = new Vector2(Math.Max(Math.Max(previewRoot.Size.X, min.X), 560.0), Math.Max(Math.Max(previewRoot.Size.Y, min.Y), 360.0));
+			// Authored size captured at load, not the live rect: layouts owned by ancestors
+			// (scroll stretching, anchors) must not ratchet the preview root ever wider.
+			var rootSize = new Vector2(Math.Max(Math.Max(previewRootAuthoredSize.X, min.X), 560.0), Math.Max(Math.Max(previewRootAuthoredSize.Y, min.Y), 360.0));
 			Vector2 size = rootSize;
 			if (previewScroll != null)
 			{
@@ -771,6 +707,27 @@ namespace LibRender2.Primitives
 
 		private void DrawSelectionOutline()
 		{
+			if (previewRoot == null || previewScroll == null || Renderer == null || Renderer.Rectangle == null) return;
+			// Clip to the canvas scroll rect: when the scene root is wider than the canvas pane,
+			// the outline/handles must not draw over the neighbouring Properties pane.
+			bool wasScissored = GL.IsEnabled(EnableCap.ScissorTest);
+			int[] previous = wasScissored ? new int[4] : null;
+			if (wasScissored) GL.GetInteger(GetPName.ScissorBox, previous);
+			try
+			{
+				GL.Enable(EnableCap.ScissorTest);
+				GL.Scissor((int)previewScroll.GlobalLocation.X, (int)(Renderer.Screen.Height - (previewScroll.GlobalLocation.Y + previewScroll.Size.Y)), (int)System.Math.Ceiling(previewScroll.Size.X), (int)System.Math.Ceiling(previewScroll.Size.Y));
+				DrawSelectionOutlineClipped();
+			}
+			finally
+			{
+				if (wasScissored) GL.Scissor(previous[0], previous[1], previous[2], previous[3]);
+				else GL.Disable(EnableCap.ScissorTest);
+			}
+		}
+
+		private void DrawSelectionOutlineClipped()
+		{
 			if (previewRoot == null || Renderer == null || Renderer.Rectangle == null) return;
 			// Gum-style dotted canvas boundary around the scene root, always visible.
 			DrawDottedRect(previewRoot.GetGlobalRect(), GLTheme.WithAlpha(GLTheme.DimmedText, 0.85f));
@@ -901,6 +858,7 @@ namespace LibRender2.Primitives
 				previewViewport.AddChild(previewRoot);
 				// Canvas sizing lives in FitPreviewViewport (also run from PerformLayout): the root
 				// keeps its own size on a canvas surface filling the visible scroll area.
+				previewRootAuthoredSize = previewRoot.Size;
 				fitViewportApplied = false;
 				FitPreviewViewport();
 			}
@@ -1048,7 +1006,12 @@ namespace LibRender2.Primitives
 		{
 			var row = GLUI.Row(Renderer, 6f);
 			var label = GLUI.Label(Renderer, property.Name);
-			label.CustomMinimumSize = new Vector2(110f, 0f);
+			// Sized to the measured caption (capped): a fixed 110px slot truncated long names
+			// visually while the editor next to them still drew at full width.
+			float captionWidth = 0f;
+			try { captionWidth = GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, property.Name); } catch { }
+			if (captionWidth <= 0f) captionWidth = property.Name.Length * 7f;
+			label.CustomMinimumSize = new Vector2(Math.Min(170.0, captionWidth + 6.0), 0f);
 			row.AddChild(label);
 			object value = property.Getter(node);
 			Type type = property.Type;

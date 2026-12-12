@@ -1,0 +1,49 @@
+<GLScene>
+  <!-- GLSceneEditor shell layout. Static structure only: GLSceneEditorPanel wires the named
+       nodes in code and builds dynamic content (shelf entries, tree items, property rows).
+       unique="true" marks nodes the panel looks up via %Name; rename with care. -->
+  <VBoxContainer name="RootColumn" spacing="6">
+    <HBoxContainer name="Toolbar" spacing="6">
+      <Dropdown name="FileDropdown" unique="true" expand_horizontal="true"/>
+      <Button name="ReloadButton" unique="true" text="Reload"/>
+      <Button name="SaveButton" unique="true" text="Save"/>
+    </HBoxContainer>
+    <Label name="StatusLabel" unique="true" text="Open a scene file to preview and edit it."/>
+    <HSplitContainer name="OuterSplit" split_position="0.19" expand_vertical="true">
+      <VSplitContainer name="LeftSplit" split_position="0.42">
+        <PanelContainer name="ShelfPanel" padding="8" corner_radius="8" border_thickness="1.5" drop_shadow="true">
+          <VBoxContainer spacing="4">
+            <SectionHeader text="Components" expand_horizontal="true"/>
+            <Panel name="ShelfPreview" unique="true" corner_radius="4" border_thickness="1" custom_minimum_size="0,72"/>
+            <Tree name="ShelfTree" unique="true" expand_vertical="true"/>
+            <Button name="ShelfInsertButton" unique="true" text="Insert"/>
+          </VBoxContainer>
+        </PanelContainer>
+        <PanelContainer name="TreePanel" padding="8" corner_radius="8" border_thickness="1.5" drop_shadow="true">
+          <VBoxContainer spacing="4">
+            <SectionHeader text="Scene tree" expand_horizontal="true"/>
+            <Tree name="NodeTree" unique="true" expand_vertical="true"/>
+          </VBoxContainer>
+        </PanelContainer>
+      </VSplitContainer>
+      <HSplitContainer name="InnerSplit" split_position="0.73">
+        <PanelContainer name="PreviewPanel" padding="8" corner_radius="8" border_thickness="1.5" drop_shadow="true">
+          <VBoxContainer spacing="4">
+            <SectionHeader text="Canvas" expand_horizontal="true"/>
+            <ScrollContainer name="PreviewScroll" unique="true" padding="24" expand_horizontal="true" expand_vertical="true">
+              <CanvasViewport name="PreviewViewport" unique="true"/>
+            </ScrollContainer>
+          </VBoxContainer>
+        </PanelContainer>
+        <PanelContainer name="PropertiesPanel" padding="8" corner_radius="8" border_thickness="1.5" drop_shadow="true">
+          <VBoxContainer spacing="4">
+            <SectionHeader text="Properties" expand_horizontal="true"/>
+            <ScrollContainer name="PropertiesScroll" unique="true" custom_minimum_size="290,0" expand_vertical="true">
+              <VBoxContainer name="PropertiesList" unique="true" spacing="4"/>
+            </ScrollContainer>
+          </VBoxContainer>
+        </PanelContainer>
+      </HSplitContainer>
+    </HSplitContainer>
+  </VBoxContainer>
+</GLScene>

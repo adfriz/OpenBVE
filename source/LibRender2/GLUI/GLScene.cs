@@ -162,7 +162,8 @@ namespace LibRender2.Primitives
 			RegisterControl<GLCollapsibleSection>();
 			RegisterControl<GLCollapsibleGroup>();
 			RegisterControl<GLButtonRow>();
-			RegisterControl<GLSectionHeader>();
+			Register("GLSectionHeader", renderer => new GLSectionHeader(renderer, string.Empty));
+			Register("SectionHeader", renderer => new GLSectionHeader(renderer, string.Empty));
 			RegisterControl<GLStatusBar>();
 			RegisterControl<GLBreadcrumb>();
 			RegisterControl<GLNavigationSidebar>();
@@ -758,7 +759,22 @@ namespace LibRender2.Primitives
 					if (container == null)
 						throw new FormatException("Scene node " + path + " (" + typeName + ") has children but is not a container.");
 					GLControl childControl = BuildNode(child, renderer, path + "/" + NodeDisplayName(child));
-					container.AddChild(childControl);
+					GLSplitContainer split = container as GLSplitContainer;
+					if (split != null)
+					{
+						// Scene children map onto the split's two panes in order (Godot
+						// HSplit/VSplit semantics); the pane panels are internal layout
+						// surface, not scene nodes, and pane content fills its pane.
+						GLPanel pane;
+						if (split.Panel1.GetChildren().Count == 0) pane = split.Panel1;
+						else if (split.Panel2.GetChildren().Count == 0) pane = split.Panel2;
+						else throw new FormatException("Scene split container at " + path + " (" + typeName + ") has more than two children; expected at most one node per pane.");
+						pane.AddChild(childControl.FullRect());
+					}
+					else
+					{
+						container.AddChild(childControl);
+					}
 				}
 				else if (child.LocalName == "Property")
 				{
@@ -1517,6 +1533,22 @@ namespace LibRender2.Primitives
 			}
 			map[source] = clone;
 			CopyMembers(source, clone);
+			GLSplitContainer sourceSplit = source as GLSplitContainer;
+			GLSplitContainer cloneSplit = clone as GLSplitContainer;
+			if (sourceSplit != null && cloneSplit != null)
+			{
+				map[sourceSplit.Panel1] = cloneSplit.Panel1;
+				map[sourceSplit.Panel2] = cloneSplit.Panel2;
+				foreach (GLControl child in sourceSplit.Panel1.GetChildren())
+				{
+					if (child != null) cloneSplit.Panel1.AddChild(DuplicateNode(child, map));
+				}
+				foreach (GLControl child in sourceSplit.Panel2.GetChildren())
+				{
+					if (child != null) cloneSplit.Panel2.AddChild(DuplicateNode(child, map));
+				}
+				return clone;
+			}
 			GLContainer sourceContainer = source as GLContainer;
 			GLContainer cloneContainer = clone as GLContainer;
 			if (sourceContainer != null && cloneContainer != null)
