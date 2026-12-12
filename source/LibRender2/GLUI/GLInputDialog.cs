@@ -6,7 +6,9 @@ namespace LibRender2.Primitives
 	/// <summary>
 	/// A reusable modal text-input dialog (one field, or two with labels).
 	/// Library prefab based on <see cref="GLModalDialog"/> with a fixed card
-	/// height per field count.
+	/// height per field count. The content tree is the editable XML premade
+	/// <c>InputDialog</c> (composing <c>CenteredButtons</c>); this class keeps
+	/// only behaviour/result flow.
 	/// </summary>
 	public class GLInputDialog : GLModalDialog
 	{
@@ -37,35 +39,21 @@ namespace LibRender2.Primitives
 
 		public GLInputDialog(BaseRenderer renderer) : base(renderer)
 		{
-			titleLabel = AddTitle(string.Empty);
+			GLControl content = GLScene.InstantiatePremade("InputDialog", renderer);
+			Column.AddChild(content);
 
-			labelLabel = GLUI.Label(renderer, string.Empty);
-			Column.AddChild(labelLabel);
+			titleLabel = (GLLabel)content.GetNode("%TitleLabel");
+			titleLabel.TextColor = GLTheme.Accent;
 
-			input = new GLTextField(renderer);
-			input.Size = new Vector2(200f, 30f);
-			input.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			Column.AddChild(input);
+			labelLabel = (GLLabel)content.GetNode("%LabelLabel");
+			input = (GLTextField)content.GetNode("%Input");
+			secondLabelLabel = (GLLabel)content.GetNode("%SecondLabelLabel");
+			secondInput = (GLTextField)content.GetNode("%SecondInput");
 
-			secondLabelLabel = GLUI.Label(renderer, string.Empty);
-			secondLabelLabel.IsVisible = false;
-			Column.AddChild(secondLabelLabel);
-
-			secondInput = new GLTextField(renderer);
-			secondInput.Size = new Vector2(200f, 30f);
-			secondInput.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			secondInput.IsVisible = false;
-			Column.AddChild(secondInput);
-
-			GLSpacer filler = GLUI.Spacer(renderer, 1f, 1f);
-			GLUI.ExpandVertical(filler);
-			Column.AddChild(filler);
-
-			ok = new GLButton(renderer) { Text = "OK", Size = new Vector2(90f, 30f) };
+			ok = (GLButton)content.GetNode("%OkButton");
 			ok.OnClick += (sender, e) => Finish(GLDialogResult.Ok);
-			cancel = new GLButton(renderer) { Text = "Cancel", Size = new Vector2(90f, 30f) };
+			cancel = (GLButton)content.GetNode("%CancelButton");
 			cancel.OnClick += (sender, e) => Finish(GLDialogResult.Cancel);
-			AddCenteredButtonRow(8f, ok, cancel);
 		}
 
 		public string InputText

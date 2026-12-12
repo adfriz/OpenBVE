@@ -201,9 +201,28 @@ can be hand-edited, diffed and shipped as data files:
 - Shipped premades live in `GLUI/Scenes/*.xml` (embedded resources, editable copies can
   be overridden next to your data): **ConfirmDialog** (title/message/OK+Cancel),
   **FieldRow** (caption + expanding text field), **SectionCard** (heading + body slot),
-  **ToolbarRow** (title + spacer + action button), **AboutPanel** (the GLAboutPanel
-  content tree). Instantiate with
+  **ToolbarRow** (title + spacer + action button), **AboutPanel** (GLAboutPanel tree),
+  **CenteredButtons** (shared centred OK/Cancel row), **MessageDialog** (GLDialog tree,
+  composes CenteredButtons), **InputDialog** (GLInputDialog tree, composes
+  CenteredButtons), **TextViewPanel** (GLTextViewPanel tree), **FileDialogContent**
+  (GLFileDialog tree). Instantiate with
   `GLScene.InstantiatePremade(name, renderer)` / `GLUI.Premade(...)` / `GLUI.Scene(...)`.
+  Premades compose: `<Node premade="CenteredButtons"/>` inside a scene inserts that
+  premade's tree (other attributes override the instance root's properties).
+- **Component classification (double-check):** Godot's engine classes (containers,
+  buttons, ranges, leaves — including custom-drawn ones like `GLSectionHeader`,
+  `GLStatusBar`, `GLLogView`, `GLDirectoryBrowser`, `GLContextMenu`) stay C# primitives.
+  Reusable composite *prefabs* are XML: the whole `GLModalDialog` content family
+  (`GLAboutPanel`, `GLDialog`, `GLInputDialog`, `GLTextViewPanel`, `GLFileDialog`) is
+  thin behaviour wrappers over the premades above. Behaviour composites whose layout
+  is a custom class rather than a tree (`GLModalDialog` frame itself, `GLWindow`,
+  `GLMenuButton`, `GLSplitButton`, `GLCollapsibleSection`'s header row, `GLMenuBar`,
+  `GLTabBar`, `GLReorderableList`, `GLSidebarPanel`) stay code, with hosts/panels
+  composing children/prefabs into them. OpenBVE application panels (`GLOptionsPanel`,
+  `GLPackagesPanel`, `GLControlsPanel`, route/train/review/image panels, start
+  toolbar/footer) are application compositions over data-driven rows, not library
+  prefabs; their static shells can move to premades panel-by-panel using the same
+  pattern, while row generation stays in code (as Godot scene scripts generate rows).
 - **Settings coverage:** Save/Load round-trips the full setting surface — anchors/
   offsets (+ authored `position` for plain-parented controls), size-flag bitfields
   (including unnamed combinations, written numerically), custom min/max, pivot/
@@ -243,7 +262,7 @@ New Godot-named nodes: `GLHSeparator`/`GLVSeparator` (theme stylebox "separator"
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 272 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 287 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -272,7 +291,7 @@ option-button factories, H/V slider axis math, XML scenes (load,
 instantiate-twice independence, property forms incl. `<Property>`,
 enum/Vector2/colour parsing, unknown type/property errors, Save→Load
 round-trip, connection wiring to owner methods, Duplicate semantics)
-and the five shipped premade scenes — plus draw-state proof through a
+and the ten shipped premade scenes — plus draw-state proof through a
 recording `Rectangle` subclass (modulated colours and rotation/scale/pivot
 snapshots captured during real `Draw()` calls, state restored afterwards),
 `GetDrawRect` scale/rotation math, effective transform accumulation, RTL
@@ -288,8 +307,11 @@ one connection after re-save), `Duplicate(copySignalConnections)` on/off,
 full settings round-trip (theme colour/constant/font-size/stylebox overrides
 via `<ThemeOverrides>` incl. hand-authored XML, `theme_type_variation`,
 size-flag bitfield combinations, plain-parent position), full type-registry
-coverage, and the AboutPanel XML premade bound by `GLAboutPanel`
-(structure, hidden logo, `Show(...)` data binding).
+coverage, the AboutPanel XML premade bound by `GLAboutPanel` (structure,
+hidden logo, `Show(...)` data binding), premade-instance composition with
+root-property overrides, and the converted modal family (`GLDialog` Yes/No
+result flow, `GLInputDialog` one-field form + cancel, `GLTextViewPanel` log
+binding, `GLFileDialog` browser/name-field nodes) constructed headlessly.
 Full `OpenBve` and `RouteViewer` Debug builds pass against the new
 core. Live proof: hidden `--glui-render-test` mode in the OpenBVE host
 (`GLRenderSelfTest`) renders this tree on the real shared renderer, reads the

@@ -5,7 +5,8 @@ namespace LibRender2.Primitives
 {
 	/// <summary>
 	/// A modal read-only text viewer (log display) filling the window with a centred panel
-	/// (library prefab, see <see cref="GLModalDialog"/>).
+	/// (library prefab, see <see cref="GLModalDialog"/>). The content tree is the editable
+	/// XML premade <c>TextViewPanel</c>; this class keeps only data binding.
 	/// </summary>
 	public class GLTextViewPanel : GLModalDialog
 	{
@@ -24,17 +25,16 @@ namespace LibRender2.Primitives
 
 		public GLTextViewPanel(BaseRenderer renderer) : base(renderer)
 		{
-			titleLabel = AddTitle(string.Empty);
+			GLControl content = GLScene.InstantiatePremade("TextViewPanel", renderer);
+			Column.AddChild(content);
 
-			logView = new GLLogView(renderer);
-			logView.CustomMinimumSize = new Vector2(0.0, 80.0);
-			logView.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			GLUI.ExpandVertical(logView);
-			Column.AddChild(logView);
+			titleLabel = (GLLabel)content.GetNode("%TitleLabel");
+			titleLabel.TextColor = GLTheme.Accent;
 
-			closeButton = new GLButton(renderer) { Text = "Close", Size = new Vector2(90f, 30f) };
+			logView = (GLLogView)content.GetNode("%LogView");
+
+			closeButton = (GLButton)content.GetNode("%CloseButton");
 			closeButton.OnClick += (sender, e) => ClosePanel();
-			AddRightButtonRow(0f, closeButton);
 		}
 
 		public void Show(string title, string text, string closeText)

@@ -32,6 +32,8 @@ namespace LibRender2.Primitives
 	/// <summary>
 	/// A reusable modal-style message or confirmation dialog (library prefab:
 	/// see <see cref="GLModalDialog"/>). Content-driven card height, centred buttons.
+	/// The content tree is the editable XML premade <c>MessageDialog</c> (which composes
+	/// the <c>CenteredButtons</c> premade); this class keeps only behaviour/result flow.
 	/// </summary>
 	public class GLDialog : GLModalDialog
 	{
@@ -56,19 +58,18 @@ namespace LibRender2.Primitives
 
 		public GLDialog(BaseRenderer renderer) : base(renderer)
 		{
-			titleLabel = AddTitle(string.Empty);
+			GLControl content = GLScene.InstantiatePremade("MessageDialog", renderer);
+			Column.AddChild(content);
 
-			messageLabel = GLUI.Label(renderer, string.Empty);
-			messageLabel.AutowrapMode = GLTextAutowrapMode.Word;
-			messageLabel.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			GLUI.ExpandVertical(messageLabel);
-			Column.AddChild(messageLabel);
+			titleLabel = (GLLabel)content.GetNode("%TitleLabel");
+			titleLabel.TextColor = GLTheme.Accent;
 
-			ok = new GLButton(renderer) { Text = "OK", Size = new Vector2(90f, 30f) };
+			messageLabel = (GLLabel)content.GetNode("%MessageLabel");
+
+			ok = (GLButton)content.GetNode("%OkButton");
 			ok.OnClick += (sender, e) => Finish(PrimaryResult);
-			cancel = new GLButton(renderer) { Text = "Cancel", Size = new Vector2(90f, 30f) };
+			cancel = (GLButton)content.GetNode("%CancelButton");
 			cancel.OnClick += (sender, e) => Finish(SecondaryResult);
-			AddCenteredButtonRow(8f, ok, cancel);
 		}
 
 		private GLDialogResult PrimaryResult => Buttons == GLDialogButtons.YesNo ? GLDialogResult.Yes : GLDialogResult.Ok;

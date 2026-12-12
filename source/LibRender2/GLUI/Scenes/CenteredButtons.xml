@@ -1,0 +1,9 @@
+<GLScene>
+  <!-- Shared centred OK/Cancel button row (GLUI.CenteredButtonRow equivalent),
+       composed into MessageDialog / InputDialog premades via <Node premade="CenteredButtons"/>.
+       Hosts wire %OkButton / %CancelButton. -->
+  <Node name="ButtonRow" type="GLHBoxContainer" alignment="Center" spacing="8">
+    <Node name="OkButton" type="GLButton" text="OK" unique_name="true" custom_minimum_size="90,30"/>
+    <Node name="CancelButton" type="GLButton" text="Cancel" unique_name="true" custom_minimum_size="90,30"/>
+  </Node>
+</GLScene>

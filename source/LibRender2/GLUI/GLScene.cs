@@ -253,9 +253,20 @@ namespace LibRender2.Primitives
 		/// The optional owner is the connection target for to="." and receives no other
 		/// special treatment; every node's Owner is set to the scene root.
 		/// </summary>
+		private object instantiateOwner;
+
 		public GLControl Instantiate(BaseRenderer renderer, object owner = null)
 		{
-			GLControl root = BuildNode(rootNodeElement, renderer, "/" + (rootNodeElement.GetAttribute("name") ?? string.Empty));
+			instantiateOwner = owner;
+			GLControl root;
+			try
+			{
+				root = BuildNode(rootNodeElement, renderer, "/" + (rootNodeElement.GetAttribute("name") ?? string.Empty));
+			}
+			finally
+			{
+				instantiateOwner = null;
+			}
 			// Godot scene ownership: every descendant is owned by the scene root.
 			SetOwners(root, root);
 			foreach (XmlElement connection in connectionElements) WireConnection(connection, root, owner);
@@ -385,6 +396,34 @@ namespace LibRender2.Primitives
 
 		private GLControl BuildNode(XmlElement element, BaseRenderer renderer, string path)
 		{
+			// Premade instance: <Node premade="FieldRow"/> inserts another shipped
+			// premade's tree (prefab composition); other attributes override the
+			// instance root's properties, Godot inherited-scene style.
+			string premadeName = element.GetAttribute("premade");
+			if (!string.IsNullOrEmpty(premadeName))
+			{
+				foreach (XmlNode childNode in element.ChildNodes)
+				{
+					if (childNode is XmlElement)
+						throw new FormatException("Scene premade instance \"" + premadeName + "\" at " + path + " cannot contain child elements.");
+				}
+				GLControl instance = InstantiatePremade(premadeName, renderer, instantiateOwner);
+				string instanceName = element.GetAttribute("name");
+				if (!string.IsNullOrEmpty(instanceName)) instance.Name = instanceName;
+				if (ParseBoolAttribute(element, "unique_name")) instance.UniqueNameInOwner = true;
+				string instanceGroups = element.GetAttribute("groups");
+				if (!string.IsNullOrEmpty(instanceGroups))
+				{
+					foreach (string group in instanceGroups.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) instance.AddToGroup(group.Trim());
+				}
+				foreach (XmlAttribute attribute in element.Attributes)
+				{
+					string attributeName = attribute.Name;
+					if (attributeName == "name" || attributeName == "type" || attributeName == "premade" || attributeName == "unique_name" || attributeName == "groups" || attributeName == "parent") continue;
+					SetProperty(instance, attributeName, attribute.Value, path);
+				}
+				return instance;
+			}
 			string typeName = element.GetAttribute("type");
 			if (string.IsNullOrEmpty(typeName))
 				throw new FormatException("Scene <Node> at " + path + " has no type attribute.");
@@ -1171,7 +1210,7 @@ namespace LibRender2.Primitives
 
 		// --- Embedded premade scenes (GLUI/Scenes/*.xml) ---
 
-		/// <summary>Names of the premade scenes shipped as embedded XML (ConfirmDialog, FieldRow, SectionCard, ToolbarRow, AboutPanel).</summary>
+		/// <summary>Names of the premade scenes shipped as embedded XML (ConfirmDialog, FieldRow, SectionCard, ToolbarRow, AboutPanel, CenteredButtons, MessageDialog, InputDialog, TextViewPanel, FileDialogContent).</summary>
 		public static string[] AvailablePremades
 		{
 			get

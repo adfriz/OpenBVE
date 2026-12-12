@@ -14,7 +14,8 @@ namespace LibRender2.Primitives
 
 	/// <summary>
 	/// A reusable open/save/folder dialog built from a directory browser and a text field
-	/// (library prefab, see <see cref="GLModalDialog"/>).
+	/// (library prefab, see <see cref="GLModalDialog"/>). The content tree is the editable
+	/// XML premade <c>FileDialogContent</c>; this class keeps only behaviour/result flow.
 	/// </summary>
 	public class GLFileDialog : GLModalDialog
 	{
@@ -40,24 +41,19 @@ namespace LibRender2.Primitives
 
 		public GLFileDialog(BaseRenderer renderer) : base(renderer)
 		{
-			titleLabel = AddTitle(string.Empty);
+			GLControl content = GLScene.InstantiatePremade("FileDialogContent", renderer);
+			Column.AddChild(content);
 
-			nameField = new GLTextField(renderer) { Placeholder = "File name" };
-			nameField.Size = new Vector2(400, 28);
-			nameField.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			Column.AddChild(nameField);
+			titleLabel = (GLLabel)content.GetNode("%TitleLabel");
+			titleLabel.TextColor = GLTheme.Accent;
 
-			browser = new GLDirectoryBrowser(renderer);
-			browser.CustomMinimumSize = new Vector2(0.0, 120.0);
-			browser.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			GLUI.ExpandVertical(browser);
-			Column.AddChild(browser);
+			nameField = (GLTextField)content.GetNode("%NameField");
+			browser = (GLDirectoryBrowser)content.GetNode("%Browser");
 
-			ok = new GLButton(renderer) { Text = "OK", Size = new Vector2(84, 30) };
+			ok = (GLButton)content.GetNode("%OkButton");
 			ok.OnClick += (sender, e) => Finish(GLDialogResult.Ok);
-			cancel = new GLButton(renderer) { Text = "Cancel", Size = new Vector2(84, 30) };
+			cancel = (GLButton)content.GetNode("%CancelButton");
 			cancel.OnClick += (sender, e) => Finish(GLDialogResult.Cancel);
-			AddRightButtonRow(10f, ok, cancel);
 
 			browser.PathChanged += (sender, e) =>
 			{

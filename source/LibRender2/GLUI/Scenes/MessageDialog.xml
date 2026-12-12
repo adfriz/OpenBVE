@@ -1,0 +1,11 @@
+<GLScene>
+  <!-- GLDialog content tree (loaded into its modal Column; spacing 10 matches
+       GLDialog.ModalColumnSpacing). Buttons are the CenteredButtons premade.
+       GLDialog code binds texts/visibility/results; title accent is re-applied
+       there so it follows the theme. -->
+  <Node name="MessageDialogContent" type="GLVBoxContainer" spacing="10">
+    <Node name="TitleLabel" type="GLLabel" unique_name="true" size_flags_horizontal="Fill"/>
+    <Node name="MessageLabel" type="GLLabel" unique_name="true" autowrap_mode="Word" size_flags_horizontal="Fill" size_flags_vertical="ExpandFill"/>
+    <Node name="ButtonRow" premade="CenteredButtons"/>
+  </Node>
+</GLScene>
