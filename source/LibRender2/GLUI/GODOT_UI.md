@@ -301,6 +301,21 @@ Start from the tree shape — the tag is the control:
   `(object, EventArgs)`, no args, `(object)`, or `(GLControl)`), or wire in code via
   `%unique` names. Inside C# code, prefer typed events (`button.OnClick += ...`) over
   string `Connect` — the string form exists for XML/dynamic hosts.
+- **Switching pages (logic stays tiny):** two zero/low-code patterns. (1) Tabs:
+  `<TabContainer>` children *are* the pages (tab titles = node names, `selected_tab`/
+  `current_tab` picks the first shown) — clicking a tab header switches with no wiring
+  at all; listen to `TabChanged` in code only if data must refresh. (2) Buttons/sidebar:
+  connect in XML to one owner method and let the owner (the scene's "script") hold the
+  page references:
+  ```xml
+  <Connection signal="pressed" from="SettingsButton" to="." method="OnSettings"/>
+  ```
+  ```csharp
+  public void OnSettings(object sender, EventArgs e) { home.Visible = false; settings.Visible = true; }
+  ```
+  For one-off wiring that needs captured locals, `%unique` lookup + `OnClick +=` in
+  host code is equally fine. Rule: XML owns structure and signal connections; one small
+  owner/controller class per screen owns behaviour.
 - **Errors teach the fix:** unknown type/property/enum/element errors include the scene
   path (`/Root/Panel/OkButton`) and a closest-match suggestion; invalid XML reports the
   parser's line/position. Fix that one line and reload.
@@ -331,7 +346,7 @@ Start from the tree shape — the tag is the control:
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 323 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 328 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -384,7 +399,9 @@ sizes, did-you-mean errors for unknown type/property/element/enum values),
 one-Theme-tree influence with local override winning (button/label colours,
 margin constant, live theme change, XML tree + assigned Theme),
 `corner_radius` theme constant (shared/per-type/explicit-wins, PanelContainer
-under a themed root), and the
+under a themed root), XML TabContainer children-as-pages
+(`current_tab` from markup, titles from node names, AddTab non-duplication),
+and the
 converted modal family (`GLDialog` Yes/No
 result flow, `GLInputDialog` one-field form + cancel, `GLTextViewPanel` log
 binding, `GLFileDialog` browser/name-field nodes) constructed headlessly.

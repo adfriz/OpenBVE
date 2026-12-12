@@ -73,9 +73,28 @@ namespace LibRender2.Primitives
                         QueueSort();
                 }
 
+                /// <summary>
+                /// Godot-style tab adoption: children added directly (XML scenes, AddChild)
+                /// become tabs automatically — tab title = child Name — when they are not
+                /// already registered through AddTab. This makes a purely markup TabContainer
+                /// switch pages with no wiring code: children are the pages.
+                /// </summary>
+                private void SyncTabsFromChildren()
+                {
+                        foreach (GLControl child in GetChildren())
+                        {
+                                if (child == null || TabContents.Contains(child)) continue;
+                                TabContents.Add(child);
+                                TabTitles.Add(string.IsNullOrEmpty(child.Name) ? child.GetType().Name : child.Name);
+                        }
+                        if (TabContents.Count > 0 && SelectedTab >= TabContents.Count) SelectedTab = TabContents.Count - 1;
+                        if (SelectedTab < 0) SelectedTab = 0;
+                }
+
                 /// <summary>Godot TabContainer minimum size: largest tab content minimum plus the header height.</summary>
                 public override Vector2 GetMinimumSize()
                 {
+                        SyncTabsFromChildren();
                         double width = 0.0, height = 0.0;
                         for (int i = 0; i < TabContents.Count; i++)
                         {
@@ -172,6 +191,7 @@ namespace LibRender2.Primitives
                 public override void PerformLayout()
                 {
 			BindChildren();
+                        SyncTabsFromChildren();
                         Vector2 contentSize = ContentSize;
                         // Local-space assignment (parent-relative migration): content starts
                         // below the header row inside this container.
@@ -192,6 +212,7 @@ namespace LibRender2.Primitives
 
                 public override void Draw()
                 {
+                        SyncTabsFromChildren();
                         if (!IsVisible || TabTitles.Count == 0) return;
                         PerformLayout();
 
@@ -244,7 +265,10 @@ namespace LibRender2.Primitives
 
                 public void SelectTab(int index)
                 {
-                        if (index < 0 || index >= TabTitles.Count) return;
+                        SyncTabsFromChildren();
+                        if (index < 0) return;
+                        if (TabTitles.Count == 0) { SelectedTab = index; return; }
+                        if (index >= TabTitles.Count) return;
                         bool changed = SelectedTab != index;
                         SelectedTab = index;
                         QueueSort();
@@ -254,6 +278,7 @@ namespace LibRender2.Primitives
 
                 public override void MouseMove(int x, int y)
                 {
+                        SyncTabsFromChildren();
                         if (!IsVisible || TabTitles.Count == 0) return;
 
                         hoveredTab = -1;
@@ -272,6 +297,7 @@ namespace LibRender2.Primitives
 
                 public override void MouseDown(int x, int y)
                 {
+                        SyncTabsFromChildren();
                         if (!IsVisible || TabTitles.Count == 0) return;
 
                         if (ShowBackButton && x >= GlobalLocation.X && x <= GlobalLocation.X + BackHitWidth() && y >= GlobalLocation.Y && y <= GlobalLocation.Y + BackRowHeight)
