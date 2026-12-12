@@ -120,7 +120,7 @@ namespace TrainManager.Trains
 			{
 				int nextSectionIndex = CurrentSectionIndex + 1;
 				int a = 0;
-				if (nextSectionIndex >= 0 & nextSectionIndex < TrainManagerBase.CurrentRoute.Sections.Length)
+				if (TrainManagerBase.CurrentRoute?.Sections != null && nextSectionIndex >= 0 && nextSectionIndex < TrainManagerBase.CurrentRoute.Sections.Length)
 				{
 					a = TrainManagerBase.CurrentRoute.Sections[nextSectionIndex].CurrentAspect;
 				}
@@ -128,8 +128,25 @@ namespace TrainManager.Trains
 			}
 		}
 
-		/// <summary>The direction of travel on the current track</summary>
-		public TrackDirection CurrentDirection => TrainManagerBase.CurrentRoute.Tracks[Cars[DriverCar].FrontAxle.Follower.TrackIndex].Direction;
+		/// <summary>The direction of travel on the current track. Defaults to Forwards when no route/track is loaded yet (e.g. standalone train viewers applying handle state before any route exists).</summary>
+		public TrackDirection CurrentDirection
+		{
+			get
+			{
+				var route = TrainManagerBase.CurrentRoute;
+				if (route?.Tracks == null || Cars == null || DriverCar < 0 || DriverCar >= Cars.Length)
+				{
+					return TrackDirection.Forwards;
+				}
+				var follower = Cars[DriverCar]?.FrontAxle?.Follower;
+				Track track;
+				if (follower == null || !route.Tracks.TryGetValue(follower.TrackIndex, out track) || track == null)
+				{
+					return TrackDirection.Forwards;
+				}
+				return track.Direction;
+			}
+		}
 
 		public TrainBase(TrainState state, TrainType type)
 		{
