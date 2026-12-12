@@ -80,22 +80,18 @@ namespace LibRender2.Primitives
                         ClipChildren = true;
                 }
 
-                /// <summary>Minimum size of the scrollable content: widest child by total stacked height (single-child Godot usage is the common case).</summary>
+                /// <summary>Viewport minimum size (Godot ScrollContainer): the widest child's width, but not the content height. The container is sized by its parent and scrolls when the content is taller than the viewport; reporting the full content height as the minimum made anchored parents clamp the viewport to the content height, leaving nothing to scroll (MaxScroll always 0, no scrollbar at small window sizes). Parents wanting natural height set CustomMinimumSize explicitly.</summary>
                 public override Vector2 GetMinimumSize()
                 {
                         double width = Padding * 2.0;
-                        double height = Padding * 2.0;
-                        int visible = 0;
                         for (int i = 0; i < Children.Count; i++)
                         {
                                 GLControl child = Children[i];
                                 if (child == null || !child.IsVisible) continue;
                                 Vector2 min = child.GetEffectiveMinimumSize();
                                 if (min.X + Padding * 2.0 > width) width = min.X + Padding * 2.0;
-                                height += min.Y + (visible > 0 ? Spacing : 0.0);
-                                visible++;
                         }
-                        return new Vector2((float)width, (float)height);
+                        return new Vector2((float)width, (float)(Padding * 2.0));
                 }
 
                 /// <summary>The top of the scrollable viewport</summary>
