@@ -30,6 +30,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			if (IsLayoutSuspended) return;
 			BindChildren();
 			for (int i = 0; i < Children.Count; i++)
 			{

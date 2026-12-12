@@ -144,6 +144,7 @@ namespace LibRender2.Primitives
                 /// <summary>Positions children along the container's layout direction and recurses into them (Godot BoxContainer sort).</summary>
                 public override void PerformLayout()
                 {
+			if (IsLayoutSuspended) return;
 			BindChildren();
                         bool horizontal = Direction == BoxDirection.Horizontal;
                         double innerMain = System.Math.Max(0.0, (horizontal ? Size.X : Size.Y) - Padding * 2.0);

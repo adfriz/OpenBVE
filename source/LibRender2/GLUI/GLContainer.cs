@@ -197,6 +197,7 @@ namespace LibRender2.Primitives
                 protected void FitChild(GLControl child, Vector2 location, Vector2 size)
                 {
                         if (child == null) return;
+                        if (child.EffectiveSnapLayoutToPixels) SnapRectToPixels(ref location, ref size);
                         child.LocalLocation = location;
                         child.Size = size;
                         child.PerformLayout();
@@ -420,6 +421,7 @@ namespace LibRender2.Primitives
                 /// <summary>Runs a layout pass for this container and recursively for its children. A plain container applies anchors to anchored and offset-synced children (Godot always derives a plain child's rect from anchors+offsets); sorting containers (Box, Grid, ...) override this with their own sort and must not let base apply anchors to container-managed children.</summary>
                 public override void PerformLayout()
                 {
+                        if (IsLayoutSuspended) return;
                         BindChildren();
                         for (int i = 0; i < Children.Count; i++)
                         {

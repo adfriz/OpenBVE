@@ -117,6 +117,7 @@ namespace LibRender2.Primitives
 
                 public override void PerformLayout()
                 {
+			if (IsLayoutSuspended) return;
 			BindChildren();
                         double y = 0.0;
                         double innerWidth = System.Math.Max(0.0, Size.X - Padding * 2 - (StretchChildren ? ScrollbarWidth : 0));

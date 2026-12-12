@@ -141,6 +141,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			if (IsLayoutSuspended) return;
 			if (!IsVisible) return;
 			ApplyCardSize();
 			base.PerformLayout();

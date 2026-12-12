@@ -17,6 +17,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			if (IsLayoutSuspended) return;
 			Location = new OpenBveApi.Math.Vector2(0f, 0f);
 			Size = new OpenBveApi.Math.Vector2((float)Renderer.Screen.Width, (float)Renderer.Screen.Height);
 			base.PerformLayout();

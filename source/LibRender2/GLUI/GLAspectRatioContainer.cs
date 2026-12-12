@@ -52,6 +52,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			if (IsLayoutSuspended) return;
 			BindChildren();
 			GLControl child = null;
 			for (int i = 0; i < Children.Count; i++)

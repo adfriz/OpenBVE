@@ -350,10 +350,24 @@ Start from the tree shape — the tag is the control:
    they are positioned by the host/viewport, drawn last, and routed input
    first — they are not box-container children.
 
+## Gum-inspired layout additions
+
+GLUI's model stays Godot's, but a few ideas from Gum
+(<https://github.com/vchelaru/Gum>) complement it well. All are opt-in with
+legacy defaults, so existing layouts are unchanged:
+
+| Gum | GLUI |
+| --- | --- |
+| `XUnits`/`YUnits` (PixelsFromSmall/Large/Middle, Percentage) | `GLPositionUnit` + raw-value `X`/`Y` properties; any non-default unit switches that control to unit resolution against its parent at anchor-layout time (`ApplyGumUnits`). `PixelsFromMiddle` measures centre-to-centre; `Percentage` is 0-100 to the near edge. |
+| `WidthUnits`/`HeightUnits` (Absolute, PercentageOfParent, RelativeToParent, RelativeToChildren, PercentageOfOtherDimension, MaintainAspectRatio, ...) | `GLDimensionUnit` + raw `Width`/`Height`. `RelativeToChildren` = combined minimum size (containers derive it from children) + raw padding; `MaintainAspectRatio` captures the size ratio when the unit is assigned. Container-managed children are unaffected (their sort owns the rect, as with Godot anchors). XML: `x_units`, `width_units`, ... |
+| `SuspendLayout`/`ResumeLayout` (batching, dirty queueing) | Same names on `GLControl`: nestable; `PerformLayout` no-ops while suspended in every container/panel override and the dirty flags stay queued; the final `ResumeLayout` runs the pass. |
+| Whole-pixel layout | `SnapLayoutToPixels` (self or any ancestor): rect assignments round to whole pixels in the `Location`/`Size` setters (the choke point every sort assigns through), anchor sorts, and `FitChild`. |
+| `LayoutExporter` (absolute layout as JSON) | `GLLayoutExporter.ToLayoutJson(root)` / `ExportLayoutJson(root, path)`: `type`, `name`, absolute `x/y/width/height`, effective `visible`, `text` for labels/buttons, recursive `children`. Diagnostics/tooling only — scenes stay XML. |
+
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 342 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 368 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -414,6 +428,8 @@ set/get/toggle/clear), and the
 converted modal family (`GLDialog` Yes/No
 result flow, `GLInputDialog` one-field form + cancel, `GLTextViewPanel` log
 binding, `GLFileDialog` browser/name-field nodes) constructed headlessly.
+Gum-style units (code + XML), suspend/resume layout queueing, whole-pixel
+snapping, and the layout JSON exporter are covered too.
 Full `OpenBve` and `RouteViewer` Debug builds pass against the new
 core. Live proof: hidden `--glui-render-test` mode in the OpenBVE host
 (`GLRenderSelfTest`) renders this tree on the real shared renderer, reads the

@@ -65,6 +65,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			if (IsLayoutSuspended) return;
 			BindChildren();
 			background.Location = GlobalLocation;
 			background.Size = Size;

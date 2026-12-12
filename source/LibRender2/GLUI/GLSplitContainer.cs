@@ -74,6 +74,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			if (IsLayoutSuspended) return;
 			BindChildren();
 			double extent = Orientation == GLSplitOrientation.Vertical ? Size.X : Size.Y;
 			double cross = Orientation == GLSplitOrientation.Vertical ? Size.Y : Size.X;

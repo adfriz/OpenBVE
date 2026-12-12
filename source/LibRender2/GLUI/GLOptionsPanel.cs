@@ -268,6 +268,7 @@ namespace LibRender2.Primitives
 
 			public override void PerformLayout()
 			{
+				if (IsLayoutSuspended) return;
 				float naturalH = Owner.pageHeights[PageIndex];
 				CustomMinimumSize = new Vector2(0.0, naturalH);
 				if (Children.Count > 0)

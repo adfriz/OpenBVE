@@ -262,6 +262,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			if (IsLayoutSuspended) return;
 			strip.SetAnchors(0f, 0f, 1f, 1f, BarPaddingX, BarPaddingY, -BarPaddingX, -BarPaddingY);
 			strip.Spacing = Spacing;
 			previousButton.Size = new Vector2(ArrowWidth, StripHeight);

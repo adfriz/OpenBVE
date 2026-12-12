@@ -367,9 +367,11 @@ namespace LibRender2.Primitives
                         get => location;
                         set
                         {
+                                if (EffectiveSnapLayoutToPixels) value = new Vector2(System.Math.Round(value.X, MidpointRounding.AwayFromZero), System.Math.Round(value.Y, MidpointRounding.AwayFromZero));
                                 if (location == value) return;
                                 location = value;
                                 SyncOffsetsFromRect();
+                                SyncUnitValuesFromRect();
                                 MarkLayoutDirty();
                         }
                 }
@@ -436,9 +438,11 @@ namespace LibRender2.Primitives
                         get => size;
                         set
                         {
+                                if (EffectiveSnapLayoutToPixels) value = new Vector2(System.Math.Round(value.X, MidpointRounding.AwayFromZero), System.Math.Round(value.Y, MidpointRounding.AwayFromZero));
                                 if (size == value) return;
                                 size = value;
                                 SyncOffsetsFromRect();
+                                SyncUnitValuesFromRect();
                                 MarkLayoutDirty();
                                 Resized?.Invoke(this, EventArgs.Empty);
                         }
@@ -524,7 +528,7 @@ namespace LibRender2.Primitives
                         return new Vector2(bound.X > 0.0 ? bound.X : size.X, bound.Y > 0.0 ? bound.Y : size.Y);
                 }
 
-                /// <summary>Marks this control and every ancestor layout-dirty, so the next sort re-runs (Godot propagates minimum-size changes up the container chain).</summary>
+                /// <summary>Marks this control and every ancestor layout-dirty, so the next sort re-runs (Godot propagates minimum-size changes up the container chain). While layout is suspended the dirty flags simply stay queued.</summary>
                 public void MarkLayoutDirty()
                 {
                         layoutDirty = true;
@@ -1536,6 +1540,156 @@ namespace LibRender2.Primitives
                         set { if (growVertical == value) return; growVertical = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
                 }
 
+                // --- Gum-style position/dimension units (opt-in; defaults are the legacy pixel behaviour) ---
+                // When any unit is non-default, the rect is resolved from the raw X/Y/Width/Height
+                // values against the parent at anchor-layout time (see ApplyGumUnits) instead of
+                // anchors+offsets. Container-managed children are unaffected: their container
+                // sort owns their rect, exactly like Godot container children ignore anchors.
+                private GLPositionUnit xUnits;
+                private GLPositionUnit yUnits;
+                private GLDimensionUnit widthUnits;
+                private GLDimensionUnit heightUnits;
+                private float unitX;
+                private float unitY;
+                private float unitWidth;
+                private float unitHeight;
+                private double unitAspectRatio = 1.0;
+                private int layoutSuspendCount;
+                private bool snapLayoutToPixels;
+
+                /// <summary>Whether any Gum-style unit is non-default, i.e. this control's rect is unit-resolved rather than anchor-resolved.</summary>
+                public bool HasGumUnits => xUnits != GLPositionUnit.PixelsFromSmall || yUnits != GLPositionUnit.PixelsFromSmall
+                        || widthUnits != GLDimensionUnit.Absolute || heightUnits != GLDimensionUnit.Absolute;
+
+                private void SyncUnitValuesFromRect()
+                {
+                        if (xUnits == GLPositionUnit.PixelsFromSmall) unitX = (float)location.X;
+                        if (yUnits == GLPositionUnit.PixelsFromSmall) unitY = (float)location.Y;
+                        if (widthUnits == GLDimensionUnit.Absolute) unitWidth = (float)size.X;
+                        if (heightUnits == GLDimensionUnit.Absolute) unitHeight = (float)size.Y;
+                }
+
+                /// <summary>Gum-style X position unit (see <see cref="GLPositionUnit"/>).</summary>
+                public GLPositionUnit XUnits
+                {
+                        get => xUnits;
+                        set { if (xUnits == value) return; xUnits = value; if (HasGumUnits) UseAnchors = true; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                }
+
+                /// <summary>Gum-style Y position unit (see <see cref="GLPositionUnit"/>).</summary>
+                public GLPositionUnit YUnits
+                {
+                        get => yUnits;
+                        set { if (yUnits == value) return; yUnits = value; if (HasGumUnits) UseAnchors = true; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                }
+
+                /// <summary>Gum-style Width dimension unit (see <see cref="GLDimensionUnit"/>).</summary>
+                public GLDimensionUnit WidthUnits
+                {
+                        get => widthUnits;
+                        set { if (widthUnits == value) return; widthUnits = value; if (value == GLDimensionUnit.MaintainAspectRatio) CaptureAspectRatio(); if (HasGumUnits) UseAnchors = true; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                }
+
+                /// <summary>Gum-style Height dimension unit (see <see cref="GLDimensionUnit"/>).</summary>
+                public GLDimensionUnit HeightUnits
+                {
+                        get => heightUnits;
+                        set { if (heightUnits == value) return; heightUnits = value; if (value == GLDimensionUnit.MaintainAspectRatio) CaptureAspectRatio(); if (HasGumUnits) UseAnchors = true; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                }
+
+                /// <summary>Snapshots the current size ratio for <see cref="GLDimensionUnit.MaintainAspectRatio"/> resolution, so applying the other dimension afterwards does not degrade the aspect before it is captured.</summary>
+                private void CaptureAspectRatio()
+                {
+                        if (size.X > 0.0 && size.Y > 0.0) unitAspectRatio = size.X / size.Y;
+                }
+
+                /// <summary>Gum-style X: pixels with the default unit, otherwise the raw value interpreted by <see cref="XUnits"/> against the parent.</summary>
+                public float X
+                {
+                        get => xUnits == GLPositionUnit.PixelsFromSmall ? (float)location.X : unitX;
+                        set
+                        {
+                                if (xUnits == GLPositionUnit.PixelsFromSmall) Location = new Vector2(value, location.Y);
+                                else if (unitX != value) { unitX = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                        }
+                }
+
+                /// <summary>Gum-style Y: pixels with the default unit, otherwise the raw value interpreted by <see cref="YUnits"/> against the parent.</summary>
+                public float Y
+                {
+                        get => yUnits == GLPositionUnit.PixelsFromSmall ? (float)location.Y : unitY;
+                        set
+                        {
+                                if (yUnits == GLPositionUnit.PixelsFromSmall) Location = new Vector2(location.X, value);
+                                else if (unitY != value) { unitY = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                        }
+                }
+
+                /// <summary>Gum-style Width: pixels with the default unit, otherwise the raw value interpreted by <see cref="WidthUnits"/> against the parent.</summary>
+                public float Width
+                {
+                        get => widthUnits == GLDimensionUnit.Absolute ? (float)size.X : unitWidth;
+                        set
+                        {
+                                if (widthUnits == GLDimensionUnit.Absolute) Size = new Vector2(value, size.Y);
+                                else if (unitWidth != value) { unitWidth = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                        }
+                }
+
+                /// <summary>Gum-style Height: pixels with the default unit, otherwise the raw value interpreted by <see cref="HeightUnits"/> against the parent.</summary>
+                public float Height
+                {
+                        get => heightUnits == GLDimensionUnit.Absolute ? (float)size.Y : unitHeight;
+                        set
+                        {
+                                if (heightUnits == GLDimensionUnit.Absolute) Size = new Vector2(size.X, value);
+                                else if (unitHeight != value) { unitHeight = value; RefreshRectFromAnchors(); MarkLayoutDirty(); }
+                        }
+                }
+
+                /// <summary>Whole-pixel layout (Gum-style): when on for this control or any ancestor, container/anchor sorts round assigned rects to whole pixels, avoiding sub-pixel shimmer. Off by default.</summary>
+                public bool SnapLayoutToPixels
+                {
+                        get => snapLayoutToPixels;
+                        set { if (snapLayoutToPixels == value) return; snapLayoutToPixels = value; MarkLayoutDirty(); }
+                }
+
+                /// <summary>Whether whole-pixel snapping applies to this control (set on it or any ancestor).</summary>
+                public bool EffectiveSnapLayoutToPixels
+                {
+                        get
+                        {
+                                for (GLControl current = this; current != null; current = current.Parent)
+                                {
+                                        if (current.snapLayoutToPixels) return true;
+                                }
+                                return false;
+                        }
+                }
+
+                internal static void SnapRectToPixels(ref Vector2 rectLocation, ref Vector2 rectSize)
+                {
+                        rectLocation = new Vector2(System.Math.Round(rectLocation.X, MidpointRounding.AwayFromZero), System.Math.Round(rectLocation.Y, MidpointRounding.AwayFromZero));
+                        rectSize = new Vector2(System.Math.Round(rectSize.X, MidpointRounding.AwayFromZero), System.Math.Round(rectSize.Y, MidpointRounding.AwayFromZero));
+                }
+
+                /// <summary>Whether layout passes for this control are currently suspended (see <see cref="SuspendLayout"/>).</summary>
+                public bool IsLayoutSuspended => layoutSuspendCount > 0;
+
+                /// <summary>Suspends layout for this control (Gum-style batching): PerformLayout becomes a no-op that leaves the subtree layout-dirty queued, so bulk property changes sort once on resume instead of per change. Nestable.</summary>
+                public void SuspendLayout()
+                {
+                        layoutSuspendCount++;
+                }
+
+                /// <summary>Resumes layout suspended by <see cref="SuspendLayout"/>; when the last suspension lifts and <paramref name="performLayout"/> is true, runs the queued layout pass.</summary>
+                public void ResumeLayout(bool performLayout = true)
+                {
+                        if (layoutSuspendCount == 0) return;
+                        layoutSuspendCount--;
+                        if (layoutSuspendCount == 0 && performLayout) PerformLayout();
+                }
+
                 /// <summary>Top-left corner relative to the anchors (Godot get_begin()).</summary>
                 public Vector2 Begin
                 {
@@ -1744,6 +1898,11 @@ namespace LibRender2.Primitives
 
                 private void ApplyAnchorsCore(Vector2 parentLocation, Vector2 parentSize, bool clampToMinMax)
                 {
+                        if (HasGumUnits)
+                        {
+                                ApplyGumUnits(parentSize, clampToMinMax);
+                                return;
+                        }
                         // parentLocation (the parent's global corner) is kept in the signature for
                         // API compatibility; the rect is computed in parent-local space directly:
                         // global = parentGlobal + (anchor * parentSize + offset).
@@ -1788,10 +1947,91 @@ namespace LibRender2.Primitives
 
                         Vector2 newLocation = new Vector2((float)left, (float)top);
                         Vector2 newSize = new Vector2((float)width, (float)height);
+                        if (EffectiveSnapLayoutToPixels) SnapRectToPixels(ref newLocation, ref newSize);
                         bool sizeChanged = size != newSize;
                         location = newLocation;
                         size = newSize;
                         if (sizeChanged) Resized?.Invoke(this, EventArgs.Empty);
+                }
+
+                /// <summary>Resolves the rect from the Gum-style raw X/Y/Width/Height values against the parent size (see <see cref="GLPositionUnit"/>/<see cref="GLDimensionUnit"/>). Runs in place of the anchor math when <see cref="HasGumUnits"/>.</summary>
+                private void ApplyGumUnits(Vector2 parentSize, bool clampToMinMax)
+                {
+                        double oldWidth = size.X;
+                        double oldHeight = size.Y;
+                        double width = ResolveDimension(widthUnits, unitWidth, parentSize.X, parentSize.Y, true);
+                        double height = ResolveDimension(heightUnits, unitHeight, parentSize.Y, parentSize.X, false);
+                        if (widthUnits == GLDimensionUnit.MaintainAspectRatio || heightUnits == GLDimensionUnit.MaintainAspectRatio)
+                        {
+                                double aspect = unitAspectRatio > 0.0 ? unitAspectRatio : 1.0;
+                                if (widthUnits == GLDimensionUnit.MaintainAspectRatio && heightUnits == GLDimensionUnit.MaintainAspectRatio)
+                                {
+                                        width = oldWidth;
+                                        height = oldHeight;
+                                }
+                                else if (widthUnits == GLDimensionUnit.MaintainAspectRatio)
+                                {
+                                        width = height * aspect;
+                                }
+                                else if (aspect > 0.0)
+                                {
+                                        height = width / aspect;
+                                }
+                        }
+                        width = System.Math.Max(0.0, width);
+                        height = System.Math.Max(0.0, height);
+                        if (clampToMinMax)
+                        {
+                                Vector2 min = GetBoundMinimumSize();
+                                width = System.Math.Max(width, min.X);
+                                height = System.Math.Max(height, min.Y);
+                                Vector2 max = GetCombinedMaximumSize();
+                                if (max.X >= 0.0) width = System.Math.Min(width, max.X);
+                                if (max.Y >= 0.0) height = System.Math.Min(height, max.Y);
+                        }
+                        double left = ResolvePosition(xUnits, unitX, parentSize.X, width);
+                        double top = ResolvePosition(yUnits, unitY, parentSize.Y, height);
+                        Vector2 newLocation = new Vector2((float)left, (float)top);
+                        Vector2 newSize = new Vector2((float)width, (float)height);
+                        if (EffectiveSnapLayoutToPixels) SnapRectToPixels(ref newLocation, ref newSize);
+                        bool sizeChanged = size != newSize;
+                        location = newLocation;
+                        size = newSize;
+                        if (sizeChanged) Resized?.Invoke(this, EventArgs.Empty);
+                        SyncOffsetsFromRect();
+                }
+
+                private double ResolveDimension(GLDimensionUnit unit, double raw, double parentDimension, double parentOtherDimension, bool isWidth)
+                {
+                        switch (unit)
+                        {
+                                case GLDimensionUnit.PercentageOfParent:
+                                        return parentDimension * raw / 100.0;
+                                case GLDimensionUnit.RelativeToParent:
+                                        return parentDimension + raw;
+                                case GLDimensionUnit.RelativeToChildren:
+                                        Vector2 content = GetCombinedMinimumSize();
+                                        return (isWidth ? content.X : content.Y) + raw;
+                                case GLDimensionUnit.PercentageOfOtherDimension:
+                                        return parentOtherDimension * raw / 100.0;
+                                default:
+                                        return raw;
+                        }
+                }
+
+                private static double ResolvePosition(GLPositionUnit unit, double raw, double parentDimension, double controlDimension)
+                {
+                        switch (unit)
+                        {
+                                case GLPositionUnit.PixelsFromLarge:
+                                        return parentDimension - raw - controlDimension;
+                                case GLPositionUnit.PixelsFromMiddle:
+                                        return parentDimension * 0.5 + raw - controlDimension * 0.5;
+                                case GLPositionUnit.Percentage:
+                                        return parentDimension * raw / 100.0;
+                                default:
+                                        return raw;
+                        }
                 }
 
                 private static void PresetAnchors(GLLayoutPreset preset, out float left, out float top, out float right, out float bottom)
@@ -2808,6 +3048,7 @@ namespace LibRender2.Primitives
                 /// <summary>Runs a layout pass for this control (and any children). The base implementation clears the layout-dirty flag; overrides that sort children should call it (or ClearLayoutDirty()) when done.</summary>
                 public virtual void PerformLayout()
                 {
+                        if (IsLayoutSuspended) return;
                         ClearLayoutDirty();
                 }
 

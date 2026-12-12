@@ -29,6 +29,7 @@ namespace LibRender2.Primitives
 
 			public override void PerformLayout()
 			{
+				if (IsLayoutSuspended) return;
 				double total = Spacing * Math.Max(0, Buttons.Count - 1);
 				for (int i = 0; i < NaturalWidths.Count; i++) total += NaturalWidths[i];
 				double scale = total > Size.X && total > 0.0 ? Size.X / total : 1.0;

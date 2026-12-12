@@ -64,6 +64,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			if (IsLayoutSuspended) return;
 			BindChildren();
 			int columns = System.Math.Max(1, Columns);
 			List<GLControl> visible = VisibleChildren();

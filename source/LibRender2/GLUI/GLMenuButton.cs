@@ -90,6 +90,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			if (IsLayoutSuspended) return;
 			BindChildren();
 			Button.LocalLocation = new Vector2(0.0, 0.0);
 			Button.Size = Size;

@@ -45,6 +45,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			if (IsLayoutSuspended) return;
 			BindChildren();
 			var visible = new List<GLControl>();
 			for (int i = 0; i < Children.Count; i++)

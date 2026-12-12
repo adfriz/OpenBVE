@@ -274,6 +274,7 @@ namespace LibRender2.Primitives
 
 		public override void PerformLayout()
 		{
+			if (IsLayoutSuspended) return;
 			if (!IsVisible) return;
 			// All rects (content, footer row, fullscreen save overlay) come from the
 			// anchored containers in the base window sort.
