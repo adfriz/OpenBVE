@@ -39,7 +39,7 @@ namespace LibRender2.Primitives
 
                 public Color128 ContentBackgroundColor
                 {
-                        get => StyleColor(GLStyleKey.TabContent, () => new Color128(0.1f, 0.1f, 0.12f, 1.0f));
+                        get => StyleColor(GLStyleKey.TabContent, () => GLTheme.ControlBackground);
                         set => SetStyleColor(GLStyleKey.TabContent, value);
                 }
                 /// <summary>Horizontal padding on each side of a tab title (tabs are content-sized, Blender-style)</summary>
@@ -179,7 +179,7 @@ namespace LibRender2.Primitives
                                 Renderer.Rectangle.Draw(icon, new Vector2(backLoc.X + 12, iconY), new Vector2(16.0, 16.0), Color128.White);
                         }
                         Vector2 textSize = Renderer.Fonts.NormalFont.MeasureString("Back");
-                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, "Back", new Vector2(backLoc.X + 12 + 16 + 8, (float)(GlobalLocation.Y + (BackRowHeight - textSize.Y) / 2f)), TextAlignment.TopLeft, Color128.White);
+                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, "Back", new Vector2(backLoc.X + 12 + 16 + 8, (float)(GlobalLocation.Y + (BackRowHeight - textSize.Y) / 2f)), TextAlignment.TopLeft, StyleColor(GLStyleKey.Text, () => GLTheme.Text));
                 }
 
                 /// <summary>Width of the clickable back row content (chevron + label + padding)</summary>
@@ -235,7 +235,8 @@ namespace LibRender2.Primitives
                                         bool isHovered = (i == hoveredTab);
                                         if (isSelected)
                                         {
-                                                Color128 tabBg = new Color128(0.2f, 0.22f, 0.25f, 0.9f);
+                                                Color128 tabBg = SelectedTabColor;
+                                                tabBg.A = 0.9f;
                                                 Renderer.Rectangle.DrawRounded(null, headerLoc, headerSize, 6f, tabBg);
                                                 // Square off the bottom corners so the tab merges into the content below
                                                 Renderer.Rectangle.Draw(null, new Vector2(headerLoc.X, headerLoc.Y + TabHeaderHeight - 6f), new Vector2(headerSize.X, 6f), tabBg);
@@ -251,7 +252,10 @@ namespace LibRender2.Primitives
                                         string title = FitTitle(TabTitles[i], tabWidths[i]);
                                         Vector2 textSize = Renderer.Fonts.NormalFont.MeasureString(title);
                                         Vector2 textPos = new Vector2(headerLoc.X + TabPadding, headerLoc.Y + (TabHeaderHeight - textSize.Y) / 2f);
-                                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, title, textPos, TextAlignment.TopLeft, Color128.White);
+                                        Color128 titleColor = isSelected ? Color128.White
+                                                : Enabled ? StyleColor(GLStyleKey.Text, () => GLTheme.Text)
+                                                : StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText);
+                                        Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, title, textPos, TextAlignment.TopLeft, titleColor);
                                         tabX += tabWidths[i];
                                 }
                         }

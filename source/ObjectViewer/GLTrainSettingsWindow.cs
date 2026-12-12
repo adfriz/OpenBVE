@@ -40,19 +40,19 @@ namespace ObjectViewer
 
 		private readonly BaseRenderer renderer;
 
-		private GLCheckBox enableTrain;
+		private GLToggle enableTrain;
 		private GLTabContainer tabs;
 
 		private GLNumericUpDown cars, powerNotchesSpec, brakeNotchesSpec, locoBrakeNotchesSpec;
 		private GLNumericUpDown speed, accel;
 		private GLNumericUpDown mainPressure, equalizingPressure, pipePressure, cylinderPressure, airPipePressure;
 		private GLNumericUpDown leftDoor, rightDoor;
-		private GLCheckBox leftTarget, rightTarget;
+		private GLToggle leftTarget, rightTarget;
 		private GLNumericUpDown reverser, powerNotch, brakeNotch, locoBrakeNotch;
-		private GLCheckBox airBrake, holdBrakeSpec, constSpeedSpec, locoBrake;
-		private GLCheckBox setHoldBrake, setEmergency, setConstSpeed;
+		private GLToggle airBrake, holdBrakeSpec, constSpeedSpec, locoBrake;
+		private GLToggle setHoldBrake, setEmergency, setConstSpeed;
 
-		private GLCheckBox enablePlugin;
+		private GLToggle enablePlugin;
 		private GLVBoxContainer pluginContent;
 		private GLTree pluginTree;
 		private GLNumericUpDown pluginNumber, pluginState;
@@ -70,8 +70,8 @@ namespace ObjectViewer
 			var column = new GLVBoxContainer(renderer) { Spacing = 8f };
 			ContentContainer.AddChild(column);
 
-			enableTrain = CheckBox("Enable train simulation");
-			enableTrain.OnCheckedChanged += (s, e) => tabs.Enabled = enableTrain.Checked;
+			enableTrain = ToggleBox("Enable train simulation");
+			enableTrain.ValueChanged += (s, e) => tabs.Enabled = enableTrain.Checked;
 			column.AddChild(enableTrain);
 
 			tabs = new GLTabContainer(renderer);
@@ -107,8 +107,8 @@ namespace ObjectViewer
 			// --- Doors ---
 			leftDoor = Num(0, 1, "0.00");
 			rightDoor = Num(0, 1, "0.00");
-			leftTarget = CheckBox("The left door is anticipated to open.");
-			rightTarget = CheckBox("The right door is anticipated to open.");
+			leftTarget = ToggleBox("The left door is anticipated to open.");
+			rightTarget = ToggleBox("The right door is anticipated to open.");
 			var doors = new GLVBoxContainer(renderer) { Spacing = 6f };
 			doors.AddChild(FieldRow("Left doors:", leftDoor));
 			doors.AddChild(leftTarget);
@@ -124,13 +124,13 @@ namespace ObjectViewer
 			powerNotchesSpec = Num(0, 64, "0", true);
 			brakeNotchesSpec = Num(0, 64, "0", true);
 			locoBrakeNotchesSpec = Num(0, 64, "0", true);
-			locoBrake = CheckBox("With independant loco brake");
-			airBrake = CheckBox("With the automatic air brake");
-			holdBrakeSpec = CheckBox("With hold brake");
-			setHoldBrake = CheckBox("Hold brake");
-			constSpeedSpec = CheckBox("With const speed");
-			setConstSpeed = CheckBox("Const Speed");
-			setEmergency = CheckBox("Emergency brake");
+			locoBrake = ToggleBox("With independant loco brake");
+			airBrake = ToggleBox("With the automatic air brake");
+			holdBrakeSpec = ToggleBox("With hold brake");
+			setHoldBrake = ToggleBox("Hold brake");
+			constSpeedSpec = ToggleBox("With const speed");
+			setConstSpeed = ToggleBox("Const Speed");
+			setEmergency = ToggleBox("Emergency brake");
 
 			powerNotchesSpec.ValueChanged += (s, e) =>
 			{
@@ -147,7 +147,7 @@ namespace ObjectViewer
 				if (locoBrakeNotch.Value > locoBrakeNotchesSpec.Value) locoBrakeNotch.Value = locoBrakeNotchesSpec.Value;
 				locoBrakeNotch.Maximum = locoBrakeNotchesSpec.Value;
 			};
-			airBrake.OnCheckedChanged += (s, e) =>
+			airBrake.ValueChanged += (s, e) =>
 			{
 				if (airBrake.Checked)
 				{
@@ -164,7 +164,7 @@ namespace ObjectViewer
 					holdBrakeSpec.Enabled = true;
 				}
 			};
-			holdBrakeSpec.OnCheckedChanged += (s, e) =>
+			holdBrakeSpec.ValueChanged += (s, e) =>
 			{
 				if (holdBrakeSpec.Checked)
 				{
@@ -176,7 +176,7 @@ namespace ObjectViewer
 					setHoldBrake.Enabled = false;
 				}
 			};
-			constSpeedSpec.OnCheckedChanged += (s, e) =>
+			constSpeedSpec.ValueChanged += (s, e) =>
 			{
 				if (constSpeedSpec.Checked)
 				{
@@ -188,7 +188,7 @@ namespace ObjectViewer
 					setConstSpeed.Enabled = false;
 				}
 			};
-			locoBrake.OnCheckedChanged += (s, e) =>
+			locoBrake.ValueChanged += (s, e) =>
 			{
 				locoBrakeNotch.Enabled = locoBrake.Checked;
 				locoBrakeNotchesSpec.Enabled = locoBrake.Checked;
@@ -212,11 +212,11 @@ namespace ObjectViewer
 			tabs.AddTab("Misc", misc);
 
 			// --- Plugin ---
-			enablePlugin = CheckBox("Enable plugin simulation");
+			enablePlugin = ToggleBox("Enable plugin simulation");
 			pluginContent = new GLVBoxContainer(renderer) { Spacing = 6f };
 			pluginContent.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
 			pluginContent.SizeFlagsVertical = GLSizeFlags.ExpandFill;
-			enablePlugin.OnCheckedChanged += (s, e) => pluginContent.Enabled = enablePlugin.Checked;
+			enablePlugin.ValueChanged += (s, e) => pluginContent.Enabled = enablePlugin.Checked;
 
 			pluginTree = new GLTree(renderer);
 			pluginTree.CustomMinimumSize = new Vector2(0, 140);
@@ -281,9 +281,9 @@ namespace ObjectViewer
 			column.AddChild(buttons);
 		}
 
-		private GLCheckBox CheckBox(string text)
+		private GLToggle ToggleBox(string text)
 		{
-			return new GLCheckBox(renderer) { Text = text };
+			return new GLToggle(renderer) { Text = text };
 		}
 
 		private GLNumericUpDown Num(float min, float max, string format, bool integerOnly = false)
