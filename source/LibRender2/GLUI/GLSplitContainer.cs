@@ -139,20 +139,19 @@ namespace LibRender2.Primitives
 			// SplitPosition changes via drag/keyboard call PerformLayout() themselves.
 			if (IsLayoutDirty) PerformLayout();
 			base.Draw();
-			// Affordance: the bar thickens and turns accent on hover/drag, with grip dots in the
-			// middle, so the divider reads as draggable at a glance (not just on hover-cursor).
+			// Affordance: a grip pill in the divider's midpoint (darker track at idle, accent +
+			// white pill when hot), so the bar reads as draggable at a glance.
 			bool hot = dragging || pointerOnDivider;
 			float thick = hot ? DividerThickness + 4f : DividerThickness;
-			Color128 barColor = hot ? GLTheme.Accent : GLTheme.ControlBorder;
-			Color128 gripColor = hot ? Color128.White : GLTheme.Icon;
+			Color128 barColor = hot ? GLTheme.Accent : GLTheme.WithAlpha(GLTheme.Icon, 0.55f);
+			Color128 gripColor = hot ? Color128.White : GLTheme.WithAlpha(GLTheme.Icon, 0.75f);
 			if (Orientation == GLSplitOrientation.Vertical)
 			{
 				float cx = (float)GlobalLocation.X + DividerOffset;
 				Renderer.Rectangle.Draw(null, new Vector2(cx - thick / 2f, GlobalLocation.Y),
 					new Vector2(thick, (float)Size.Y), barColor);
 				float cy = (float)(GlobalLocation.Y + Size.Y * 0.5);
-				for (int i = -1; i <= 1; i++)
-					Renderer.Rectangle.Draw(null, new Vector2(cx - 2f, cy + i * 14f - 2f), new Vector2(4f, 4f), gripColor);
+				Renderer.Rectangle.DrawRounded(null, new Vector2(cx - 3f, cy - 16f), new Vector2(6f, 32f), 3f, gripColor);
 			}
 			else
 			{
@@ -160,8 +159,7 @@ namespace LibRender2.Primitives
 				Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, cy - thick / 2f),
 					new Vector2((float)Size.X, thick), barColor);
 				float cx = (float)(GlobalLocation.X + Size.X * 0.5);
-				for (int i = -1; i <= 1; i++)
-					Renderer.Rectangle.Draw(null, new Vector2(cx + i * 14f - 2f, cy - 2f), new Vector2(4f, 4f), gripColor);
+				Renderer.Rectangle.DrawRounded(null, new Vector2(cx - 16f, cy - 3f), new Vector2(32f, 6f), 3f, gripColor);
 			}
 			DrawFocusRing();
 		}
