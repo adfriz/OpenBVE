@@ -353,7 +353,7 @@ Start from the tree shape — the tag is the control:
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 336 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 342 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -409,7 +409,8 @@ margin constant, live theme change, XML tree + assigned Theme),
 under a themed root), XML TabContainer children-as-pages
 (`current_tab` from markup, titles from node names, AddTab non-duplication),
 connection binds (per-button arguments, Save round-trip, load-time validation),
-and the
+.animated Emit custom variables (parser instruction, case-insensitive
+set/get/toggle/clear), and the
 converted modal family (`GLDialog` Yes/No
 result flow, `GLInputDialog` one-field form + cancel, `GLTextViewPanel` log
 binding, `GLFileDialog` browser/name-field nodes) constructed headlessly.

@@ -86,6 +86,8 @@ namespace OpenBveApi.Objects
 		public AnimationScript LEDFunction;
 		/// <summary>The refresh rate in seconds</summary>
 		public double RefreshRate;
+		/// <summary>Author-defined Emit variable this object declares (Emit = in .animated [Object]/[Include]): functions may read it by this name, and hosts/GLUI can toggle or set it by name (FunctionScript.GetCustomVariable family). Null when undeclared. Several objects may share one name to animate as a group.</summary>
+		public string Emit;
 		/// <summary>The time since the last update of this object</summary>
 		public double SecondsSinceLastUpdate;
 		
@@ -169,6 +171,7 @@ namespace OpenBveApi.Objects
 				LEDClockwiseWinding = this.LEDClockwiseWinding,
 				LEDInitialAngle = this.LEDInitialAngle,
 				LEDLastAngle = this.LEDLastAngle,
+				Emit = this.Emit,
 				SectionIndex = this.SectionIndex,
 				IsPartOfTrain = false // will be set by the CarSection load if appropriate
 			};

@@ -45,7 +45,9 @@ namespace OpenBveApi.FunctionScripting
 		OverheadVolts,ThirdRailVolts,  FourthRailVolts, 
 		OverheadAC, ThirdRailAC, FourthRailAC,
 		OverheadHeight, ThirdRailHeight,  FourthRailHeight, 
-		OverheadAmps, ThirdRailAmps, FourthRailAmps, 
+		OverheadAmps, ThirdRailAmps, FourthRailAmps,
+		/// <summary>Reads an author-defined Emit variable (see FunctionScript.GetCustomVariable); the variable name index is pushed by a preceding SystemConstant.</summary>
+		CustomVariable,
 
 		/// <summary>DUMMY</summary>
 		/// <remarks>Used when correcting index dependant functions</remarks>

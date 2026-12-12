@@ -14,6 +14,7 @@ using ObjectViewer.Trains;
 using OpenBveApi;
 using OpenBveApi.Colors;
 using OpenBveApi.FileSystem;
+using OpenBveApi.FunctionScripting;
 using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Objects;
@@ -684,6 +685,8 @@ namespace ObjectViewer {
 		    Interface.AddMessage(MessageType.Information, false, "Still loading objects, ignoring reload until the current load finishes.");
 		    return;
 	    }
+    // Author Emit variables (.animated) start unset on every new object/train load
+    FunctionScript.ClearCustomVariables();
     List<string> snapshot = SnapshotFiles();
     if (snapshot.Count == 0)
     {

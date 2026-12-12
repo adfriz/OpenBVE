@@ -70,6 +70,7 @@ namespace Plugin
 										Translation = Matrix4D.CreateTranslation(Position.X, Position.Y, -Position.Z)
 									};
 									a.States = new[] { aos };
+									if (Block.GetValue(AnimatedKey.Emit, out string includeEmit)) a.Emit = includeEmit.Trim();
 									Result.Objects[ObjectCount] = a;
 									ObjectCount++;
 								}
@@ -120,6 +121,7 @@ namespace Plugin
 										Translation = Matrix4D.CreateTranslation(Position.X, Position.Y, -Position.Z)
 									};
 									a.States = new[] { aos };
+									if (Block.GetValue(AnimatedKey.Emit, out string includeEmit)) a.Emit = includeEmit.Trim();
 									Result.Objects[ObjectCount] = a;
 									ObjectCount++;
 								}
@@ -207,6 +209,12 @@ namespace Plugin
 							if (Block.GetValue(AnimatedKey.RefreshRate, out double refreshRate, NumberRange.NonNegative))
 							{
 								Result.Objects[ObjectCount].RefreshRate = refreshRate;
+							}
+
+							if (Block.GetValue(AnimatedKey.Emit, out string emitName))
+							{
+								emitName = emitName.Trim();
+								if (emitName.Length > 0) Result.Objects[ObjectCount].Emit = emitName;
 							}
 
 							Result.Objects[ObjectCount].States = new ObjectState[stateFiles.Length];

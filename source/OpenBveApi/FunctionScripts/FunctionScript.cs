@@ -3,6 +3,7 @@ using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Trains;
 using System;
+using System.Collections.Generic;
 // ReSharper disable StringLiteralTypo
 
 namespace OpenBveApi.FunctionScripting
@@ -27,6 +28,59 @@ namespace OpenBveApi.FunctionScripting
 		private bool exceptionCaught;
 		/// <summary>The total number of states</summary>
 		public readonly int TotalStates;
+		/// <summary>Names of author-defined Emit variables read by CustomVariable instructions, in constant-index order (lowercase).</summary>
+		public readonly string[] CustomVariableNames;
+
+		// --- Author-defined Emit variables (declared with Emit = in .animated [Object] sections) ---
+		private static readonly Dictionary<string, double> customVariables = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+		private static readonly object customVariablesLock = new object();
+
+		/// <summary>Reads an Emit variable by name (0 when unset). Names are case-insensitive, matching function-script identifiers.</summary>
+		public static double GetCustomVariable(string name)
+		{
+			lock (customVariablesLock)
+			{
+				double value;
+				return name != null && customVariables.TryGetValue(name.Trim(), out value) ? value : 0.0;
+			}
+		}
+
+		/// <summary>Sets an Emit variable (e.g. from a GLUI button), for .animated functions to read.</summary>
+		public static void SetCustomVariable(string name, double value)
+		{
+			if (string.IsNullOrWhiteSpace(name)) return;
+			lock (customVariablesLock) customVariables[name.Trim()] = value;
+		}
+
+		/// <summary>Toggles an Emit variable between 0 and 1 (values &gt;= 0.5 count as on) and returns the new value.</summary>
+		public static double ToggleCustomVariable(string name)
+		{
+			if (string.IsNullOrWhiteSpace(name)) return 0.0;
+			lock (customVariablesLock)
+			{
+				double current;
+				double next = customVariables.TryGetValue(name.Trim(), out current) && current < 0.5 ? 1.0 : 0.0;
+				customVariables[name.Trim()] = next;
+				return next;
+			}
+		}
+
+		/// <summary>Clears all Emit variables (e.g. on route/train load).</summary>
+		public static void ClearCustomVariables()
+		{
+			lock (customVariablesLock) customVariables.Clear();
+		}
+
+		private static bool IsValidCustomVariableName(string name)
+		{
+			if (string.IsNullOrEmpty(name)) return false;
+			if (!char.IsLetter(name[0]) && name[0] != '_') return false;
+			for (int i = 1; i < name.Length; i++)
+			{
+				if (!char.IsLetterOrDigit(name[i]) && name[i] != '_') return false;
+			}
+			return true;
+		}
 
 		/// <summary>Performs the function script, and returns the current result</summary>
 		public double ExecuteScript(AbstractTrain Train, int CarIndex, Vector3 Position, double TrackPosition, int SectionIndex, bool IsPartOfTrain, double TimeElapsed, int CurrentState)
@@ -136,6 +190,7 @@ namespace OpenBveApi.FunctionScripting
 			InstructionSet = new Instructions[16]; int n = 0;
 			Stack = new double[16]; int m = 0, s = 0;
 			Constants = new double[16]; int c = 0;
+			var customVariableNames = new List<string>();
 			for (int i = 0; i < Arguments.Length; i++) {
 				if (double.TryParse(Arguments[i], System.Globalization.NumberStyles.Float, Culture, out double d)) {
 					if (n >= InstructionSet.Length) Array.Resize(ref InstructionSet, InstructionSet.Length << 1);
@@ -1132,15 +1187,38 @@ namespace OpenBveApi.FunctionScripting
 							if (n >= InstructionSet.Length) Array.Resize(ref InstructionSet, InstructionSet.Length << 1);
 							InstructionSet[n] = Instructions.TrainCarMassIndex;
 							n++; break;
-						// default
+						// default: author-defined Emit variables (declared with Emit = in .animated)
 						default:
-							throw new System.IO.InvalidDataException("Unknown command " + Arguments[i] + " encountered in function script " + Expression);
+						{
+							string variableName = Arguments[i].Trim();
+							if (!IsValidCustomVariableName(variableName))
+							{
+								throw new System.IO.InvalidDataException("Unknown command " + Arguments[i] + " encountered in function script " + Expression);
+							}
+							string loweredName = variableName.ToLowerInvariant();
+							int variableIndex = customVariableNames.IndexOf(loweredName);
+							if (variableIndex < 0)
+							{
+								variableIndex = customVariableNames.Count;
+								customVariableNames.Add(loweredName);
+							}
+							if (n >= InstructionSet.Length) Array.Resize(ref InstructionSet, InstructionSet.Length << 1);
+							InstructionSet[n] = Instructions.SystemConstant;
+							n++;
+							if (c >= Constants.Length) Array.Resize(ref Constants, Constants.Length << 1);
+							Constants[c] = variableIndex;
+							c++; s++; if (s >= m) m = s;
+							if (n >= InstructionSet.Length) Array.Resize(ref InstructionSet, InstructionSet.Length << 1);
+							InstructionSet[n] = Instructions.CustomVariable;
+							n++; break;
+						}
 					}
 				}
 			}
 			if (s != 1) {
 				throw new InvalidOperationException("There must be exactly one argument left on the stack at the end in function script " + Expression);
 			}
+			CustomVariableNames = customVariableNames.ToArray();
 			Array.Resize(ref InstructionSet, n);
 			Array.Resize(ref Stack, m);
 			Array.Resize(ref Constants, c);

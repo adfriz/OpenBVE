@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using LibRender2;
 using LibRender2.Primitives;
+using OpenBveApi.FunctionScripting;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenTK.Input;
@@ -136,6 +137,36 @@ namespace OpenBve
 			}
 		}
 
+		/// <summary>
+		/// Generic Emit bridge: toggles (or sets with name=value) an author-defined
+		/// .animated variable declared via Emit = in an [Object] section, e.g.
+		/// binds="FujikyuLeftDoor" or binds="MyVar=0.5". Animations reading that
+		/// variable in their functions follow immediately, in game and preview alike.
+		/// </summary>
+		public void TriggerEmit(object sender, EventArgs e, string nameAndValue)
+		{
+			ApplyEmit(nameAndValue);
+		}
+
+		internal static void ApplyEmit(string nameAndValue)
+		{
+			string text = (nameAndValue ?? string.Empty).Trim();
+			if (text.Length == 0) return;
+			int eq = text.IndexOf('=');
+			if (eq > 0)
+			{
+				double value;
+				if (double.TryParse(text.Substring(eq + 1).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value))
+				{
+					FunctionScript.SetCustomVariable(text.Substring(0, eq).Trim(), value);
+				}
+			}
+			else
+			{
+				FunctionScript.ToggleCustomVariable(text);
+			}
+		}
+
 		/// <summary>Same checks as the DoorsLeft/DoorsRight keybinds (ProcessControls.Digital): respect automatic door modes, otherwise open/close via the train API.</summary>
 		private static void SetDoors(bool left, bool? open)
 		{
@@ -162,6 +193,8 @@ namespace OpenBve
 			"       command animates anything bound to that state in .animated files):\n" +
 			"         <Button name=\"MyButton\" text=\"My action\"/>\n" +
 			"         <Connection signal=\"pressed\" from=\"MyButton\" to=\".\" method=\"TriggerCommand\" binds=\"DoorsLeft\"/>\n" +
+			"       Or toggle an author Emit variable declared in .animated (Emit = MyDoor):\n" +
+			"         <Connection signal=\"pressed\" from=\"MyButton\" to=\".\" method=\"TriggerEmit\" binds=\"MyDoor\"/>\n" +
 			"       Command names: DoorsLeft, DoorsRight, PowerIncrease, BrakeDecrease, HornPrimary, ... -->\n" +
 			"  <PanelContainer name=\"ActionPanel\" padding=\"12\">\n" +
 			"    <VBoxContainer spacing=\"8\">\n" +

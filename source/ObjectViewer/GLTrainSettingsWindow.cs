@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using LibRender2;
 using LibRender2.Primitives;
+using OpenBveApi.FunctionScripting;
 using OpenBveApi.Math;
 using ObjectViewer.Trains;
 
@@ -553,6 +554,26 @@ namespace ObjectViewer
 		public void ClosePanel()
 		{
 			Hide();
+		}
+
+		/// <summary>Generic Emit bridge (same semantics as the main game's panel): toggles, or sets with name=value, an author-defined .animated Emit variable that functions read.</summary>
+		public void TriggerEmit(object sender, EventArgs e, string nameAndValue)
+		{
+			string text = (nameAndValue ?? string.Empty).Trim();
+			if (text.Length == 0) return;
+			int eq = text.IndexOf('=');
+			if (eq > 0)
+			{
+				double value;
+				if (double.TryParse(text.Substring(eq + 1).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value))
+				{
+					FunctionScript.SetCustomVariable(text.Substring(0, eq).Trim(), value);
+				}
+			}
+			else
+			{
+				FunctionScript.ToggleCustomVariable(text);
+			}
 		}
 
 		private static void SetDoor(bool left, bool? open)

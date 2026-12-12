@@ -2435,6 +2435,9 @@ namespace OpenBve {
 					case Instructions.TotalStates:
 						Function.Stack[s] = Function.TotalStates;
 						s++; break;
+					case Instructions.CustomVariable:
+						Function.Stack[s - 1] = FunctionScript.GetCustomVariable(Function.CustomVariableNames[(int)Function.Stack[s - 1]]);
+						break;
 					// default
 					default:
 						throw new InvalidOperationException("The unknown instruction " + Function.InstructionSet[i] + " was encountered in ExecuteFunctionScript.");

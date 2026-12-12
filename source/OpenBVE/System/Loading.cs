@@ -5,6 +5,7 @@ using System.Text;
 using System.Windows.Forms;
 using System.Threading;
 using LibRender2.Trains;
+using OpenBveApi.FunctionScripting;
 using OpenBveApi.Graphics;
 using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
@@ -67,6 +68,8 @@ namespace OpenBve {
 		// load
 		/// <summary>Initializes loading the route and train asynchronously. Set the Loading.Cancel member to cancel loading. Check the Loading.Complete member to see when loading has finished.</summary>
 		internal static void LoadAsynchronously(string routeFile, Encoding routeEncoding, string trainFolder, Encoding trainEncoding, int routeVariant) {
+			// Author Emit variables (.animated) start unset on every new route/train load
+			FunctionScript.ClearCustomVariables();
 			// Loading-screen and HUD resources are only needed once a route load starts,
 			// so skip decoding them when the game opens straight into the menu.
 			HUD.LoadHUD();

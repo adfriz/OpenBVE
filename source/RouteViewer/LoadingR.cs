@@ -14,6 +14,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using LibRender2.Cameras;
 using OpenBveApi;
+using OpenBveApi.FunctionScripting;
 using OpenBveApi.Math;
 using OpenBveApi.Routes;
 using OpenBveApi.Runtime;
@@ -147,6 +148,8 @@ namespace RouteViewer {
 
 		internal static void LoadAsynchronously(string RouteFile, Encoding RouteEncoding)
 		{
+			// Author Emit variables (.animated) start unset on every new route load
+			FunctionScript.ClearCustomVariables();
 			// members
 			Cancel = false;
 			Complete = false;
