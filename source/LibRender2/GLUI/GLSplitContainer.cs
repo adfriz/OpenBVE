@@ -1,3 +1,4 @@
+using System;
 using OpenBveApi.Math;
 using OpenTK.Input;
 
@@ -43,11 +44,26 @@ namespace LibRender2.Primitives
 			Children.Add(Panel2);
 		}
 
+		/// <summary>Pane minimum: the pane's own bound minimum widened by its direct children's bound minimums (plain GLPanels report (0,0) themselves, so content minimums would otherwise never reach the split clamp).</summary>
+		private static Vector2 PaneBoundMinimum(GLPanel pane)
+		{
+			if (pane == null) return new Vector2(0f, 0f);
+			Vector2 result = pane.GetBoundMinimumSize();
+			foreach (GLControl child in pane.GetChildren())
+			{
+				if (child == null || !child.IsVisible) continue;
+				Vector2 childMin = child.GetBoundMinimumSize();
+				if (childMin.X > result.X) result.X = childMin.X;
+				if (childMin.Y > result.Y) result.Y = childMin.Y;
+			}
+			return result;
+		}
+
 		/// <summary>Godot SplitContainer minimum size: pane minimums plus the divider on the split axis. Uses bound minimums, not effective ones: the effective fallback (current size when no minimum is defined) would ratchet the split's minimum to its first allocation, so panes could never shrink and anchored content overflowed the window.</summary>
 		public override Vector2 GetMinimumSize()
 		{
-			Vector2 first = Panel1 != null ? Panel1.GetBoundMinimumSize() : new Vector2(0f, 0f);
-			Vector2 second = Panel2 != null ? Panel2.GetBoundMinimumSize() : new Vector2(0f, 0f);
+			Vector2 first = Panel1 != null ? PaneBoundMinimum(Panel1) : new Vector2(0f, 0f);
+			Vector2 second = Panel2 != null ? PaneBoundMinimum(Panel2) : new Vector2(0f, 0f);
 			if (Orientation == GLSplitOrientation.Vertical)
 			{
 				return new Vector2((float)(first.X + second.X + DividerThickness), (float)System.Math.Max(first.Y, second.Y));
@@ -61,15 +77,18 @@ namespace LibRender2.Primitives
 
 		private bool IsOnDivider(int x, int y)
 		{
+			// Hit zone is wider than the drawn divider bar: aiming at the neighbouring pane
+			// borders (the visible edges users actually target) must still grab the split.
+			float half = Math.Max(DividerThickness / 2f, 10f);
 			if (Orientation == GLSplitOrientation.Vertical)
 			{
 				return y >= GlobalLocation.Y && y <= GlobalLocation.Y + Size.Y &&
-				       x >= GlobalLocation.X + DividerOffset - DividerThickness / 2f &&
-				       x <= GlobalLocation.X + DividerOffset + DividerThickness / 2f;
+				       x >= GlobalLocation.X + DividerOffset - half &&
+				       x <= GlobalLocation.X + DividerOffset + half;
 			}
 			return x >= GlobalLocation.X && x <= GlobalLocation.X + Size.X &&
-			       y >= GlobalLocation.Y + DividerOffset - DividerThickness / 2f &&
-			       y <= GlobalLocation.Y + DividerOffset + DividerThickness / 2f;
+			       y >= GlobalLocation.Y + DividerOffset - half &&
+			       y <= GlobalLocation.Y + DividerOffset + half;
 		}
 
 		public override void PerformLayout()
@@ -81,8 +100,8 @@ namespace LibRender2.Primitives
 			double first = OpenTK.MathHelper.Clamp(extent * SplitPosition, 0.0, extent - DividerThickness);
 			// Respect pane bound minimums (Godot behaviour): a pane can be dragged small but never
 			// crushed to nothing / pushed off-window, and the other pane keeps its own minimum.
-			double minFirst = Orientation == GLSplitOrientation.Vertical ? Panel1.GetBoundMinimumSize().X : Panel1.GetBoundMinimumSize().Y;
-			double minSecond = Orientation == GLSplitOrientation.Vertical ? Panel2.GetBoundMinimumSize().X : Panel2.GetBoundMinimumSize().Y;
+			double minFirst = Orientation == GLSplitOrientation.Vertical ? PaneBoundMinimum(Panel1).X : PaneBoundMinimum(Panel1).Y;
+			double minSecond = Orientation == GLSplitOrientation.Vertical ? PaneBoundMinimum(Panel2).X : PaneBoundMinimum(Panel2).Y;
 			double maxFirst = extent - DividerThickness - minSecond;
 			if (maxFirst >= minFirst) first = OpenTK.MathHelper.Clamp(first, minFirst, maxFirst);
 			double second = System.Math.Max(0.0, extent - first - DividerThickness);
