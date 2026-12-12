@@ -179,7 +179,10 @@ namespace OpenBve {
 				for (int i = 0; i < Children.Count; i++) {
 					GLControl child = Children[i];
 					if (child != null && child.IsVisible && ReferenceEquals(child, top)) {
-						child.Draw();
+						// Drawn outside the container loop (only the top overlay): push the child's effective draw state so ancestor modulate/transform apply.
+						using (child.PushEffectiveDrawState()) {
+							child.Draw();
+						}
 					}
 				}
 			}

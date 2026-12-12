@@ -305,57 +305,19 @@ namespace LibRender2.Primitives
                         // A drag session's preview is top-level: the root draws it last, above everything.
                         if (Parent == null && ActiveDragSession != null && ActiveDragSession.Preview != null && ActiveDragSession.Preview.IsVisible)
                         {
-                                ActiveDragSession.Preview.Draw();
+                                using (ActiveDragSession.Preview.PushEffectiveDrawState())
+                                {
+                                        ActiveDragSession.Preview.Draw();
+                                }
                         }
                 }
 
-                /// <summary>Draws a child with its CanvasItem draw state pushed onto the renderer (modulate chain + pivot/rotation/scale transform), restoring the previous state afterwards — Godot's inherited canvas modulate/transform, scoped to the subtree draw.</summary>
+                /// <summary>Draws a child with its CanvasItem draw state pushed onto the renderer (modulate chain + exact effective affine), restoring the previous state afterwards — Godot's inherited canvas modulate/transform, scoped to the subtree draw.</summary>
                 private void DrawChildWithState(GLControl child)
                 {
-                        if (Renderer == null || Renderer.Rectangle == null)
+                        using (child.PushEffectiveDrawState())
                         {
                                 child.Draw();
-                                return;
-                        }
-                        var rect = Renderer.Rectangle;
-                        Color128 savedModulate = rect.UiModulate;
-                        Vector2 savedRotate = rect.UiRotate;
-                        Vector2 savedPivot = rect.UiPivot;
-                        Vector2 savedScale = rect.UiScale;
-                        var textShader = Renderer.OpenGlString;
-                        Color128 savedTextModulate = textShader != null ? textShader.UiModulate : default(Color128);
-                        Vector2 savedTextRotate = textShader != null ? textShader.UiRotate : default(Vector2);
-                        Vector2 savedTextPivot = textShader != null ? textShader.UiPivot : default(Vector2);
-                        Vector2 savedTextScale = textShader != null ? textShader.UiScale : default(Vector2);
-
-                        Color128 modulate = child.GetEffectiveModulate();
-                        Vector2 pivot = child.GetGlobalPivot();
-                        float rotation = child.GetEffectiveRotation();
-                        Vector2 effectiveScale = child.GetEffectiveScale();
-                        rect.UiModulate = modulate;
-                        rect.SetUiTransform(pivot, rotation, effectiveScale);
-                        if (textShader != null)
-                        {
-                                textShader.UiModulate = modulate;
-                                textShader.SetUiTransform(pivot, rotation, effectiveScale);
-                        }
-                        try
-                        {
-                                child.Draw();
-                        }
-                        finally
-                        {
-                                rect.UiModulate = savedModulate;
-                                rect.UiRotate = savedRotate;
-                                rect.UiPivot = savedPivot;
-                                rect.UiScale = savedScale;
-                                if (textShader != null)
-                                {
-                                        textShader.UiModulate = savedTextModulate;
-                                        textShader.UiRotate = savedTextRotate;
-                                        textShader.UiPivot = savedTextPivot;
-                                        textShader.UiScale = savedTextScale;
-                                }
                         }
                 }
 

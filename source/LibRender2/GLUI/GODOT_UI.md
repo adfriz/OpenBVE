@@ -142,9 +142,9 @@ Beyond colours, GLUI now has Godot's full theme model:
 | `layout_mode` | `LayoutMode` (Container under sorting parents, Anchors/Position/Uncontrolled otherwise; setting Anchors/Position toggles `UseAnchors`) |
 | `get_anchors_preset()`, `get_rect()`, `get_global_rect()`, `get_screen_position()`, `get_parent_area_size()`, `get_parent_control()` | same names |
 | `pivot_offset(+ratio)`, `get_combined_pivot_offset()` | same names |
-| CanvasItem `rotation`/`rotation_degrees`/`scale` | `Rotation`/`RotationDegrees`/`Scale` + `GetEffectiveRotation()` (ancestor sum), `GetEffectiveScale()` (ancestor product), `GetGlobalPivot()`, `GetDrawRect()` (AABB of the transformed rect). Applied to rectangle **and text** draws: `GLContainer.Draw` pushes the child's effective modulate + pivot/rotation/scale onto `Rectangle`/`OpenGlString` draw state (restored after), and `rectangle.vert` transforms around `uTransformPivot` with identity defaults, so non-GLUI draws are untouched. Positive rotation is clockwise on screen. Approximation: ancestor rotation is accumulated as an angle sum and pivots are taken in layout space, so deeply nested rotated pivots are not exact matrix composition (single-level transforms are exact); layout/hit-testing always use the untransformed rect, as in Godot. |
+| CanvasItem `rotation`/`rotation_degrees`/`scale` | `Rotation`/`RotationDegrees`/`Scale` + `GetEffectiveAffine()` (`GLAffineTransform`: ancestor affines composed as matrices, innermost control first — nested pivot/rotation/non-uniform-scale, including shear, is exact), `GetEffectiveRotation()`/`GetEffectiveScale()` (legacy single-level components), `GetGlobalPivot()`, `GetDrawRect()` (AABB of the exact affine applied to the layout corners). Applied to rectangle **and text** draws: `GLContainer.Draw` pushes the child's effective modulate + affine onto `Rectangle`/`OpenGlString` draw state (restored after; legacy pivot/rotate/scale fields are kept in sync for single-level transforms), and `rectangle.vert` applies `uTransformMat0/Mat1/Offset` with identity defaults, so non-GLUI draws are untouched. Positive rotation is clockwise on screen. Controls drawn directly outside a container loop (host partial draws, the launcher overlay root, drag previews) call `PushEffectiveDrawState()` (a disposable scope) to inherit the same state. Layout/hit-testing always use the untransformed rect, as in Godot. |
 | CanvasItem `modulate`/`self_modulate` | wired into every draw (see above; `DrawWithShader` multiplies colour/gradient/border/shadow by `UiModulate`, text via `OpenGlString.UiModulate`); `GetEffectiveModulate()`/`GetInheritedModulate()` expose the chain |
-| `layout_direction`, `is_layout_rtl()` | `LayoutDirection` (Ltr/Rtl/Locale/Inherited), `IsLayoutRtl()` (nearest explicit ancestor; Locale = current culture). Horizontal `GLBoxContainer` mirrors its main axis under RTL (first child at the right edge); other containers (Grid, Flow) do not mirror yet — deviation |
+| `layout_direction`, `is_layout_rtl()` | `LayoutDirection` (Ltr/Rtl/Locale/Inherited), `IsLayoutRtl()` (nearest explicit ancestor; Locale = current culture). Box, Grid and Flow containers mirror under RTL (first child/column at the right edge) |
 | `tooltip_text`, `_get_tooltip`, `_make_custom_tooltip` | `TooltipText`, `GetTooltip(at)`, `MakeCustomTooltip(text)`; hosts poll the hovered control (GLTooltip is the bubble) |
 | `mouse_default_cursor_shape`, `_get_cursor_shape` | `MouseDefaultCursorShape`, `GetCursorShape(at)` (hosts apply the shape) |
 | `focus_behavior_recursive` / `mouse_behavior_recursive` | `FocusBehaviorRecursive`/`MouseBehaviorRecursive` + `GetFocusModeWithOverride()`/`GetMouseFilterWithOverride()`; `CanFocus`/`HitTest` honour them |
@@ -184,10 +184,20 @@ can be hand-edited, diffed and shipped as data files:
 - `groups="a,b"`, `unique_name="true"`, and non-default core properties (anchors,
   offsets, size flags, pivot, modulate, tooltip, clip, focus/mouse behaviour) round-trip.
 - `GLScene.Save(root)` writes any built tree back to editable XML (non-default members
-  only, diffed against a fresh instance); `Load(Save(x)).Instantiate(...)` rebuilds it.
+  only, diffed against a fresh instance), including `<Connection>` elements for
+  named-method handlers (in-tree targets by absolute node path, external owner-script
+  targets as `to="."`; lambdas/closures and static handlers are skipped);
+  `Load(Save(x)).Instantiate(renderer, owner)` rebuilds tree **and** connections.
 - `GLScene.Duplicate(root)` is Godot `duplicate()`: deep-clones structure, properties,
-  style, theme state and groups — event handlers are not copied (rewire, or save/load
-  a scene so connections rebuild). Textures/fonts/Theme resources stay shared references.
+  style, theme state and groups — event handlers are not copied by default; pass
+  `copySignalConnections: true` for Godot's `DUPLICATE_SIGNALS` behaviour (named-method
+  handlers rebound, in-tree targets remapped to the clone). Textures/fonts/Theme
+  resources stay shared references.
+- Authoring workflow (XML instead of tree-building code): write/edit the `<Node>`
+  tree in XML, wire behaviour with `<Connection>` to owner methods (or `%unique`
+  lookups), and load with `InstantiatePremade`/`LoadFromFile`. C# classes remain only
+  for behaviour/state (the Godot scene + script split); pure composition trees never
+  need a constructor.
 - Shipped premades live in `GLUI/Scenes/*.xml` (embedded resources, editable copies can
   be overridden next to your data): **ConfirmDialog** (title/message/OK+Cancel),
   **FieldRow** (caption + expanding text field), **SectionCard** (heading + body slot),
@@ -223,7 +233,7 @@ New Godot-named nodes: `GLHSeparator`/`GLVSeparator` (theme stylebox "separator"
 ## Verified behaviour
 
 Headless harness (null renderer, no window) exercising the built
-`LibRender2.dll`: 232 checks covering presets (FullRect/Center/TopRight +
+`LibRender2.dll`: 250 checks covering presets (FullRect/Center/TopRight +
 resizes), grow directions, combined/bound minimums, Godot-default Fill
 flags vs explicit ShrinkBegin, `SetSize` min/max clamping, legacy↔bitfield
 flag sync, HBox expand ratios + expand-without-fill shrink alignment, VBox
@@ -260,8 +270,12 @@ box mirroring (explicit, inherited, and Locale/ar-EG), and the full drag
 session lifecycle (below-threshold no-start, preview shown/following,
 drop-target resolution, drop delivery, cancel, stray-release safety) —
 all passing, plus offset_transform alias/gating/visual-only checks, Grid/
-Flow RTL mirroring, and GLTree hierarchy/selection/expansion/keyboard/mouse
-checks. Full `OpenBve` and `RouteViewer` Debug builds pass against the new
+Flow RTL mirroring, GLTree hierarchy/selection/expansion/keyboard/mouse
+checks, exact nested-affine composition (hand-computed corners + draw-rect
+AABB), `PushEffectiveDrawState` direct-draw inheritance through a recording
+`Rectangle`, XML `<Connection>` save/load round-trip to a new owner (exactly
+one connection after re-save), and `Duplicate(copySignalConnections)` on/off.
+Full `OpenBve` and `RouteViewer` Debug builds pass against the new
 core. Live proof: hidden `--glui-render-test` mode in the OpenBVE host
 (`GLRenderSelfTest`) renders this tree on the real shared renderer, reads the
 framebuffer back and pixel-checks it (modulated red = exactly (255,0,0),
@@ -323,12 +337,14 @@ all passing, exit 0.
   overlay root, the message-log save overlay escaping its window). In
   Godot these are `Window` nodes owned by the viewport; here the single
   host window owns them. Accepted as the window-system boundary.
-- **Transformed drawing is approximated for nested rotations.** Modulate and
-  single-level pivot/rotation/scale are applied in the rectangle/text vertex
-  shader (identity by default), but ancestor rotation accumulates as an angle
-  sum around each control's layout-space pivot instead of full matrix
-  composition, and popups drawn outside a container loop (dropdown overlays,
-  window frames drawn directly by hosts) don't inherit the state. Layout and
+- **Transformed drawing is exact for nested transforms.** Modulate and the
+  full accumulated affine (matrix composition down the tree, including shear)
+  are applied in the rectangle/text vertex shader (identity by default).
+  In-tree controls drawn outside a container loop use
+  `PushEffectiveDrawState()` (container loop, drag preview, sidebar partial
+  draws, the launcher overlay root all do). Orphan top-level overlays
+  (context menus) do not inherit opener state — in Godot they are `Window`s,
+  whose canvas transform is their own, so this matches. Layout and
   hit-testing intentionally ignore the transform, like Godot.
 - **`offset_transform_*` (Godot 4.8) are aliases over the CanvasItem state**
   (`OffsetTransformPivot/PivotRatio/Scale/Rotation` ↔ `PivotOffset(+Ratio)`/
@@ -340,13 +356,15 @@ all passing, exit 0.
   the GLUI theme model (`GLThemeResource` holds colours/constants/fonts/
   icons/styleboxes); `play_theme_sound` has no GLUI counterpart to play.
   Accepted until a UI sound resource exists.
-- **`GLTree` is hierarchical** (`GLTreeItem` data: text/children/expanded/tag;
-  expanders, selection, keyboard navigation, double-click activation, scrolling
-  — the `GLTableView` patterns with depth). It is a flat-drawn item list, not
-  per-row child Controls like Godot's editor Tree internals.
+- **`GLTree`/`GLTreeItem` follow Godot's Tree/TreeItem data model** (items are
+  data objects owned by the tree — expanders, selection, keyboard navigation,
+  double-click activation, scrolling), not per-row Controls, exactly like
+  Godot's runtime Tree. Remaining subset: single-column text (Godot Tree
+  multi-column item text is not implemented).
 - **RTL mirroring covers Box, Grid and Flow containers.** `IsLayoutRtl()`
   resolves everywhere; Grid mirrors columns, HFlow rows and VFlow columns.
-- **XML scenes do not serialize event connections or resources.** Connections
-  are rebuilt from `<Connection>` elements (or code) at instantiate time;
-  textures/fonts/themes are referenced by host code, not embedded. This
-  matches the "editable data file + host script" split of the C# prefabs.
+- **XML scenes serialize connections for named-method handlers** (in-tree by
+  absolute path, owner-script as `to="."`), but not lambda/closure or static
+  handlers, and not resources: textures/fonts/themes are referenced by host
+  code, not embedded. This matches the "editable data file + host script"
+  split of the C# prefabs.

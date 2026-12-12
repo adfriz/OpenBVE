@@ -26,6 +26,10 @@ namespace LibRender2.Text
 		public Vector2 UiRotate = new Vector2(1.0, 0.0);
 		public Vector2 UiPivot;
 		public Vector2 UiScale = Vector2.One;
+		/// <summary>The exact accumulated CanvasItem affine (matrix columns + translation), mirroring Rectangle.UiMatCol0.</summary>
+		public Vector2 UiMatCol0 = new Vector2(1.0, 0.0);
+		public Vector2 UiMatCol1 = new Vector2(0.0, 1.0);
+		public Vector2 UiOffset;
 
 		/// <summary>Multiplies a colour by the current GLUI modulate.</summary>
 		public Color128 ApplyUiModulate(Color128 color)
@@ -33,12 +37,26 @@ namespace LibRender2.Text
 			return new Color128(color.R * UiModulate.R, color.G * UiModulate.G, color.B * UiModulate.B, color.A * UiModulate.A);
 		}
 
-		/// <summary>Sets the GLUI text transform: rotation (radians, clockwise on screen) and scale around a global pixel pivot.</summary>
+		/// <summary>Sets the GLUI text transform: rotation (radians, clockwise on screen) and scale around a global pixel pivot. Also sets the equivalent single-level affine.</summary>
 		public void SetUiTransform(Vector2 pivot, float rotationRadians, Vector2 scale)
 		{
 			UiPivot = pivot;
 			UiScale = scale;
-			UiRotate = new Vector2(System.Math.Cos(rotationRadians), System.Math.Sin(rotationRadians));
+			double cos = System.Math.Cos(rotationRadians), sin = System.Math.Sin(rotationRadians);
+			UiRotate = new Vector2(cos, sin);
+			var mat0 = new Vector2(cos * scale.X, sin * scale.X);
+			var mat1 = new Vector2(-sin * scale.Y, cos * scale.Y);
+			UiMatCol0 = mat0;
+			UiMatCol1 = mat1;
+			UiOffset = new Vector2(pivot.X - (mat0.X * pivot.X + mat1.X * pivot.Y), pivot.Y - (mat0.Y * pivot.X + mat1.Y * pivot.Y));
+		}
+
+		/// <summary>Sets the exact GLUI affine text transform (2x2 columns + translation, pixel space).</summary>
+		public void SetUiAffine(Vector2 matCol0, Vector2 matCol1, Vector2 offset)
+		{
+			UiMatCol0 = matCol0;
+			UiMatCol1 = matCol1;
+			UiOffset = offset;
 		}
 
 		/// <summary>Restores identity GLUI draw state.</summary>
@@ -48,6 +66,9 @@ namespace LibRender2.Text
 			UiRotate = new Vector2(1.0, 0.0);
 			UiPivot = new Vector2(0.0, 0.0);
 			UiScale = Vector2.One;
+			UiMatCol0 = new Vector2(1.0, 0.0);
+			UiMatCol1 = new Vector2(0.0, 1.0);
+			UiOffset = new Vector2(0.0, 0.0);
 		}
 
 		internal OpenGlString(BaseRenderer renderer)
@@ -288,7 +309,7 @@ namespace LibRender2.Text
 			// The text program shares rectangle.frag, so the texture window must be reset
 			// to the full glyph atlas; its uniform default is (0,0), which hides all text.
 			Shader.SetTextureWindow(new Vector2(0f, 0f), new Vector2(1f, 1f));
-			Shader.SetTransform(UiRotate, UiPivot, UiScale);
+			Shader.SetTransformAffine(UiMatCol0, UiMatCol1, UiOffset);
 
 			/*
 			 * In order to call GL.DrawArrays with procedural data within the shader,

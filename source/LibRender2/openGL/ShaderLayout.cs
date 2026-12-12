@@ -227,6 +227,11 @@ namespace LibRender2
 		public short TransformPivot = -1;
 		public short TransformScale = -1;
 
+		/// <summary>Handles for the exact GLUI affine draw transform (matrix columns + translation). -1 when the program lacks them.</summary>
+		public short TransformMat0 = -1;
+		public short TransformMat1 = -1;
+		public short TransformOffset = -1;
+
 		/// <summary>
 		/// The handle of "uColor" within the shader
 		/// </summary>

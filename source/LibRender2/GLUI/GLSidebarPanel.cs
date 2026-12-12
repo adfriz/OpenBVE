@@ -271,8 +271,9 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			PerformLayout();
-			hideButton.Draw();
-			tabBar.Draw();
+			// Drawn by the host outside the container loop: push each child's effective draw state so ancestor modulate/transform still apply.
+			using (hideButton.PushEffectiveDrawState()) hideButton.Draw();
+			using (tabBar.PushEffectiveDrawState()) tabBar.Draw();
 		}
 	}
 }

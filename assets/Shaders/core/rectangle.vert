@@ -7,16 +7,20 @@ uniform vec2 uCoordinates;
 uniform vec2 uTransformRotate;
 uniform vec2 uTransformPivot;
 uniform vec2 uTransformScale;
+uniform vec2 uTransformMat0;
+uniform vec2 uTransformMat1;
+uniform vec2 uTransformOffset;
 out vec2 textureCoord;
 vec4 viewPos = vec4(0,0,0,0);
 
-// Godot-style draw transform: scale then rotate around the pivot, in pixel space.
-// Identity defaults (cos=1, sin=0, scale=1) leave every existing draw untouched.
+// Godot-style draw transform: the exact accumulated CanvasItem affine
+// (ancestor transforms composed as matrices, pivot/rotation/scale included),
+// in pixel space. The legacy pivot/rotate/scale uniforms are kept (unused by
+// xform) for programs that still set them. Identity affine leaves every
+// existing draw untouched.
 vec2 xform(vec2 p)
 {
-	vec2 d = (p - uTransformPivot) * uTransformScale;
-	mat2 r = mat2(uTransformRotate.x, uTransformRotate.y, -uTransformRotate.y, uTransformRotate.x);
-	return uTransformPivot + r * d;
+	return mat2(uTransformMat0, uTransformMat1) * p + uTransformOffset;
 }
 
 void main()

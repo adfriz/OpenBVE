@@ -48,6 +48,10 @@ namespace LibRender2.Primitives
 		public Vector2 UiRotate = new Vector2(1.0, 0.0);
 		public Vector2 UiPivot;
 		public Vector2 UiScale = Vector2.One;
+		/// <summary>The exact accumulated CanvasItem affine (matrix columns + translation) the vertex shader applies; identity outside GLUI draws. Set from <see cref="SetUiAffine"/> (the legacy pivot/rotate/scale fields above are kept in sync by <see cref="SetUiTransform"/> for single-level transforms).</summary>
+		public Vector2 UiMatCol0 = new Vector2(1.0, 0.0);
+		public Vector2 UiMatCol1 = new Vector2(0.0, 1.0);
+		public Vector2 UiOffset;
 
 		/// <summary>Multiplies a colour by the current GLUI modulate.</summary>
 		public Color128 ApplyUiModulate(Color128 color)
@@ -58,7 +62,7 @@ namespace LibRender2.Primitives
 		/// <summary>Multiplies a nullable colour by the current GLUI modulate (null = white, as before).</summary>
 		public Color128 ApplyUiModulate(Color128? color) => ApplyUiModulate(color ?? Color128.White);
 
-		/// <summary>Sets the GLUI draw transform: rotation (radians, clockwise on screen) and scale around a global pixel pivot.</summary>
+		/// <summary>Sets the GLUI draw transform: rotation (radians, clockwise on screen) and scale around a global pixel pivot. Also sets the equivalent single-level affine.</summary>
 		public void SetUiTransform(Vector2 pivot, float rotationRadians, Vector2 scale)
 		{
 			UiPivot = pivot;
@@ -66,6 +70,19 @@ namespace LibRender2.Primitives
 			double cos = System.Math.Cos(rotationRadians);
 			double sin = System.Math.Sin(rotationRadians);
 			UiRotate = new Vector2(cos, sin);
+			var mat0 = new Vector2(cos * scale.X, sin * scale.X);
+			var mat1 = new Vector2(-sin * scale.Y, cos * scale.Y);
+			UiMatCol0 = mat0;
+			UiMatCol1 = mat1;
+			UiOffset = new Vector2(pivot.X - (mat0.X * pivot.X + mat1.X * pivot.Y), pivot.Y - (mat0.Y * pivot.X + mat1.Y * pivot.Y));
+		}
+
+		/// <summary>Sets the exact GLUI affine draw transform (2x2 columns + translation, pixel space), e.g. a nested CanvasItem composition with shear.</summary>
+		public void SetUiAffine(Vector2 matCol0, Vector2 matCol1, Vector2 offset)
+		{
+			UiMatCol0 = matCol0;
+			UiMatCol1 = matCol1;
+			UiOffset = offset;
 		}
 
 		/// <summary>Restores identity GLUI draw state.</summary>
@@ -75,6 +92,9 @@ namespace LibRender2.Primitives
 			UiRotate = new Vector2(1.0, 0.0);
 			UiPivot = new Vector2(0.0, 0.0);
 			UiScale = Vector2.One;
+			UiMatCol0 = new Vector2(1.0, 0.0);
+			UiMatCol1 = new Vector2(0.0, 1.0);
+			UiOffset = new Vector2(0.0, 0.0);
 		}
 
 		/// <summary>Parameterless ctor for recording/test subclasses (the GLUI draw-state fields still initialise; the shader remains null so base draws no-op).</summary>
@@ -103,6 +123,8 @@ namespace LibRender2.Primitives
 				Shader.Activate();
 				Shader.SetCurrentProjectionMatrix(ProjectionMatrix);
 				Shader.SetCurrentModelViewMatrix(Matrix4D.Identity);
+				// Identity affine up front: the vertex shader's default (0) matrix would collapse quads.
+				Shader.SetTransformAffine(UiMatCol0, UiMatCol1, UiOffset);
 			}
 		}
 
@@ -262,7 +284,7 @@ namespace LibRender2.Primitives
 			Shader.SetColor(effectiveColor);
 			Shader.SetPoint(point);
 			Shader.SetSize(size);
-			Shader.SetTransform(UiRotate, UiPivot, UiScale);
+			Shader.SetTransformAffine(UiMatCol0, UiMatCol1, UiOffset);
 			Shader.SetCoordinates(Vector2.One);
 			Shader.SetTextureWindow(textureOffset ?? new Vector2(0f, 0f), textureScale ?? Vector2.One);
 			Shader.SetGradient(effectiveColor, new Vector2(0f, 0f));
@@ -361,7 +383,7 @@ namespace LibRender2.Primitives
 			Shader.SetColor(effectiveColor);
 			Shader.SetPoint(point);
 			Shader.SetSize(size);
-			Shader.SetTransform(UiRotate, UiPivot, UiScale);
+			Shader.SetTransformAffine(UiMatCol0, UiMatCol1, UiOffset);
 			Shader.SetCoordinates(coordinates);
 			// Reset any sub-rect window left by a raw backdrop draw.
 			Shader.SetTextureWindow(new Vector2(0f, 0f), Vector2.One);

@@ -281,6 +281,9 @@ namespace LibRender2.Shaders
 				TransformRotate = (short)GL.GetUniformLocation(Handle, "uTransformRotate"),
 				TransformPivot = (short)GL.GetUniformLocation(Handle, "uTransformPivot"),
 				TransformScale = (short)GL.GetUniformLocation(Handle, "uTransformScale"),
+				TransformMat0 = (short)GL.GetUniformLocation(Handle, "uTransformMat0"),
+				TransformMat1 = (short)GL.GetUniformLocation(Handle, "uTransformMat1"),
+				TransformOffset = (short)GL.GetUniformLocation(Handle, "uTransformOffset"),
 				Color = (short)GL.GetUniformLocation(Handle, "uColor"),
 				Coordinates = (short)GL.GetUniformLocation(Handle, "uCoordinates"),
 				Radius = (short)GL.GetUniformLocation(Handle, "uRadius"),
@@ -797,6 +800,14 @@ namespace LibRender2.Shaders
 			if (UniformLayout.TransformRotate != -1) GL.ProgramUniform2(Handle, UniformLayout.TransformRotate, (float)rotateCosSin.X, (float)rotateCosSin.Y);
 			if (UniformLayout.TransformPivot != -1) GL.ProgramUniform2(Handle, UniformLayout.TransformPivot, (float)pivot.X, (float)pivot.Y);
 			if (UniformLayout.TransformScale != -1) GL.ProgramUniform2(Handle, UniformLayout.TransformScale, (float)scale.X, (float)scale.Y);
+		}
+
+		/// <summary>Sets the exact GLUI affine vertex transform (2x2 columns + translation, pixel space). Programs without these uniforms ignore the call.</summary>
+		public void SetTransformAffine(Vector2 matCol0, Vector2 matCol1, Vector2 offset)
+		{
+			if (UniformLayout.TransformMat0 != -1) GL.ProgramUniform2(Handle, UniformLayout.TransformMat0, (float)matCol0.X, (float)matCol0.Y);
+			if (UniformLayout.TransformMat1 != -1) GL.ProgramUniform2(Handle, UniformLayout.TransformMat1, (float)matCol1.X, (float)matCol1.Y);
+			if (UniformLayout.TransformOffset != -1) GL.ProgramUniform2(Handle, UniformLayout.TransformOffset, (float)offset.X, (float)offset.Y);
 		}
 
 		public void SetColor(Color128 color)

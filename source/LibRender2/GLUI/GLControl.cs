@@ -218,6 +218,66 @@ namespace LibRender2.Primitives
                 }
         }
 
+        /// <summary>
+        /// A 2D affine transform (Godot Transform2D): x' = M00*x + M01*y + Tx, y' = M10*x + M11*y + Ty.
+        /// GLUI draw transforms compose these exactly down the tree, so nested
+        /// rotation/scale/pivot combinations (including shear from non-uniform
+        /// scale inside a rotated parent) are represented faithfully.
+        /// </summary>
+        public struct GLAffineTransform
+        {
+                public double M00, M01, M10, M11, Tx, Ty;
+
+                public static GLAffineTransform Identity => new GLAffineTransform { M00 = 1.0, M11 = 1.0 };
+
+                /// <summary>Returns this ∘ other (other is applied to the point first).</summary>
+                public GLAffineTransform Multiply(GLAffineTransform other)
+                {
+                        return new GLAffineTransform
+                        {
+                                M00 = M00 * other.M00 + M01 * other.M10,
+                                M01 = M00 * other.M01 + M01 * other.M11,
+                                M10 = M10 * other.M00 + M11 * other.M10,
+                                M11 = M10 * other.M01 + M11 * other.M11,
+                                Tx = M00 * other.Tx + M01 * other.Ty + Tx,
+                                Ty = M10 * other.Tx + M11 * other.Ty + Ty,
+                        };
+                }
+
+                public Vector2 TransformPoint(Vector2 point)
+                {
+                        return new Vector2(M00 * point.X + M01 * point.Y + Tx, M10 * point.X + M11 * point.Y + Ty);
+                }
+
+                /// <summary>Scale-then-rotate around a layout-space pivot, drawn at pivot+drawOffset (Godot pivot_offset + offset_transform_position).</summary>
+                public static GLAffineTransform FromPivotRotationScale(Vector2 pivot, Vector2 drawOffset, float rotationRadians, Vector2 scale)
+                {
+                        double cos = System.Math.Cos(rotationRadians), sin = System.Math.Sin(rotationRadians);
+                        double m00 = cos * scale.X, m01 = -sin * scale.Y, m10 = sin * scale.X, m11 = cos * scale.Y;
+                        return new GLAffineTransform
+                        {
+                                M00 = m00, M01 = m01, M10 = m10, M11 = m11,
+                                Tx = pivot.X + drawOffset.X - (m00 * pivot.X + m01 * pivot.Y),
+                                Ty = pivot.Y + drawOffset.Y - (m10 * pivot.X + m11 * pivot.Y),
+                        };
+                }
+        }
+
+        /// <summary>One live signal connection (signal name + handler), for GLScene serialization.</summary>
+        internal sealed class GLSignalConnectionInfo
+        {
+                public string Signal;
+                public EventHandler Handler;
+        }
+
+        /// <summary>A connection wired from a GLScene <c>&lt;Connection&gt;</c> (target + method name), recorded so GLScene.Save can re-emit it even when the live handler is a closure.</summary>
+        internal sealed class GLSceneConnectionRecord
+        {
+                public string Signal;
+                public object Target;
+                public string Method;
+        }
+
         /// <summary>An abstract OpenGL based control</summary>
         public abstract class GLControl
         {
@@ -1965,6 +2025,25 @@ namespace LibRender2.Primitives
                         return new Vector2(x, y);
                 }
 
+                /// <summary>This control's own draw affine: scale-then-rotate around its layout-space pivot, shifted by its (gated) offset-transform position.</summary>
+                private GLAffineTransform GetLocalAffine()
+                {
+                        Vector2 pivot = GlobalLocation + GetCombinedPivotOffset();
+                        return GLAffineTransform.FromPivotRotationScale(pivot, GetOffsetTransformPosition(), rotation, scale);
+                }
+
+                /// <summary>Exact effective draw transform: ancestor affines composed as matrices (root outermost, this control innermost), so nested pivot/rotation/non-uniform-scale combinations are faithful — including shear, which an angle-sum/scale-product cannot represent. Visual-only offset-transform ancestors are skipped for descendants, as in Godot.</summary>
+                public GLAffineTransform GetEffectiveAffine()
+                {
+                        GLAffineTransform result = GLAffineTransform.Identity;
+                        for (GLControl node = this; node != null; node = node.Parent)
+                        {
+                                if (!ReferenceEquals(node, this) && node.offsetTransformEnabled && node.offsetTransformVisualOnly) continue;
+                                result = node.GetLocalAffine().Multiply(result);
+                        }
+                        return result;
+                }
+
                 // --- Godot 4.8 offset_transform_* (aliases over the pivot/scale/rotation state above) ---
 
                 private bool offsetTransformEnabled;
@@ -2037,7 +2116,7 @@ namespace LibRender2.Primitives
                                 offsetTransformPosition.Y + offsetTransformPositionRatio.Y * parentSize.Y);
                 }
 
-                /// <summary>Global pivot point (top-left + offset-transform position + combined pivot offset) — the point Scale/Rotation pivot around in draw space. Ancestor rotation is not re-applied to the pivot position itself (single-level transforms are exact; deeply nested rotated pivots are approximate).</summary>
+                /// <summary>Global pivot point (top-left + offset-transform position + combined pivot offset) in layout space. Exact nested transforms use <see cref="GetEffectiveAffine"/>; this is the single-level pivot kept for the legacy rotate/scale draw fields.</summary>
                 public Vector2 GetGlobalPivot()
                 {
                         Vector2 pivot = GetCombinedPivotOffset();
@@ -2045,31 +2124,111 @@ namespace LibRender2.Primitives
                         return new Vector2(GlobalLocation.X + offset.X + pivot.X, GlobalLocation.Y + offset.Y + pivot.Y);
                 }
 
-                /// <summary>Axis-aligned bounds of the visually transformed rect (scale + rotation around the pivot) — Godot's transformed draw rect, for hosts that need it (guides, drag previews).</summary>
+                /// <summary>Axis-aligned bounds of the visually transformed rect (the exact effective affine applied to the layout corners) — Godot's transformed draw rect, for hosts that need it (guides, drag previews).</summary>
                 public GLRect GetDrawRect()
                 {
-                        Vector2 pivot = GetGlobalPivot();
-                        Vector2 effectiveScale = GetEffectiveScale();
-                        float effectiveRotation = GetEffectiveRotation();
-                        double cos = System.Math.Cos(effectiveRotation), sin = System.Math.Sin(effectiveRotation);
-                        Vector2 offsetPosition = GetOffsetTransformPosition();
-                        double originX = GlobalLocation.X + offsetPosition.X;
-                        double originY = GlobalLocation.Y + offsetPosition.Y;
+                        GLAffineTransform affine = GetEffectiveAffine();
                         double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
                         for (int i = 0; i < 4; i++)
                         {
-                                double cx = originX + (i == 1 || i == 2 ? size.X : 0.0);
-                                double cy = originY + (i >= 2 ? size.Y : 0.0);
-                                double dx = (cx - pivot.X) * effectiveScale.X;
-                                double dy = (cy - pivot.Y) * effectiveScale.Y;
-                                double rx = pivot.X + dx * cos - dy * sin;
-                                double ry = pivot.Y + dx * sin + dy * cos;
-                                if (rx < minX) minX = rx;
-                                if (ry < minY) minY = ry;
-                                if (rx > maxX) maxX = rx;
-                                if (ry > maxY) maxY = ry;
+                                Vector2 corner = new Vector2(GlobalLocation.X + (i == 1 || i == 2 ? size.X : 0.0),
+                                        GlobalLocation.Y + (i >= 2 ? size.Y : 0.0));
+                                Vector2 transformed = affine.TransformPoint(corner);
+                                if (transformed.X < minX) minX = transformed.X;
+                                if (transformed.Y < minY) minY = transformed.Y;
+                                if (transformed.X > maxX) maxX = transformed.X;
+                                if (transformed.Y > maxY) maxY = transformed.Y;
                         }
                         return new GLRect(new Vector2(minX, minY), new Vector2(maxX - minX, maxY - minY));
+                }
+
+                /// <summary>
+                /// Pushes this control's effective CanvasItem draw state (modulate chain + exact affine)
+                /// onto the rectangle/text draw state until disposed — for controls drawn directly by a
+                /// host or composite outside a container loop (partial draws, top-level overlays), so
+                /// they inherit ancestor modulate/transform exactly like container-loop draws.
+                /// Orphan top-level overlays (context menus) are Window-like in Godot and normally
+                /// push nothing. No-op when the renderer has no rectangle shader (headless tests).
+                /// </summary>
+                public GLDrawStateScope PushEffectiveDrawState() => new GLDrawStateScope(this);
+
+                /// <summary>Disposable draw-state scope returned by <see cref="PushEffectiveDrawState"/>.</summary>
+                public struct GLDrawStateScope : IDisposable
+                {
+                        private Rectangle rect;
+                        private LibRender2.Text.OpenGlString text;
+                        private Color128 savedModulate, savedTextModulate;
+                        private Vector2 savedRotate, savedPivot, savedScale, savedMat0, savedMat1, savedOffset;
+                        private Vector2 savedTextRotate, savedTextPivot, savedTextScale, savedTextMat0, savedTextMat1, savedTextOffset;
+                        private bool active;
+
+                        internal GLDrawStateScope(GLControl control)
+                        {
+                                rect = control.Renderer != null ? control.Renderer.Rectangle : null;
+                                text = control.Renderer != null ? control.Renderer.OpenGlString : null;
+                                savedModulate = savedTextModulate = default(Color128);
+                                savedRotate = savedPivot = savedScale = savedMat0 = savedMat1 = savedOffset = default(Vector2);
+                                savedTextRotate = savedTextPivot = savedTextScale = savedTextMat0 = savedTextMat1 = savedTextOffset = default(Vector2);
+                                active = rect != null;
+                                if (!active) return;
+                                savedModulate = rect.UiModulate;
+                                savedRotate = rect.UiRotate;
+                                savedPivot = rect.UiPivot;
+                                savedScale = rect.UiScale;
+                                savedMat0 = rect.UiMatCol0;
+                                savedMat1 = rect.UiMatCol1;
+                                savedOffset = rect.UiOffset;
+                                if (text != null)
+                                {
+                                        savedTextModulate = text.UiModulate;
+                                        savedTextRotate = text.UiRotate;
+                                        savedTextPivot = text.UiPivot;
+                                        savedTextScale = text.UiScale;
+                                        savedTextMat0 = text.UiMatCol0;
+                                        savedTextMat1 = text.UiMatCol1;
+                                        savedTextOffset = text.UiOffset;
+                                }
+                                Color128 modulate = control.GetEffectiveModulate();
+                                Vector2 pivot = control.GetGlobalPivot();
+                                float rotation = control.GetEffectiveRotation();
+                                Vector2 scale = control.GetEffectiveScale();
+                                GLAffineTransform affine = control.GetEffectiveAffine();
+                                var mat0 = new Vector2(affine.M00, affine.M10);
+                                var mat1 = new Vector2(affine.M01, affine.M11);
+                                var offset = new Vector2(affine.Tx, affine.Ty);
+                                rect.UiModulate = modulate;
+                                rect.SetUiTransform(pivot, rotation, scale);
+                                rect.SetUiAffine(mat0, mat1, offset);
+                                if (text != null)
+                                {
+                                        text.UiModulate = modulate;
+                                        text.SetUiTransform(pivot, rotation, scale);
+                                        text.SetUiAffine(mat0, mat1, offset);
+                                }
+                        }
+
+                        public void Dispose()
+                        {
+                                if (!active) return;
+                                active = false;
+                                rect.UiModulate = savedModulate;
+                                rect.UiRotate = savedRotate;
+                                rect.UiPivot = savedPivot;
+                                rect.UiScale = savedScale;
+                                rect.UiMatCol0 = savedMat0;
+                                rect.UiMatCol1 = savedMat1;
+                                rect.UiOffset = savedOffset;
+                                if (text != null)
+                                {
+                                        text.UiModulate = savedTextModulate;
+                                        text.UiRotate = savedTextRotate;
+                                        text.UiPivot = savedTextPivot;
+                                        text.UiScale = savedTextScale;
+                                        text.UiMatCol0 = savedTextMat0;
+                                        text.UiMatCol1 = savedTextMat1;
+                                        text.UiOffset = savedTextOffset;
+                                }
+                        }
                 }
 
                 /// <summary>Godot layout_direction for this control (Inherited defers to ancestors; see IsLayoutRtl).</summary>
@@ -2462,6 +2621,64 @@ namespace LibRender2.Primitives
                         foreach (KeyValuePair<string, List<EventHandler>> pair in namedSignalHandlers)
                         {
                                 if (pair.Value.Count > 0) result.Add(pair.Key);
+                        }
+                        return result;
+                }
+
+                /// <summary>Canonical field name for a signal name (aliases resolved), or the signal itself when registry-backed. Used to dedupe field/record representations of one connection during serialization.</summary>
+                internal string GetCanonicalSignalName(string signal)
+                {
+                        System.Reflection.FieldInfo field = FindSignalField(signal);
+                        return field != null ? field.Name : signal;
+                }
+
+                private static string FieldNameToSnake(string fieldName)
+                {
+                        var builder = new System.Text.StringBuilder();
+                        for (int i = 0; i < fieldName.Length; i++)
+                        {
+                                char c = fieldName[i];
+                                if (char.IsUpper(c))
+                                {
+                                        if (i > 0 && (char.IsLower(fieldName[i - 1]) || char.IsDigit(fieldName[i - 1]))) builder.Append('_');
+                                        builder.Append(char.ToLowerInvariant(c));
+                                }
+                                else builder.Append(c);
+                        }
+                        return builder.ToString();
+                }
+
+                private readonly List<GLSceneConnectionRecord> sceneConnectionRecords = new List<GLSceneConnectionRecord>();
+
+                /// <summary>Records a GLScene-wired connection (called by GLScene.WireConnection) so Save can serialize it back to a <c>&lt;Connection&gt;</c> element.</summary>
+                internal void RecordSceneConnection(string signal, object target, string method)
+                {
+                        sceneConnectionRecords.Add(new GLSceneConnectionRecord { Signal = signal, Target = target, Method = method });
+                }
+
+                internal List<GLSceneConnectionRecord> GetSceneConnectionRecords() => new List<GLSceneConnectionRecord>(sceneConnectionRecords);
+
+                /// <summary>Every live connection on this control (EventHandler-field signals under their snake_case names, plus the named registry), for GLScene serialization/duplication.</summary>
+                internal List<GLSignalConnectionInfo> GetAllSignalConnections()
+                {
+                        var result = new List<GLSignalConnectionInfo>();
+                        foreach (System.Reflection.FieldInfo field in GetType().GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+                        {
+                                if (field.FieldType != typeof(EventHandler)) continue;
+                                EventHandler existing = field.GetValue(this) as EventHandler;
+                                if (existing == null) continue;
+                                string signal = FieldNameToSnake(field.Name);
+                                foreach (Delegate handler in existing.GetInvocationList())
+                                {
+                                        result.Add(new GLSignalConnectionInfo { Signal = signal, Handler = (EventHandler)handler });
+                                }
+                        }
+                        foreach (KeyValuePair<string, List<EventHandler>> pair in namedSignalHandlers)
+                        {
+                                foreach (EventHandler handler in pair.Value)
+                                {
+                                        result.Add(new GLSignalConnectionInfo { Signal = pair.Key, Handler = handler });
+                                }
                         }
                         return result;
                 }

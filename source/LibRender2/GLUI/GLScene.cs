@@ -260,7 +260,17 @@ namespace LibRender2.Primitives
 			MethodInfo methodInfo = ResolveCallable(target.GetType(), method);
 			if (methodInfo == null)
 				throw new FormatException("Scene connection method \"" + method + "\" not found on " + target.GetType().Name + ".");
-			source.Connect(signal, (sender, args) => InvokeCallable(target, methodInfo, sender));
+			source.RecordSceneConnection(signal, target, method);
+			ParameterInfo[] parameters = methodInfo.GetParameters();
+			if (parameters.Length == 2 && parameters[0].ParameterType == typeof(object) && parameters[1].ParameterType == typeof(EventArgs))
+			{
+				// Bind directly so the live handler stays serializable (target + method) for GLScene.Save.
+				source.Connect(signal, (EventHandler)Delegate.CreateDelegate(typeof(EventHandler), target, methodInfo));
+			}
+			else
+			{
+				source.Connect(signal, (sender, args) => InvokeCallable(target, methodInfo, sender));
+			}
 		}
 
 		private static MethodInfo ResolveCallable(Type type, string method)
@@ -531,7 +541,7 @@ namespace LibRender2.Primitives
 			"OffsetTransformScale", "OffsetTransformRotation", "OffsetTransformPosition", "OffsetTransformPositionRatio"
 		};
 
-		/// <summary>Serializes a control tree to editable scene XML (connections are code-side and are not written; events are never serialized).</summary>
+		/// <summary>Serializes a control tree to editable scene XML, including <c>&lt;Connection&gt;</c> elements for named-method handlers (in-tree targets by absolute node path, external owner-script targets as to="."). Lambda/closure handlers and static handlers cannot be named in XML and are skipped.</summary>
 		public static string Save(GLControl root)
 		{
 			if (root == null) throw new ArgumentNullException(nameof(root));
@@ -539,10 +549,71 @@ namespace LibRender2.Primitives
 			XmlElement sceneElement = doc.CreateElement("GLScene");
 			doc.AppendChild(sceneElement);
 			sceneElement.AppendChild(WriteNode(doc, root, root.Renderer));
+			WriteConnections(doc, sceneElement, root);
 			var settings = new XmlWriterSettings { Indent = true, OmitXmlDeclaration = true, NewLineChars = "\r\n" };
 			var builder = new StringBuilder();
 			using (XmlWriter writer = XmlWriter.Create(builder, settings)) doc.Save(writer);
 			return builder.ToString();
+		}
+
+		private static void WriteConnections(XmlDocument doc, XmlElement sceneElement, GLControl root)
+		{
+			var paths = new Dictionary<GLControl, string>();
+			var controls = new List<GLControl>();
+			CollectPaths(root, "/" + (root.Name ?? string.Empty), paths, controls);
+			var seen = new HashSet<string>();
+			foreach (GLControl control in controls)
+			{
+				foreach (GLSignalConnectionInfo connection in control.GetAllSignalConnections())
+				{
+					object target = connection.Handler.Target;
+					string methodName = connection.Handler.Method.Name;
+					if (target == null || methodName.Contains("<")) continue;
+					EmitConnection(doc, sceneElement, paths, seen, control, connection.Signal, target, methodName);
+				}
+				foreach (GLSceneConnectionRecord record in control.GetSceneConnectionRecords())
+				{
+					EmitConnection(doc, sceneElement, paths, seen, control, record.Signal, record.Target, record.Method);
+				}
+			}
+		}
+
+		private static void CollectPaths(GLControl control, string path, Dictionary<GLControl, string> paths, List<GLControl> controls)
+		{
+			paths[control] = path;
+			controls.Add(control);
+			GLContainer container = control as GLContainer;
+			if (container == null) return;
+			foreach (GLControl child in container.GetChildren())
+			{
+				if (child != null) CollectPaths(child, path + "/" + (child.Name ?? string.Empty), paths, controls);
+			}
+		}
+
+		private static void EmitConnection(XmlDocument doc, XmlElement sceneElement, Dictionary<GLControl, string> paths, HashSet<string> seen,
+			GLControl source, string signal, object target, string methodName)
+		{
+			if (string.IsNullOrEmpty(signal) || string.IsNullOrEmpty(methodName) || methodName.Contains("<") || target == null) return;
+			string to;
+			GLControl targetControl = target as GLControl;
+			if (targetControl != null)
+			{
+				if (!paths.TryGetValue(targetControl, out to)) return;
+			}
+			else
+			{
+				to = ".";
+			}
+			string from;
+			if (!paths.TryGetValue(source, out from)) return;
+			string key = source.GetCanonicalSignalName(signal) + "\n" + from + "\n" + to + "\n" + methodName;
+			if (!seen.Add(key)) return;
+			XmlElement element = doc.CreateElement("Connection");
+			element.SetAttribute("signal", signal);
+			element.SetAttribute("from", from);
+			element.SetAttribute("to", to);
+			element.SetAttribute("method", methodName);
+			sceneElement.AppendChild(element);
 		}
 
 		private static XmlElement WriteNode(XmlDocument doc, GLControl control, BaseRenderer renderer)
@@ -773,18 +844,71 @@ namespace LibRender2.Primitives
 		/// <summary>
 		/// Deep-clones a control tree (Godot duplicate()): structure, properties, style,
 		/// theme state, groups and unique-name flags are copied; event handler fields are
-		/// NOT copied (rewire them on the clone, or use a GLScene so connections rebuild).
+		/// NOT copied by default (pass <paramref name="copySignalConnections"/> for Godot's
+		/// DUPLICATE_SIGNALS behaviour: named-method handlers are rebound, in-tree targets
+		/// remapped to the clone, external owner-script targets kept as-is).
 		/// Resources (textures, fonts, the Theme resource) are shared by reference, as in Godot.
 		/// </summary>
-		public static GLControl Duplicate(GLControl source)
+		public static GLControl Duplicate(GLControl source, bool copySignalConnections = false)
 		{
 			if (source == null) throw new ArgumentNullException(nameof(source));
-			GLControl clone = DuplicateNode(source);
+			var map = new Dictionary<GLControl, GLControl>();
+			GLControl clone = DuplicateNode(source, map);
 			SetOwners(clone, clone);
+			if (copySignalConnections) CopyConnections(map);
 			return clone;
 		}
 
-		private static GLControl DuplicateNode(GLControl source)
+		private static void CopyConnections(Dictionary<GLControl, GLControl> map)
+		{
+			var applied = new Dictionary<GLControl, HashSet<string>>();
+			foreach (KeyValuePair<GLControl, GLControl> pair in map)
+			{
+				GLControl sourceControl = pair.Key;
+				GLControl cloneControl = pair.Value;
+				foreach (GLSignalConnectionInfo connection in sourceControl.GetAllSignalConnections())
+				{
+					object target = connection.Handler.Target;
+					string methodName = connection.Handler.Method.Name;
+					if (target == null || methodName.Contains("<")) continue;
+					ApplyCopiedConnection(applied, cloneControl, connection.Signal, target, methodName, map);
+				}
+				foreach (GLSceneConnectionRecord record in sourceControl.GetSceneConnectionRecords())
+				{
+					ApplyCopiedConnection(applied, cloneControl, record.Signal, record.Target, record.Method, map);
+				}
+			}
+		}
+
+		private static void ApplyCopiedConnection(Dictionary<GLControl, HashSet<string>> applied, GLControl cloneControl, string signal, object target, string methodName, Dictionary<GLControl, GLControl> map)
+		{
+			object newTarget = target;
+			GLControl targetControl = target as GLControl;
+			GLControl mapped;
+			if (targetControl != null && map.TryGetValue(targetControl, out mapped)) newTarget = mapped;
+			HashSet<string> keys;
+			if (!applied.TryGetValue(cloneControl, out keys))
+			{
+				keys = new HashSet<string>();
+				applied[cloneControl] = keys;
+			}
+			string key = cloneControl.GetCanonicalSignalName(signal) + "\n" + methodName + "\n" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(newTarget);
+			if (!keys.Add(key)) return;
+			MethodInfo methodInfo = ResolveCallable(newTarget.GetType(), methodName);
+			if (methodInfo == null) return;
+			ParameterInfo[] parameters = methodInfo.GetParameters();
+			if (parameters.Length == 2 && parameters[0].ParameterType == typeof(object) && parameters[1].ParameterType == typeof(EventArgs))
+			{
+				cloneControl.Connect(signal, (EventHandler)Delegate.CreateDelegate(typeof(EventHandler), newTarget, methodInfo));
+			}
+			else
+			{
+				cloneControl.Connect(signal, (sender, args) => InvokeCallable(newTarget, methodInfo, sender));
+			}
+			cloneControl.RecordSceneConnection(signal, newTarget, methodName);
+		}
+
+		private static GLControl DuplicateNode(GLControl source, Dictionary<GLControl, GLControl> map)
 		{
 			GLControl clone = CreateRegistered(source.GetType().Name, source.Renderer);
 			if (clone == null)
@@ -793,6 +917,7 @@ namespace LibRender2.Primitives
 				clone = (GLControl)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(source.GetType());
 				SetRendererField(clone, source.Renderer);
 			}
+			map[source] = clone;
 			CopyMembers(source, clone);
 			GLContainer sourceContainer = source as GLContainer;
 			GLContainer cloneContainer = clone as GLContainer;
@@ -800,7 +925,7 @@ namespace LibRender2.Primitives
 			{
 				foreach (GLControl child in sourceContainer.GetChildren())
 				{
-					if (child != null) cloneContainer.AddChild(DuplicateNode(child));
+					if (child != null) cloneContainer.AddChild(DuplicateNode(child, map));
 				}
 			}
 			return clone;
