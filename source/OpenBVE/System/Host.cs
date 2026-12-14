@@ -508,12 +508,20 @@ namespace OpenBve {
 
 		public override void ShowObject(ObjectState objectToShow, ObjectType objectType)
 		{
-			Program.Renderer.VisibleObjects.ShowObject(objectToShow, objectType);
+			// VisibleObjects exists only after renderer initialization; headless
+			// parse paths (e.g. the Vulkan route test) register objects without it.
+			if (Program.Renderer.VisibleObjects != null)
+			{
+				Program.Renderer.VisibleObjects.ShowObject(objectToShow, objectType);
+			}
 		}
 
 		public override void HideObject(ObjectState objectToHide)
 		{
-			Program.Renderer.VisibleObjects.HideObject(objectToHide);
+			if (Program.Renderer.VisibleObjects != null)
+			{
+				Program.Renderer.VisibleObjects.HideObject(objectToHide);
+			}
 		}
 
 		public override bool SoundIsPlaying(object SoundSource)

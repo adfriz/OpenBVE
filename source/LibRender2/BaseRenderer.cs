@@ -34,9 +34,8 @@ using OpenBveApi.Objects;
 using OpenBveApi.Routes;
 using OpenBveApi.Textures;
 using OpenBveApi.World;
-using OpenTK;
-using OpenTK.Graphics;
-using OpenTK.Graphics.OpenGL;
+
+
 using Path = OpenBveApi.Path;
 using PixelFormat = OpenBveApi.Textures.PixelFormat;
 using Vector2 = OpenBveApi.Math.Vector2;
@@ -108,7 +107,8 @@ namespace LibRender2
 					return _scaleFactor;
 				}
 				// guard against the fact that some systems return a scale factor of zero
-				_scaleFactor = new Vector2(Math.Max(DisplayDevice.Default.ScaleFactor.X, 1), Math.Max(DisplayDevice.Default.ScaleFactor.Y, 1));
+				double scale = SilkNet.DisplayMode.GetScaleFactor();
+				_scaleFactor = new Vector2(Math.Max(scale, 1), Math.Max(scale, 1));
 				return _scaleFactor;
 			}
 		}
@@ -156,9 +156,9 @@ namespace LibRender2
 #endif
 		/// <summary>Holds the last openGL error</summary>
 		/// <remarks>Is only used in debug builds, hence the pragma</remarks>
-		private ErrorCode lastError;
+		private Silk.NET.OpenGL.GLEnum lastError;
 		/// <summary>The last openGL error which was reported to the user / log</summary>
-		private ErrorCode lastReportedError = ErrorCode.NoError;
+		private Silk.NET.OpenGL.GLEnum lastReportedError = Silk.NET.OpenGL.GLEnum.NoError;
 #if RELEASE
 #pragma warning restore 0219, CS0169
 #endif
@@ -303,21 +303,21 @@ namespace LibRender2
 		/// <summary>Whether Blend is enabled in openGL</summary>
 		private bool blendEnabled;
 
-		private BlendingFactor blendSrcFactor;
+		private Silk.NET.OpenGL.BlendingFactor blendSrcFactor;
 
-		private BlendingFactor blendDestFactor;
+		private Silk.NET.OpenGL.BlendingFactor blendDestFactor;
 
 		/// <summary>Sets the GL blend state for an instanced face without touching the caller's saved state</summary>
-		private void ApplyBlendState(bool enabled, BlendingFactor src, BlendingFactor dst)
+		private void ApplyBlendState(bool enabled, Silk.NET.OpenGL.BlendingFactor src, Silk.NET.OpenGL.BlendingFactor dst)
 		{
 			if (enabled)
 			{
-				GL.Enable(EnableCap.Blend);
-				GL.BlendFunc(src, dst);
+				SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.Blend);
+				SilkNet.SilkGl.Context?.BlendFunc((Silk.NET.OpenGL.BlendingFactor)(int)src, (Silk.NET.OpenGL.BlendingFactor)(int)dst);
 			}
 			else
 			{
-				GL.Disable(EnableCap.Blend);
+				SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Blend);
 			}
 		}
 
@@ -326,11 +326,11 @@ namespace LibRender2
 		{
 			if (enabled)
 			{
-				GL.Enable(EnableCap.CullFace);
+				SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.CullFace);
 			}
 			else
 			{
-				GL.Disable(EnableCap.CullFace);
+				SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
 			}
 		}
 
@@ -338,7 +338,7 @@ namespace LibRender2
 		private bool alphaTestEnabled;
 
 		/// <summary>The current AlphaFunc comparison</summary>
-		private AlphaFunction alphaFuncComparison;
+		private Silk.NET.OpenGL.AlphaFunction alphaFuncComparison;
 
 		/// <summary>The current AlphaFunc comparison value</summary>
 		private float alphaFuncValue;
@@ -348,7 +348,7 @@ namespace LibRender2
 
 		/// <summary>Stores the alpha test state saved by BeginAlphaToCoverage</summary>
 		private bool alphaToCoveragePreviousAlphaTestEnabled;
-		private AlphaFunction alphaToCoveragePreviousCompare;
+		private Silk.NET.OpenGL.AlphaFunction alphaToCoveragePreviousCompare;
 		private float alphaToCoveragePreviousValue;
 
 		/// <summary>Stores the most recently bound texture</summary>
@@ -426,10 +426,15 @@ namespace LibRender2
 		public Texture PassReorderTexture;
 		/// <summary>Down chevron used by expanded post-processing pass groups</summary>
 		public Texture PassChevronDownTexture;
-		/// <summary>The game window</summary>
-		public GameWindow GameWindow;
-		/// <summary>The graphics mode in use</summary>
-		public GraphicsMode GraphicsMode;
+		/// <summary>The Silk.NET window, set by Silk hosts (Phase 3). Null only for
+		/// pre-window/headless usage (e.g. TrainEditor2's GLControl preview).</summary>
+		public Silk.NET.Windowing.IWindow SilkWindow;
+
+		/// <summary>Whether the GL context is current on this thread (for VAO creation routing).</summary>
+		public bool IsGLContextCurrent
+		{
+			get { return SilkWindow == null || SilkWindow.GLContext.IsCurrent; }
+		}
 
 		/// <summary>OpenGL capabilities of the active context, used to select feature paths.</summary>
 		public GlCapabilities Capabilities { get; private set; }
@@ -476,6 +481,29 @@ namespace LibRender2
 		}
 
 
+		/// <summary>Creates the CPU-side loading resources (texture manager, loading screen
+		/// object, object-state lists) without GL initialization. For headless/Vulkan-first
+		/// hosts that parse routes before any GL context exists (Phase 5 scene mode).</summary>
+		public void EnsureHeadlessLoadingResources()
+		{
+			if (TextureManager == null)
+			{
+				TextureManager = new TextureManager(currentHost, this);
+			}
+			if (Loading == null)
+			{
+				Loading = new Loading(this);
+			}
+			if (StaticObjectStates == null)
+			{
+				StaticObjectStates = new System.Collections.Generic.List<ObjectState>();
+			}
+			if (DynamicObjectStates == null)
+			{
+				DynamicObjectStates = new System.Collections.Generic.List<ObjectState>();
+			}
+		}
+
 		/// <summary>Call this once to initialise the renderer</summary>
 		/// <remarks>A call to DeInitialize should be made when closing the program to release resources</remarks>
 		[HandleProcessCorruptedStateExceptions] //As some graphics cards crash really nastily if we request unsupported features
@@ -490,6 +518,55 @@ namespace LibRender2
 				Capabilities.MaxShaderStorageBufferBindings + " SSBO bindings, " +
 				Capabilities.MaxComputeWorkGroupInvocations + " compute invocations/group, " +
 				Capabilities.MaxDrawBuffers + " draw buffers");
+			// Silk.NET migration (documentation/SilkNetMigration.md): bind Silk.NET.OpenGL over
+			// the current context (still owned by OpenTK for now) and probe Vulkan, so both
+			// backends' availability is visible in the log from day one. Neither may fail startup.
+			SilkNet.SilkGl.Ensure();
+			fileSystem?.AppendToLogFile(SilkNet.SilkGl.Available
+				? "[Silk.NET.OpenGL] bound over current context: " + SilkNet.SilkGl.VersionString
+				: "[Silk.NET.OpenGL] unavailable over current context (" + SilkNet.SilkGl.InitError + "); OpenTK GL fallback in use");
+			try
+			{
+				SilkNet.VulkanProbeResult probe = SilkNet.VulkanProbe.Probe();
+				fileSystem?.AppendToLogFile("[Vulkan] " + probe);
+				if (Vulkan.VulkanBackend.IsRequested())
+				{
+					fileSystem?.AppendToLogFile(probe.Usable
+						? "[Vulkan] OPENBVE_VULKAN=1 requested and probe usable: backend available (--vulkan-test); GL renderer remains active until the full Vulkan renderer lands."
+						: "[Vulkan] OPENBVE_VULKAN=1 requested but probe unusable; GL renderer remains active.");
+					if (probe.Usable && SilkWindow == null)
+					{
+						fileSystem?.AppendToLogFile("[Vulkan] gate skipped: no SilkWindow set on this renderer (host did not wire one).");
+					}
+					if (probe.Usable && SilkWindow != null)
+					{
+						// Gate check on the real game window: bring the backend up once
+						// (surface + swapchain + one presented clear frame), then tear it
+						// down. GL remains the active renderer; full scene wiring is pending.
+						// Note: a GL-created GLFW window may have no usable VkSurface (or its
+						// getter may throw) — that must log and fall back, never crash startup.
+						try
+						{
+							using (Vulkan.VulkanBackend gateBackend = Vulkan.VulkanBackend.TryCreate(SilkWindow, message => fileSystem?.AppendToLogFile(message)))
+							{
+								if (gateBackend != null)
+								{
+									bool presented = gateBackend.DrawFrame(0.05f, 0.10f, 0.25f, 1.0f);
+									fileSystem?.AppendToLogFile("[Vulkan] gate check on game window: device=" + gateBackend.DeviceName + ", presented=" + presented + " (GL remains active).");
+								}
+							}
+						}
+						catch (Exception gateEx)
+						{
+							fileSystem?.AppendToLogFile("[Vulkan] gate check failed (GL remains active): " + gateEx.GetType().Name + ": " + gateEx.Message);
+						}
+					}
+				}
+			}
+			catch
+			{
+				// Probe() itself never throws; this guards only the logging call.
+			}
 			TextureBinder.Configure(Capabilities);
 			AbstractShader.ConfigureParallelCompile(Capabilities);
 			BufferSupport.Configure(Capabilities);
@@ -511,8 +588,8 @@ namespace LibRender2
 				// Aerial perspective reads the same sky table and UBO the sky pass uses.
 				// Unit 15 is reserved for the sky LUT and binding point 6 for its parameters.
 				DefaultShader.SetAerialSkyLutUnit(RealisticSky.SkyLutUnit);
-				int skyBlock = GL.GetUniformBlockIndex(DefaultShader.Handle, "uSkyParams");
-				if (skyBlock >= 0) GL.UniformBlockBinding(DefaultShader.Handle, skyBlock, RealisticSky.SkyBindingPoint);
+				int skyBlock = SilkNet.SilkGl.Context != null ? (int)SilkNet.SilkGl.Context.GetUniformBlockIndex((uint)DefaultShader.Handle, "uSkyParams") : -1;
+				if (skyBlock >= 0) SilkNet.SilkGl.Context?.UniformBlockBinding((uint)DefaultShader.Handle, (uint)skyBlock, RealisticSky.SkyBindingPoint);
 				// Environment uploads lazily on the first PBR face: no PBR on screen,
 				// no HDR decode, no VRAM spent.
 				try
@@ -530,7 +607,7 @@ namespace LibRender2
 			catch (Exception ex)
 			{
 				currentHost.AddMessage(MessageType.Error, false, "Initializing the default shaders failed: " + ex.Message);
-				GL.GetError();
+				SilkNet.SilkGl.Context?.GetError();
 				try
 				{
 					/*
@@ -543,7 +620,7 @@ namespace LibRender2
 				catch
 				{
 					// ignored
-					GL.GetError();
+					SilkNet.SilkGl.Context?.GetError();
 				}
 
 			}
@@ -571,34 +648,41 @@ namespace LibRender2
 			DynamicObjectStates = new List<ObjectState>();
 			VisibleObjects = new VisibleObjectLibrary(this);
 			whitePixel = new Texture(new Texture(1, 1, PixelFormat.RGBAlpha, new byte[] {255, 255, 255, 255}, (Color24[])null));
-			nullDepthMap = GL.GenTexture();
-			GL.BindTexture(TextureTarget.Texture2D, nullDepthMap);
-			GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.DepthComponent16, 1, 1, 0, OpenTK.Graphics.OpenGL.PixelFormat.DepthComponent, PixelType.UnsignedShort, IntPtr.Zero);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareMode, (int)TextureCompareMode.CompareRefToTexture);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
-			GL.BindTexture(TextureTarget.Texture2D, 0);
-			GL.ClearColor(currentOptions.ClearColor.R * inv255, currentOptions.ClearColor.G * inv255, currentOptions.ClearColor.B * inv255, 1.0f);
-			GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
-			GL.Enable(EnableCap.DepthTest);
-			GL.DepthFunc(DepthFunction.Lequal);
-			SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+			Silk.NET.OpenGL.GL glInit = SilkNet.SilkGl.Context;
+			if (glInit != null)
+			{
+				nullDepthMap = (int)glInit.GenTexture();
+				glInit.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)nullDepthMap);
+				unsafe
+				{
+					glInit.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.DepthComponent16, 1, 1, 0, Silk.NET.OpenGL.PixelFormat.DepthComponent, Silk.NET.OpenGL.PixelType.UnsignedShort, (void*)IntPtr.Zero);
+				}
+				glInit.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureCompareMode, (int)Silk.NET.OpenGL.TextureCompareMode.CompareRefToTexture);
+				glInit.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.Nearest);
+				glInit.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Nearest);
+				glInit.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, 0);
+				glInit.ClearColor(currentOptions.ClearColor.R * inv255, currentOptions.ClearColor.G * inv255, currentOptions.ClearColor.B * inv255, 1.0f);
+				glInit.Clear(Silk.NET.OpenGL.ClearBufferMask.ColorBufferBit | Silk.NET.OpenGL.ClearBufferMask.DepthBufferBit);
+			}
+			SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.DepthTest);
+			SilkNet.SilkGl.Context?.DepthFunc(Silk.NET.OpenGL.DepthFunction.Lequal);
+			SetBlendFunc(Silk.NET.OpenGL.BlendingFactor.SrcAlpha, Silk.NET.OpenGL.BlendingFactor.OneMinusSrcAlpha);
 			if (currentOptions.ForceForwardsCompatibleContext == false)
 			{
 				// not valid with a forwards compatible context, so don't generate spurious error
-				GL.Hint(HintTarget.FogHint, HintMode.Fastest);
-				GL.Hint(HintTarget.PerspectiveCorrectionHint, HintMode.Fastest);
-				GL.Hint(HintTarget.GenerateMipmapHint, HintMode.Nicest);
-				GL.Disable(EnableCap.Lighting);
-				GL.Disable(EnableCap.Fog);
-				GL.Hint(HintTarget.LineSmoothHint, HintMode.Fastest);
-				GL.Hint(HintTarget.PointSmoothHint, HintMode.Fastest);
-				GL.Hint(HintTarget.PolygonSmoothHint, HintMode.Fastest);
+				SilkNet.SilkGl.Context?.Hint((Silk.NET.OpenGL.GLEnum)0x0B65, (Silk.NET.OpenGL.GLEnum)0x1101); // GL_FOG_HINT / GL_FASTEST
+				SilkNet.SilkGl.Context?.Hint((Silk.NET.OpenGL.GLEnum)0x0C50, (Silk.NET.OpenGL.GLEnum)0x1101); // GL_PERSPECTIVE_CORRECTION_HINT
+				SilkNet.SilkGl.Context?.Hint((Silk.NET.OpenGL.GLEnum)0x8191, (Silk.NET.OpenGL.GLEnum)0x1102); // GL_GENERATE_MIPMAP_HINT / GL_NICEST
+				SilkNet.SilkGl.Context?.Disable((Silk.NET.OpenGL.GLEnum)0x0B50); // GL_LIGHTING - no Silk EnableCap member
+				SilkNet.SilkGl.Context?.Disable((Silk.NET.OpenGL.GLEnum)0x0BD6); // GL_FOG - no Silk EnableCap member
+				SilkNet.SilkGl.Context?.Hint((Silk.NET.OpenGL.GLEnum)0x0C52, (Silk.NET.OpenGL.GLEnum)0x1101); // GL_LINE_SMOOTH_HINT
+				SilkNet.SilkGl.Context?.Hint((Silk.NET.OpenGL.GLEnum)0x0C51, (Silk.NET.OpenGL.GLEnum)0x1101); // GL_POINT_SMOOTH_HINT
+				SilkNet.SilkGl.Context?.Hint((Silk.NET.OpenGL.GLEnum)0x0C53, (Silk.NET.OpenGL.GLEnum)0x1101); // GL_POLYGON_SMOOTH_HINT
 			}
 
 			ApplyCullFace(true);
-			GL.CullFace(CullFaceMode.Front);
-			GL.Disable(EnableCap.Dither);
+			SilkNet.SilkGl.Context?.CullFace(Silk.NET.OpenGL.GLEnum.Front);
+			SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Dither);
 
 			if (currentHost.Platform == HostPlatform.MicrosoftWindows || currentHost.Platform == HostPlatform.WINE)
 			{
@@ -676,16 +760,15 @@ namespace LibRender2
 			}
 			if (nullDepthMap != 0)
 			{
-				GL.DeleteTexture(nullDepthMap);
+				SilkNet.SilkGl.Context?.DeleteTexture((uint)nullDepthMap);
 				nullDepthMap = 0;
 			}
 			if (identityMatrixBuffer != 0)
 			{
-				GL.DeleteBuffer(identityMatrixBuffer);
+				SilkNet.SilkGl.Context?.DeleteBuffer((uint)identityMatrixBuffer);
 				identityMatrixBuffer = 0;
 			}
 			Upscaler?.Dispose();
-			GameWindow?.Dispose();
 			// terminate spinning thread
 			VisibilityThreadShouldRun = false;
 		}
@@ -711,15 +794,16 @@ namespace LibRender2
 		/// <summary>Binds cascading shadow data to the default shader.</summary>
 		protected void BindCSMToDefaultShader() => Shadows.Bind(DefaultShader);
 
-		internal PrimitiveType GetPrimitiveType(FaceFlags flags)
+		internal Silk.NET.OpenGL.PrimitiveType GetPrimitiveType(FaceFlags flags)
 		{
 			switch (flags & FaceFlags.FaceTypeMask)
 			{
-				case FaceFlags.Triangles: return PrimitiveType.Triangles;
-				case FaceFlags.TriangleStrip: return PrimitiveType.TriangleStrip;
-				case FaceFlags.Quads: return PrimitiveType.Quads;
-				case FaceFlags.QuadStrip: return PrimitiveType.QuadStrip;
-				default: return PrimitiveType.Polygon;
+				case FaceFlags.Triangles: return Silk.NET.OpenGL.PrimitiveType.Triangles;
+				case FaceFlags.TriangleStrip: return Silk.NET.OpenGL.PrimitiveType.TriangleStrip;
+				case FaceFlags.Quads: return Silk.NET.OpenGL.PrimitiveType.Quads;
+				// Silk's PrimitiveType has no QuadStrip/Polygon members; use the GL constants.
+				case FaceFlags.QuadStrip: return (Silk.NET.OpenGL.PrimitiveType)0x0008; // GL_QUAD_STRIP
+				default: return (Silk.NET.OpenGL.PrimitiveType)0x0009; // GL_POLYGON
 			}
 		}
 
@@ -731,7 +815,12 @@ namespace LibRender2
 			{
 				foreach (int VAO in vaoToDelete)
 				{
-					GL.DeleteVertexArray(VAO);
+					Silk.NET.OpenGL.GL gl = SilkNet.SilkGl.Context;
+					if (gl != null)
+					{
+						uint vaHandle = (uint)VAO;
+						gl.DeleteVertexArrays(1, ref vaHandle);
+					}
 				}
 				vaoToDelete.Clear();
 			}
@@ -740,7 +829,7 @@ namespace LibRender2
 			{
 				foreach (int VBO in vboToDelete)
 				{
-					GL.DeleteBuffer(VBO);
+					SilkNet.SilkGl.Context?.DeleteBuffer((uint)VBO);
 				}
 				vboToDelete.Clear();
 			}
@@ -749,7 +838,7 @@ namespace LibRender2
 			{
 				foreach (int IBO in iboToDelete)
 				{
-					GL.DeleteBuffer(IBO);
+					SilkNet.SilkGl.Context?.DeleteBuffer((uint)IBO);
 				}
 				iboToDelete.Clear();
 			}
@@ -761,14 +850,14 @@ namespace LibRender2
 		public virtual void ResetOpenGlState()
 		{
 			ApplyCullFace(true);
-			GL.CullFace(CullFaceMode.Front);
-			SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+			SilkNet.SilkGl.Context?.CullFace(Silk.NET.OpenGL.GLEnum.Front);
+			SetBlendFunc(Silk.NET.OpenGL.BlendingFactor.SrcAlpha, Silk.NET.OpenGL.BlendingFactor.OneMinusSrcAlpha);
 			UnsetBlendFunc();
-			GL.Enable(EnableCap.DepthTest);
-			GL.DepthFunc(DepthFunction.Lequal);
-			GL.Disable(EnableCap.DepthClamp);
-			GL.DepthMask(true);
-			SetAlphaFunc(AlphaFunction.Greater, 0.9f);
+			SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.DepthTest);
+			SilkNet.SilkGl.Context?.DepthFunc(Silk.NET.OpenGL.DepthFunction.Lequal);
+			SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthClamp);
+			SilkNet.SilkGl.Context?.DepthMask(true);
+			SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Greater, 0.9f);
 		}
 
 		public void PushMatrix(MatrixMode Mode)
@@ -1224,9 +1313,9 @@ namespace LibRender2
 			string[] Extensions;
 			try
 			{
-				Extensions = GL.GetString(StringName.Extensions).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-				ErrorCode error = GL.GetError();
-				if (error == ErrorCode.InvalidEnum)
+				Extensions = SilkNet.SilkGl.Context?.GetStringS(Silk.NET.OpenGL.StringName.Extensions).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+				Silk.NET.OpenGL.GLEnum error = SilkNet.SilkGl.Context?.GetError() ?? Silk.NET.OpenGL.GLEnum.NoError;
+				if ((int)error == 0x0500) // GL_INVALID_ENUM
 				{
 					// Doing this on a forward compatible GL context fails with invalid enum
 					currentOptions.AnisotropicFilteringMaximum = 16;
@@ -1245,7 +1334,8 @@ namespace LibRender2
 			{
 				if (string.Compare(extension, "GL_EXT_texture_filter_anisotropic", StringComparison.OrdinalIgnoreCase) == 0)
 				{
-					float n = GL.GetFloat((GetPName)ExtTextureFilterAnisotropic.MaxTextureMaxAnisotropyExt);
+					// GL_MAX_TEXTURE_MAX_ANISOTROPHIC_EXT (0x84FE) - no Silk ExtTextureFilterAnisotropic type.
+					float n = SilkNet.SilkGl.Context != null ? SilkNet.SilkGl.Context.GetFloat((Silk.NET.OpenGL.GLEnum)0x84FE) : 0f;
 					int MaxAF = (int)Math.Round(n);
 
 					if (MaxAF != currentOptions.AnisotropicFilteringMaximum)
@@ -1297,11 +1387,11 @@ namespace LibRender2
 		{
 			if (Upscaler != null && Upscaler.ScenePhaseActive)
 			{
-				GL.Viewport(0, 0, Upscaler.SceneWidth, Upscaler.SceneHeight);
+				SilkNet.SilkGl.Context?.Viewport(0, 0, (uint)Upscaler.SceneWidth, (uint)Upscaler.SceneHeight);
 			}
 			else
 			{
-				GL.Viewport(0, 0, Screen.Width, Screen.Height);
+				SilkNet.SilkGl.Context?.Viewport(0, 0, (uint)Screen.Width, (uint)Screen.Height);
 			}
 		}
 
@@ -1327,13 +1417,13 @@ namespace LibRender2
 		}
 
 		/// <summary>The current blend source factor</summary>
-		public BlendingFactor GetBlendSrcFactor()
+		public Silk.NET.OpenGL.BlendingFactor GetBlendSrcFactor()
 		{
 			return blendSrcFactor;
 		}
 
 		/// <summary>The current blend destination factor</summary>
-		public BlendingFactor GetBlendDestFactor()
+		public Silk.NET.OpenGL.BlendingFactor GetBlendDestFactor()
 		{
 			return blendDestFactor;
 		}
@@ -1357,9 +1447,9 @@ namespace LibRender2
 #if DEBUG
 			if (!ReShadeInUse)
 			{
-				lastError = GL.GetError();
+				lastError = SilkNet.SilkGl.Context?.GetError() ?? Silk.NET.OpenGL.GLEnum.NoError;
 
-				if (lastError != ErrorCode.NoError && lastError != lastReportedError)
+				if ((int)lastError != 0 && lastError != lastReportedError)
 				{
 					// Report the error once per distinct code instead of throwing:
 					// throwing here killed the process with nothing at all written to
@@ -1409,7 +1499,7 @@ namespace LibRender2
 			SetBlendFunc(blendSrcFactor, blendDestFactor);
 		}
 
-		public void SetBlendFunc(BlendingFactor srcFactor, BlendingFactor destFactor)
+		public void SetBlendFunc(Silk.NET.OpenGL.BlendingFactor srcFactor, Silk.NET.OpenGL.BlendingFactor destFactor)
 		{
 			blendEnabled = true;
 			blendSrcFactor = srcFactor;
@@ -1437,7 +1527,7 @@ namespace LibRender2
 		/// <summary>Specifies the OpenGL alpha function to perform</summary>
 		/// <param name="comparison">The comparison to use</param>
 		/// <param name="value">The value to compare</param>
-		public void SetAlphaFunc(AlphaFunction comparison, float value)
+		public void SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction comparison, float value)
 		{
 			alphaTestEnabled = true;
 			alphaFuncComparison = comparison;
@@ -1486,7 +1576,7 @@ namespace LibRender2
 					// Queried every time rather than cached: the sample count changes when the
 					// window is recreated or the antialiasing option is toggled, and a stale
 					// value would permanently enable or disable alpha-to-coverage.
-					samples = GL.GetInteger(GetPName.Samples);
+					samples = SilkNet.SilkGl.Context != null ? SilkNet.SilkGl.Context.GetInteger(Silk.NET.OpenGL.GetPName.Samples) : 0;
 				}
 				catch
 				{
@@ -1514,7 +1604,7 @@ namespace LibRender2
 			alphaToCoveragePreviousCompare = alphaFuncComparison;
 			alphaToCoveragePreviousValue = alphaFuncValue;
 
-			GL.Enable(EnableCap.SampleAlphaToCoverage);
+			SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.SampleAlphaToCoverage);
 			alphaToCoverageActive = true;
 			CurrentShader.SetAlphaToCoverage(true);
 			// With alpha-to-coverage, fragment alpha drives per-sample coverage directly, so the
@@ -1535,7 +1625,7 @@ namespace LibRender2
 				return;
 			}
 
-			GL.Disable(EnableCap.SampleAlphaToCoverage);
+			SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.SampleAlphaToCoverage);
 			alphaToCoverageActive = false;
 			CurrentShader.SetAlphaToCoverage(false);
 
@@ -1562,7 +1652,7 @@ namespace LibRender2
 				return false;
 			}
 
-			GL.Disable(EnableCap.SampleAlphaToCoverage);
+			SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.SampleAlphaToCoverage);
 			alphaToCoverageActive = false;
 			CurrentShader.SetAlphaToCoverage(false);
 			return true;
@@ -1571,7 +1661,7 @@ namespace LibRender2
 		/// <summary>Restores alpha-to-coverage after a call to <see cref="SuspendAlphaToCoverage"/> returned <c>true</c>.</summary>
 		public void RestoreAlphaToCoverage()
 		{
-			GL.Enable(EnableCap.SampleAlphaToCoverage);
+			SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.SampleAlphaToCoverage);
 			alphaToCoverageActive = true;
 			CurrentShader.SetAlphaToCoverage(true);
 		}
@@ -1665,16 +1755,16 @@ namespace LibRender2
 
 		/// <summary>Binds a PBR detail texture to a fixed unit, or white when absent (neutral for the BRDF)</summary>
 		/// <returns>True when a real texture was bound</returns>
-		private bool BindPBRTexture(Texture texture, TextureUnit unit, OpenGlTextureWrapMode? wrapMode)
+		private bool BindPBRTexture(Texture texture, Silk.NET.OpenGL.TextureUnit unit, OpenGlTextureWrapMode? wrapMode)
 		{
 			// TextureBinder uses glBindTextureUnit on GL 4.5+ and ActiveTexture+BindTexture on 4.1,
 			// so the active unit is left alone on the fast path. It is reset once after the batch.
-			int unitIndex = (int)unit - (int)TextureUnit.Texture0;
+			int unitIndex = (int)unit - (int)Silk.NET.OpenGL.TextureUnit.Texture0;
 			// On GL 4.1 LoadTextureInternal may bind the uploaded texture; make sure that
 			// happens on the PBR unit rather than clobbering the albedo sampler on unit 0.
 			if (!TextureBinder.DirectStateAccess)
 			{
-				GL.ActiveTexture(unit);
+				SilkNet.SilkGl.Context?.ActiveTexture((Silk.NET.OpenGL.TextureUnit)(int)unit);
 			}
 			if (texture != null && currentHost.LoadTexture(ref texture, (OpenGlTextureWrapMode)wrapMode))
 			{
@@ -1693,8 +1783,8 @@ namespace LibRender2
 			{
 				return;
 			}
-			pbrMaterialBuffer = new PersistentUniformBuffer(Capabilities, pbrMaterialData.Length * sizeof(float), BufferTarget.UniformBuffer);
-			GlCore.BindBufferBase(BufferTarget.UniformBuffer, 2, pbrMaterialBuffer.Handle);
+			pbrMaterialBuffer = new PersistentUniformBuffer(Capabilities, pbrMaterialData.Length * sizeof(float), Silk.NET.OpenGL.BufferTargetARB.UniformBuffer);
+			GlCore.BindBufferBase(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, 2, pbrMaterialBuffer.Handle);
 		}
 
 		/// <summary>
@@ -1918,7 +2008,7 @@ namespace LibRender2
 				// n.b. if buffer has no data in it (matricies are of zero length), attempting to bind generates an InvalidValue
 				shader.SetCurrentAnimationMatricies(state);
 #pragma warning disable CS0618
-				GlCore.BindBufferBase(BufferTarget.UniformBuffer, 0, state.MatrixBufferIndex);
+				GlCore.BindBufferBase(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, 0, state.MatrixBufferIndex);
 #pragma warning restore CS0618
 			}
 
@@ -1932,7 +2022,7 @@ namespace LibRender2
 			
 			if (OptionWireFrame || debugTouchMode)
 			{
-				GL.PolygonMode(MaterialFace.FrontAndBack, PolygonMode.Line);
+				SilkNet.SilkGl.Context?.PolygonMode((Silk.NET.OpenGL.GLEnum)0x0404, (Silk.NET.OpenGL.GLEnum)0x1B01); // GL_FRONT_AND_BACK / GL_LINE
 			}
 			
 			// lighting
@@ -1973,24 +2063,24 @@ namespace LibRender2
 			}
 
 			lastColor = material.Color;
-			PrimitiveType drawMode;
+			Silk.NET.OpenGL.PrimitiveType drawMode;
 
 			switch (face.Flags & FaceFlags.FaceTypeMask)
 			{
 				case FaceFlags.Triangles:
-					drawMode = PrimitiveType.Triangles;
+					drawMode = Silk.NET.OpenGL.PrimitiveType.Triangles;
 					break;
 				case FaceFlags.TriangleStrip:
-					drawMode = PrimitiveType.TriangleStrip;
+					drawMode = Silk.NET.OpenGL.PrimitiveType.TriangleStrip;
 					break;
 				case FaceFlags.Quads:
-					drawMode = PrimitiveType.Quads;
+					drawMode = Silk.NET.OpenGL.PrimitiveType.Quads;
 					break;
 				case FaceFlags.QuadStrip:
-					drawMode = PrimitiveType.QuadStrip;
+					drawMode = (Silk.NET.OpenGL.PrimitiveType)0x0008; // GL_QUAD_STRIP (no Silk member)
 					break;
 				default:
-					drawMode = PrimitiveType.Polygon;
+					drawMode = (Silk.NET.OpenGL.PrimitiveType)0x0009; // GL_POLYGON (no Silk member)
 					break;
 			}
 
@@ -2019,7 +2109,7 @@ namespace LibRender2
 				{
 					if (LastBoundTexture != material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode])
 					{
-						GL.BindTexture(TextureTarget.Texture2D,
+						SilkNet.SilkGl.Context?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)
 							material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
 						LastBoundTexture = material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode];
 					}
@@ -2036,16 +2126,16 @@ namespace LibRender2
 					int pbrMaps = 0;
 					if (OptionLighting)
 					{
-						if (BindPBRTexture(material.NormalTexture, TextureUnit.Texture1, material.WrapMode)) pbrMaps |= 1;
-						if (BindPBRTexture(material.OcclusionTexture, TextureUnit.Texture2, material.WrapMode)) pbrMaps |= 2;
-						if (BindPBRTexture(material.EmissiveTexture, TextureUnit.Texture3, material.WrapMode)) pbrMaps |= 4;
-						if (BindPBRTexture(material.MetallicRoughnessTexture, TextureUnit.Texture8, material.WrapMode)) pbrMaps |= 8;
-						if (BindPBRTexture(material.SpecularTexture, TextureUnit.Texture10, material.WrapMode)) pbrMaps |= 16;
-						if (BindPBRTexture(material.SpecularColorTexture, TextureUnit.Texture11, material.WrapMode)) pbrMaps |= 32;
+						if (BindPBRTexture(material.NormalTexture, Silk.NET.OpenGL.TextureUnit.Texture1, material.WrapMode)) pbrMaps |= 1;
+						if (BindPBRTexture(material.OcclusionTexture, Silk.NET.OpenGL.TextureUnit.Texture2, material.WrapMode)) pbrMaps |= 2;
+						if (BindPBRTexture(material.EmissiveTexture, Silk.NET.OpenGL.TextureUnit.Texture3, material.WrapMode)) pbrMaps |= 4;
+						if (BindPBRTexture(material.MetallicRoughnessTexture, Silk.NET.OpenGL.TextureUnit.Texture8, material.WrapMode)) pbrMaps |= 8;
+						if (BindPBRTexture(material.SpecularTexture, Silk.NET.OpenGL.TextureUnit.Texture10, material.WrapMode)) pbrMaps |= 16;
+						if (BindPBRTexture(material.SpecularColorTexture, Silk.NET.OpenGL.TextureUnit.Texture11, material.WrapMode)) pbrMaps |= 32;
 						EnsureIblEnvironment(shader);
 						if (IblEnvironment != null && IblEnvironment.IsReady)
 						{
-							IblEnvironment.Bind(TextureUnit.Texture9);
+							IblEnvironment.Bind(Silk.NET.OpenGL.TextureUnit.Texture9);
 							shader.SetCameraWorldPos(Camera.AbsolutePosition);
 							// uCurrentViewMatrix is otherwise only uploaded for shadows:
 							// the IBL world reconstruction needs the real per-frame view.
@@ -2077,8 +2167,8 @@ namespace LibRender2
 				{
 					//Additive blending- Full brightness
 					factor = 1.0f;
-					GL.Enable(EnableCap.Blend);
-					GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.One);
+					SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.Blend);
+					SilkNet.SilkGl.Context?.BlendFunc(Silk.NET.OpenGL.BlendingFactor.SrcAlpha, Silk.NET.OpenGL.BlendingFactor.One);
 					shader.SetFog(false);
 				}
 				else if (material.NighttimeTexture == null || material.NighttimeTexture == material.DaytimeTexture)
@@ -2118,7 +2208,7 @@ namespace LibRender2
 						// Set directly on the shader (as the nighttime polygon below does) so
 						// the saved alpha func state is untouched.
 						shader.SetAlphaTest(true);
-						shader.SetAlphaFunction(AlphaFunction.Greater, 0.9f);
+						shader.SetAlphaFunction(Silk.NET.OpenGL.AlphaFunction.Greater, 0.9f);
 					}
 				}
 
@@ -2138,12 +2228,12 @@ namespace LibRender2
 				// texture
 				if (LastBoundTexture != material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode])
 				{
-					GL.BindTexture(TextureTarget.Texture2D, material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
+					SilkNet.SilkGl.Context?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint) material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
 					LastBoundTexture = material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode];
 				}
 
 
-				GL.Enable(EnableCap.Blend);
+				SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.Blend);
 
 				/*
 				 * This draw attenuates by blending; coverage masking on top would darken and
@@ -2154,7 +2244,7 @@ namespace LibRender2
 
 				// alpha test
 				shader.SetAlphaTest(true);
-				shader.SetAlphaFunction(AlphaFunction.Greater, 0.0f);
+				shader.SetAlphaFunction(Silk.NET.OpenGL.AlphaFunction.Greater, 0.0f);
 				
 				// blend mode
 				float alphaFactor = distanceFactor * blendFactor;
@@ -2203,12 +2293,12 @@ namespace LibRender2
 					 * billboards would render their whole textured quad.
 					 */
 					bool previousAlphaTest = alphaTestEnabled;
-					AlphaFunction previousAlphaComparison = alphaFuncComparison;
+					Silk.NET.OpenGL.AlphaFunction previousAlphaComparison = alphaFuncComparison;
 					float previousAlphaValue = alphaFuncValue;
 					UnsetAlphaFunc();
 					normalsVao.Bind();
 					lastVAO = normalsVao.handle;
-					normalsVao.DrawArrays(PrimitiveType.Lines, 0, normalsMesh.Vertices.Length > 0 ? normalsMesh.Faces.Sum(f => f.Vertices.Length) * 2 : 0);
+					normalsVao.DrawArrays(Silk.NET.OpenGL.PrimitiveType.Lines, 0, normalsMesh.Vertices.Length > 0 ? normalsMesh.Faces.Sum(f => f.Vertices.Length) * 2 : 0);
 					if (previousAlphaTest)
 					{
 						SetAlphaFunc(previousAlphaComparison, previousAlphaValue);
@@ -2231,7 +2321,7 @@ namespace LibRender2
 			}
 			if (OptionWireFrame || debugTouchMode)
 			{
-				GL.PolygonMode(MaterialFace.FrontAndBack, PolygonMode.Fill);
+				SilkNet.SilkGl.Context?.PolygonMode((Silk.NET.OpenGL.GLEnum)0x0404, (Silk.NET.OpenGL.GLEnum)0x1B02); // GL_FRONT_AND_BACK / GL_FILL
 			}
 			lastObjectState = state;
 		}
@@ -2316,7 +2406,7 @@ namespace LibRender2
 
 			normalsVao.Bind();
 			lastVAO = normalsVao.handle;
-			normalsVao.DrawArraysInstanced(PrimitiveType.Lines, 0, mesh.Faces.Sum(f => f.Vertices.Length) * 2, instanceCount);
+			normalsVao.DrawArraysInstanced(Silk.NET.OpenGL.PrimitiveType.Lines, 0, mesh.Faces.Sum(f => f.Vertices.Length) * 2, instanceCount);
 
 			shader.SetIsLight(OptionLighting);
 			shader.SetMaterialFlags(MaterialFlags.None);
@@ -2652,8 +2742,8 @@ namespace LibRender2
 
 							if (material.DaytimeTexture != null && currentHost.LoadTexture(ref material.DaytimeTexture, (OpenGlTextureWrapMode)(material.WrapMode ?? OpenGlTextureWrapMode.ClampClamp)))
 							{
-								GL.ActiveTexture(TextureUnit.Texture0);
-								GL.BindTexture(TextureTarget.Texture2D, material.DaytimeTexture.OpenGlTextures[(int)(material.WrapMode ?? OpenGlTextureWrapMode.ClampClamp)].Name);
+								SilkNet.SilkGl.Context?.ActiveTexture(Silk.NET.OpenGL.TextureUnit.Texture0);
+								SilkNet.SilkGl.Context?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint) material.DaytimeTexture.OpenGlTextures[(int)(material.WrapMode ?? OpenGlTextureWrapMode.ClampClamp)].Name);
 								shader.SetHasTexture(true);
 							}
 							else
@@ -2756,7 +2846,7 @@ namespace LibRender2
 				if (st.Matricies != null && st.Matricies.Length > 0)
 				{
 					shader.SetCurrentAnimationMatricies(st);
-					GlCore.BindBufferBase(BufferTarget.UniformBuffer, 0, st.MatrixBufferIndex);
+					GlCore.BindBufferBase(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, 0, st.MatrixBufferIndex);
 				}
 
 				VertexArrayObject vao = (VertexArrayObject)mesh.VAO;
@@ -2773,8 +2863,8 @@ namespace LibRender2
 
 					if (material.DaytimeTexture != null && currentHost.LoadTexture(ref material.DaytimeTexture, (OpenGlTextureWrapMode)(material.WrapMode ?? OpenGlTextureWrapMode.ClampClamp)))
 					{
-						GL.ActiveTexture(TextureUnit.Texture0);
-						GL.BindTexture(TextureTarget.Texture2D, material.DaytimeTexture.OpenGlTextures[(int)(material.WrapMode ?? OpenGlTextureWrapMode.ClampClamp)].Name);
+						SilkNet.SilkGl.Context?.ActiveTexture(Silk.NET.OpenGL.TextureUnit.Texture0);
+						SilkNet.SilkGl.Context?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint) material.DaytimeTexture.OpenGlTextures[(int)(material.WrapMode ?? OpenGlTextureWrapMode.ClampClamp)].Name);
 						shader.SetHasTexture(true);
 					}
 					else
@@ -2824,9 +2914,18 @@ namespace LibRender2
 				instanceMatrixData[offset + 15] = (float)world.Row3.W;
 			}
 
-			GL.BindBuffer(BufferTarget.UniformBuffer, instanceMatrixBuffer);
-			GL.BufferSubData(BufferTarget.UniformBuffer, IntPtr.Zero, new IntPtr(count * 16 * sizeof(float)), instanceMatrixData);
-			GlCore.BindBufferBase(BufferTarget.UniformBuffer, 1, instanceMatrixBuffer);
+			SilkNet.SilkGl.Context?.BindBuffer(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, (uint)instanceMatrixBuffer);
+			if (SilkNet.SilkGl.Context != null)
+			{
+				unsafe
+				{
+					fixed (float* pin = instanceMatrixData)
+					{
+						SilkNet.SilkGl.Context.BufferSubData(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, IntPtr.Zero, (UIntPtr)(count * 16 * sizeof(float)), pin);
+					}
+				}
+			}
+			GlCore.BindBufferBase(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, 1, instanceMatrixBuffer);
 		}
 
 		/// <summary>Checks whether every animation matrix of an object is identity</summary>
@@ -2847,19 +2946,30 @@ namespace LibRender2
 		{
 			if (identityMatrixBuffer == 0)
 			{
-				var identity = new OpenTK.Matrix4[128];
-				for (int i = 0; i < identity.Length; i++)
+				// Raw float identity matrices (128 x mat4) — no OpenTK staging type needed.
+				var identity = new float[128 * 16];
+				for (int i = 0; i < 128; i++)
 				{
-					identity[i] = OpenTK.Matrix4.Identity;
+					identity[i * 16 + 0] = 1.0f;
+					identity[i * 16 + 5] = 1.0f;
+					identity[i * 16 + 10] = 1.0f;
+					identity[i * 16 + 15] = 1.0f;
 				}
-				identityMatrixBuffer = GL.GenBuffer();
-				GL.BindBuffer(BufferTarget.UniformBuffer, identityMatrixBuffer);
-				unsafe
+				Silk.NET.OpenGL.GL gl = SilkNet.SilkGl.Context;
+				if (gl != null)
 				{
-					GL.BufferData(BufferTarget.UniformBuffer, sizeof(OpenTK.Matrix4) * identity.Length, identity, BufferUsageHint.StaticDraw);
+					identityMatrixBuffer = (int)gl.GenBuffer();
+					gl.BindBuffer(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, (uint)identityMatrixBuffer);
+					unsafe
+					{
+						fixed (float* pin = identity)
+						{
+							gl.BufferData(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, (UIntPtr)(sizeof(float) * identity.Length), pin, Silk.NET.OpenGL.BufferUsageARB.StaticDraw);
+						}
+					}
 				}
 			}
-			GlCore.BindBufferBase(BufferTarget.UniformBuffer, 0, identityMatrixBuffer);
+			GlCore.BindBufferBase(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, 0, identityMatrixBuffer);
 		}
 
 		/// <summary>Checks whether a matrix is exactly the identity matrix</summary>
@@ -2892,10 +3002,18 @@ namespace LibRender2
 				return;
 			}
 
-			instanceMatrixBuffer = GL.GenBuffer();
-			GL.BindBuffer(BufferTarget.UniformBuffer, instanceMatrixBuffer);
-			GL.BufferData(BufferTarget.UniformBuffer, new IntPtr(MaxInstancesPerBatch * 16 * sizeof(float)), IntPtr.Zero, BufferUsageHint.DynamicDraw);
-			GL.BindBuffer(BufferTarget.UniformBuffer, 0);
+			Silk.NET.OpenGL.GL gl = SilkNet.SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			instanceMatrixBuffer = (int)gl.GenBuffer();
+			gl.BindBuffer(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, (uint)instanceMatrixBuffer);
+			unsafe
+			{
+				gl.BufferData(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, (UIntPtr)(MaxInstancesPerBatch * 16 * sizeof(float)), (void*)IntPtr.Zero, Silk.NET.OpenGL.BufferUsageARB.DynamicDraw);
+			}
+			gl.BindBuffer(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, 0);
 		}
 
 		/// <summary>Packs and uploads the modelview matrices for a range of instances to the instance matrix buffer</summary>
@@ -2931,10 +3049,19 @@ namespace LibRender2
 		/// <param name="count">The number of matrices to upload</param>
 		private void UploadInstanceMatrices(int count)
 		{
-			GL.BindBuffer(BufferTarget.UniformBuffer, instanceMatrixBuffer);
-			GL.BufferSubData(BufferTarget.UniformBuffer, IntPtr.Zero, new IntPtr(count * 16 * sizeof(float)), instanceMatrixData);
+			SilkNet.SilkGl.Context?.BindBuffer(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, (uint)instanceMatrixBuffer);
+			if (SilkNet.SilkGl.Context != null)
+			{
+				unsafe
+				{
+					fixed (float* pin = instanceMatrixData)
+					{
+						SilkNet.SilkGl.Context.BufferSubData(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, IntPtr.Zero, (UIntPtr)(count * 16 * sizeof(float)), pin);
+					}
+				}
+			}
 #pragma warning disable CS0618
-			GlCore.BindBufferBase(BufferTarget.UniformBuffer, 1, instanceMatrixBuffer);
+			GlCore.BindBufferBase(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, 1, instanceMatrixBuffer);
 #pragma warning restore CS0618
 		}
 
@@ -2962,12 +3089,12 @@ namespace LibRender2
 
 			if (texture != null && currentHost.LoadTexture(ref texture, OpenGlTextureWrapMode.ClampClamp))
 			{
-				GL.Enable(EnableCap.Texture2D);
-				GL.BindTexture(TextureTarget.Texture2D, texture.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
+				SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.Texture2D);
+				SilkNet.SilkGl.Context?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint) texture.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
 			}
 			else
 			{
-				GL.Disable(EnableCap.Texture2D);
+				SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Texture2D);
 			}
 
 			EnsureInstanceMatrixBuffer();
@@ -3019,7 +3146,7 @@ namespace LibRender2
 				lastObjectState = null;
 			}
 
-			GL.Disable(EnableCap.Texture2D);
+			SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Texture2D);
 
 			return drawCalls;
 		}
@@ -3070,24 +3197,24 @@ namespace LibRender2
 			}
 
 			lastColor = material.Color;
-			PrimitiveType drawMode;
+			Silk.NET.OpenGL.PrimitiveType drawMode;
 
 			switch (face.Flags & FaceFlags.FaceTypeMask)
 			{
 				case FaceFlags.Triangles:
-					drawMode = PrimitiveType.Triangles;
+					drawMode = Silk.NET.OpenGL.PrimitiveType.Triangles;
 					break;
 				case FaceFlags.TriangleStrip:
-					drawMode = PrimitiveType.TriangleStrip;
+					drawMode = Silk.NET.OpenGL.PrimitiveType.TriangleStrip;
 					break;
 				case FaceFlags.Quads:
-					drawMode = PrimitiveType.Quads;
+					drawMode = Silk.NET.OpenGL.PrimitiveType.Quads;
 					break;
 				case FaceFlags.QuadStrip:
-					drawMode = PrimitiveType.QuadStrip;
+					drawMode = (Silk.NET.OpenGL.PrimitiveType)0x0008; // GL_QUAD_STRIP (no Silk member)
 					break;
 				default:
-					drawMode = PrimitiveType.Polygon;
+					drawMode = (Silk.NET.OpenGL.PrimitiveType)0x0009; // GL_POLYGON (no Silk member)
 					break;
 			}
 
@@ -3104,7 +3231,7 @@ namespace LibRender2
 				{
 					if (LastBoundTexture != material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode])
 					{
-						GL.BindTexture(TextureTarget.Texture2D, material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
+						SilkNet.SilkGl.Context?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint) material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
 						LastBoundTexture = material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode];
 					}
 				}
@@ -3118,7 +3245,7 @@ namespace LibRender2
 				if (material.BlendMode == MeshMaterialBlendMode.Additive)
 				{
 					factor = 1.0f;
-					ApplyBlendState(true, BlendingFactor.SrcAlpha, BlendingFactor.One);
+					ApplyBlendState(true, Silk.NET.OpenGL.BlendingFactor.SrcAlpha, Silk.NET.OpenGL.BlendingFactor.One);
 					shader.SetFog(false);
 				}
 				else if (material.NighttimeTexture == null || material.NighttimeTexture == material.DaytimeTexture)
@@ -3147,13 +3274,13 @@ namespace LibRender2
 			{
 				if (LastBoundTexture != material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode])
 				{
-					GL.BindTexture(TextureTarget.Texture2D, material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
+					SilkNet.SilkGl.Context?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint) material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
 					LastBoundTexture = material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode];
 				}
 
-				GL.Enable(EnableCap.Blend);
+				SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.Blend);
 				shader.SetAlphaTest(true);
-				shader.SetAlphaFunction(AlphaFunction.Greater, 0.0f);
+				shader.SetAlphaFunction(Silk.NET.OpenGL.AlphaFunction.Greater, 0.0f);
 				shader.SetOpacity(inv255 * material.Color.A * blendFactor);
 
 				drawCalls++;
@@ -3497,24 +3624,68 @@ namespace LibRender2
 			return material.BlendMode == MeshMaterialBlendMode.Normal && material.GlowAttenuationData == 0 && material.Color.A == 255;
 		}
 
-		/// <summary>Sets the current MouseCursor</summary>
-		/// <param name="newCursor">The new cursor</param>
-		public void SetCursor(OpenTK.MouseCursor newCursor)
+		/// <summary>Sets the current cursor (applied via the Silk mouse, when a Silk host is reporting one)</summary>
+		/// <param name="newCursor">The new cursor; null resets to the OS default arrow</param>
+		public void SetCursor(CursorImage newCursor)
 		{
-			GameWindow.Cursor = newCursor;
+			SilkNet.SilkInputState.ApplyCursor(newCursor);
 		}
 
 		/// <summary>Sets the window state</summary>
 		/// <param name="windowState">The new window state</param>
-		public void SetWindowState(WindowState windowState)
+		public void SetWindowState(Silk.NET.Windowing.WindowState windowState)
 		{
-			GameWindow.WindowState = windowState;
-			if (windowState == WindowState.Fullscreen)
+			if (SilkWindow != null)
 			{
-				// move origin appropriately
-				GameWindow.X = 0;
-				GameWindow.Y = 0;
+				SilkWindow.WindowState = windowState;
+				if (windowState == Silk.NET.Windowing.WindowState.Fullscreen)
+				{
+					SilkWindow.Position = new Silk.NET.Maths.Vector2D<int>(0, 0);
+				}
 			}
+		}
+
+		/// <summary>All distinct resolutions offered by the Silk window's monitor (refresh rates collapsed)</summary>
+		public System.Collections.Generic.List<Screens.ScreenResolution> GetAvailableResolutions()
+		{
+			System.Collections.Generic.List<Screens.ScreenResolution> resolutions = new System.Collections.Generic.List<Screens.ScreenResolution>();
+			try
+			{
+				if (SilkWindow != null && SilkWindow.Monitor != null)
+				{
+					System.Collections.Generic.HashSet<long> seen = new System.Collections.Generic.HashSet<long>();
+					foreach (Silk.NET.Windowing.VideoMode mode in SilkWindow.Monitor.GetAllVideoModes())
+					{
+						if (!mode.Resolution.HasValue)
+						{
+							continue;
+						}
+						Silk.NET.Maths.Vector2D<int> r = mode.Resolution.Value;
+						long key = ((long)r.X << 32) | (uint)r.Y;
+						if (seen.Add(key))
+						{
+							resolutions.Add(new Screens.ScreenResolution(r.X, r.Y));
+						}
+					}
+				}
+			}
+			catch
+			{
+				// No monitor info (headless/GLControl hosts): empty list, as before.
+			}
+			return resolutions;
+		}
+
+		/// <summary>Switches the display mode to the given size (Win32; Silk has no runtime equivalent). False on failure.</summary>
+		public bool TryChangeDisplayResolution(int width, int height)
+		{
+			return SilkNet.DisplayMode.TryChange(width, height);
+		}
+
+		/// <summary>Restores the display to its default mode</summary>
+		public void RestoreDisplayResolution()
+		{
+			SilkNet.DisplayMode.Restore();
 		}
 
 		/// <summary>Sets the size of the window</summary>
@@ -3522,14 +3693,27 @@ namespace LibRender2
 		/// <param name="height">The new height</param>
 		public void SetWindowSize(int width, int height)
 		{
-			GameWindow.Width = width;
-			GameWindow.Height = height;
+			if (SilkWindow != null)
+			{
+				SilkWindow.Size = new Silk.NET.Maths.Vector2D<int>(width, height);
+			}
 			Screen.Width = width;
 			Screen.Height = height;
 
-			if (width == DisplayDevice.Default.Width && height == DisplayDevice.Default.Height)
+			if (SilkWindow != null)
 			{
-				SetWindowState(WindowState.Maximized);
+				try
+				{
+					Silk.NET.Windowing.VideoMode mode = SilkWindow.Monitor.VideoMode;
+					if (mode.Resolution.HasValue && width == mode.Resolution.Value.X && height == mode.Resolution.Value.Y)
+					{
+						SetWindowState(Silk.NET.Windowing.WindowState.Maximized);
+					}
+				}
+				catch
+				{
+					// No monitor info: windowed size stands.
+				}
 			}
 		}
 
@@ -3552,3 +3736,7 @@ namespace LibRender2
 		}
 	}
 }
+
+
+
+

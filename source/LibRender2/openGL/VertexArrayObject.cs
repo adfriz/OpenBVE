@@ -3,7 +3,8 @@ using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Objects;
 using OpenBveApi.Routes;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
+using Silk.NET.OpenGL;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,8 +12,15 @@ using System.Linq;
 namespace LibRender2
 {
 	/// <summary>
-	/// Class representing an OpenGL/OpenTK VAO
+	/// Class representing an OpenGL VAO
 	/// </summary>
+	/// <remarks>
+	/// Migrated to Silk.NET.OpenGL (Phase 1, Option B). The handle stays <c>int</c>
+	/// storage (cast at the GL boundary) so BaseRenderer.lastVAO and the deferred-delete
+	/// lists are untouched. When the Silk binding is unavailable the constructor throws
+	/// exactly as it did with no current OpenTK context; other operations no-op like the
+	/// other migrated leaves.
+	/// </remarks>
 	public class VertexArrayObject : IDisposable
 	{
 		internal readonly int handle;
@@ -25,7 +33,8 @@ namespace LibRender2
 		/// </summary>
 		public VertexArrayObject()
 		{
-			GL.GenVertexArrays(1, out handle);
+			GL gl = SilkGl.Context;
+			handle = gl != null ? (int)gl.GenVertexArray() : 0;
 			if (handle == 0)
 			{
 				throw new InvalidOperationException("Failed to generate the required vertex array handle- No openGL context.");
@@ -43,7 +52,11 @@ namespace LibRender2
 		/// </summary>
 		public void Bind()
 		{
-			GL.BindVertexArray(handle);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.BindVertexArray((uint)handle);
+			}
 		}
 
 		/// <summary>
@@ -147,13 +160,21 @@ namespace LibRender2
 		/// </remarks>
 		public void DrawArrays(PrimitiveType DrawMode, int Start, int Count)
 		{
-			GL.DrawArrays(DrawMode, Start, Count);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.DrawArrays(DrawMode, Start, (uint)Count);
+			}
 		}
 
 		/// <summary>Draws the same contiguous vertex range once per instance, using gl_InstanceID for per-instance matrices.</summary>
 		public void DrawArraysInstanced(PrimitiveType DrawMode, int Start, int Count, int InstanceCount)
 		{
-			GL.DrawArraysInstanced(DrawMode, Start, Count, InstanceCount);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.DrawArraysInstanced(DrawMode, Start, (uint)Count, (uint)InstanceCount);
+			}
 		}
 
 		/// <summary>
@@ -161,9 +182,13 @@ namespace LibRender2
 		/// </summary>
 		public void UnBind()
 		{
-			GL.BindVertexArray(0);
-			GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
-			GL.BindBuffer(BufferTarget.ElementArrayBuffer, 0);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.BindVertexArray(0);
+				gl.BindBuffer(BufferTargetARB.ArrayBuffer, 0);
+				gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, 0);
+			}
 		}
 
 		/// <summary>
@@ -179,7 +204,12 @@ namespace LibRender2
 			ibo?.Dispose();
 			vbo?.Dispose();
 
-			GL.DeleteVertexArray(handle);
+			GL gl = SilkGl.Context;
+			if (gl != null && handle != 0)
+			{
+				uint vaHandle = (uint)handle;
+				gl.DeleteVertexArrays(1, ref vaHandle);
+			}
 			GC.SuppressFinalize(this);
 			disposed = true;
 		}
@@ -208,7 +238,9 @@ namespace LibRender2
 		public static void CreateOrUpdateVAO(Mesh mesh, bool isDynamic, VertexLayout vertexLayout, BaseRenderer renderer)
 		{
 			
-			if (!renderer.GameWindow.Context.IsCurrent)
+			// Silk hosts have no OpenTK GameWindow; their Render event runs on the window
+			// thread with the context current, so a null GameWindow means "current".
+			if (!renderer.IsGLContextCurrent)
 			{
 				renderer.RunInRenderThread(() =>
 				{
@@ -232,7 +264,7 @@ namespace LibRender2
 			}
 			try
 			{ 
-				BufferUsageHint hint = isDynamic ? BufferUsageHint.DynamicDraw : BufferUsageHint.StaticDraw;
+				BufferUsageARB hint = isDynamic ? BufferUsageARB.DynamicDraw : BufferUsageARB.StaticDraw;
 
 				/* n.b. Initial length should be at least number of vertices in mesh. (may be greater if some are re-used with different UV)
 				 *      This marginally helps loading very large objects (as default C# list starts at a capacity of 4 then doubles exponentially)     
@@ -311,7 +343,7 @@ namespace LibRender2
 			}
 		}
 
-		/// <summary>Creates the OpenGL/OpenTK VAO for the normals overlay of a mesh.</summary>
+		/// <summary>Creates the OpenGL VAO for the normals overlay of a mesh.</summary>
 		/// <remarks>This is built lazily on first use of the normals debug view, as it duplicates the vertex data.</remarks>
 		public static void CreateNormalsVAO(Mesh mesh, bool isDynamic, VertexLayout vertexLayout, BaseRenderer renderer)
 		{
@@ -319,7 +351,9 @@ namespace LibRender2
 			{
 				return;
 			}
-			if (!renderer.GameWindow.Context.IsCurrent)
+			// Silk hosts have no OpenTK GameWindow; their Render event runs on the window
+			// thread with the context current, so a null GameWindow means "current".
+			if (!renderer.IsGLContextCurrent)
 			{
 				renderer.RunInRenderThread(() =>
 				{
@@ -342,7 +376,7 @@ namespace LibRender2
 
 			try
 			{
-				var hint = isDynamic ? BufferUsageHint.DynamicDraw : BufferUsageHint.StaticDraw;
+				var hint = isDynamic ? BufferUsageARB.DynamicDraw : BufferUsageARB.StaticDraw;
 
 				int totalFaceVertices = 0;
 				for (int i = 0; i < mesh.Faces.Length; i++)
@@ -421,7 +455,7 @@ namespace LibRender2
 			}
 		}
 
-		/// <summary>Create an OpenGL/OpenTK VAO for a static background</summary>
+		/// <summary>Create an OpenGL VAO for a static background</summary>
 		/// <param name="background">The background</param>
 		/// <param name="vertexLayout">The vertex layout to use</param>
 		/// <param name="renderer">A reference to the base renderer</param>
@@ -537,8 +571,8 @@ namespace LibRender2
 
 				VAO = new VertexArrayObject();
 				VAO.Bind();
-				VAO.SetVBO(new VertexBufferObject(vertexData.ToArray(), BufferUsageHint.StaticDraw));
-				VAO.SetIBO(new IndexBufferObjectUS(indexData.ToArray(), BufferUsageHint.StaticDraw));
+				VAO.SetVBO(new VertexBufferObject(vertexData.ToArray(), BufferUsageARB.StaticDraw));
+				VAO.SetIBO(new IndexBufferObjectUS(indexData.ToArray(), BufferUsageARB.StaticDraw));
 				VAO.SetAttributes(vertexLayout);
 				VAO.UnBind();
 				background.VAO = VAO;
@@ -550,4 +584,5 @@ namespace LibRender2
 		}
 	}
 }
+
 

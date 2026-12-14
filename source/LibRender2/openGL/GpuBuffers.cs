@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
+using Silk.NET.OpenGL;
 
 namespace LibRender2
 {
@@ -8,9 +9,14 @@ namespace LibRender2
 	/// GL 4.3+ shader storage buffer. Replaces the UBO fallback for CPU-free culling, compaction
 	/// and visibility-buffer work. The renderer still runs on GL 4.1 when this class is not used.
 	/// </summary>
+	/// <remarks>
+	/// Migrated to Silk.NET.OpenGL (Phase 1, Option B). Construction throws when the Silk
+	/// binding is unavailable, matching the existing capability-failure behaviour; uploads
+	/// and reads then assume the binding that construction required.
+	/// </remarks>
 	public sealed class ShaderStorageBuffer : IDisposable
 	{
-		private readonly BufferTarget target = BufferTarget.ShaderStorageBuffer;
+		private readonly BufferTargetARB target = BufferTargetARB.ShaderStorageBuffer;
 		private readonly int handle;
 		private readonly bool persistent;
 		private IntPtr mapped;
@@ -26,39 +32,50 @@ namespace LibRender2
 			{
 				throw new InvalidOperationException("Shader storage buffers require OpenGL 4.3.");
 			}
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				throw new InvalidOperationException("Silk.NET.OpenGL unavailable - cannot create shader storage buffers");
+			}
 			Capacity = Math.Max(4, capacityBytes);
-			handle = GL.GenBuffer();
-			GL.BindBuffer(target, handle);
+			handle = (int)gl.GenBuffer();
+			gl.BindBuffer(target, (uint)handle);
 
 			bool canPersist = allowPersistent && capabilities.SupportsPersistentMapping;
 			if (canPersist)
 			{
-				BufferStorageFlags flags = BufferStorageFlags.MapReadBit | BufferStorageFlags.MapWriteBit |
-					BufferStorageFlags.MapPersistentBit | BufferStorageFlags.MapCoherentBit |
-					BufferStorageFlags.DynamicStorageBit;
-				BufferAccessMask access = BufferAccessMask.MapReadBit | BufferAccessMask.MapWriteBit |
-					BufferAccessMask.MapPersistentBit | BufferAccessMask.MapCoherentBit;
-				if (BufferSupport.DirectStateAccess)
+				BufferStorageMask flags = BufferStorageMask.MapReadBit | BufferStorageMask.MapWriteBit |
+					BufferStorageMask.MapPersistentBit | BufferStorageMask.MapCoherentBit |
+					BufferStorageMask.DynamicStorageBit;
+				MapBufferAccessMask access = MapBufferAccessMask.MapReadBit | MapBufferAccessMask.MapWriteBit |
+					MapBufferAccessMask.MapPersistentBit | MapBufferAccessMask.MapCoherentBit;
+				unsafe
 				{
-					GL.NamedBufferStorage(handle, Capacity, IntPtr.Zero, flags);
-					mapped = GL.MapNamedBufferRange(handle, IntPtr.Zero, Capacity, access);
-				}
-				else
-				{
-					GL.BufferStorage(target, Capacity, IntPtr.Zero, flags);
-					mapped = GL.MapBufferRange(target, IntPtr.Zero, Capacity, access);
+					if (BufferSupport.DirectStateAccess)
+					{
+						gl.NamedBufferStorage((uint)handle, (UIntPtr)Capacity, (void*)IntPtr.Zero, flags);
+						mapped = (IntPtr)gl.MapNamedBufferRange((uint)handle, IntPtr.Zero, (UIntPtr)Capacity, access);
+					}
+					else
+					{
+						gl.BufferStorage((BufferStorageTarget)(int)target, (UIntPtr)Capacity, (void*)IntPtr.Zero, flags);
+						mapped = (IntPtr)gl.MapBufferRange(target, IntPtr.Zero, (UIntPtr)Capacity, access);
+					}
 				}
 			}
 			if (mapped == IntPtr.Zero)
 			{
 				// GL 4.3 without buffer storage, or the driver refused the persistent map.
-				GL.BufferData(target, Capacity, IntPtr.Zero, BufferUsageHint.DynamicDraw);
+				unsafe
+				{
+					gl.BufferData(target, (UIntPtr)Capacity, (void*)IntPtr.Zero, BufferUsageARB.DynamicDraw);
+				}
 			}
 			else
 			{
 				persistent = true;
 			}
-			GL.BindBuffer(target, 0);
+			gl.BindBuffer(target, 0);
 		}
 
 		public void BindBase(int bindingPoint)
@@ -68,7 +85,11 @@ namespace LibRender2
 
 		public void BindRange(int bindingPoint, int offset, int size)
 		{
-			GL.BindBufferRange((BufferRangeTarget)(int)target, bindingPoint, handle, new IntPtr(offset), size);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.BindBufferRange((GLEnum)(int)target, (uint)bindingPoint, (uint)handle, (IntPtr)offset, (UIntPtr)size);
+			}
 		}
 
 		public unsafe void Upload<T>(T[] data) where T : struct
@@ -82,6 +103,11 @@ namespace LibRender2
 			{
 				throw new InvalidOperationException("Shader storage buffer is too small for the supplied data.");
 			}
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			GCHandle pin = GCHandle.Alloc(data, GCHandleType.Pinned);
 			try
 			{
@@ -92,13 +118,13 @@ namespace LibRender2
 				}
 				else if (BufferSupport.DirectStateAccess)
 				{
-					GL.NamedBufferSubData(handle, IntPtr.Zero, bytes, source);
+					gl.NamedBufferSubData((uint)handle, IntPtr.Zero, (UIntPtr)bytes, (void*)source);
 				}
 				else
 				{
-					GL.BindBuffer(target, handle);
-					GL.BufferSubData(target, IntPtr.Zero, bytes, source);
-					GL.BindBuffer(target, 0);
+					gl.BindBuffer(target, (uint)handle);
+					gl.BufferSubData(target, IntPtr.Zero, (UIntPtr)bytes, (void*)source);
+					gl.BindBuffer(target, 0);
 				}
 			}
 			finally
@@ -118,6 +144,11 @@ namespace LibRender2
 			{
 				throw new InvalidOperationException("Shader storage buffer is too small for the requested read.");
 			}
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			GCHandle pin = GCHandle.Alloc(data, GCHandleType.Pinned);
 			try
 			{
@@ -128,13 +159,13 @@ namespace LibRender2
 				}
 				else if (BufferSupport.DirectStateAccess)
 				{
-					GL.GetNamedBufferSubData(handle, IntPtr.Zero, bytes, destination);
+					gl.GetNamedBufferSubData((uint)handle, IntPtr.Zero, (UIntPtr)bytes, (void*)destination);
 				}
 				else
 				{
-					GL.BindBuffer(target, handle);
-					GL.GetBufferSubData(target, IntPtr.Zero, bytes, destination);
-					GL.BindBuffer(target, 0);
+					gl.BindBuffer(target, (uint)handle);
+					gl.GetBufferSubData(target, IntPtr.Zero, (UIntPtr)bytes, (void*)destination);
+					gl.BindBuffer(target, 0);
 				}
 			}
 			finally
@@ -155,21 +186,28 @@ namespace LibRender2
 			{
 				return;
 			}
-			if (persistent && mapped != IntPtr.Zero)
+			GL gl = SilkGl.Context;
+			if (gl != null)
 			{
-				if (BufferSupport.DirectStateAccess)
+				if (persistent && mapped != IntPtr.Zero)
 				{
-					GL.UnmapNamedBuffer(handle);
+					if (BufferSupport.DirectStateAccess)
+					{
+						gl.UnmapNamedBuffer((uint)handle);
+					}
+					else
+					{
+						gl.BindBuffer(target, (uint)handle);
+						gl.UnmapBuffer(target);
+						gl.BindBuffer(target, 0);
+					}
+					mapped = IntPtr.Zero;
 				}
-				else
+				if (handle != 0)
 				{
-					GL.BindBuffer(target, handle);
-					GL.UnmapBuffer(target);
-					GL.BindBuffer(target, 0);
+					gl.DeleteBuffer((uint)handle);
 				}
-				mapped = IntPtr.Zero;
 			}
-			GL.DeleteBuffer(handle);
 			disposed = true;
 			GC.SuppressFinalize(this);
 		}
@@ -178,7 +216,7 @@ namespace LibRender2
 	/// <summary>GL 4.3 atomic counter buffer used by compute compaction and statistics passes.</summary>
 	public sealed class AtomicCounterBuffer : IDisposable
 	{
-		private readonly BufferTarget target = BufferTarget.AtomicCounterBuffer;
+		private readonly BufferTargetARB target = BufferTargetARB.AtomicCounterBuffer;
 		private readonly int handle;
 		private readonly int count;
 		private bool disposed;
@@ -192,11 +230,19 @@ namespace LibRender2
 			{
 				throw new InvalidOperationException("Atomic counters require OpenGL 4.3.");
 			}
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				throw new InvalidOperationException("Silk.NET.OpenGL unavailable - cannot create atomic counter buffers");
+			}
 			count = Math.Max(1, counterCount);
-			handle = GL.GenBuffer();
-			GL.BindBuffer(target, handle);
-			GL.BufferData(target, count * sizeof(uint), IntPtr.Zero, BufferUsageHint.DynamicDraw);
-			GL.BindBuffer(target, 0);
+			handle = (int)gl.GenBuffer();
+			gl.BindBuffer(target, (uint)handle);
+			unsafe
+			{
+				gl.BufferData(target, (UIntPtr)(count * sizeof(uint)), (void*)IntPtr.Zero, BufferUsageARB.DynamicDraw);
+			}
+			gl.BindBuffer(target, 0);
 			Reset();
 		}
 
@@ -207,18 +253,39 @@ namespace LibRender2
 
 		public void Reset()
 		{
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			uint[] zeros = new uint[count];
-			GL.BindBuffer(target, handle);
-			GL.BufferSubData(target, IntPtr.Zero, zeros.Length * sizeof(uint), zeros);
-			GL.BindBuffer(target, 0);
+			gl.BindBuffer(target, (uint)handle);
+			unsafe
+			{
+				fixed (uint* pin = zeros)
+				{
+					gl.BufferSubData(target, IntPtr.Zero, (UIntPtr)(zeros.Length * sizeof(uint)), pin);
+				}
+			}
+			gl.BindBuffer(target, 0);
 		}
 
 		public uint[] Read()
 		{
 			uint[] values = new uint[count];
-			GL.BindBuffer(target, handle);
-			GL.GetBufferSubData(target, IntPtr.Zero, values.Length * sizeof(uint), values);
-			GL.BindBuffer(target, 0);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.BindBuffer(target, (uint)handle);
+				unsafe
+				{
+					fixed (uint* pin = values)
+					{
+						gl.GetBufferSubData(target, IntPtr.Zero, (UIntPtr)(values.Length * sizeof(uint)), pin);
+					}
+				}
+				gl.BindBuffer(target, 0);
+			}
 			return values;
 		}
 
@@ -228,7 +295,11 @@ namespace LibRender2
 			{
 				return;
 			}
-			GL.DeleteBuffer(handle);
+			GL gl = SilkGl.Context;
+			if (gl != null && handle != 0)
+			{
+				gl.DeleteBuffer((uint)handle);
+			}
 			disposed = true;
 			GC.SuppressFinalize(this);
 		}
@@ -241,12 +312,12 @@ namespace LibRender2
 	public sealed class IndirectCommandBuffer : IDisposable
 	{
 		private readonly int handle;
-		private readonly BufferTarget target;
+		private readonly BufferTargetARB target;
 		private readonly GlCapabilities capabilities;
 		private bool disposed;
 
 		public int Handle { get { return handle; } }
-		public BufferTarget Target { get { return target; } }
+		public BufferTargetARB Target { get { return target; } }
 
 		public IndirectCommandBuffer(GlCapabilities capabilities, int capacityBytes, bool forComputeDispatch = false)
 		{
@@ -254,12 +325,20 @@ namespace LibRender2
 			{
 				throw new InvalidOperationException("Indirect commands require OpenGL 4.0.");
 			}
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				throw new InvalidOperationException("Silk.NET.OpenGL unavailable - cannot create indirect command buffers");
+			}
 			this.capabilities = capabilities;
-			target = forComputeDispatch ? BufferTarget.DispatchIndirectBuffer : BufferTarget.DrawIndirectBuffer;
-			handle = GL.GenBuffer();
-			GL.BindBuffer(target, handle);
-			GL.BufferData(target, Math.Max(4, capacityBytes), IntPtr.Zero, BufferUsageHint.DynamicDraw);
-			GL.BindBuffer(target, 0);
+			target = forComputeDispatch ? BufferTargetARB.DispatchIndirectBuffer : BufferTargetARB.DrawIndirectBuffer;
+			handle = (int)gl.GenBuffer();
+			gl.BindBuffer(target, (uint)handle);
+			unsafe
+			{
+				gl.BufferData(target, (UIntPtr)Math.Max(4, capacityBytes), (void*)IntPtr.Zero, BufferUsageARB.DynamicDraw);
+			}
+			gl.BindBuffer(target, 0);
 		}
 
 		public void Upload(uint[] commands)
@@ -268,36 +347,64 @@ namespace LibRender2
 			{
 				return;
 			}
-			GL.BindBuffer(target, handle);
-			GL.BufferSubData(target, IntPtr.Zero, commands.Length * sizeof(uint), commands);
-			GL.BindBuffer(target, 0);
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			gl.BindBuffer(target, (uint)handle);
+			unsafe
+			{
+				fixed (uint* pin = commands)
+				{
+					gl.BufferSubData(target, IntPtr.Zero, (UIntPtr)(commands.Length * sizeof(uint)), pin);
+				}
+			}
+			gl.BindBuffer(target, 0);
 		}
 
 		public void Bind()
 		{
-			GL.BindBuffer(target, handle);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.BindBuffer(target, (uint)handle);
+			}
 		}
 
 		/// <summary>Executes one indexed draw command written by the GPU.</summary>
 		public void DrawElementsIndirect(PrimitiveType mode, DrawElementsType indexType)
 		{
-			if (target != BufferTarget.DrawIndirectBuffer)
+			if (target != BufferTargetARB.DrawIndirectBuffer)
 			{
 				throw new InvalidOperationException("This buffer is bound to dispatch-indirect commands.");
 			}
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			Bind();
-			GL.DrawElementsIndirect(mode, indexType, IntPtr.Zero);
+			unsafe
+			{
+				gl.DrawElementsIndirect(mode, indexType, (void*)IntPtr.Zero);
+			}
 		}
 
 		/// <summary>Executes a compute dispatch whose group counts were written by the GPU.</summary>
 		public void DispatchComputeIndirect(long offsetBytes = 0)
 		{
-			if (target != BufferTarget.DispatchIndirectBuffer)
+			if (target != BufferTargetARB.DispatchIndirectBuffer)
 			{
 				throw new InvalidOperationException("This buffer is bound to draw-indirect commands.");
 			}
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			Bind();
-			GL.DispatchComputeIndirect(new IntPtr(offsetBytes));
+			gl.DispatchComputeIndirect((IntPtr)offsetBytes);
 		}
 
 		/// <summary>
@@ -311,15 +418,23 @@ namespace LibRender2
 			{
 				throw new InvalidOperationException("Indirect-count multi-draw requires OpenGL 4.6.");
 			}
-			if (target != BufferTarget.DrawIndirectBuffer)
+			if (target != BufferTargetARB.DrawIndirectBuffer)
 			{
 				throw new InvalidOperationException("This buffer is bound to dispatch-indirect commands.");
 			}
-			GL.BindBuffer(BufferTarget.ParameterBuffer, countBuffer);
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			gl.BindBuffer(BufferTargetARB.ParameterBuffer, (uint)countBuffer);
 			Bind();
-			GL.MultiDrawElementsIndirectCount(mode, (All)(int)indexType, IntPtr.Zero,
-				new IntPtr(countBufferOffset), maxCount, stride);
-			GL.BindBuffer(BufferTarget.ParameterBuffer, 0);
+			unsafe
+			{
+				gl.MultiDrawElementsIndirectCount(mode, indexType, (void*)IntPtr.Zero,
+					(IntPtr)countBufferOffset, (uint)maxCount, (uint)stride);
+			}
+			gl.BindBuffer(BufferTargetARB.ParameterBuffer, 0);
 		}
 
 		public void Dispose()
@@ -328,7 +443,11 @@ namespace LibRender2
 			{
 				return;
 			}
-			GL.DeleteBuffer(handle);
+			GL gl = SilkGl.Context;
+			if (gl != null && handle != 0)
+			{
+				gl.DeleteBuffer((uint)handle);
+			}
 			disposed = true;
 			GC.SuppressFinalize(this);
 		}

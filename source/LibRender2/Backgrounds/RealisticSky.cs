@@ -6,9 +6,9 @@ using System.Reflection;
 using System.Threading.Tasks;
 using LibRender2.PostProcessing;
 using LibRender2.Shaders;
+using LibRender2.SilkNet;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
-using OpenTK.Graphics.OpenGL;
 
 namespace LibRender2.Backgrounds
 {
@@ -84,12 +84,33 @@ namespace LibRender2.Backgrounds
 				return;
 			}
 			bool volumetric = renderer.currentOptions.CloudMode == OpenBveApi.CloudMode.Volumetric;
-			GL.GetInteger(GetPName.FramebufferBinding, out int framebufferBefore);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			// GL_FRAMEBUFFER_BINDING (0x8CA6) - Silk's GetPName has no FramebufferBinding member.
+			gl.GetInteger(Silk.NET.OpenGL.GetPName.DrawFramebufferBinding, out int framebufferBefore);
 			int[] viewportBefore = new int[4];
-			GL.GetInteger(GetPName.Viewport, viewportBefore);
-			bool scissorBefore = GL.IsEnabled(EnableCap.ScissorTest);
+			unsafe
+			{
+				fixed (int* pin = viewportBefore)
+				{
+					gl.GetInteger(Silk.NET.OpenGL.GetPName.Viewport, pin);
+				}
+			}
+			bool scissorBefore = gl.IsEnabled(Silk.NET.OpenGL.EnableCap.ScissorTest);
 			int[] scissorBeforeBox = new int[4];
-			if (scissorBefore) GL.GetInteger(GetPName.ScissorBox, scissorBeforeBox);
+			if (scissorBefore)
+			{
+				unsafe
+				{
+					fixed (int* pin = scissorBeforeBox)
+					{
+						gl.GetInteger(Silk.NET.OpenGL.GetPName.ScissorBox, pin);
+					}
+				}
+			}
 			cloudPass.Render(volumetric);
 			// On the first frame after switching to 3D, cloudPass.Ready becomes true only
 			// inside Render. The UBO was uploaded before that, so uVolCamera.w is still zero
@@ -99,9 +120,15 @@ namespace LibRender2.Backgrounds
 			{
 				UpdateAtmosphere();
 			}
-			GL.GetInteger(GetPName.FramebufferBinding, out int framebufferCloud);
+			gl.GetInteger(Silk.NET.OpenGL.GetPName.DrawFramebufferBinding, out int framebufferCloud);
 			int[] viewportCloud = new int[4];
-			GL.GetInteger(GetPName.Viewport, viewportCloud);
+			unsafe
+			{
+				fixed (int* pin = viewportCloud)
+				{
+					gl.GetInteger(Silk.NET.OpenGL.GetPName.Viewport, pin);
+				}
+			}
 			DrawDome();
 			// One-shot evidence line. "Grey screen" has three very different causes and
 			// guessing between them has already cost several builds: the dome drawing
@@ -110,11 +137,17 @@ namespace LibRender2.Backgrounds
 			if (volumetric && !skyDiagnosticsDone)
 			{
 				skyDiagnosticsDone = true;
-				GL.GetInteger(GetPName.FramebufferBinding, out int framebufferAfter);
+				gl.GetInteger(Silk.NET.OpenGL.GetPName.DrawFramebufferBinding, out int framebufferAfter);
 				var centre = new byte[4];
-				GL.ReadPixels(
-					System.Math.Max(viewportBefore[2] / 2, 0), System.Math.Max(viewportBefore[3] / 2, 0), 1, 1,
-					OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, centre);
+				unsafe
+				{
+					fixed (byte* pin = centre)
+					{
+						gl.ReadPixels(
+							System.Math.Max(viewportBefore[2] / 2, 0), System.Math.Max(viewportBefore[3] / 2, 0), 1, 1,
+							Silk.NET.OpenGL.PixelFormat.Rgba, Silk.NET.OpenGL.PixelType.UnsignedByte, pin);
+					}
+				}
 				renderer.fileSystem?.AppendToLogFile(string.Format(
 					"[Sky] diag: fbo {0}->{1}->{2}, viewport {3}x{4}->{5}x{6}, cloud {7}x{8}, ready={9}, tex={10}, centre={11},{12},{13},{14}",
 					framebufferBefore, framebufferCloud, framebufferAfter,
@@ -127,24 +160,39 @@ namespace LibRender2.Backgrounds
 			// black rectangle that is very hard to attribute later. Verify and repair
 			// here, and log once if it ever happens again.
 			int[] viewportAfter = new int[4];
-			GL.GetInteger(GetPName.Viewport, viewportAfter);
-			bool scissorAfter = GL.IsEnabled(EnableCap.ScissorTest);
+			unsafe
+			{
+				fixed (int* pin = viewportAfter)
+				{
+					gl.GetInteger(Silk.NET.OpenGL.GetPName.Viewport, pin);
+				}
+			}
+			bool scissorAfter = gl.IsEnabled(Silk.NET.OpenGL.EnableCap.ScissorTest);
 			int[] scissorAfterBox = new int[4];
-			if (scissorAfter) GL.GetInteger(GetPName.ScissorBox, scissorAfterBox);
+			if (scissorAfter)
+			{
+				unsafe
+				{
+					fixed (int* pin = scissorAfterBox)
+					{
+						gl.GetInteger(Silk.NET.OpenGL.GetPName.ScissorBox, pin);
+					}
+				}
+			}
 			bool viewportMismatch = !SameInt4(viewportBefore, viewportAfter);
 			bool scissorMismatch = scissorAfter != scissorBefore ||
 				(scissorBefore && !SameInt4(scissorBeforeBox, scissorAfterBox));
 			if (viewportMismatch || scissorMismatch)
 			{
-				GL.Viewport(viewportBefore[0], viewportBefore[1], viewportBefore[2], viewportBefore[3]);
+				gl.Viewport(viewportBefore[0], viewportBefore[1], (uint)viewportBefore[2], (uint)viewportBefore[3]);
 				if (scissorBefore)
 				{
-					GL.Enable(EnableCap.ScissorTest);
-					GL.Scissor(scissorBeforeBox[0], scissorBeforeBox[1], scissorBeforeBox[2], scissorBeforeBox[3]);
+					gl.Enable(Silk.NET.OpenGL.EnableCap.ScissorTest);
+					gl.Scissor(scissorBeforeBox[0], scissorBeforeBox[1], (uint)scissorBeforeBox[2], (uint)scissorBeforeBox[3]);
 				}
 				else
 				{
-					GL.Disable(EnableCap.ScissorTest);
+					gl.Disable(Silk.NET.OpenGL.EnableCap.ScissorTest);
 				}
 				if (!renderStateDiagnosticsDone)
 				{
@@ -178,18 +226,25 @@ namespace LibRender2.Backgrounds
 		private void SetSamplerUniforms()
 		{
 			if (shader == null) return;
-			GL.ProgramUniform1(shader.Handle, uLut, SkyLutUnit);
-			GL.ProgramUniform1(shader.Handle, uToneMapLut, 7);
-			GL.ProgramUniform1(shader.Handle, uMoonTexture, MoonTextureUnit);
-			GL.ProgramUniform1(shader.Handle, uGalaxyTexture, GalaxyTextureUnit);
-			GL.ProgramUniform1(shader.Handle, uCloudTexture, CloudTextureUnit);
-			GL.ProgramUniform1(shader.Handle, uVolCloudResult, CloudPass.ResultUnit);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null) return;
+			gl.ProgramUniform1((uint)shader.Handle, uLut, SkyLutUnit);
+			gl.ProgramUniform1((uint)shader.Handle, uToneMapLut, 7);
+			gl.ProgramUniform1((uint)shader.Handle, uMoonTexture, MoonTextureUnit);
+			gl.ProgramUniform1((uint)shader.Handle, uGalaxyTexture, GalaxyTextureUnit);
+			gl.ProgramUniform1((uint)shader.Handle, uCloudTexture, CloudTextureUnit);
+			gl.ProgramUniform1((uint)shader.Handle, uVolCloudResult, CloudPass.ResultUnit);
 		}
 
-		private static int BoundTexture(int unit, GetPName binding)
+		private static int BoundTexture(int unit, Silk.NET.OpenGL.GetPName binding)
 		{
-			GL.ActiveTexture((TextureUnit)((int)TextureUnit.Texture0 + unit));
-			GL.GetInteger(binding, out int result);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return 0;
+			}
+			gl.ActiveTexture((Silk.NET.OpenGL.TextureUnit)((int)Silk.NET.OpenGL.TextureUnit.Texture0 + unit));
+			gl.GetInteger(binding, out int result);
 			return result;
 		}
 
@@ -222,12 +277,12 @@ namespace LibRender2.Backgrounds
 				return false;
 			}
 			Vector3 sunDir = light * (1.0 / length);
-			double elevation = System.Math.Asin(OpenTK.MathHelper.Clamp(sunDir.Y, -1.0, 1.0));
+			double elevation = System.Math.Asin(Math.Max(-1.0, Math.Min(1.0, sunDir.Y)));
 			// Slices are uniform in sin(elevation); sunDir.Y is exactly that, so the lookup stays
 			// linear without an asin and the extra slices sit where twilight actually changes.
 			double slicePos = (sunDir.Y - Math.Sin(SkyScattering.MinElevation)) /
 				(Math.Sin(SkyScattering.MaxElevation) - Math.Sin(SkyScattering.MinElevation)) * (ElevationSlices - 1);
-			slicePos = OpenTK.MathHelper.Clamp(slicePos, 0.0, ElevationSlices - 1);
+			slicePos = Math.Max(0.0, Math.Min(ElevationSlices - 1, slicePos));
 			int slice0 = (int)System.Math.Floor(slicePos);
 			int slice1 = System.Math.Min(slice0 + 1, ElevationSlices - 1);
 			float sliceBlend = (float)(slicePos - slice0);
@@ -314,7 +369,7 @@ namespace LibRender2.Backgrounds
 			Vector3 moonPos = -sunDir;
 			double moonAzimuth = System.Math.Atan2(moonPos.Z, moonPos.X) +
 				renderer.currentOptions.MoonAzimuthOffset * System.Math.PI / 180.0;
-			double moonElevation = System.Math.Asin(OpenTK.MathHelper.Clamp(moonPos.Y, -1.0, 1.0)) +
+			double moonElevation = System.Math.Asin(Math.Max(-1.0, Math.Min(1.0, moonPos.Y))) +
 				renderer.currentOptions.MoonElevationOffset * System.Math.PI / 180.0;
 			double moonCe = System.Math.Cos(moonElevation);
 			paramData[72] = (float)(moonCe * System.Math.Cos(moonAzimuth));
@@ -476,15 +531,26 @@ namespace LibRender2.Backgrounds
 				{
 					return fallbackTexture;
 				}
-				fallbackTexture = GL.GenTexture();
-				GL.BindTexture(TextureTarget.Texture2D, fallbackTexture);
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				if (gl == null)
+				{
+					return 0;
+				}
+				fallbackTexture = (int)gl.GenTexture();
+				gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)fallbackTexture);
 				byte[] zero = new byte[4];
-				GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, 1, 1, 0,
-					PixelFormat.Rgba, PixelType.UnsignedByte, zero);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
+				unsafe
+				{
+					fixed (byte* pin = zero)
+					{
+						gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.Rgba8, 1, 1, 0,
+							Silk.NET.OpenGL.PixelFormat.Rgba, Silk.NET.OpenGL.PixelType.UnsignedByte, pin);
+					}
+				}
+				gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapS, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+				gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+				gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.Nearest);
+				gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Nearest);
 				TextureBinder.ResetActiveUnit();
 				return fallbackTexture;
 			}
@@ -493,14 +559,19 @@ namespace LibRender2.Backgrounds
 		/// <summary>Draws the dome. Only reached when the sky option is on.</summary>
 		private void DrawDome()
 		{
-			GL.Disable(EnableCap.DepthTest);
-			GL.Disable(EnableCap.Blend);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			gl.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+			gl.Disable(Silk.NET.OpenGL.EnableCap.Blend);
 			// The fullscreen quad is wound counter-clockwise, while the renderer culls
 			// front faces; without this the sky is discarded and only the clear colour shows.
 			// Every caller renders with culling enabled from ResetOpenGlState(), so there is
 			// no need for a glIsEnabled query here (which stalls on some AMD drivers).
-			GL.Disable(EnableCap.CullFace);
-			GL.DepthMask(false);
+			gl.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
+			gl.DepthMask(false);
 
 			// Bind every sampler the dome reads, every frame. A unit left untouched is not
 			// empty: it still holds whatever the previous draw left there, and the UI's last
@@ -524,31 +595,31 @@ namespace LibRender2.Backgrounds
 			if (!skySamplerDiagnosticsDone)
 			{
 				skySamplerDiagnosticsDone = true;
-				GL.GetUniform(shader.Handle, uLut, out int lutUnit);
-				GL.GetUniform(shader.Handle, uCloudTexture, out int cloudUnit);
-				GL.GetUniform(shader.Handle, uVolCloudResult, out int resultUnit);
-				GL.GetUniform(shader.Handle, uMoonTexture, out int moonUnit);
-				GL.GetUniform(shader.Handle, uGalaxyTexture, out int galaxyUnit);
-				GL.GetUniform(shader.Handle, uToneMapLut, out int toneUnit);
-				GL.GetInteger(GetPName.CurrentProgram, out int currentProgram);
+				gl.GetUniform((uint)shader.Handle, uLut, out int lutUnit);
+				gl.GetUniform((uint)shader.Handle, uCloudTexture, out int cloudUnit);
+				gl.GetUniform((uint)shader.Handle, uVolCloudResult, out int resultUnit);
+				gl.GetUniform((uint)shader.Handle, uMoonTexture, out int moonUnit);
+				gl.GetUniform((uint)shader.Handle, uGalaxyTexture, out int galaxyUnit);
+				gl.GetUniform((uint)shader.Handle, uToneMapLut, out int toneUnit);
+				gl.GetInteger(Silk.NET.OpenGL.GetPName.CurrentProgram, out int currentProgram);
 				renderer.fileSystem?.AppendToLogFile(string.Format(
 					"[Sky] samplers: prog {0}/{1}, lut {2}, cloud {3}, result {4}, moon {5}, galaxy {6}, tone {7}; " +
 					"bound 2D u0={8} u5={9} u12={10} u13={11} u14={12}, 3D u7={13}, array u15={14}",
 					currentProgram, shader.Handle, lutUnit, cloudUnit, resultUnit, moonUnit, galaxyUnit, toneUnit,
-					BoundTexture(0, GetPName.TextureBinding2D), BoundTexture(5, GetPName.TextureBinding2D),
-					BoundTexture(CloudTextureUnit, GetPName.TextureBinding2D),
-					BoundTexture(GalaxyTextureUnit, GetPName.TextureBinding2D),
-					BoundTexture(MoonTextureUnit, GetPName.TextureBinding2D),
-					BoundTexture(7, GetPName.TextureBinding3D),
-					BoundTexture(SkyLutUnit, GetPName.TextureBinding2DArray)));
+					BoundTexture(0, Silk.NET.OpenGL.GetPName.TextureBinding2D), BoundTexture(5, Silk.NET.OpenGL.GetPName.TextureBinding2D),
+					BoundTexture(CloudTextureUnit, Silk.NET.OpenGL.GetPName.TextureBinding2D),
+					BoundTexture(GalaxyTextureUnit, Silk.NET.OpenGL.GetPName.TextureBinding2D),
+					BoundTexture(MoonTextureUnit, Silk.NET.OpenGL.GetPName.TextureBinding2D),
+					BoundTexture(7, Silk.NET.OpenGL.GetPName.TextureBinding3D),
+					BoundTexture(SkyLutUnit, Silk.NET.OpenGL.GetPName.TextureBinding2DArray)));
 				TextureBinder.ResetActiveUnit();
 			}
 			if (renderer.lastVAO != vao)
 			{
-				GL.BindVertexArray(vao);
+				gl.BindVertexArray((uint)vao);
 				renderer.lastVAO = vao;
 			}
-			GL.DrawArrays(PrimitiveType.TriangleStrip, 0, 4);
+			gl.DrawArrays(Silk.NET.OpenGL.PrimitiveType.TriangleStrip, 0, 4);
 			// TextureBinder uses glBindTextureUnit on 4.5+, which bypasses the renderer's
 			// LastBoundTexture cache. The dome's raw binds and the half-res target allocation
 			// can leave unit 0 holding a black cloud/history target. Clear the cache again so
@@ -558,12 +629,12 @@ namespace LibRender2.Backgrounds
 			// the sampler diagnostic above leaves it on the sky LUT unit (15) on the DSA path,
 			// which sent every face texture to unit 15 and left unit 0 sampling the dome's
 			// transparent fallback — alpha 0, so the alpha test discarded the whole scene.
-			GL.ActiveTexture(OpenTK.Graphics.OpenGL.TextureUnit.Texture0);
+			gl.ActiveTexture(Silk.NET.OpenGL.TextureUnit.Texture0);
 			renderer.LastBoundTexture = null;
 
-			GL.DepthMask(true);
-			GL.Enable(EnableCap.DepthTest);
-			GL.Enable(EnableCap.CullFace);
+			gl.DepthMask(true);
+			gl.Enable(Silk.NET.OpenGL.EnableCap.DepthTest);
+			gl.Enable(Silk.NET.OpenGL.EnableCap.CullFace);
 			// Restore the renderer's cached blend state without an IsEnabled query.
 			renderer.RestoreBlendFunc();
 			// Normal background rendering leaves the default shader active; do the same.
@@ -588,21 +659,22 @@ namespace LibRender2.Backgrounds
 				// glUniform* targets the currently bound program; activate sky before
 				// assigning the sampler, otherwise the value lands on another shader.
 				shader.Activate();
-				uLut = GL.GetUniformLocation(shader.Handle, "uSkyLut");
-				uToneMapLut = GL.GetUniformLocation(shader.Handle, "uToneMapLut");
-				uMoonTexture = GL.GetUniformLocation(shader.Handle, "uMoonTexture");
-				uGalaxyTexture = GL.GetUniformLocation(shader.Handle, "uGalaxyTexture");
-				uCloudTexture = GL.GetUniformLocation(shader.Handle, "uCloudTexture");
-				uVolCloudResult = GL.GetUniformLocation(shader.Handle, "uVolCloudResult");
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				uLut = gl != null ? gl.GetUniformLocation((uint)shader.Handle, "uSkyLut") : -1;
+				uToneMapLut = gl != null ? gl.GetUniformLocation((uint)shader.Handle, "uToneMapLut") : -1;
+				uMoonTexture = gl != null ? gl.GetUniformLocation((uint)shader.Handle, "uMoonTexture") : -1;
+				uGalaxyTexture = gl != null ? gl.GetUniformLocation((uint)shader.Handle, "uGalaxyTexture") : -1;
+				uCloudTexture = gl != null ? gl.GetUniformLocation((uint)shader.Handle, "uCloudTexture") : -1;
+				uVolCloudResult = gl != null ? gl.GetUniformLocation((uint)shader.Handle, "uVolCloudResult") : -1;
 				SetSamplerUniforms();
-				int block = GL.GetUniformBlockIndex(shader.Handle, "uSkyParams");
-				if (block >= 0) GL.UniformBlockBinding(shader.Handle, block, SkyBindingPoint);
+				int block = gl != null ? (int)gl.GetUniformBlockIndex((uint)shader.Handle, "uSkyParams") : -1;
+				if (block >= 0) gl.UniformBlockBinding((uint)shader.Handle, (uint)block, SkyBindingPoint);
 				// One 192-byte upload per frame. Fence rotation in the persistent path is
 				// meant for many uploads per frame; here it only adds a ClientWaitSync
 				// stall every third frame. Plain BufferSubData is cheaper and is also the
 				// GL 4.1 fallback, so both paths behave identically.
 				uniforms = new PersistentUniformBuffer(renderer.Capabilities, UniformFloats * 4,
-					BufferTarget.UniformBuffer, false);
+					Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, false);
 				uniforms.Bind(SkyBindingPoint);
 				CreateGeometry();
 				CreateTexture();
@@ -641,15 +713,16 @@ namespace LibRender2.Backgrounds
 						byte[] pixels = new byte[data.Stride * bitmap.Height];
 						System.Runtime.InteropServices.Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
 						// Format32bppArgb is stored BGRA in memory, matching GL_BGRA.
-						moonTexture = GL.GenTexture();
-						GL.BindTexture(TextureTarget.Texture2D, moonTexture);
-						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
-						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
-						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-						GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, bitmap.Width, bitmap.Height, 0,
-							PixelFormat.Bgra, PixelType.UnsignedByte, pixels);
-						GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+						Silk.NET.OpenGL.GL gl = SilkGl.Context;
+						moonTexture = gl != null ? (int)gl.GenTexture() : 0;
+						gl?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)moonTexture);
+						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapS, (int)Silk.NET.OpenGL.TextureWrapMode.Repeat);
+						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.LinearMipmapLinear);
+						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Linear);
+						if (gl != null) { unsafe { fixed (byte* pin = pixels) { gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.Rgba8, (uint)bitmap.Width, (uint)bitmap.Height, 0,
+							Silk.NET.OpenGL.PixelFormat.Bgra, Silk.NET.OpenGL.PixelType.UnsignedByte, pin); } } }
+						gl?.GenerateMipmap(Silk.NET.OpenGL.TextureTarget.Texture2D);
 						TextureBinder.ResetActiveUnit();
 						renderer.fileSystem?.AppendToLogFile(string.Format(
 							"[Sky] Loaded {0} ({1}x{2}) as texture {3}.",
@@ -688,15 +761,16 @@ namespace LibRender2.Backgrounds
 					{
 						byte[] pixels = new byte[data.Stride * bitmap.Height];
 						System.Runtime.InteropServices.Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
-						galaxyTexture = GL.GenTexture();
-						GL.BindTexture(TextureTarget.Texture2D, galaxyTexture);
-						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
-						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
-						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-						GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, bitmap.Width, bitmap.Height, 0,
-							PixelFormat.Bgra, PixelType.UnsignedByte, pixels);
-						GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+						Silk.NET.OpenGL.GL gl = SilkGl.Context;
+						galaxyTexture = gl != null ? (int)gl.GenTexture() : 0;
+						gl?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)galaxyTexture);
+						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapS, (int)Silk.NET.OpenGL.TextureWrapMode.Repeat);
+						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.LinearMipmapLinear);
+						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Linear);
+						if (gl != null) { unsafe { fixed (byte* pin = pixels) { gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.Rgba8, (uint)bitmap.Width, (uint)bitmap.Height, 0,
+							Silk.NET.OpenGL.PixelFormat.Bgra, Silk.NET.OpenGL.PixelType.UnsignedByte, pin); } } }
+						gl?.GenerateMipmap(Silk.NET.OpenGL.TextureTarget.Texture2D);
 						TextureBinder.ResetActiveUnit();
 						renderer.fileSystem?.AppendToLogFile(string.Format(
 							"[Sky] Loaded {0} ({1}x{2}) as texture {3}.",
@@ -739,16 +813,17 @@ namespace LibRender2.Backgrounds
 					{
 						byte[] pixels = new byte[data.Stride * bitmap.Height];
 						System.Runtime.InteropServices.Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
-						cloudTexture = GL.GenTexture();
-						GL.BindTexture(TextureTarget.Texture2D, cloudTexture);
+						Silk.NET.OpenGL.GL gl = SilkGl.Context;
+						cloudTexture = gl != null ? (int)gl.GenTexture() : 0;
+						gl?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)cloudTexture);
 						// Repeat on both axes: the layer is an infinite tiling field.
-						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
-						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
-						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
-						GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-						GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, bitmap.Width, bitmap.Height, 0,
-							PixelFormat.Bgra, PixelType.UnsignedByte, pixels);
-						GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapS, (int)Silk.NET.OpenGL.TextureWrapMode.Repeat);
+						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, (int)Silk.NET.OpenGL.TextureWrapMode.Repeat);
+						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.LinearMipmapLinear);
+						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Linear);
+						if (gl != null) { unsafe { fixed (byte* pin = pixels) { gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.Rgba8, (uint)bitmap.Width, (uint)bitmap.Height, 0,
+							Silk.NET.OpenGL.PixelFormat.Bgra, Silk.NET.OpenGL.PixelType.UnsignedByte, pin); } } }
+						gl?.GenerateMipmap(Silk.NET.OpenGL.TextureTarget.Texture2D);
 						TextureBinder.ResetActiveUnit();
 						renderer.fileSystem?.AppendToLogFile(string.Format(
 							"[Sky] Loaded {0} ({1}x{2}) as texture {3}.",
@@ -790,61 +865,94 @@ namespace LibRender2.Backgrounds
 		{
 			// Bound once. Unit 7 is the tone map LUT, 12 the cloud noise, 13 the
 			// Milky Way panorama, 14 the lunar albedo, 15 the scattering LUT.
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			if (TextureBinder.DirectStateAccess)
 			{
-				GL.BindTextureUnit(7, toneMapTexture);
-				GL.BindTextureUnit(12, cloudTexture);
-				GL.BindTextureUnit(13, galaxyTexture);
-				GL.BindTextureUnit(14, moonTexture);
-				GL.BindTextureUnit(15, texture);
+				gl.BindTextureUnit(7, (uint)toneMapTexture);
+				gl.BindTextureUnit(12, (uint)cloudTexture);
+				gl.BindTextureUnit(13, (uint)galaxyTexture);
+				gl.BindTextureUnit(14, (uint)moonTexture);
+				gl.BindTextureUnit(15, (uint)texture);
 			}
 			else
 			{
-				GL.ActiveTexture(TextureUnit.Texture7);
-				GL.BindTexture(TextureTarget.Texture3D, toneMapTexture);
-				GL.ActiveTexture(TextureUnit.Texture12);
-				GL.BindTexture(TextureTarget.Texture2D, cloudTexture);
-				GL.ActiveTexture(TextureUnit.Texture13);
-				GL.BindTexture(TextureTarget.Texture2D, galaxyTexture);
-				GL.ActiveTexture(TextureUnit.Texture14);
-				GL.BindTexture(TextureTarget.Texture2D, moonTexture);
-				GL.ActiveTexture(TextureUnit.Texture15);
-				GL.BindTexture(TextureTarget.Texture2DArray, texture);
+				gl.ActiveTexture(Silk.NET.OpenGL.TextureUnit.Texture7);
+				SilkGl.Context?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture3D, (uint)toneMapTexture);
+				gl.ActiveTexture(Silk.NET.OpenGL.TextureUnit.Texture12);
+				gl?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)cloudTexture);
+				gl.ActiveTexture(Silk.NET.OpenGL.TextureUnit.Texture13);
+				gl?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)galaxyTexture);
+				gl.ActiveTexture(Silk.NET.OpenGL.TextureUnit.Texture14);
+				gl?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)moonTexture);
+				gl.ActiveTexture(Silk.NET.OpenGL.TextureUnit.Texture15);
+				gl?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2DArray, (uint)texture);
 				TextureBinder.ResetActiveUnit();
 			}
 		}
 
 		private void CreateGeometry()
 		{
-			vao = GL.GenVertexArray();
-			GL.BindVertexArray(vao);
-			vbo = GL.GenBuffer();
-			GL.BindBuffer(BufferTarget.ArrayBuffer, vbo);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			vao = (int)gl.GenVertexArray();
+			gl.BindVertexArray((uint)vao);
+			vbo = (int)gl.GenBuffer();
+			gl.BindBuffer(Silk.NET.OpenGL.BufferTargetARB.ArrayBuffer, (uint)vbo);
 			float[] quad = { -1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f };
-			GL.BufferData(BufferTarget.ArrayBuffer, quad.Length * 4, quad, BufferUsageHint.StaticDraw);
-			int loc = GL.GetAttribLocation(shader.Handle, "iPosition");
-			GL.EnableVertexAttribArray(loc);
-			GL.VertexAttribPointer(loc, 2, VertexAttribPointerType.Float, false, 0, 0);
-			GL.BindVertexArray(0);
+			unsafe
+			{
+				fixed (float* pin = quad)
+				{
+					gl.BufferData(Silk.NET.OpenGL.BufferTargetARB.ArrayBuffer, (UIntPtr)(quad.Length * 4), pin, Silk.NET.OpenGL.BufferUsageARB.StaticDraw);
+				}
+			}
+			int loc = gl.GetAttribLocation((uint)shader.Handle, "iPosition");
+			gl.EnableVertexAttribArray((uint)loc);
+			unsafe
+			{
+				gl.VertexAttribPointer((uint)loc, 2, Silk.NET.OpenGL.VertexAttribPointerType.Float, false, 0, (void*)IntPtr.Zero);
+			}
+			gl.BindVertexArray(0);
 		}
 
 		private void CreateTexture()
 		{
-			texture = GL.GenTexture();
-			GL.BindTexture(TextureTarget.Texture2DArray, texture);
-			GL.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
-			GL.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-			GL.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
-			GL.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-			GL.TexImage3D(TextureTarget.Texture2DArray, 0, PixelInternalFormat.Rgba16f,
-				LutWidth, LutHeight, ElevationSlices, 0, PixelFormat.Rgba, PixelType.Float, IntPtr.Zero);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			texture = (int)gl.GenTexture();
+			gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2DArray, (uint)texture);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2DArray, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.Linear);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2DArray, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Linear);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2DArray, Silk.NET.OpenGL.TextureParameterName.TextureWrapS, (int)Silk.NET.OpenGL.TextureWrapMode.Repeat);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2DArray, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+			unsafe
+			{
+				gl.TexImage3D(Silk.NET.OpenGL.TextureTarget.Texture2DArray, 0, Silk.NET.OpenGL.InternalFormat.Rgba16f,
+					(uint)LutWidth, (uint)LutHeight, (uint)ElevationSlices, 0, Silk.NET.OpenGL.PixelFormat.Rgba, Silk.NET.OpenGL.PixelType.Float, (void*)IntPtr.Zero);
+			}
 			// Undefined texture contents would flash garbage while a fallback slice is
 			// generated on a worker thread; start from transparent black instead.
 			float[] zeros = new float[LutWidth * LutHeight * 4];
-			for (int slice = 0; slice < ElevationSlices; slice++)
+			unsafe
 			{
-				GL.TexSubImage3D(TextureTarget.Texture2DArray, 0, 0, 0, slice,
-					LutWidth, LutHeight, 1, PixelFormat.Rgba, PixelType.Float, zeros);
+				fixed (float* pin = zeros)
+				{
+					for (int slice = 0; slice < ElevationSlices; slice++)
+					{
+						gl.TexSubImage3D(Silk.NET.OpenGL.TextureTarget.Texture2DArray, 0, 0, 0, slice,
+							(uint)LutWidth, (uint)LutHeight, 1, Silk.NET.OpenGL.PixelFormat.Rgba, Silk.NET.OpenGL.PixelType.Float, pin);
+					}
+				}
 			}
 			TryLoadBakedLut();
 			TextureBinder.ResetActiveUnit();
@@ -852,13 +960,18 @@ namespace LibRender2.Backgrounds
 
 		private void CreateToneMapTexture()
 		{
-			toneMapTexture = GL.GenTexture();
-			GL.BindTexture(TextureTarget.Texture3D, toneMapTexture);
-			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
-			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureWrapR, (int)TextureWrapMode.ClampToEdge);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			toneMapTexture = (int)gl.GenTexture();
+			gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture3D, (uint)toneMapTexture);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture3D, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.Linear);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture3D, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Linear);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture3D, Silk.NET.OpenGL.TextureParameterName.TextureWrapS, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture3D, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture3D, Silk.NET.OpenGL.TextureParameterName.TextureWrapR, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
 			ToneMapLuts.Allocate();
 		}
 
@@ -887,7 +1000,7 @@ namespace LibRender2.Backgrounds
 			{
 				return;
 			}
-			GL.BindTexture(TextureTarget.Texture3D, toneMapTexture);
+			SilkGl.Context?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture3D, (uint)toneMapTexture);
 			toneLutValid = ToneMapLuts.UploadSelection(op, look);
 			TextureBinder.ResetActiveUnit();
 		}
@@ -916,9 +1029,20 @@ namespace LibRender2.Backgrounds
 
 		private void UploadSlice(int index, float[] data)
 		{
-			GL.BindTexture(TextureTarget.Texture2DArray, texture);
-			GL.TexSubImage3D(TextureTarget.Texture2DArray, 0, 0, 0, index,
-				LutWidth, LutHeight, 1, PixelFormat.Rgba, PixelType.Float, data);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2DArray, (uint)texture);
+			unsafe
+			{
+				fixed (float* pin = data)
+				{
+					gl.TexSubImage3D(Silk.NET.OpenGL.TextureTarget.Texture2DArray, 0, 0, 0, index,
+						(uint)LutWidth, (uint)LutHeight, 1, Silk.NET.OpenGL.PixelFormat.Rgba, Silk.NET.OpenGL.PixelType.Float, pin);
+				}
+			}
 			TextureBinder.ResetActiveUnit();
 			uploaded[index] = true;
 		}
@@ -986,14 +1110,22 @@ namespace LibRender2.Backgrounds
 			cloudPass?.Dispose();
 			uniforms?.Dispose();
 			uniforms = null;
-			if (texture != 0) GL.DeleteTexture(texture);
-			if (moonTexture != 0) GL.DeleteTexture(moonTexture);
-			if (galaxyTexture != 0) GL.DeleteTexture(galaxyTexture);
-			if (cloudTexture != 0) GL.DeleteTexture(cloudTexture);
-			if (fallbackTexture != 0) GL.DeleteTexture(fallbackTexture);
-			if (toneMapTexture != 0) GL.DeleteTexture(toneMapTexture);
-			if (vbo != 0) GL.DeleteBuffer(vbo);
-			if (vao != 0) GL.DeleteVertexArray(vao);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				if (texture != 0) gl.DeleteTexture((uint)texture);
+				if (moonTexture != 0) gl.DeleteTexture((uint)moonTexture);
+				if (galaxyTexture != 0) gl.DeleteTexture((uint)galaxyTexture);
+				if (cloudTexture != 0) gl.DeleteTexture((uint)cloudTexture);
+				if (fallbackTexture != 0) gl.DeleteTexture((uint)fallbackTexture);
+				if (toneMapTexture != 0) gl.DeleteTexture((uint)toneMapTexture);
+				if (vbo != 0) gl.DeleteBuffer((uint)vbo);
+				if (vao != 0)
+				{
+					uint vaHandle = (uint)vao;
+					gl.DeleteVertexArrays(1, ref vaHandle);
+				}
+			}
 			shader?.Dispose();
 			texture = moonTexture = galaxyTexture = cloudTexture = toneMapTexture = vbo = vao = 0;
 			fallbackTexture = 0;
@@ -1001,3 +1133,4 @@ namespace LibRender2.Backgrounds
 		}
 	}
 }
+

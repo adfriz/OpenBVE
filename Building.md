@@ -11,6 +11,11 @@ This file is a WIP set of instructions for building OpenBVE from source.
 - Visual Studio 2017 or later
 - .NET Framework 4.7.2 or later
 
+> **.NET 10 note:** the main game (OpenBVE) and the shared libraries now also build for
+> `net10.0-windows` (see `documentation/SilkNetMigration.md`). Use a current .NET SDK
+> (`dotnet build`) for those projects; the .NET Framework 4.8 builds remain as the
+> fallback for plugins and tools. There is no 32-bit build of the main game any more.
+
 #### When to use Mono
 
 - Mono 6.8.0 or later

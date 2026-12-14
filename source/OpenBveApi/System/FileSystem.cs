@@ -384,7 +384,14 @@ namespace OpenBveApi.FileSystem {
 										if (!(Type.GetType("Mono.Runtime") != null))
 										{
 											//Mono doesn't reliably support AccessControl
+#if NET10_0_OR_GREATER
+											// Directory.GetAccessControl(string) is .NET Framework only;
+											// System.IO.FileSystem.AccessControl provides it as an
+											// extension on DirectoryInfo instead.
+											new DirectoryInfo(folder).GetAccessControl();
+#else
 											Directory.GetAccessControl(folder);
+#endif
 										}
 
 										string settingsFile = Path.CombineFile(folder, "1.5.0\\options.cfg");

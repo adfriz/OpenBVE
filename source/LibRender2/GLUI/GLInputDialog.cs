@@ -93,12 +93,12 @@ namespace LibRender2.Primitives
 			Result?.Invoke(this, new GLDialogResultEventArgs(result));
 		}
 
-		public override void KeyDown(OpenTK.Input.Key key)
+		public override void KeyDown(OpenBveApi.Input.Key key)
 		{
 			if (!IsVisible) return;
-			if (key == OpenTK.Input.Key.Enter || key == OpenTK.Input.Key.KeypadEnter) {
+			if (key == OpenBveApi.Input.Key.Enter || key == OpenBveApi.Input.Key.KeypadEnter) {
 				Finish(GLDialogResult.Ok);
-			} else if (key == OpenTK.Input.Key.Escape) {
+			} else if (key == OpenBveApi.Input.Key.Escape) {
 				Finish(GLDialogResult.Cancel);
 			} else {
 				base.KeyDown(key);

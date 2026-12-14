@@ -1,6 +1,7 @@
 using System;
-using OpenTK;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
+using Silk.NET.Maths;
+using Silk.NET.OpenGL;
 
 namespace LibRender2.Lightings
 {
@@ -16,17 +17,19 @@ namespace LibRender2.Lightings
 		private bool disposed;
 
 		/// <summary>Generates and uploads the LUT</summary>
+		/// <remarks>Fully Silk.NET now (maths + GL); see documentation/SilkNetMigration.md Phase 1.</remarks>
 		public DfgLut()
 		{
 			float[] pixels = Generate();
-			GL.GenTextures(1, out textureName);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			textureName = gl != null ? (int)gl.GenTexture() : 0;
 			TextureTarget target = TextureTarget.Texture2D;
 			TextureBinder.SetParameter(textureName, target, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
 			TextureBinder.SetParameter(textureName, target, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
 			TextureBinder.SetParameter(textureName, target, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
 			TextureBinder.SetParameter(textureName, target, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-			TextureBinder.Allocate2D(textureName, target, 1, PixelInternalFormat.Rgba16f, SizedInternalFormat.Rgba16f, PixelFormat.Rgba, Size, Size);
-			TextureBinder.SubImage2D(textureName, target, PixelInternalFormat.Rgba16f, PixelFormat.Rgba, Size, Size, pixels);
+			TextureBinder.Allocate2D(textureName, target, 1, InternalFormat.Rgba16f, SizedInternalFormat.Rgba16f, PixelFormat.Rgba, Size, Size);
+			TextureBinder.SubImage2D(textureName, target, InternalFormat.Rgba16f, PixelFormat.Rgba, Size, Size, pixels);
 		}
 
 		/// <summary>Binds the LUT to a texture unit</summary>
@@ -56,10 +59,11 @@ namespace LibRender2.Lightings
 						float phi = 2.0f * (float)Math.PI * xi1;
 						float cosTheta = (float)Math.Sqrt((1.0f - xi2) / (1.0f + (a2 - 1.0f) * xi2));
 						float sinTheta = (float)Math.Sqrt(Math.Max(0.0f, 1.0f - cosTheta * cosTheta));
-						Vector3 h = new Vector3((float)Math.Cos(phi) * sinTheta, (float)Math.Sin(phi) * sinTheta, cosTheta);
-						Vector3 v = new Vector3((float)Math.Sqrt(Math.Max(0.0f, 1.0f - noV * noV)), 0.0f, noV);
-						float voH = Vector3.Dot(v, h);
-						Vector3 l = 2.0f * voH * h - v;
+						// Silk.NET.Maths replaces the OpenTK float vector here (first math leaf).
+						Vector3D<float> h = new Vector3D<float>((float)Math.Cos(phi) * sinTheta, (float)Math.Sin(phi) * sinTheta, cosTheta);
+						Vector3D<float> v = new Vector3D<float>((float)Math.Sqrt(Math.Max(0.0f, 1.0f - noV * noV)), 0.0f, noV);
+						float voH = Vector3D.Dot(v, h);
+						Vector3D<float> l = 2.0f * voH * h - v;
 						if (l.Z <= 0.0f || h.Z <= 0.0f)
 						{
 							continue;
@@ -113,7 +117,11 @@ namespace LibRender2.Lightings
 		{
 			if (!disposed)
 			{
-				GL.DeleteTexture(textureName);
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				if (gl != null && textureName != 0)
+				{
+					gl.DeleteTexture((uint)textureName);
+				}
 				disposed = true;
 			}
 		}

@@ -1,4 +1,4 @@
-﻿//Simplified BSD License (BSD-2-Clause)
+//Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2023, Christopher Lees, The OpenBVE Project
 //
@@ -37,10 +37,10 @@ using OpenBveApi.Math;
 using OpenBveApi.Routes;
 using OpenBveApi.Runtime;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+
 using RouteManager2;
 using TrainManager;
-using MouseCursor = OpenTK.MouseCursor;
+
 using Vector2 = OpenBveApi.Math.Vector2;
 
 namespace OpenBve
@@ -78,8 +78,8 @@ namespace OpenBve
 		{
 			trackFollower = Program.Renderer.Camera.CurrentMode <= CameraViewMode.Exterior ? TrainManager.PlayerTrain.Cars[0].FrontAxle.Follower : Program.Renderer.CameraTrackFollower;
 			drawRadius = 500;
-			Program.Renderer.GameWindow.CursorVisible = true;
-			Program.Renderer.SetCursor(MouseCursor.Default); // as we may have hidden the cursor through inactivity or be over a touch control when triggering
+			Program.SetCursorVisible(true);
+			Program.Renderer.SetCursor(CursorImage.Default); // as we may have hidden the cursor through inactivity or be over a touch control when triggering
 			Program.Renderer.CurrentOutputMode = OutputMode.None;
 			MapPicturebox.Size = new Vector2(Program.Renderer.Screen.Width, Program.Renderer.Screen.Height); // as size may have changed between fullscreen etc.
 			CloseButton.Location = new Vector2(Program.Renderer.Screen.Width * 0.9, Program.Renderer.Screen.Height * 0.9);
@@ -95,9 +95,9 @@ namespace OpenBve
 
 		internal void Draw()
 		{
-			Program.Renderer.PushMatrix(MatrixMode.Projection);
+			Program.Renderer.PushMatrix(LibRender2.MatrixMode.Projection);
 			Matrix4D.CreateOrthographicOffCenter(0.0f, Program.Renderer.Screen.Width, Program.Renderer.Screen.Height, 0.0f, -1.0f, 1.0f, out Program.Renderer.CurrentProjectionMatrix);
-			Program.Renderer.PushMatrix(MatrixMode.Modelview);
+			Program.Renderer.PushMatrix(LibRender2.MatrixMode.Modelview);
 			Program.Renderer.CurrentViewMatrix = Matrix4D.Identity;
 			MapPicturebox.Draw();
 			if (selectedSwitch != Guid.Empty)
@@ -120,8 +120,8 @@ namespace OpenBve
 			ZoomOutButton.Draw();
 			CloseButton.Draw();
 			TitleLabel.Draw();
-			Program.Renderer.PopMatrix(MatrixMode.Modelview);
-			Program.Renderer.PopMatrix(MatrixMode.Projection);
+			Program.Renderer.PopMatrix(LibRender2.MatrixMode.Modelview);
+			Program.Renderer.PopMatrix(LibRender2.MatrixMode.Projection);
 		}
 
 		/// <summary>Processes a mouse move event</summary>
@@ -134,7 +134,7 @@ namespace OpenBve
 			if (CloseButton.CurrentlySelected)
 			{
 				// don't bother to look for a switch if we've selected the button
-				Program.Renderer.SetCursor(MouseCursor.Default);
+				Program.Renderer.SetCursor(CursorImage.Default);
 				return;
 			}
 			
@@ -154,7 +154,7 @@ namespace OpenBve
 			if (selectedSwitch == Guid.Empty || Program.CurrentRoute.Switches[selectedSwitch].FixedRoute)
 			{
 				// Not found an appropriate switch, so set back to default
-				Program.Renderer.GameWindow.Cursor = MouseCursor.Default;
+				Program.SetCursorVisible(true);
 			}
 			ZoomInButton.MouseMove(x, y);
 			ZoomOutButton.MouseMove(x, y);
@@ -165,7 +165,7 @@ namespace OpenBve
 		/// <param name="y">The screen-relative y coordinate of the down event</param>
 		internal void ProcessMouseDown(int x, int y)
 		{
-			Program.Renderer.GameWindow.CursorVisible = true;
+			Program.SetCursorVisible(true);
 			ProcessMouseMove(x, y);
 			if (selectedSwitch != Guid.Empty)
 			{
@@ -215,3 +215,7 @@ namespace OpenBve
 		}
 	}
 }
+
+
+
+

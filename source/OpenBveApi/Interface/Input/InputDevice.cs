@@ -221,6 +221,10 @@ namespace OpenBveApi.Interface
 				return;
 			}
 			FileSystem = fileSystem;
+#if NET10_0_OR_GREATER
+			// Input-device plugins are net48-built too; unify engine assemblies before LoadFile.
+			Hosts.HostInterface.RegisterPluginAssemblyResolving();
+#endif
 			string PluginsFolder = FileSystem.GetDataFolder("InputDevicePlugins");
 			if (!System.IO.Directory.Exists(PluginsFolder))
 			{

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using LibRender2.Screens;
 using LibRender2.Text;
 using LibRender2.Textures;
@@ -8,7 +8,7 @@ using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
 
 namespace LibRender2.Loadings
 {
@@ -88,8 +88,8 @@ namespace LibRender2.Loadings
 		public void DrawLoadingScreen(OpenGlFont Font, double RouteProgress, double TrainProgress = double.MaxValue)
 		{
 			renderer.CurrentInterface = InterfaceType.LoadScreen;
-			renderer.SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha); //FIXME: Remove when text switches between two renderer types
-			GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+			renderer.SetBlendFunc(Silk.NET.OpenGL.BlendingFactor.SrcAlpha, Silk.NET.OpenGL.BlendingFactor.OneMinusSrcAlpha); //FIXME: Remove when text switches between two renderer types
+			SilkGl.Context?.Clear(Silk.NET.OpenGL.ClearBufferMask.ColorBufferBit | Silk.NET.OpenGL.ClearBufferMask.DepthBufferBit);
 
 			renderer.Rectangle.Draw(null, Vector2.Null, new Vector2(renderer.Screen.Width, renderer.Screen.Height), bkg);
 
@@ -186,3 +186,4 @@ namespace LibRender2.Loadings
 		}
 	}
 }
+

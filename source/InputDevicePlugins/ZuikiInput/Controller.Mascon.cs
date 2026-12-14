@@ -1,4 +1,4 @@
-﻿//Copyright (c) 2026, Marc Riera, The OpenBVE Project
+//Copyright (c) 2026, Marc Riera, The OpenBVE Project
 //
 //Redistribution and use in source and binary forms, with or without
 //modification, are permitted provided that the following conditions are met:
@@ -22,7 +22,7 @@
 
 using System;
 using System.Collections.Generic;
-using OpenTK.Input;
+using OpenBveApi.Interface;
 using OpenBveApi.Runtime;
 using HidSharp;
 
@@ -51,7 +51,7 @@ namespace ZuikiInput
 		/// <summary>The min/max value for each power notch, from N to maximum. Each notch consists of two values.</summary>
 		private readonly double[] powerValues;
 
-		/// <summary>The controller index in OpenTK.</summary>
+		/// <summary>The controller index in the host joystick snapshots.</summary>
 		private int controllerIndex;
 
 		/// <summary>The controller HID stream.</summary>
@@ -74,61 +74,59 @@ namespace ZuikiInput
 		/// <summary>Lists the controllers supported by this class.</summary>
 		internal static void GetControllers(Dictionary<Guid, Controller> controllerList)
 		{
-			// Check the first 10 joysticks, should be enough
-			for (int i = 0; i < 10; i++)
+			// Devices come from the host's joystick snapshots (matched by driver-reported
+			// name; snapshots carry no vendor/product ID). The Mascon Pro is distinguished
+			// by "Pro" in its name or, failing that, by its larger control surface.
+			foreach (JoystickDeviceSnapshot device in JoystickState.GetAll())
 			{
-				Guid guid = Joystick.GetGuid(i);
-				string name = Joystick.GetName(i);
-				string controllerId = GetControllerId(guid);
-				switch (controllerId)
+				Guid guid;
+				if (!Guid.TryParse(device.Guid, out guid))
 				{
-					// ZUIKI Mascon / Densha de GO! One Handle controller for Nintendo Switch
-					case "0f0d:00c1":
-					case "33dd:0001":
-					case "33dd:0002":
-					case "33dd:0003":
-					case "33dd:0004":
-					case "33dd:0005":
-						// The controller uses buttons 1-13, hat 1 and axis 2, we need those at minimum
-						if (Joystick.GetCapabilities(i).ButtonCount >= 13 && Joystick.GetCapabilities(i).HatCount >= 1 && Joystick.GetCapabilities(i).AxisCount >= 2)
+					continue;
+				}
+				string name = device.Name ?? string.Empty;
+				bool isMascon = name.IndexOf("mascon", StringComparison.InvariantCultureIgnoreCase) >= 0;
+				bool isOneHandle = name.IndexOf("one handle", StringComparison.InvariantCultureIgnoreCase) >= 0;
+				bool isPro = isMascon && (name.IndexOf("pro", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| (device.ButtonCount >= 17 && device.AxisCount >= 4));
+				double[] brake = { -0.15, 0.15, -0.25, -0.15, -0.35, -0.25, -0.45, -0.35, -0.57, -0.45, -0.7, -0.57, -0.8, -0.7, -0.9, -0.8, -0.97, -0.9, -1, -0.97 };
+				double[] power = { -0.15, 0.15, 0.15, 0.32, 0.32, 0.52, 0.52, 0.7, 0.7, 0.87, 0.87, 1 };
+				if (isPro)
+				{
+					// ZUIKI Mascon Pro: buttons 1-17, hat 1 and axes 1-4 at minimum
+					if (device.ButtonCount >= 17 && device.HatCount >= 1 && device.AxisCount >= 4)
+					{
+						MasconController controller = new MasconController(guid, name, device.Index, ControllerModels.MasconPro, brake, power, true, (ControllerButtons)0xFFFFFF);
+						controller.State.IsConnected = device.IsConnected;
+						try
 						{
-							double[] brake = { -0.15, 0.15, -0.25, -0.15, -0.35, -0.25, -0.45, -0.35, -0.57, -0.45, -0.7, -0.57, -0.8, -0.7, -0.9, -0.8, -0.97, -0.9, -1, -0.97 };
-							double[] power = { -0.15, 0.15, 0.15, 0.32, 0.32, 0.52, 0.52, 0.7, 0.7, 0.87, 0.87, 1 };
-							MasconController controller = new MasconController(guid, name, i, ControllerModels.Mascon, brake, power, false, (ControllerButtons)0xFFFF);
-							controller.State.IsConnected = Joystick.GetState(i).IsConnected;
-							if (!controllerList.ContainsKey(guid))
-							{
-								controllerList.Add(guid, controller);
-							}
+							DeviceList list = DeviceList.Local;
+							HidDevice hidDevice = list.GetHidDeviceOrNull(0x33dd, 0x0006);
+							controller.hidStream = hidDevice.Open();
 						}
-						break;
-					// ZUIKI Mascon Pro
-					case "33dd:0006":
-						// The controller uses buttons 1-13, hat 1 and axis 2, we need those at minimum
-						if (Joystick.GetCapabilities(i).ButtonCount >= 17 && Joystick.GetCapabilities(i).HatCount >= 1 && Joystick.GetCapabilities(i).AxisCount >= 4)
+						catch
 						{
-							double[] brake = { -0.15, 0.15, -0.25, -0.15, -0.35, -0.25, -0.45, -0.35, -0.57, -0.45, -0.7, -0.57, -0.8, -0.7, -0.9, -0.8, -0.97, -0.9, -1, -0.97 };
-							double[] power = { -0.15, 0.15, 0.15, 0.32, 0.32, 0.52, 0.52, 0.7, 0.7, 0.87, 0.87, 1 };
-							MasconController controller = new MasconController(guid, name, i, ControllerModels.MasconPro, brake, power, true, (ControllerButtons)0xFFFFFF);
-							controller.State.IsConnected = Joystick.GetState(i).IsConnected;
-							try
-							{
-								DeviceList list = DeviceList.Local;
-								HidDevice device = list.GetHidDeviceOrNull(0x33dd, 0x0006);
-								controller.hidStream = device.Open();
-							}
-							catch
-							{
-								Console.WriteLine("ZUIKI input: Could not open HID device. If using Linux, make sure the udev rule has been installed.");
-							}
-							if (!controllerList.ContainsKey(guid))
-							{
-								controllerList.Add(guid, controller);
-							}
+							Console.WriteLine("ZUIKI input: Could not open HID device. If using Linux, make sure the udev rule has been installed.");
 						}
-						break;
-					default:
-						continue;
+						if (!controllerList.ContainsKey(guid))
+						{
+							controllerList.Add(guid, controller);
+						}
+					}
+				}
+				else if (isMascon || isOneHandle)
+				{
+					// ZUIKI Mascon / Densha de GO! One Handle controller for Nintendo Switch:
+					// buttons 1-13, hat 1 and axis 2 at minimum
+					if (device.ButtonCount >= 13 && device.HatCount >= 1 && device.AxisCount >= 2)
+					{
+						MasconController controller = new MasconController(guid, name, device.Index, ControllerModels.Mascon, brake, power, false, (ControllerButtons)0xFFFF);
+						controller.State.IsConnected = device.IsConnected;
+						if (!controllerList.ContainsKey(guid))
+						{
+							controllerList.Add(guid, controller);
+						}
+					}
 				}
 			}
 		}
@@ -137,9 +135,9 @@ namespace ZuikiInput
 		/// <param name="doorState">The current state of the doors.</param>
 		internal override void Update(DoorStates doorState)
 		{
-			JoystickState state = Joystick.GetState(controllerIndex);
+			JoystickDeviceSnapshot state = JoystickState.GetByIndex(controllerIndex);
 			UpdatePreviousState();
-			State.IsConnected = state.IsConnected;
+			State.IsConnected = state != null && state.IsConnected;
 
 			State.BrakeNotch = ControllerState.BrakeNotches.Released;
 			State.PowerNotch = ControllerState.PowerNotches.N;
@@ -174,22 +172,22 @@ namespace ZuikiInput
 
 				// Buttons
 				State.PressedButtons = ControllerButtons.None;
-				if (state.IsButtonDown(0)) State.PressedButtons |= ControllerButtons.Y;
-				if (state.IsButtonDown(1)) State.PressedButtons |= ControllerButtons.B;
-				if (state.IsButtonDown(2)) State.PressedButtons |= ControllerButtons.A;
-				if (state.IsButtonDown(3)) State.PressedButtons |= ControllerButtons.X;
-				if (state.IsButtonDown(4)) State.PressedButtons |= ControllerButtons.L;
-				if (state.IsButtonDown(5)) State.PressedButtons |= ControllerButtons.R;
-				if (state.IsButtonDown(6)) State.PressedButtons |= ControllerButtons.ZL;
-				if (state.IsButtonDown(7)) State.PressedButtons |= ControllerButtons.ZR;
-				if (state.IsButtonDown(8)) State.PressedButtons |= ControllerButtons.Minus;
-				if (state.IsButtonDown(9)) State.PressedButtons |= ControllerButtons.Plus;
-				if (state.IsButtonDown(12)) State.PressedButtons |= ControllerButtons.Home;
-				if (state.IsButtonDown(13)) State.PressedButtons |= ControllerButtons.Screenshot;
-				if (state.GetHat(0).IsUp) State.PressedButtons |= ControllerButtons.Up;
-				if (state.GetHat(0).IsDown) State.PressedButtons |= ControllerButtons.Down;
-				if (state.GetHat(0).IsLeft) State.PressedButtons |= ControllerButtons.Left;
-				if (state.GetHat(0).IsRight) State.PressedButtons |= ControllerButtons.Right;
+				if (state.GetButton(0) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.Y;
+				if (state.GetButton(1) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.B;
+				if (state.GetButton(2) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.A;
+				if (state.GetButton(3) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.X;
+				if (state.GetButton(4) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.L;
+				if (state.GetButton(5) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.R;
+				if (state.GetButton(6) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.ZL;
+				if (state.GetButton(7) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.ZR;
+				if (state.GetButton(8) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.Minus;
+				if (state.GetButton(9) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.Plus;
+				if (state.GetButton(12) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.Home;
+				if (state.GetButton(13) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.Screenshot;
+				if (state.IsHatUp(0)) State.PressedButtons |= ControllerButtons.Up;
+				if (state.IsHatDown(0)) State.PressedButtons |= ControllerButtons.Down;
+				if (state.IsHatLeft(0)) State.PressedButtons |= ControllerButtons.Left;
+				if (state.IsHatRight(0)) State.PressedButtons |= ControllerButtons.Right;
 
 				// ZUIKI Mascon Pro
 				if (controllerModel == ControllerModels.MasconPro)
@@ -208,9 +206,9 @@ namespace ZuikiInput
 						State.ReverserPosition = ControllerState.ReverserPositions.Forward;
 					}
 
-					if (state.IsButtonDown(10)) State.PressedButtons |= ControllerButtons.EbReset;
-					if (state.IsButtonDown(11)) State.PressedButtons |= ControllerButtons.Ats;
-					if (state.IsButtonDown(16)) State.PressedButtons |= ControllerButtons.Square;
+					if (state.GetButton(10) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.EbReset;
+					if (state.GetButton(11) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.Ats;
+					if (state.GetButton(16) == JoystickButtonState.Pressed) State.PressedButtons |= ControllerButtons.Square;
 					if (state.GetAxis(0) <= -0.25) State.PressedButtons |= ControllerButtons.PedalLight;
 					if (state.GetAxis(0) <= -0.75) State.PressedButtons |= ControllerButtons.PedalStrong;
 					if (state.GetAxis(0) >= 0.75) State.PressedButtons |= ControllerButtons.Horn;
@@ -251,3 +249,4 @@ namespace ZuikiInput
 
 	}
 }
+

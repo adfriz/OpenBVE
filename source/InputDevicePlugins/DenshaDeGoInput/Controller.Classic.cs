@@ -27,7 +27,6 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
-using OpenTK.Input;
 
 namespace DenshaDeGoInput
 {
@@ -51,7 +50,7 @@ namespace DenshaDeGoInput
 		/// <summary>The index of the axis used to map the direction buttons.</summary>
 		internal static int AxisIndex;
 
-		/// <summary>The OpenTK joystick index for this controller.</summary>
+		/// <summary>The host joystick snapshot index for this controller.</summary>
 		private int joystickIndex;
 
 		/// <summary>Hack: Brake handle delay for certain buggy adapters.</summary>
@@ -214,14 +213,20 @@ namespace DenshaDeGoInput
 		/// </summary>
 		internal override void ReadInput()
 		{
-			JoystickState joystick = Joystick.GetState(joystickIndex);
+			JoystickDeviceSnapshot joystick = JoystickState.GetByIndex(joystickIndex);
+			if (joystick == null)
+			{
+				// Disconnected (snapshot absent): leave state untouched here;
+				// InputTranslator.Update releases all buttons for inactive controllers.
+				return;
+			}
 			PowerNotchesEnum powerNotch = PowerNotchesEnum.None;
 			BrakeNotchesEnum brakeNotch = BrakeNotchesEnum.None;
-			powerNotch = joystick.IsButtonDown(ButtonIndex.Power1) ? powerNotch | PowerNotchesEnum.Power1 : powerNotch & ~PowerNotchesEnum.Power1;
-			brakeNotch = joystick.IsButtonDown(ButtonIndex.Brake1) ? brakeNotch | BrakeNotchesEnum.Brake1 : brakeNotch & ~BrakeNotchesEnum.Brake1;
-			brakeNotch = joystick.IsButtonDown(ButtonIndex.Brake2) ? brakeNotch | BrakeNotchesEnum.Brake2 : brakeNotch & ~BrakeNotchesEnum.Brake2;
-			brakeNotch = joystick.IsButtonDown(ButtonIndex.Brake3) ? brakeNotch | BrakeNotchesEnum.Brake3 : brakeNotch & ~BrakeNotchesEnum.Brake3;
-			brakeNotch = joystick.IsButtonDown(ButtonIndex.Brake4) ? brakeNotch | BrakeNotchesEnum.Brake4 : brakeNotch & ~BrakeNotchesEnum.Brake4;
+			powerNotch = joystick.GetButton(ButtonIndex.Power1) == JoystickButtonState.Pressed ? powerNotch | PowerNotchesEnum.Power1 : powerNotch & ~PowerNotchesEnum.Power1;
+			brakeNotch = joystick.GetButton(ButtonIndex.Brake1) == JoystickButtonState.Pressed ? brakeNotch | BrakeNotchesEnum.Brake1 : brakeNotch & ~BrakeNotchesEnum.Brake1;
+			brakeNotch = joystick.GetButton(ButtonIndex.Brake2) == JoystickButtonState.Pressed ? brakeNotch | BrakeNotchesEnum.Brake2 : brakeNotch & ~BrakeNotchesEnum.Brake2;
+			brakeNotch = joystick.GetButton(ButtonIndex.Brake3) == JoystickButtonState.Pressed ? brakeNotch | BrakeNotchesEnum.Brake3 : brakeNotch & ~BrakeNotchesEnum.Brake3;
+			brakeNotch = joystick.GetButton(ButtonIndex.Brake4) == JoystickButtonState.Pressed ? brakeNotch | BrakeNotchesEnum.Brake4 : brakeNotch & ~BrakeNotchesEnum.Brake4;
 
 			if (UsesAxis)
 			{
@@ -234,14 +239,14 @@ namespace DenshaDeGoInput
 			{
 				// The adapter uses the hat to map the direction buttons.
 				// This is the case of some PlayStation adapters.
-				powerNotch = joystick.GetHat((JoystickHat)HatIndex).IsLeft ? powerNotch | PowerNotchesEnum.Power2 : powerNotch & ~PowerNotchesEnum.Power2;
-				powerNotch = joystick.GetHat((JoystickHat)HatIndex).IsRight ? powerNotch | PowerNotchesEnum.Power3 : powerNotch & ~PowerNotchesEnum.Power3;
+				powerNotch = joystick.IsHatLeft(HatIndex) ? powerNotch | PowerNotchesEnum.Power2 : powerNotch & ~PowerNotchesEnum.Power2;
+				powerNotch = joystick.IsHatRight(HatIndex) ? powerNotch | PowerNotchesEnum.Power3 : powerNotch & ~PowerNotchesEnum.Power3;
 			}
 			else
 			{
 				// The adapter maps the direction buttons to independent buttons.
-				powerNotch = joystick.IsButtonDown(ButtonIndex.Power2) ? powerNotch | PowerNotchesEnum.Power2 : powerNotch & ~PowerNotchesEnum.Power2;
-				powerNotch = joystick.IsButtonDown(ButtonIndex.Power3) ? powerNotch | PowerNotchesEnum.Power3 : powerNotch & ~PowerNotchesEnum.Power3;
+				powerNotch = joystick.GetButton(ButtonIndex.Power2) == JoystickButtonState.Pressed ? powerNotch | PowerNotchesEnum.Power2 : powerNotch & ~PowerNotchesEnum.Power2;
+				powerNotch = joystick.GetButton(ButtonIndex.Power3) == JoystickButtonState.Pressed ? powerNotch | PowerNotchesEnum.Power3 : powerNotch & ~PowerNotchesEnum.Power3;
 			}
 
 			if ((UsesHat || UsesAxis) && powerNotch == PowerNotchesEnum.P4)
@@ -297,25 +302,35 @@ namespace DenshaDeGoInput
 		/// <returns>The list of controllers handled by this class.</returns>
 		internal static Dictionary<Guid, Controller> GetControllers()
 		{
-			for (int i = 0; i < 10; i++)
+			// Matching heuristic: classic controllers are PS2 Densha de GO! controllers
+			// behind a generic USB adapter, so (as before) there is no name filter -
+			// adapters report assorted names ("USB Gamepad", "PlayStation ...", etc.)
+			// and the original capability gate is kept unchanged, based on the snapshot:
+			// at least 12 buttons, or at least 10 buttons plus a hat (adapters mapping
+			// the D-pad to a hat/axis); more than 20 buttons is unlikely to be valid.
+			// InputTranslator.RefreshControllers adds classic controllers last and never
+			// lets one replace a LibUsb/Unbalance controller sharing the same GUID, so
+			// recognised devices keep their dedicated handling.
+			HashSet<Guid> seenThisPass = new HashSet<Guid>();
+			foreach (JoystickDeviceSnapshot device in JoystickState.GetAll())
 			{
-				Guid guid = Joystick.GetGuid(i);
-				ControllerID id = new ControllerID(guid);
-				string name = Joystick.GetName(i);
+				Guid guid;
+				if (!Guid.TryParse(device.Guid, out guid))
+				{
+					continue;
+				}
+				string name = device.Name ?? string.Empty;
 
 				if (!cachedControllers.ContainsKey(guid))
 				{
-					// A valid controller needs at least 12 buttons or 10 buttons plus a hat. If there are more than 20 buttons, the joystick is unlikely a valid controller.
-					JoystickCapabilities capabilities = Joystick.GetCapabilities(i);
-					if ((capabilities.ButtonCount >= 12 || (capabilities.ButtonCount >= 10 && capabilities.HatCount > 0)) && capabilities.ButtonCount <= 20)
+					if ((device.ButtonCount >= 12 || (device.ButtonCount >= 10 && device.HatCount > 0)) && device.ButtonCount <= 20)
 					{
 						ClassicController newcontroller = new ClassicController()
 						{
 							Guid = guid,
-							Id = id,
-							joystickIndex = i,
+							joystickIndex = device.Index,
 							ControllerName = name,
-							IsConnected = true
+							IsConnected = device.IsConnected
 						};
 						cachedControllers.Add(guid, newcontroller);
 					}
@@ -323,9 +338,21 @@ namespace DenshaDeGoInput
 				else
 				{
 					// Cached controller, update index
-					((ClassicController)cachedControllers[guid]).joystickIndex = i;
-					// HACK: IsConnected is broken, we check the capabilities instead to know if the controller is connected or not
-					cachedControllers[guid].IsConnected = Joystick.GetCapabilities(i).ButtonCount > 0;
+					((ClassicController)cachedControllers[guid]).joystickIndex = device.Index;
+					cachedControllers[guid].IsConnected = device.IsConnected && device.ButtonCount > 0;
+				}
+				if (cachedControllers.ContainsKey(guid))
+				{
+					seenThisPass.Add(guid);
+				}
+			}
+			// Cached controllers absent from this pass have been disconnected
+			// (the snapshot list no longer contains them).
+			foreach (KeyValuePair<Guid, Controller> cached in cachedControllers)
+			{
+				if (!seenThisPass.Contains(cached.Key))
+				{
+					cached.Value.IsConnected = false;
 				}
 			}
 
@@ -361,10 +388,10 @@ namespace DenshaDeGoInput
 			UsesAxis = false;
 			AxisIndex = -1;
 
-			List<OpenTK.Input.ButtonState> buttonState = GetButtonsState();
-			List<OpenTK.Input.ButtonState> PreviousButtonState;
-			List<HatPosition> hatPositions = GetHatPositions();
-			List<HatPosition> previousHatPositions;
+			List<JoystickButtonState> buttonState = GetButtonsState();
+			List<JoystickButtonState> PreviousButtonState;
+			List<JoystickHatDirection> hatPositions = GetHatPositions();
+			List<JoystickHatDirection> previousHatPositions;
 			List<float> axisValues = GetAxisValues();
 			List<float> previousAxisValues;
 			List<int> ignored = new List<int>();
@@ -483,16 +510,20 @@ namespace DenshaDeGoInput
 		/// Gets the state of the buttons of the current controller
 		/// </summary>
 		/// <returns>State of the buttons of the current controller</returns>
-		private static List<OpenTK.Input.ButtonState> GetButtonsState()
+		private static List<JoystickButtonState> GetButtonsState()
 		{
-			List<OpenTK.Input.ButtonState> buttonsState = new List<OpenTK.Input.ButtonState>();
+			List<JoystickButtonState> buttonsState = new List<JoystickButtonState>();
 
 			if (InputTranslator.IsControllerConnected)
 			{
 				int index = (((ClassicController)InputTranslator.Controllers[InputTranslator.ActiveControllerGuid]).joystickIndex);
-				for (int i = 0; i < Joystick.GetCapabilities(index).ButtonCount; i++)
+				JoystickDeviceSnapshot joystick = JoystickState.GetByIndex(index);
+				if (joystick != null)
 				{
-					buttonsState.Add(Joystick.GetState(index).GetButton(i));
+					for (int i = 0; i < joystick.ButtonCount; i++)
+					{
+						buttonsState.Add(joystick.GetButton(i));
+					}
 				}
 			}
 			return buttonsState;
@@ -502,16 +533,20 @@ namespace DenshaDeGoInput
 		/// Gets the position of the hats of the current controller
 		/// </summary>
 		/// <returns>Position of the hats of the current controller</returns>
-		private static List<HatPosition> GetHatPositions()
+		private static List<JoystickHatDirection> GetHatPositions()
 		{
-			List<HatPosition> hatPositions = new List<HatPosition>();
+			List<JoystickHatDirection> hatPositions = new List<JoystickHatDirection>();
 
 			if (InputTranslator.IsControllerConnected)
 			{
 				int index = (((ClassicController)InputTranslator.Controllers[InputTranslator.ActiveControllerGuid]).joystickIndex);
-				for (int i = 0; i < Joystick.GetCapabilities(index).HatCount; i++)
+				JoystickDeviceSnapshot joystick = JoystickState.GetByIndex(index);
+				if (joystick != null)
 				{
-					hatPositions.Add(Joystick.GetState(index).GetHat((JoystickHat)i).Position);
+					for (int i = 0; i < joystick.HatCount; i++)
+					{
+						hatPositions.Add(joystick.GetHat(i));
+					}
 				}
 			}
 			return hatPositions;
@@ -528,9 +563,13 @@ namespace DenshaDeGoInput
 			if (InputTranslator.IsControllerConnected)
 			{
 				int index = (((ClassicController)InputTranslator.Controllers[InputTranslator.ActiveControllerGuid]).joystickIndex);
-				for (int i = 0; i < Joystick.GetCapabilities(index).AxisCount; i++)
+				JoystickDeviceSnapshot joystick = JoystickState.GetByIndex(index);
+				if (joystick != null)
 				{
-					axisValues.Add(Joystick.GetState(index).GetAxis(i));
+					for (int i = 0; i < joystick.AxisCount; i++)
+					{
+						axisValues.Add(joystick.GetAxis(i));
+					}
 				}
 			}
 			return axisValues;
@@ -543,7 +582,7 @@ namespace DenshaDeGoInput
 		/// <param name="newState">The new state of the buttons.</param>
 		/// <param name="ignored">The list of ignored buttons.</param>
 		/// <returns>Index of the button that has been pressed.</returns>
-		private static int GetDifferentPressedIndex(List<OpenTK.Input.ButtonState> previousState, List<OpenTK.Input.ButtonState> newState, List<int> ignored)
+		private static int GetDifferentPressedIndex(List<JoystickButtonState> previousState, List<JoystickButtonState> newState, List<int> ignored)
 		{
 			for (int i = 0; i < newState.Count; i++)
 			{
@@ -559,7 +598,7 @@ namespace DenshaDeGoInput
 		/// <param name="previousPosition">The previous position of the hat.</param>
 		/// <param name="newPosition">The new position of the hat.</param>
 		/// <returns>Index of the hat that has changed.</returns>
-		private static int GetChangedHat(List<HatPosition> previousPosition, List<HatPosition> newPosition)
+		private static int GetChangedHat(List<JoystickHatDirection> previousPosition, List<JoystickHatDirection> newPosition)
 		{
 			for (int i = 0; i < newPosition.Count; i++)
 			{

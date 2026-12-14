@@ -51,10 +51,10 @@ namespace LibRender2.Primitives
 			OpenModal();
 		}
 
-		public override void KeyDown(OpenTK.Input.Key key)
+		public override void KeyDown(OpenBveApi.Input.Key key)
 		{
 			if (!IsVisible) return;
-			if (key == OpenTK.Input.Key.Escape) {
+			if (key == OpenBveApi.Input.Key.Escape) {
 				ClosePanel();
 			} else {
 				base.KeyDown(key);

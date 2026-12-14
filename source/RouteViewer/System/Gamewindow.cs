@@ -4,9 +4,9 @@ using OpenBveApi;
 using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
-using OpenTK;
-using OpenTK.Graphics;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.Input;
+using Silk.NET.Maths;
+using Silk.NET.Windowing;
 using SoundManager;
 using System;
 using System.Collections.Generic;
@@ -16,82 +16,170 @@ using Vector3 = OpenBveApi.Math.Vector3;
 
 namespace RouteViewer
 {
-    internal class RouteViewer : GameWindow
+    /// <summary>Silk.NET (GLFW) window host (Phase 3; formerly the OpenTK GameWindow subclass).
+    /// Same pattern as ObjectViewer, with two RouteViewer-specific adaptations:
+    /// ShouldSwapAutomatically is OFF (presents stay explicit: the paused options
+    /// preview and the loading-screen loop present on demand), and the loading
+    /// close-veto is emulated by resetting IsClosing in the Closing callback.
+    /// The .ico window icon is dropped for now (best-effort before; Silk needs RawImage).</summary>
+    internal class RouteViewer
     {
-        //Deliberately specify the default constructor with various overrides
-        public RouteViewer(int width, int height, GraphicsMode currentGraphicsMode, string windowTitle, GameWindowFlags @default): base (width, height, currentGraphicsMode, windowTitle, @default)
+        private readonly IWindow window;
+        private IInputContext inputContext;
+
+        private RouteViewer(IWindow window)
         {
-            Init();
+            this.window = window;
+            window.Load += OnLoad;
+            window.Render += OnRender;
+            window.Update += OnUpdate;
+            window.Resize += OnResize;
+            window.Closing += OnClosing;
+            window.FileDrop += OnFileDrop;
         }
 
-        public RouteViewer(int width, int height, GraphicsMode currentGraphicsMode, string windowTitle, GameWindowFlags @default, GraphicsContextFlags flags): this(width, height, currentGraphicsMode, windowTitle, @default, 3, 3, flags)
+        /// <summary>The Silk window (for title/visibility/Run by the host).</summary>
+        internal IWindow Window
         {
-        }
-
-        public RouteViewer(int width, int height, GraphicsMode currentGraphicsMode, string windowTitle, GameWindowFlags @default, int major, int minor, GraphicsContextFlags flags): base(width, height, currentGraphicsMode, windowTitle, @default, DisplayDevice.Default, major, minor, flags)
-        {
-            if (IsApple64)
-            {
-	            Interface.CurrentOptions.ForceForwardsCompatibleContext = true;
-            }
-            Init();
+            get { return window; }
         }
 
         private static bool IsApple64 => Program.CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4;
 
-        // OpenTK's RenderFrequency is the reciprocal of the last frame time, which jitters
-        // around the vsync interval. Average a short window so the overlay shows a steady rate.
+        // Average a short window of recent frame times so the overlay shows a steady rate.
         private readonly Queue<double> frameTimes = new Queue<double>();
         private double frameTimeSum;
 
-        private void Init()
-        {
-            try
-            {
-                Icon = new System.Drawing.Icon("data\\icon.ico");
-            }
-            catch
-            {
-				// Ignored- Just an icon
-            }
-
-            if (IsApple64)
-            {
-	            // attempted workaround for massive CPU usage when idle
-	            TargetRenderFrequency = 5.0;
-			}
-        }
-
         // OS-X needs an explicit GL3 forward-compatible context, otherwise it falls back to GL 2.1 and the 410 shaders fail
-        public static RouteViewer Create(int width, int height, GraphicsMode mode, string title)
+        public static RouteViewer Create(int width, int height, string title)
         {
             bool forwardCompatible = IsApple64 || Interface.CurrentOptions.ForceForwardsCompatibleContext;
-            bool capAt41 = Program.CurrentHost.Platform == HostPlatform.AppleOSX;
-            GlCapabilities capabilities;
-            return (RouteViewer)GlCapabilities.CreateWindow((major, minor) =>
+            if (IsApple64)
             {
-                if (major == 0)
-                {
-                    return forwardCompatible
-                        ? new RouteViewer(width, height, mode, title, GameWindowFlags.Default, GraphicsContextFlags.ForwardCompatible)
-                        : new RouteViewer(width, height, mode, title, GameWindowFlags.Default);
-                }
-                return new RouteViewer(width, height, mode, title, GameWindowFlags.Default,
-                    major, minor, forwardCompatible ? GraphicsContextFlags.ForwardCompatible : GraphicsContextFlags.Default);
-            }, out capabilities, message => Program.FileSystem.AppendToLogFile(message), capAt41: capAt41);
+                Interface.CurrentOptions.ForceForwardsCompatibleContext = true;
+            }
+            bool capAt41 = Program.CurrentHost.Platform == HostPlatform.AppleOSX;
+            RouteViewer host = null;
+            GlCapabilities.CreateSilkWindow((major, minor) =>
+            {
+                WindowOptions windowOptions = WindowOptions.Default;
+                windowOptions.IsVisible = false;
+                windowOptions.Size = new Vector2D<int>(width, height);
+                windowOptions.Title = title;
+                windowOptions.VSync = Interface.CurrentOptions.VerticalSynchronization;
+                // FPS Limit is disabled when VSync is ON. On Apple64 the old 5fps idle workaround stands.
+                windowOptions.FramesPerSecond = IsApple64 ? 5.0 : (Interface.CurrentOptions.VerticalSynchronization ? 0 : Interface.CurrentOptions.FPSLimit);
+                windowOptions.UpdatesPerSecond = 0;
+                windowOptions.ShouldSwapAutomatically = false;
+                windowOptions.API = new GraphicsAPI(ContextAPI.OpenGL, ContextProfile.Core,
+                    forwardCompatible ? ContextFlags.ForwardCompatible : (ContextFlags)0,
+                    new APIVersion(major, minor));
+                windowOptions.PreferredBitDepth = new Vector4D<int>(8, 8, 8, 8);
+                windowOptions.PreferredDepthBufferBits = 24;
+                windowOptions.PreferredStencilBufferBits = 8;
+                windowOptions.Samples = Interface.CurrentOptions.AntiAliasingLevel;
+                IWindow created = Silk.NET.Windowing.Window.Create(windowOptions);
+                host = new RouteViewer(created);
+                return created;
+            }, out GlCapabilities capabilities, message => Program.FileSystem.AppendToLogFile(message), capAt41: capAt41);
+            return host;
+        }
+
+        private void AttachInput()
+        {
+            inputContext = window.CreateInput();
+            if (inputContext.Keyboards.Count > 0)
+            {
+                IKeyboard keyboard = inputContext.Keyboards[0];
+                LibRender2.SilkNet.SilkInputState.SetKeyboard(keyboard);
+                keyboard.KeyDown += OnSilkKeyDown;
+                keyboard.KeyUp += OnSilkKeyUp;
+            }
+            if (inputContext.Mice.Count > 0)
+            {
+                IMouse mouse = inputContext.Mice[0];
+                Program.SilkMouse = mouse;
+                LibRender2.SilkNet.SilkInputState.SetMouse(mouse);
+                mouse.MouseDown += OnSilkMouseDown;
+                mouse.MouseUp += OnSilkMouseUp;
+                mouse.MouseMove += OnSilkMouseMove;
+                mouse.Scroll += OnSilkMouseScroll;
+            }
+        }
+
+private void OnSilkKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scancode)
+        {
+            OpenBveApi.Input.Key translated;
+            if (LibRender2.SilkNet.SilkKeyMap.TryTranslate(key, out translated))
+            {
+                Program.KeyDownEvent(translated);
+            }
+        }
+
+        private void OnSilkKeyUp(IKeyboard keyboard, Silk.NET.Input.Key key, int scancode)
+        {
+            OpenBveApi.Input.Key translated;
+            if (LibRender2.SilkNet.SilkKeyMap.TryTranslate(key, out translated))
+            {
+                Program.KeyUpEvent(translated);
+            }
+        }
+
+        private void OnSilkMouseDown(IMouse mouse, Silk.NET.Input.MouseButton button)
+        {
+            TrackButton(button, true);
+            Program.MouseEvent((int)mouse.Position.X, (int)mouse.Position.Y, true, button);
+        }
+
+        private void OnSilkMouseUp(IMouse mouse, Silk.NET.Input.MouseButton button)
+        {
+            TrackButton(button, false);
+            Program.MouseEvent((int)mouse.Position.X, (int)mouse.Position.Y, false, button);
+        }
+
+        private void OnSilkMouseMove(IMouse mouse, System.Numerics.Vector2 position)
+        {
+            Program.CurrentMouseX = (int)position.X;
+            Program.CurrentMouseY = (int)position.Y;
+            Program.MouseMoveEvent(Program.CurrentMouseX, Program.CurrentMouseY);
+        }
+
+        private void OnSilkMouseScroll(IMouse mouse, ScrollWheel wheel)
+        {
+            Program.MouseWheelEvent((int)wheel.Y);
+        }
+
+        private static void TrackButton(Silk.NET.Input.MouseButton button, bool pressed)
+        {
+            switch (button)
+            {
+                case Silk.NET.Input.MouseButton.Left:
+                    Program.MouseLeftDown = pressed;
+                    LibRender2.SilkNet.SilkInputState.SetLeftButton(pressed);
+                    break;
+                case Silk.NET.Input.MouseButton.Right:
+                    Program.MouseRightDown = pressed;
+                    break;
+                case Silk.NET.Input.MouseButton.Middle:
+                    Program.MouseMiddleDown = pressed;
+                    break;
+            }
+        }
+
+        private void OnFileDrop(string[] files)
+        {
+            Program.FileDrop(files);
         }
 
         //Default Properties
         private static bool currentlyLoading;
         private bool pendingInitialRouteLoad;
 
-        protected override void OnUpdateFrame(FrameEventArgs e)
+        private void OnUpdate(double delta)
         {
-	        base.OnUpdateFrame(e);
-
 	        // Modeless options dialog pump (cross-platform realtime preview):
 	        // the dialog only writes plain memory. WinForms messages need
-	        // explicit pumping while the GameWindow loop owns the thread
+	        // explicit pumping while the window loop owns the thread
 	        // (Mono/X11 has a separate event queue, so a modeless form would
 	        // otherwise freeze), and GPU shadow reallocs run here on the GL
 	        // thread, never inside a WinForms dispatch.
@@ -182,18 +270,19 @@ namespace RouteViewer
         }
 
         //This renders the frame
-        protected override void OnRenderFrame(FrameEventArgs e)
+        private void OnRender(double delta)
         {
 	        // The run loop can dispatch one last frame after the window was closed.
-	        if (IsDisposed || !Exists || IsExiting)
+	        if (window.IsClosing)
 	        {
 		        return;
 	        }
+	        Program.ApplyPendingTitle(window);
 			Program.MouseMovement();
-			if (e.Time > 0.0 && e.Time < 0.25)
+			if (delta > 0.0 && delta < 0.25)
 			{
-				frameTimes.Enqueue(e.Time);
-				frameTimeSum += e.Time;
+				frameTimes.Enqueue(delta);
+				frameTimeSum += delta;
 				if (frameTimes.Count > 30)
 				{
 					frameTimeSum -= frameTimes.Dequeue();
@@ -210,7 +299,7 @@ namespace RouteViewer
 		            currentJob();
 		            lock (currentJob)
 		            {
-			            Monitor.Pulse(currentJob);
+			            System.Threading.Monitor.Pulse(currentJob);
 		            }
 	            }
 	            Program.Renderer.RenderThreadJobWaiting = false;
@@ -222,7 +311,7 @@ namespace RouteViewer
             // and dialog stay responsive.
             if (Program.OptionsPaused)
             {
-	            ProcessEvents();
+	            // No ProcessEvents: the Silk loop dispatches input itself between frames.
 	            double PausedElapsed = CPreciseTimer.GetElapsedTime();
 	            MessageManager.UpdateMessages(PausedElapsed);
 	            if (Program.ShadowSettingsDirty && !Program.CurrentlyLoading)
@@ -240,7 +329,6 @@ namespace RouteViewer
 	            return;
             }
 
-			ProcessEvents();
             double TimeElapsed = CPreciseTimer.GetElapsedTime();
 
             if (Program.CurrentRouteFile != null)
@@ -267,15 +355,15 @@ namespace RouteViewer
 
         private void TrySwapBuffers()
         {
-	        // The window may be closed/disposed mid-frame; never let the final
-	        // present take down the process.
+	        // The window may be closed mid-frame; never let the final
+	        // present take down the process. (Explicit swap: auto-swap is off.)
 	        try
 	        {
-		        if (IsDisposed || !Exists || IsExiting)
+		        if (window.IsClosing)
 		        {
 			        return;
 		        }
-		        SwapBuffers();
+		        window.GLContext.SwapBuffers();
 	        }
 	        catch (ObjectDisposedException)
 	        {
@@ -285,10 +373,10 @@ namespace RouteViewer
 	        }
         }
 
-        protected override void OnResize(EventArgs e)
+        private void OnResize(Vector2D<int> size)
         {
-	        Program.Renderer.Screen.Width = Width;
-	        Program.Renderer.Screen.Height = Height;
+	        Program.Renderer.Screen.Width = size.X;
+	        Program.Renderer.Screen.Height = size.Y;
 	        Program.Renderer.UpdateViewport(ViewportChangeMode.NoChange);
 			Game.Menu.ComputePosition();
 			Program.Renderer.Rectangle.Update();
@@ -297,15 +385,9 @@ namespace RouteViewer
 			Program.PreviewDirty = true;
 		}
 
-        protected override void OnLoad(EventArgs e)
+        private void OnLoad()
         {
-            KeyDown += Program.KeyDownEvent;
-            KeyUp += Program.KeyUpEvent;
-			MouseDown += Program.MouseEvent;
-			MouseUp += Program.MouseEvent;
-	        FileDrop += Program.FileDrop;
-	        MouseMove += Program.MouseMoveEvent;
-	        MouseWheel += Program.MouseWheelEvent;
+            AttachInput();
 			Program.Renderer.Camera.Reset(new Vector3(0.0, 2.5, -5.0));
             Program.CurrentRoute.CurrentBackground.BackgroundImageDistance = 600.0;
             Program.Renderer.Camera.ForwardViewingDistance = 600.0;
@@ -320,22 +402,17 @@ namespace RouteViewer
 			}
 			catch (DllNotFoundException ex)
 			{
-				// Missing native audio library or a corrupt install
-				// (OpenTK.dll.config not deployed): report plainly instead of
+				// Missing native audio library: report plainly instead of
 				// dying with a stack trace (mirrors OpenBVE/Program.cs).
 				if (ex.Message == "libopenal.so.1")
 				{
 					System.Windows.Forms.MessageBox.Show(@"openAL was not found on this system." + Environment.NewLine + @"Please install libopenal1 via your distribution's package management system.", @"OpenBVE", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
 				}
-				else if (Program.CurrentHost.Platform != HostPlatform.MicrosoftWindows)
-				{
-					System.Windows.Forms.MessageBox.Show(@"This installation of OpenBVE is corrupt (OpenTK.dll.config could not be found)." + Environment.NewLine + @"Please reinstall OpenBVE.", @"OpenBVE", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
-				}
 				else
 				{
 					System.Windows.Forms.MessageBox.Show(@"The required system library " + ex.Message + @" was not found on this system.", @"OpenBVE", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
 				}
-				Exit();
+				window.Close();
 				return;
 			}
 			Program.Renderer.UpdateViewport(ViewportChangeMode.NoChange);
@@ -346,24 +423,33 @@ namespace RouteViewer
                 pendingInitialRouteLoad = true;
             }
 
-            if (Width == DisplayDevice.Default.Width && Height == DisplayDevice.Default.Height)
+            try
             {
-	            WindowState = WindowState.Maximized;
+	            Silk.NET.Windowing.VideoMode mode = window.Monitor.VideoMode;
+	            if (mode.Resolution.HasValue && window.Size.X == mode.Resolution.Value.X && window.Size.Y == mode.Resolution.Value.Y)
+	            {
+		            window.WindowState = Silk.NET.Windowing.WindowState.Maximized;
+	            }
+            }
+            catch
+            {
+	            // No monitor info (headless/odd driver): windowed size stands.
             }
         }
 
-	    protected override void OnClosing(CancelEventArgs e)
+	    private void OnClosing()
 	    {
 			Interface.CurrentOptions.Save(Path.CombineFile(Program.FileSystem.SettingsFolder, "1.5.0/options_rv.cfg"));
 			// Minor hack:
 			// If we are currently loading, catch the close event, and terminate the loader threads
-			// before actually closing the game-window. DeInitialize (which flushes caches)
+			// before actually closing the window. DeInitialize (which flushes caches)
 			// must only run on the final close, otherwise GL resources are disposed
-			// while the window / loader is still alive.
+			// while the window / loader is still alive. Silk Closing has no veto:
+			// resetting IsClosing keeps the run loop alive (the OpenTK e.Cancel equivalent).
 			if (!Loading.Complete && Program.CurrentRouteFile != null)
 			{
-				e.Cancel = true;
 				Loading.Cancel = true;
+				window.IsClosing = false;
 				return;
 			}
 			Program.Renderer.VisibilityThreadShouldRun = false;
@@ -390,8 +476,11 @@ namespace RouteViewer
 			while (!Loading.Complete && !Loading.Cancel)
 			{
 				CPreciseTimer.GetElapsedTime();
-				Program.Renderer.GameWindow.ProcessEvents();
-				if (Program.Renderer.GameWindow.IsExiting)
+				// Nested event pump on the window thread (this loop runs inside a
+				// Render/FileDrop dispatch): GLFW poll reentry is not officially
+				// blessed, but it is what the OpenTK ProcessEvents did here.
+				Program.MainWindow.Window.DoEvents();
+				if (Program.MainWindow.Window.IsClosing)
 					Loading.Cancel = true;
 				double routeProgress = 1.0;
 				for (int i = 0; i < Program.CurrentHost.Plugins.Length; i++)
@@ -402,7 +491,7 @@ namespace RouteViewer
 					}
 				}
 				Program.Renderer.Loading.DrawLoadingScreen(Program.Renderer.Fonts.SmallFont, routeProgress);
-				Program.Renderer.GameWindow.SwapBuffers();
+				Program.SwapBuffers();
 
 				if (Program.Renderer.RenderThreadJobWaiting)
 				{
@@ -412,7 +501,7 @@ namespace RouteViewer
 						currentJob();
 						lock (currentJob)
 						{
-							Monitor.Pulse(currentJob);
+							System.Threading.Monitor.Pulse(currentJob);
 						}
 
 					}
@@ -441,3 +530,8 @@ namespace RouteViewer
 		}
 	}
 }
+
+
+
+
+

@@ -1,4 +1,4 @@
-using OpenTK.Input;
+
 
 namespace LibRender2.Primitives
 {
@@ -29,7 +29,7 @@ namespace LibRender2.Primitives
 		/// </summary>
 		public void SyncButton()
 		{
-			if (Active && !Mouse.GetState().IsButtonDown(MouseButton.Left)) End();
+			if (Active && !LibRender2.SilkNet.SilkInputState.IsLeftButtonPressed()) End();
 		}
 
 		/// <summary>Returns the dragged value using pixel movement along one axis.</summary>
@@ -40,3 +40,5 @@ namespace LibRender2.Primitives
 		}
 	}
 }
+
+

@@ -5,7 +5,7 @@ using LibRender2.Primitives;
 using OpenBveApi.FunctionScripting;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
-using OpenTK.Input;
+
 using TrainManager;
 using TrainManager.Car;
 
@@ -89,10 +89,10 @@ namespace OpenBve
 		internal void MouseMove(int x, int y) { if (IsOpen && root != null) root.MouseMove(x, y); }
 		internal void MouseUp(int x, int y) { if (IsOpen && root != null) root.MouseUp(x, y); }
 
-		internal void KeyDown(Key key)
+		internal void KeyDown(OpenBveApi.Input.Key key)
 		{
 			if (!IsOpen || root == null) return;
-			if (key == Key.Escape)
+			if (key == OpenBveApi.Input.Key.Escape)
 			{
 				ClosePanel();
 				return;
@@ -275,3 +275,4 @@ namespace OpenBve
 			"</GLScene>\n";
 	}
 }
+

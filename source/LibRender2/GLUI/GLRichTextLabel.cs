@@ -4,7 +4,6 @@ using LibRender2.Text;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
-using OpenTK.Input;
 
 namespace LibRender2.Primitives
 {
@@ -238,7 +237,7 @@ namespace LibRender2.Primitives
 			ScrollBy(-delta * Step);
 		}
 
-		public override void KeyDown(Key key)
+		public override void KeyDown(OpenBveApi.Input.Key key)
 		{
 			ClampScroll();
 			scroll.HandleKey(key, Size.Y);

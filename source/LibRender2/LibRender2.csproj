@@ -1,286 +1,89 @@
-<?xml version="1.0" encoding="utf-8"?>
-<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    SDK-style conversion (Silk.NET / .NET 10 migration, phase 1 in
+    documentation/SilkNetMigration.md). LibRender2 multi-targets:
+      net48           - fallback for the still-net48 tools (ObjectViewer, RouteViewer, ...)
+      net10.0-windows - the build the .NET 10 main game uses
+    Silk.NET (OpenGL + Vulkan + Maths + Core) is referenced from both targets - only the
+    "some, not all" subset for now: Windowing/Input (GLFW backend) added for the
+    Phase 3 pilot (GLSceneEditor); OpenTK still owns the window/input of the
+    remaining hosts until their own migration leaves. No Silk.NET.OpenAL yet.
+  -->
   <PropertyGroup>
-    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
-    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
-    <ProjectGuid>{68215476-302C-49F2-9F7E-AAE20A2B6B12}</ProjectGuid>
+    <TargetFrameworks>net48;net10.0-windows</TargetFrameworks>
     <OutputType>Library</OutputType>
-    <AppDesignerFolder>Properties</AppDesignerFolder>
     <RootNamespace>LibRender2</RootNamespace>
     <AssemblyName>LibRender2</AssemblyName>
-    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
-    <FileAlignment>512</FileAlignment>
-    <Deterministic>true</Deterministic>
-    <TargetFrameworkProfile />
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
-    <DebugSymbols>true</DebugSymbols>
-    <DebugType>full</DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>..\..\bin_debug\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-    <LangVersion>7</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- 12.0: Silk.NET 2.23 Vulkan/OpenAL managed signatures use ref-readonly params and nuint,
+         which need C# 12/9 respectively. Existing code is unaffected (no semantic changes relied on). -->
+    <LangVersion>12.0</LangVersion>
     <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
-    <DebugType>pdbonly</DebugType>
-    <Optimize>true</Optimize>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <OutputPath>..\..\bin_debug\</OutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <OutputPath>..\..\bin_release\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-    <LangVersion>7</LangVersion>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'GLMenu|AnyCPU'">
-    <DebugSymbols>true</DebugSymbols>
+  <PropertyGroup Condition="'$(Configuration)' == 'GLMenu'">
     <OutputPath>..\..\bin_debug\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <DebugType>full</DebugType>
-    <PlatformTarget>AnyCPU</PlatformTarget>
-    <LangVersion>7</LangVersion>
-    <ErrorReport>prompt</ErrorReport>
   </PropertyGroup>
-  <ItemGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <!-- System.Drawing (texture/font paths) lives in the Windows desktop shared framework. -->
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
     <Reference Include="Microsoft.CSharp" />
-    <Reference Include="OpenTK, Version=3.3.3.0, Culture=neutral, PublicKeyToken=bad199fe84eb3df4, processorArchitecture=MSIL">
-      <HintPath>..\..\packages\OpenTK-OpenBVE.1.0.7\lib\net20\OpenTK.dll</HintPath>
-    </Reference>
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Xml" />
   </ItemGroup>
+
   <ItemGroup>
-    <Compile Include="Backgrounds\Background.cs" />
-    <Compile Include="Backgrounds\CloudNoise.cs" />
-    <Compile Include="Backgrounds\CloudPass.cs" />
-    <Compile Include="Backgrounds\RealisticSky.cs" />
-    <Compile Include="Backgrounds\SkyScattering.cs" />
-    <Compile Include="BaseRenderer.cs" />
-    <Compile Include="Camera\Camera.cs" />
-    <Compile Include="Camera\CameraAlignment.cs" />
-    <Compile Include="Camera\CameraRestriction.cs" />
-    <Compile Include="Cursors\Cursor.cs" />
-    <Compile Include="Fog\Fog.cs" />
-    <Compile Include="Lighting\EnvironmentMap.cs" />
-    <Compile Include="Lighting\Lighting.cs" />
-    <Compile Include="Lighting\SceneLightManager.cs" />
-    <Compile Include="Lighting\FroxelLightGrid.cs" />
-    <Compile Include="Lighting\DfgLut.cs" />
-    <Compile Include="Lighting\EnvironmentPrefilter.cs" />
-    <Compile Include="Lighting\FroxelCompute.cs" />
-    <Compile Include="Loading\Loading.cs" />
-    <Compile Include="Menu\Menu.OptionType.cs" />
-    <Compile Include="Menu\Menu.RouteState.cs" />
-    <Compile Include="Menu\AbstractMenu.cs" />
-    <Compile Include="Menu\MenuBase.cs" />
-    <Compile Include="Menu\MenuEntries\MenuEntry.Caption.cs" />
-    <Compile Include="Menu\MenuEntries\MenuEntry.Command.cs" />
-    <Compile Include="Menu\MenuEntries\MenuEntry.cs" />
-    <Compile Include="Menu\MenuEntries\MenuEntry.Error.cs" />
-    <Compile Include="Menu\MenuEntries\MenuOption.cs" />
-    <Compile Include="Menu\MenuTag.cs" />
-    <Compile Include="Menu\MenuType.cs" />
-    <Compile Include="MotionBlur\MotionBlur.cs" />
-    <Compile Include="MotionBlur\MotionBlurMode.cs" />
-    <Compile Include="Objects\FaceState.cs" />
-    <Compile Include="Objects\ObjectLibrary.cs" />
-    <Compile Include="Objects\VisibilityUpdate.cs" />
-    <Compile Include="openGL\BufferSupport.cs" />
-    <Compile Include="openGL\FrameBufferObject.cs" />
-    <Compile Include="openGL\GlCapabilities.cs" />
-    <Compile Include="openGL\GlCore.cs" />
-    <Compile Include="openGL\GpuBuffers.cs" />
-    <Compile Include="openGL\IndexBufferObject.cs" />
-    <Compile Include="openGL\PersistentUniformBuffer.cs" />
-    <Compile Include="openGL\IndirectDrawBatcher.cs" />
-    <Compile Include="openGL\ShaderLayout.cs" />
-    <Compile Include="openGL\TextureBinder.cs" />
-    <Compile Include="openGL\VertexArrayObject.cs" />
-    <Compile Include="openGL\VertexBufferObject.cs" />
-    <Compile Include="Overlays\DisplayedTimetable.cs" />
-    <Compile Include="Overlays\DistanceToNextStationDisplayMode.cs" />
-    <Compile Include="Overlays\GradientDisplayMode.cs" />
-    <Compile Include="Overlays\Keys.cs" />
-    <Compile Include="Overlays\Marker.cs" />
-    <Compile Include="Overlays\RailPath.cs" />
-    <Compile Include="Overlays\SpeedDisplayMode.cs" />
-    <Compile Include="Overlays\TimeTableMode.cs" />
-    <Compile Include="PostProcessing\Compositor.cs" />
-    <Compile Include="PostProcessing\Passes\AoPass.cs" />
-    <Compile Include="PostProcessing\Passes\PhotoPasses.cs" />
-    <Compile Include="PostProcessing\Passes\PostProcessPasses.cs" />
-    <Compile Include="PostProcessing\Passes\TaaPass.cs" />
-    <Compile Include="PostProcessing\PostProcessPass.cs" />
-    <Compile Include="PostProcessing\RenderTarget.cs" />
-    <Compile Include="PostProcessing\RenderTargetPool.cs" />
-    <Compile Include="PostProcessing\SinglePassDownsampler.cs" />
-    <Compile Include="PostProcessing\ToneMapLuts.cs" />
-    <Compile Include="GLUI\Button.cs" />
-    <Compile Include="Primitives\Cube.cs" />
-    <Compile Include="GLUI\GLControl.cs" />
-    <Compile Include="GLUI\GLContainer.cs" />
-    <Compile Include="GLUI\GLPanel.cs" />
-    <Compile Include="GLUI\GLBoxContainer.cs" />
-    <Compile Include="GLUI\GLButton.cs" />
-    <Compile Include="GLUI\GLTabButton.cs" />
-    <Compile Include="GLUI\GLTabBar.cs" />
-    <Compile Include="GLUI\GLLabel.cs" />
-    <Compile Include="GLUI\GLTheme.cs" />
-    <Compile Include="GLUI\GLThemePalette.cs" />
-    <Compile Include="GLUI\GLMenuBar.cs" />
-    <Compile Include="GLUI\GLColorSwatch.cs" />
-    <Compile Include="GLUI\GLPalettePreview.cs" />
-    <Compile Include="GLUI\GLBreadcrumb.cs" />
-    <Compile Include="GLUI\GLStatusBar.cs" />
-    <Compile Include="GLUI\GLBadge.cs" />
-    <Compile Include="GLUI\GLSplitButton.cs" />
-    <Compile Include="GLUI\GLMarginContainer.cs" />
-    <Compile Include="GLUI\GLCenterContainer.cs" />
-    <Compile Include="GLUI\GLGridContainer.cs" />
-    <Compile Include="GLUI\GLSpacer.cs" />
-    <Compile Include="GLUI\GLAnchorRoot.cs" />
-    <Compile Include="GLUI\GLSidebarPanel.cs" />
-    <Compile Include="GLUI\GLNavigationSidebar.cs" />
-    <Compile Include="GLUI\GLBrowserSection.cs" />
-    <Compile Include="GLUI\GLPanelContainer.cs" />
-    <Compile Include="GLUI\GLFlowContainer.cs" />
-    <Compile Include="GLUI\GLAspectRatioContainer.cs" />
-    <Compile Include="GLUI\GLIconButton.cs" />
-    <Compile Include="GLUI\GLCollapsibleGroup.cs" />
-    <Compile Include="GLUI\GLCollapsibleSection.cs" />
-    <Compile Include="GLUI\GLReorderableList.cs" />
-    <Compile Include="GLUI\GLMenuControls.cs" />
-    <Compile Include="GLUI\GLScrollContainer.cs" />
-    <Compile Include="GLUI\GLTextureRect.cs" />
-    <Compile Include="GLUI\GLProgressBar.cs" />
-    <Compile Include="GLUI\GLToggle.cs" />
-    <Compile Include="GLUI\GLLinkButton.cs" />
-    <Compile Include="GLUI\GLDropdown.cs" />
-    <Compile Include="GLUI\GLDialog.cs" />
-    <Compile Include="GLUI\GLInputDialog.cs" />
-    <Compile Include="GLUI\GLTextViewPanel.cs" />
-    <Compile Include="GLUI\GLAboutPanel.cs" />
-    <Compile Include="GLUI\GLImageViewerPanel.cs" />
-    <Compile Include="GLUI\GLCheckBox.cs" />
-    <Compile Include="GLUI\GLSplitContainer.cs" />
-    <Compile Include="GLUI\GLMultilineTextbox.cs" />
-    <Compile Include="GLUI\GLRadioButton.cs" />
-    <Compile Include="GLUI\GLContextMenu.cs" />
-    <Compile Include="GLUI\GLTableView.cs" />
-    <Compile Include="GLUI\GLFileDialog.cs" />
-    <Compile Include="GLUI\GLLogView.cs" />
-    <Compile Include="GLUI\GLWindow.cs" />
-    <Compile Include="GLUI\GLBackdropBlur.cs" />
-    <Compile Include="GLUI\GLMessageLog.cs" />
-    <Compile Include="GLUI\GLModalDialog.cs" />
-    <Compile Include="GLUI\GLIconListBox.cs" />
-    <Compile Include="GLUI\GLCardListBox.cs" />
-    <Compile Include="GLUI\GLStartToolbar.cs" />
-    <Compile Include="GLUI\GLRouteDetailsPanel.cs" />
-    <Compile Include="GLUI\GLTrainDetailsPanel.cs" />
-    <Compile Include="GLUI\GLStartFooter.cs" />
-    <Compile Include="GLUI\GLReviewPanel.cs" />
-    <Compile Include="GLUI\GLControlsPanel.cs" />
-    <Compile Include="GLUI\GLOptionsPanel.cs" />
-    <Compile Include="GLUI\GLPackagesPanel.cs" />
-    <Compile Include="GLUI\GLEditableComboBox.cs" />
-    <Compile Include="GLUI\GLDirectoryBrowser.cs" />
-    <Compile Include="GLUI\GLTextField.cs" />
-    <Compile Include="GLUI\GLSearchBox.cs" />
-    <Compile Include="GLUI\GLTooltip.cs" />
-    <Compile Include="GLUI\GLBoundDropdown.cs" />
-    <Compile Include="GLUI\GLTextUtils.cs" />
-    <Compile Include="GLUI\GLSignal.cs" />
-    <Compile Include="GLUI\GLDivider.cs" />
-    <Compile Include="GLUI\GLThemeResource.cs" />
-    <Compile Include="GLUI\GLSeparator.cs" />
-    <Compile Include="GLUI\GLMenuButton.cs" />
-    <Compile Include="GLUI\GLDerivedControls.cs" />
-    <Compile Include="GLUI\GLScene.cs" />
-    <Compile Include="GLUI\GLDragSession.cs" />
-    <Compile Include="GLUI\GLTree.cs" />
-    <Compile Include="GLUI\GLUI.cs" />
-    <Compile Include="GLUI\GLButtonRow.cs" />
-    <Compile Include="GLUI\GLColorRect.cs" />
-    <Compile Include="GLUI\GLNinePatchRect.cs" />
-    <Compile Include="GLUI\GLPopupPanel.cs" />
-    <Compile Include="GLUI\GLReferenceRect.cs" />
-    <Compile Include="GLUI\GLRichTextLabel.cs" />
-    <Compile Include="GLUI\GLScrollBar.cs" />
-    <Compile Include="GLUI\GLStyle.cs" />
-    <Compile Include="GLUI\GLRangeControl.cs" />
-    <Compile Include="GLUI\GLScrollState.cs" />
-    <Compile Include="GLUI\GLPanelPainter.cs" />
-    <Compile Include="GLUI\GLDragState.cs" />
-    <Compile Include="GLUI\GLTextureProgressBar.cs" />
-    <Compile Include="GLUI\GLRadialProgressBar.cs" />
-    <Compile Include="GLUI\GLField.cs" />
-    <Compile Include="GLUI\GLFileField.cs" />
-    <Compile Include="GLUI\GLForm.cs" />
-    <Compile Include="GLUI\GLScrubControl.cs" />
-    <Compile Include="GLUI\GLButtonState.cs" />
-    <Compile Include="GLUI\GLSectionHeader.cs" />
-    <Compile Include="GLUI\GLColorPicker.cs" />
-    <Compile Include="GLUI\GLSlider.cs" />
-    <Compile Include="GLUI\GLLayoutUnits.cs" />
-    <Compile Include="GLUI\GLLayoutExporter.cs" />
-    <Compile Include="GLUI\GLLayoutState.cs" />
-    <Compile Include="GLUI\GLSceneEditorPanel.cs" />
-    <Compile Include="GLUI\GLNumericUpDown.cs" />
-    <Compile Include="GLUI\GLTabContainer.cs" />
-    <Compile Include="GLUI\Label.cs" />
-    <Compile Include="Primitives\Particle.cs" />
-    <Compile Include="GLUI\Picturebox.cs" />
-    <Compile Include="Primitives\Rectangle.cs" />
-    <Compile Include="openGL\Vertex.cs" />
-    <Compile Include="GLUI\Textbox.cs" />
-    <Compile Include="Properties\AssemblyInfo.cs" />
-    <Compile Include="Screen\InterfaceType.cs" />
-    <Compile Include="Screen\OutputModes.cs" />
-    <Compile Include="Screen\Resolution.cs" />
-    <Compile Include="Screen\Screen.cs" />
-    <Compile Include="Shaders\AbstractShader.cs" />
-    <Compile Include="Shaders\LineShader.cs" />
-    <Compile Include="Shaders\ComputeShader.cs" />
-    <Compile Include="Shaders\Shader.cs" />
-    <Compile Include="Upscaling\Upscaler.cs" />
-    <Compile Include="Shaders\ShadowDepthShader.cs" />
-    <Compile Include="Smoke\Particle.cs" />
-    <Compile Include="Smoke\ParticleSource.cs" />
-    <Compile Include="Smoke\ParticleType.cs" />
-    <Compile Include="Shadows\CascadedShadowCaster.cs" />
-    <Compile Include="Shadows\CascadedShadowMap.cs" />
-    <Compile Include="Shadows\FrustumUtils.cs" />
-    <Compile Include="Shadows\ShadowCulling.cs" />
-    <Compile Include="Shadows\Shadows.cs" />
-    <Compile Include="Textures\TextureManager.cs" />
-    <Compile Include="Textures\TextureArrayAtlas.cs" />
-    <Compile Include="Text\Fonts.BlockedFonts.cs" />
-    <Compile Include="Text\Fonts.cs" />
-    <Compile Include="Text\OpenGlFont.cs" />
-    <Compile Include="Text\OpenGlFontChar.cs" />
-    <Compile Include="Text\OpenGlFontTable.cs" />
-    <Compile Include="Text\OpenGlString.cs" />
-    <Compile Include="Trains\CarSection.cs" />
-    <Compile Include="Trains\CarSection.Type.cs" />
-    <Compile Include="Trains\ElementsGroup.cs" />
-    <Compile Include="Trains\Panel\TouchElement.cs" />
-    <Compile Include="Viewport\ViewportChangeModes.cs" />
-    <Compile Include="Viewport\ViewportModes.cs" />
+    <!-- The gradually-migrating renderer bindings. Pinned together: bump in lockstep. -->
+    <PackageReference Include="Silk.NET.Core" Version="2.23.0" />
+    <PackageReference Include="Silk.NET.Maths" Version="2.23.0" />
+    <PackageReference Include="Silk.NET.OpenGL" Version="2.23.0" />
+    <!-- Legacy immediate-mode entry points (glColor4 etc.) that the core binding omits;
+         used by the few remaining legacy-context call sites only. -->
+    <PackageReference Include="Silk.NET.OpenGL.Legacy" Version="2.23.0" />
+    <PackageReference Include="Silk.NET.Vulkan" Version="2.23.0" />
+    <!-- KHR surface/swapchain extension wrappers (VkSurface-sourced swapchain, Phase 5). -->
+    <PackageReference Include="Silk.NET.Vulkan.Extensions.KHR" Version="2.23.0" />
+    <!-- Phase 3 windowing/input pilot (GLFW backend, explicitly prioritised over SDL). -->
+    <PackageReference Include="Silk.NET.Windowing.Glfw" Version="2.23.0" />
+    <PackageReference Include="Silk.NET.Input.Glfw" Version="2.23.0" />
+    <!-- OpenTK (OpenBVE fork) stays referenced until the last migrated call site is gone. -->
+    <Reference Include="OpenTK">
+      <HintPath>..\..\packages\OpenTK-OpenBVE.1.0.7\lib\net20\OpenTK.dll</HintPath>
+    </Reference>
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenBveApi\OpenBveApi.csproj" />
+    <!-- Builds the generator first; its post-build step bakes assets\Shaders\data\sky_lut.bin. -->
+    <ProjectReference Include="..\DevTools\SkyLutGenerator\SkyLutGenerator.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+  </ItemGroup>
+
   <ItemGroup>
     <!-- Shaders are grouped by purpose on disk, but manifest names stay flat
          (LibRender2.<file>) so the loaders and #include directives need no changes. -->
     <!-- Premade GLUI scenes: editable XML component trees, loaded via GLScene.InstantiatePremade. -->
-    <EmbeddedResource Include="GLUI\Scenes\*.xml" />
+    <EmbeddedResource Include="GLUI\Scenes\*.xml">
+      <LogicalName>LibRender2.GLUI.Scenes.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="..\..\assets\Shaders\core\*.vert;..\..\assets\Shaders\core\*.frag">
       <LogicalName>LibRender2.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
@@ -318,26 +121,14 @@
     <EmbeddedResource Include="..\..\assets\Shaders\data\cloud_blue.bin">
       <LogicalName>LibRender2.cloud_blue.bin</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\Environments\pine_picnic_1k.hdr">
+      <LogicalName>LibRender2.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\Environments\studio_small_08_1k.hdr">
+      <LogicalName>LibRender2.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="..\..\assets\Environments\pine_picnic_1k.hdr" />
-    <EmbeddedResource Include="..\..\assets\Environments\studio_small_08_1k.hdr" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\OpenBveApi\OpenBveApi.csproj">
-      <Project>{27134980-4415-4375-a564-40a9014dfa5f}</Project>
-      <Name>OpenBveApi</Name>
-    </ProjectReference>
-    <!-- Builds the generator first; its post-build step bakes assets\Shaders\sky_lut.bin. -->
-    <ProjectReference Include="..\DevTools\SkyLutGenerator\SkyLutGenerator.csproj">
-      <Project>{B6FB5B25-3547-45C4-B891-09846A466888}</Project>
-      <Name>SkyLutGenerator</Name>
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-    </ProjectReference>
-  </ItemGroup>
-  <ItemGroup>
-    <Folder Include="Overlays\Messages\" />
-  </ItemGroup>
+
   <ItemGroup>
     <Content Include="GLUI\Icons\*.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -352,17 +143,5 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
-  <ItemGroup>
-    <None Include="app.config" />
-    <None Include="OpenTK.dll.config" />
-    <None Include="packages.config" />
-  </ItemGroup>
-  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
-  <Import Project="..\..\packages\Microsoft.NETFramework.ReferenceAssemblies.net48.1.0.3\build\Microsoft.NETFramework.ReferenceAssemblies.net48.targets" Condition="Exists('..\..\packages\Microsoft.NETFramework.ReferenceAssemblies.net48.1.0.3\build\Microsoft.NETFramework.ReferenceAssemblies.net48.targets')" />
-  <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
-    <PropertyGroup>
-      <ErrorText>This project references NuGet package(s) that are missing on this computer. Enable NuGet Package Restore to download them.  For more information, see http://go.microsoft.com/fwlink/?LinkID=322105.The missing file is {0}.</ErrorText>
-    </PropertyGroup>
-    <Error Condition="!Exists('..\..\packages\Microsoft.NETFramework.ReferenceAssemblies.net48.1.0.3\build\Microsoft.NETFramework.ReferenceAssemblies.net48.targets')" Text="$([System.String]::Format('$(ErrorText)', '..\..\packages\Microsoft.NETFramework.ReferenceAssemblies.net48.1.0.3\build\Microsoft.NETFramework.ReferenceAssemblies.net48.targets'))" />
-  </Target>
+
 </Project>

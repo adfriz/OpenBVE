@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using OpenTK.Input;
+using OpenBveApi.Interface;
 
 namespace SanYingInput
 {
@@ -22,7 +22,7 @@ namespace SanYingInput
 		/// <summary>
 		/// State of the previous button
 		/// </summary>
-		internal static List<ButtonState> lastButtonState { get; private set; }
+		internal static List<JoystickButtonState> lastButtonState { get; private set; }
 
 		/// <summary>
 		/// Function to initialize
@@ -31,7 +31,7 @@ namespace SanYingInput
 		{
 			Joystick = new JoystickManager();
 			CurrentDevice = -1;
-			lastButtonState = new List<ButtonState>();
+			lastButtonState = new List<JoystickButtonState>();
 		}
 
 		/// <summary>
@@ -64,13 +64,19 @@ namespace SanYingInput
 		{
 			lastButtonState = GetButtonsState();
 
-			if (CurrentDevice < 0 || CurrentDevice >= JoystickManager.AttachedJoysticks.Length || !OpenTK.Input.Joystick.GetCapabilities(CurrentDevice).IsConnected)
+			if (CurrentDevice < 0 || CurrentDevice >= JoystickManager.AttachedJoysticks.Length)
 			{
 				CurrentDevice = -1;
 				return;
 			}
 
 			JoystickManager.AttachedJoysticks[CurrentDevice].Poll();
+
+			if (!JoystickManager.AttachedJoysticks[CurrentDevice].IsConnected())
+			{
+				CurrentDevice = -1;
+				return;
+			}
 		}
 
 		/// <summary>
@@ -93,9 +99,9 @@ namespace SanYingInput
 		/// Function to acquire the state of the button of chosen joy-stick
 		/// </summary>
 		/// <returns>State of the button of chosen joy-stick</returns>
-		internal static List<ButtonState> GetButtonsState()
+		internal static List<JoystickButtonState> GetButtonsState()
 		{
-			List<ButtonState> buttonsState = new List<ButtonState>();
+			List<JoystickButtonState> buttonsState = new List<JoystickButtonState>();
 
 			if (CurrentDevice < 0 || CurrentDevice >= JoystickManager.AttachedJoysticks.Length)
 			{

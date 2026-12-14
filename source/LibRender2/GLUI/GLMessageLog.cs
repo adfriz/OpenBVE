@@ -6,7 +6,7 @@ using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
-using OpenTK.Input;
+using Key = OpenBveApi.Input.Key;
 
 namespace LibRender2.Primitives
 {
@@ -339,7 +339,7 @@ namespace LibRender2.Primitives
 			base.OnContentMouseWheel(delta);
 		}
 
-		public override void KeyDown(Key key)
+		public override void KeyDown(OpenBveApi.Input.Key key)
 		{
 			if (!IsVisible) return;
 			if (HasModalOverlay)
@@ -362,8 +362,7 @@ namespace LibRender2.Primitives
 			}
 			if (key == Key.Tab)
 			{
-				KeyboardState keyboard = Keyboard.GetState();
-				bool backwards = keyboard.IsKeyDown(Key.LShift) || keyboard.IsKeyDown(Key.RShift);
+				bool backwards = SilkNet.SilkInputState.IsShiftPressed();
 				if (backwards) GLControl.FocusPrevious();
 				else GLControl.FocusNext();
 				UpdateFocusVisuals();

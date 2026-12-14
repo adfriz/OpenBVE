@@ -1,7 +1,7 @@
 using System;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
-using OpenTK.Input;
+using Key = OpenBveApi.Input.Key;
 
 namespace LibRender2.Primitives
 {
@@ -79,7 +79,7 @@ namespace LibRender2.Primitives
 			{
 				double length = TrackLength;
 				if (Range <= 0.0 || PageSize <= 0.0) return length;
-				double ratio = OpenTK.MathHelper.Clamp(PageSize / Range, 0.05, 1.0);
+				double ratio = ClampHelper.Clamp(PageSize / Range, 0.05, 1.0);
 				length = System.Math.Max(12.0, length * ratio);
 				return Math.Min(length, TrackLength);
 			}
@@ -180,7 +180,7 @@ namespace LibRender2.Primitives
 
 		public override bool HandlesMouseWheel => true;
 
-		public override void KeyDown(Key key)
+		public override void KeyDown(OpenBveApi.Input.Key key)
 		{
 			if (Orientation == GLScrollBarOrientation.Horizontal)
 			{
@@ -222,3 +222,4 @@ namespace LibRender2.Primitives
 		}
 	}
 }
+

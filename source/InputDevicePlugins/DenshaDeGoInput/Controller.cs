@@ -144,26 +144,10 @@ namespace DenshaDeGoInput
 			/// <summary>The Revision</summary>
 			internal readonly int Rev;
 
-			/// <summary>Sets a controller's vendor and product ID from an OpenTK GUID.</summary>
-			/// <param name="guid">The OpenTK GUID of the joystick.</param>
-			internal ControllerID(Guid guid)
-			{
-				string id = guid.ToString("N");
-				// OpenTK joysticks have a GUID which contains the vendor and product ID. It differs between platforms.
-				switch (DenshaDeGoInput.CurrentHost.Platform)
-				{
-					case OpenBveApi.Hosts.HostPlatform.MicrosoftWindows:
-					case OpenBveApi.Hosts.HostPlatform.WINE:
-						VID = Convert.ToInt32(id.Substring(4, 4), 16);
-						PID = Convert.ToInt32(id.Substring(0, 4), 16);
-						break;
-					default:
-						VID = Convert.ToInt32(id.Substring(10, 2) + id.Substring(8, 2), 16);
-						PID = Convert.ToInt32(id.Substring(18, 2) + id.Substring(16, 2), 16);
-						break;
-				}
-			}
-
+			// Host joystick snapshots carry no vendor/product ID, so there is
+			// intentionally no constructor deriving VID/PID from a joystick GUID
+			// any more. The VID/PID constructor below remains for the LibUsb-based
+			// PS2 controllers, whose Type mapping below is still used by them.
 			internal ControllerID(int vid, int pid, int rev)
 			{
 				VID = vid;

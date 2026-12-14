@@ -1,8 +1,8 @@
+using LibRender2.SilkNet;
 using OpenBveApi.Math;
 using OpenBveApi.Objects;
 using OpenBveApi.Routes;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
 
 namespace LibRender2.Backgrounds
 {
@@ -133,11 +133,11 @@ namespace LibRender2.Backgrounds
 				renderer.LastBoundTexture = t.OpenGlTextures[(int)OpenGlTextureWrapMode.RepeatClamp];
 				if (alpha == 1.0f)
 				{
-					GL.Disable(EnableCap.Blend);
+					SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Blend);
 				}
 				else
 				{
-					GL.Enable(EnableCap.Blend);
+					SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.Blend);
 				}
 
 				if (data.VAO == null)
@@ -165,11 +165,11 @@ namespace LibRender2.Backgrounds
 				}
 
 				// texture
-				GL.BindTexture(TextureTarget.Texture2D, t.OpenGlTextures[(int)OpenGlTextureWrapMode.RepeatClamp].Name);
+				SilkGl.Context?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)t.OpenGlTextures[(int)OpenGlTextureWrapMode.RepeatClamp].Name);
 				renderer.LastBoundTexture = null;
 
 				// alpha test
-				renderer.SetAlphaFunc(AlphaFunction.Greater, 0.0f);
+				renderer.SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Greater, 0.0f);
 
 				// blend mode
 				renderer.DefaultShader.SetOpacity(alpha);
@@ -180,7 +180,7 @@ namespace LibRender2.Backgrounds
 				renderer.lastVAO = VAO.handle;
 				for (int i = 0; i + 11 < 32 * 12; i += 12)
 				{
-					VAO.Draw(PrimitiveType.Triangles, i, 12);
+					VAO.Draw(Silk.NET.OpenGL.PrimitiveType.Triangles, i, 12);
 				}
 				renderer.RestoreBlendFunc();
 			}
@@ -192,9 +192,9 @@ namespace LibRender2.Backgrounds
 		/// <param name="data">The background object</param>
 		private void RenderBackgroundObject(BackgroundObject data)
 		{
-			GL.Enable(EnableCap.Blend);
+			SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.Blend);
 			// alpha test
-			renderer.SetAlphaFunc(AlphaFunction.Greater, 0.0f);
+			renderer.SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Greater, 0.0f);
 			renderer.DefaultShader.Activate();
 			renderer.DefaultShader.SetCurrentProjectionMatrix(renderer.CurrentProjectionMatrix);
 
@@ -232,9 +232,9 @@ namespace LibRender2.Backgrounds
 								state.Prototype.Mesh.Materials[face.Material].WrapMode = wrap;
 							}
 						}
-						GL.Enable(EnableCap.DepthClamp);
+						SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.DepthClamp);
 						renderer.RenderFace(renderer.DefaultShader, state, face, Matrix4D.NoTransformation, Matrix4D.Scale(1.0) * renderer.CurrentViewMatrix);
-						GL.Disable(EnableCap.DepthClamp);
+						SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthClamp);
 					}
 				}
 				return;
@@ -271,9 +271,9 @@ namespace LibRender2.Backgrounds
 							staticObject.Mesh.Materials[face.Material].WrapMode = wrap;
 						}
 					}
-					GL.Enable(EnableCap.DepthClamp);
+					SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.DepthClamp);
 					renderer.RenderFace(renderer.DefaultShader, data.ObjectState, face, Matrix4D.NoTransformation, Matrix4D.Scale(1.0) * renderer.CurrentViewMatrix);
-					GL.Disable(EnableCap.DepthClamp);
+					SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthClamp);
 				}
 			}
 		}

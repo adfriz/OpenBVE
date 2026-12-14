@@ -26,7 +26,7 @@ namespace LibRender2.Primitives
 			{
 				double range = Range;
 				if (range <= 0.0) return 0.0;
-				return OpenTK.MathHelper.Clamp((Value - MinValue) / range, 0.0, 1.0);
+				return ClampHelper.Clamp((Value - MinValue) / range, 0.0, 1.0);
 			}
 		}
 
@@ -36,3 +36,4 @@ namespace LibRender2.Primitives
 		}
 	}
 }
+

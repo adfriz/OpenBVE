@@ -1,5 +1,5 @@
 using System;
-using OpenTK.Input;
+using OpenBveApi.Interface;
 
 namespace SanYingInput {
 	/// <summary>Provides functions for dealing with joysticks.</summary>
@@ -12,24 +12,26 @@ namespace SanYingInput {
 			// --- members ---
 			/// <summary>The textual representation of the joystick.</summary>
 			internal string Name;
-			/// <summary>The handle to the joystick.</summary>
+			/// <summary>The host snapshot index of the joystick.</summary>
 			internal int Handle;
 
-            internal Guid Guid;
+			internal Guid Guid;
 
 			internal byte[] currentState = new byte[15];
 
-			internal abstract ButtonState GetButton(int button);
+			internal abstract JoystickButtonState GetButton(int button);
 
 			internal abstract double GetAxis(int axis);
 
-			internal abstract JoystickHatState GetHat(int Hat);
+			internal abstract JoystickHatDirection GetHat(int Hat);
 
 			internal abstract int AxisCount();
 
 			internal abstract int ButtonCount();
 
 			internal abstract int HatCount();
+
+			internal abstract bool IsConnected();
 
 			internal abstract void Poll();
 		}
@@ -46,68 +48,79 @@ namespace SanYingInput {
 		/// <returns>Call this function to refresh the list of available joysticks and their capabilities</returns>
 		internal void RefreshJoysticks()
 		{
-			for (int i = 0; i < 10; i++)
+			// Load the list of joysticks from the host's joystick snapshots.
+			// There is no vendor/product filtering: every connected device is
+			// offered for user selection in the configuration form.
+			JoystickDeviceSnapshot[] devices = JoystickState.GetAll();
+			for (int i = 0; i < devices.Length; i++)
 			{
-				//Load the list of attached openTK joysticks
-				var state = OpenTK.Input.Joystick.GetState(i);
-				var description = OpenTK.Input.Joystick.GetCapabilities(i).ToString();
-				if (description == "{Axes: 0; Buttons: 0; Hats: 0; IsConnected: True}")
+				JoystickDeviceSnapshot device = devices[i];
+				if (device == null || !device.IsConnected)
 				{
-					break;
+					continue;
 				}
-				//A joystick with 56 buttons and zero axis is likely the RailDriver, which is bugged in openTK
-				if (state.IsConnected && description != "{Axes: 0; Buttons: 56; Hats: 0; IsConnected: True}")
+				// A joystick with 56 buttons and zero axes is likely the RailDriver, which was bugged in the legacy input library
+				if (device.AxisCount == 0 && device.ButtonCount == 56 && device.HatCount == 0)
 				{
-					StandardJoystick newJoystick = new StandardJoystick
-					{
-						Name = "Joystick" + i,
-						Handle = i,
-                        Guid = OpenTK.Input.Joystick.GetGuid(i)
-					};
+					continue;
+				}
+				Guid guid;
+				if (!Guid.TryParse(device.Guid, out guid))
+				{
+					guid = Guid.Empty;
+				}
+				StandardJoystick newJoystick = new StandardJoystick
+				{
+					Name = !string.IsNullOrEmpty(device.Name) ? device.Name : "Joystick" + device.Index,
+					Handle = device.Index,
+					Guid = guid
+				};
 
-					bool alreadyFound = false;
-					for (int j = 0; j < AttachedJoysticks.Length; j++)
+				bool alreadyFound = false;
+				for (int j = 0; j < AttachedJoysticks.Length; j++)
+				{
+					if (AttachedJoysticks[j] is StandardJoystick && AttachedJoysticks[j].Handle == newJoystick.Handle)
 					{
-						if (AttachedJoysticks[j] is StandardJoystick && AttachedJoysticks[j].Handle == newJoystick.Handle)
-						{
-							alreadyFound = true;
-						}
+						alreadyFound = true;
 					}
-					if (!alreadyFound)
-					{
-						int l = AttachedJoysticks.Length;
-						Array.Resize(ref AttachedJoysticks, AttachedJoysticks.Length + 1);
-						AttachedJoysticks[l] = newJoystick;
-					}
+				}
+				if (!alreadyFound)
+				{
+					int l = AttachedJoysticks.Length;
+					Array.Resize(ref AttachedJoysticks, AttachedJoysticks.Length + 1);
+					AttachedJoysticks[l] = newJoystick;
+					// Populate the cached snapshot/capability counts straight away,
+					// so reads before the first Poll() have valid counts.
+					newJoystick.Poll();
 				}
 			}
 		}
 
-		internal static ButtonState GetButton(int Device, int Button)
+		internal static JoystickButtonState GetButton(int Device, int Button)
 		{
-			if (Device < AttachedJoysticks.Length)
+			if (Device >= 0 && Device < AttachedJoysticks.Length)
 			{
 				return AttachedJoysticks[Device].GetButton(Button);
 			}
-			return ButtonState.Released;
+			return JoystickButtonState.Released;
 		}
 
 		internal static double GetAxis(int Device, int Axis)
 		{
-			if (Device < AttachedJoysticks.Length)
+			if (Device >= 0 && Device < AttachedJoysticks.Length)
 			{
 				return AttachedJoysticks[Device].GetAxis(Axis);
 			}
 			return 0.0;
 		}
 
-		internal static JoystickHatState GetHat(int Device, int Hat)
+		internal static JoystickHatDirection GetHat(int Device, int Hat)
 		{
-			if (Device < AttachedJoysticks.Length)
+			if (Device >= 0 && Device < AttachedJoysticks.Length)
 			{
 				return AttachedJoysticks[Device].GetHat(Hat);
 			}
-			return new JoystickHatState();
+			return JoystickHatDirection.Centered;
 		}
 	}
 }

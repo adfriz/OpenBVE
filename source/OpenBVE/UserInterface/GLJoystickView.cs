@@ -11,7 +11,6 @@ using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using OpenTK.Input;
 using Vector2 = OpenBveApi.Math.Vector2;
 
 namespace OpenBve {
@@ -140,12 +139,6 @@ namespace OpenBve {
 					configureLinks.Add(new KeyValuePair<int, RectangleF>(i, new RectangleF { X = cfgX, Y = cfgY, W = cfgW, H = (float)renderer.Fonts.SmallFont.MeasureString("Configure").Y }));
 				}
 
-				if (OpenTK.Configuration.RunningOnSdl2) {
-					// HACK: control configuration doesn't work in-form on SDL2 (same as GDI original).
-					string error = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "errors", "controls_ingame" }).Replace("[platform]", "SDL2");
-					renderer.OpenGlString.Draw(renderer.Fonts.NormalFont, error, new Vector2(x + w + 8f, y + 30f), TextAlignment.TopLeft, GLTheme.Text);
-					return;
-				}
 				float m;
 				if (SectionEnabled) {
 					m = x;
@@ -246,3 +239,4 @@ namespace OpenBve {
 		}
 	}
 }
+

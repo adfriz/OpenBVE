@@ -1,6 +1,6 @@
 using System;
-using OpenTK;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
+using Silk.NET.Maths;
 
 namespace LibRender2.Lightings
 {
@@ -17,14 +17,15 @@ namespace LibRender2.Lightings
 			maxLod = 0.0f;
 			try
 			{
-				GL.GenTextures(1, out textureName);
-				TextureTarget target = TextureTarget.TextureCubeMap;
-				TextureBinder.SetParameter(textureName, target, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
-				TextureBinder.SetParameter(textureName, target, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-				TextureBinder.SetParameter(textureName, target, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-				TextureBinder.SetParameter(textureName, target, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-				TextureBinder.SetParameter(textureName, target, TextureParameterName.TextureWrapR, (int)TextureWrapMode.ClampToEdge);
-				TextureBinder.AllocateCube(textureName, MipCount, FaceSize, SizedInternalFormat.Rgb16f);
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				textureName = gl != null ? (int)gl.GenTexture() : 0;
+				Silk.NET.OpenGL.TextureTarget target = Silk.NET.OpenGL.TextureTarget.TextureCubeMap;
+				TextureBinder.SetParameter(textureName, target, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.LinearMipmapLinear);
+				TextureBinder.SetParameter(textureName, target, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Linear);
+				TextureBinder.SetParameter(textureName, target, Silk.NET.OpenGL.TextureParameterName.TextureWrapS, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+				TextureBinder.SetParameter(textureName, target, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+				TextureBinder.SetParameter(textureName, target, Silk.NET.OpenGL.TextureParameterName.TextureWrapR, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+				TextureBinder.AllocateCube(textureName, MipCount, FaceSize, Silk.NET.OpenGL.SizedInternalFormat.Rgb16f);
 				for (int face = 0; face < 6; face++)
 				{
 					for (int level = 0; level < MipCount; level++)
@@ -37,7 +38,7 @@ namespace LibRender2.Lightings
 						float roughness = (level + 0.5f) / MipCount;
 						float[] pixels = BuildFace(image, face, size, roughness);
 						TextureBinder.SubImageCube(textureName, face, level, size,
-							PixelInternalFormat.Rgb16f, PixelFormat.Rgb, pixels);
+							Silk.NET.OpenGL.InternalFormat.Rgb16f, Silk.NET.OpenGL.PixelFormat.Rgb, pixels);
 					}
 				}
 				maxLod = MipCount - 1;
@@ -49,7 +50,11 @@ namespace LibRender2.Lightings
 				{
 					try
 					{
-						GL.DeleteTexture(textureName);
+						Silk.NET.OpenGL.GL gl = SilkGl.Context;
+						if (gl != null)
+						{
+							gl.DeleteTexture((uint)textureName);
+						}
 					}
 					catch
 					{
@@ -72,9 +77,9 @@ namespace LibRender2.Lightings
 				{
 					float u = 2.0f * (x + 0.5f) / size - 1.0f;
 					float v = 2.0f * (y + 0.5f) / size - 1.0f;
-					Vector3 n = Vector3.Normalize(FaceDirection(face, u, v));
-					Vector3 t;
-					Vector3 b;
+					Vector3D<float> n = Vector3D.Normalize(FaceDirection(face, u, v));
+					Vector3D<float> t;
+					Vector3D<float> b;
 					Basis(n, out t, out b);
 					float weightSum = 0.0f;
 					float red = 0.0f;
@@ -87,15 +92,15 @@ namespace LibRender2.Lightings
 						float phi = 2.0f * (float)Math.PI * xi1;
 						float cosTheta = (float)Math.Sqrt((1.0f - xi2) / (1.0f + (a2 - 1.0f) * xi2));
 						float sinTheta = (float)Math.Sqrt(Math.Max(0.0f, 1.0f - cosTheta * cosTheta));
-						Vector3 h = Vector3.Normalize(t * ((float)Math.Cos(phi) * sinTheta) + b * ((float)Math.Sin(phi) * sinTheta) + n * cosTheta);
-						float voH = Vector3.Dot(n, h);
-						Vector3 l = 2.0f * voH * h - n;
-						float noL = Vector3.Dot(n, l);
+						Vector3D<float> h = Vector3D.Normalize(t * ((float)Math.Cos(phi) * sinTheta) + b * ((float)Math.Sin(phi) * sinTheta) + n * cosTheta);
+						float voH = Vector3D.Dot(n, h);
+						Vector3D<float> l = 2.0f * voH * h - n;
+						float noL = Vector3D.Dot(n, l);
 						if (noL <= 0.0f)
 						{
 							continue;
 						}
-						Vector3 radiance = SampleEquirect(image, l);
+						Vector3D<float> radiance = SampleEquirect(image, l);
 						red += radiance.X * noL;
 						green += radiance.Y * noL;
 						blue += radiance.Z * noL;
@@ -110,7 +115,7 @@ namespace LibRender2.Lightings
 					}
 					else
 					{
-						Vector3 fallback = SampleEquirect(image, n);
+						Vector3D<float> fallback = SampleEquirect(image, n);
 						result[index] = fallback.X;
 						result[index + 1] = fallback.Y;
 						result[index + 2] = fallback.Z;
@@ -120,27 +125,27 @@ namespace LibRender2.Lightings
 			return result;
 		}
 
-		private static Vector3 FaceDirection(int face, float u, float v)
+		private static Vector3D<float> FaceDirection(int face, float u, float v)
 		{
 			switch (face)
 			{
-				case 0: return new Vector3(1.0f, -v, -u);
-				case 1: return new Vector3(-1.0f, -v, u);
-				case 2: return new Vector3(u, 1.0f, v);
-				case 3: return new Vector3(u, -1.0f, -v);
-				case 4: return new Vector3(u, -v, 1.0f);
-				default: return new Vector3(-u, -v, -1.0f);
+				case 0: return new Vector3D<float>(1.0f, -v, -u);
+				case 1: return new Vector3D<float>(-1.0f, -v, u);
+				case 2: return new Vector3D<float>(u, 1.0f, v);
+				case 3: return new Vector3D<float>(u, -1.0f, -v);
+				case 4: return new Vector3D<float>(u, -v, 1.0f);
+				default: return new Vector3D<float>(-u, -v, -1.0f);
 			}
 		}
 
-		private static void Basis(Vector3 n, out Vector3 t, out Vector3 b)
+		private static void Basis(Vector3D<float> n, out Vector3D<float> t, out Vector3D<float> b)
 		{
-			Vector3 up = Math.Abs(n.Y) > 0.999f ? Vector3.UnitZ : Vector3.UnitY;
-			t = Vector3.Normalize(Vector3.Cross(up, n));
-			b = Vector3.Cross(n, t);
+			Vector3D<float> up = Math.Abs(n.Y) > 0.999f ? Vector3D<float>.UnitZ : Vector3D<float>.UnitY;
+			t = Vector3D.Normalize(Vector3D.Cross(up, n));
+			b = Vector3D.Cross(n, t);
 		}
 
-		private static Vector3 SampleEquirect(RgbeImage image, Vector3 direction)
+		private static Vector3D<float> SampleEquirect(RgbeImage image, Vector3D<float> direction)
 		{
 			float u = (float)(Math.Atan2(direction.Z, direction.X) / (2.0 * Math.PI) + 0.5);
 			float v = (float)(Math.Acos(Math.Max(-1.0f, Math.Min(1.0f, direction.Y))) / Math.PI);
@@ -150,7 +155,7 @@ namespace LibRender2.Lightings
 			int y0 = (int)Math.Floor(y);
 			float fx = x - x0;
 			float fy = y - y0;
-			return new Vector3(
+			return new Vector3D<float>(
 				Bilinear(image, x0, y0, fx, fy, 0),
 				Bilinear(image, x0, y0, fx, fy, 1),
 				Bilinear(image, x0, y0, fx, fy, 2));
@@ -185,3 +190,4 @@ namespace LibRender2.Lightings
 
 	}
 }
+

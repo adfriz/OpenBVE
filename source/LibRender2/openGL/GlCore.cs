@@ -1,45 +1,67 @@
 using System;
 using System.Runtime.InteropServices;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
+using Silk.NET.OpenGL;
 
 namespace LibRender2
 {
 	/// <summary>
 	/// Renderer-side policy around GL 3.3-4.6 core state. This is not a second binding layer:
-	/// OpenTK remains the only GL entry-point source. These helpers exist only where OpenTK
-	/// needs raw enum calls or where the renderer needs one capability-gated decision in one place.
+	/// Silk.NET.OpenGL is the only GL entry-point source (migrated from OpenTK in Phase 1,
+	/// see documentation/SilkNetMigration.md). These helpers exist only where a raw enum
+	/// call or one capability-gated decision in one place is needed.
 	/// </summary>
+	/// <remarks>
+	/// Every helper is a no-op when the Silk binding is unavailable, matching the other
+	/// migrated leaves' degradation.
+	/// </remarks>
 	public static class GlCore
 	{
-		public const MemoryBarrierFlags StorageBarriers = MemoryBarrierFlags.ShaderStorageBarrierBit;
-		public const MemoryBarrierFlags ImageBarriers =
-			MemoryBarrierFlags.ShaderImageAccessBarrierBit | MemoryBarrierFlags.TextureFetchBarrierBit;
-		public const MemoryBarrierFlags IndirectBarriers =
-			MemoryBarrierFlags.ShaderStorageBarrierBit | MemoryBarrierFlags.CommandBarrierBit;
-		public const MemoryBarrierFlags ComputeBarriers =
-			MemoryBarrierFlags.ShaderStorageBarrierBit | MemoryBarrierFlags.ShaderImageAccessBarrierBit |
-			MemoryBarrierFlags.TextureFetchBarrierBit | MemoryBarrierFlags.UniformBarrierBit;
+		public const MemoryBarrierMask StorageBarriers = MemoryBarrierMask.ShaderStorageBarrierBit;
+		public const MemoryBarrierMask ImageBarriers =
+			MemoryBarrierMask.ShaderImageAccessBarrierBit | MemoryBarrierMask.TextureFetchBarrierBit;
+		public const MemoryBarrierMask IndirectBarriers =
+			MemoryBarrierMask.ShaderStorageBarrierBit | MemoryBarrierMask.CommandBarrierBit;
+		public const MemoryBarrierMask ComputeBarriers =
+			MemoryBarrierMask.ShaderStorageBarrierBit | MemoryBarrierMask.ShaderImageAccessBarrierBit |
+			MemoryBarrierMask.TextureFetchBarrierBit | MemoryBarrierMask.UniformBarrierBit;
 
-		public static void MemoryBarrier(MemoryBarrierFlags flags)
+		public static void MemoryBarrier(MemoryBarrierMask flags)
 		{
-			GL.MemoryBarrier(flags);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.MemoryBarrier(flags);
+			}
 		}
 
-		/// <summary>Modern, non-obsolete equivalent of GL.BindBufferBase(BufferTarget, ...).</summary>
-		public static void BindBufferBase(BufferTarget target, int bindingPoint, int buffer)
+		/// <summary>Binds a buffer to an indexed binding point.</summary>
+		public static void BindBufferBase(BufferTargetARB target, int bindingPoint, int buffer)
 		{
-			GL.BindBufferBase((BufferRangeTarget)(int)target, bindingPoint, buffer);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.BindBufferBase(target, (uint)bindingPoint, (uint)buffer);
+			}
 		}
 
 		/// <summary>Binds one mip level of a 2D texture as a compute image.</summary>
-		public static void BindImage2D(int unit, int texture, int level, SizedInternalFormat format, TextureAccess access)
+		public static void BindImage2D(int unit, int texture, int level, SizedInternalFormat format, BufferAccessARB access)
 		{
-			GL.BindImageTexture(unit, texture, level, false, 0, access, format);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.BindImageTexture((uint)unit, (uint)texture, level, false, 0, access, (InternalFormat)(int)format);
+			}
 		}
 
 		public static void UnbindImage2D(int unit, SizedInternalFormat format)
 		{
-			GL.BindImageTexture(unit, 0, 0, false, 0, TextureAccess.ReadOnly, format);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.BindImageTexture((uint)unit, 0, 0, false, 0, BufferAccessARB.ReadOnly, (InternalFormat)(int)format);
+			}
 		}
 
 		/// <summary>Binds several textures in one call on GL 4.5+; falls back to individual binds.</summary>
@@ -49,9 +71,20 @@ namespace LibRender2
 			{
 				return;
 			}
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			if (BufferSupport.DirectStateAccess)
 			{
-				GL.BindTextures(firstUnit, count, textures);
+				unsafe
+				{
+					fixed (int* pin = textures)
+					{
+						gl.BindTextures((uint)firstUnit, (uint)count, (uint*)pin);
+					}
+				}
 				return;
 			}
 			for (int i = 0; i < count; i++)
@@ -68,7 +101,11 @@ namespace LibRender2
 			{
 				return;
 			}
-			GL.ClipControl(ClipOrigin.LowerLeft, ClipDepthMode.NegativeOneToOne);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.ClipControl(ClipControlOrigin.LowerLeft, ClipControlDepth.NegativeOneToOne);
+			}
 		}
 
 		/// <summary>
@@ -81,7 +118,11 @@ namespace LibRender2
 			{
 				return;
 			}
-			GL.ClipControl(ClipOrigin.LowerLeft, ClipDepthMode.ZeroToOne);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.ClipControl(ClipControlOrigin.LowerLeft, ClipControlDepth.ZeroToOne);
+			}
 		}
 
 		/// <summary>Tells the driver the given framebuffer attachments will not be read again.</summary>
@@ -91,19 +132,47 @@ namespace LibRender2
 			{
 				return;
 			}
-			GL.InvalidateFramebuffer(target, attachments.Length, attachments);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				unsafe
+				{
+					fixed (FramebufferAttachment* pin = attachments)
+					{
+						gl.InvalidateFramebuffer(target, (uint)attachments.Length, (GLEnum*)pin);
+					}
+				}
+			}
 		}
 
 		/// <summary>Typed colour clear, avoiding an implicit format conversion on float targets.</summary>
 		public static void ClearColor(float r, float g, float b, float a)
 		{
-			GL.ClearBuffer(ClearBuffer.Color, 0, new[] { r, g, b, a });
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				float[] values = { r, g, b, a };
+				unsafe
+				{
+					fixed (float* pin = values)
+					{
+						gl.ClearBuffer(BufferKind.Color, 0, pin);
+					}
+				}
+			}
 		}
 
 		/// <summary>Typed depth clear for float or fixed depth attachments.</summary>
 		public static void ClearDepth(float depth)
 		{
-			GL.ClearBuffer(ClearBuffer.Depth, 0, new[] { depth });
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				unsafe
+				{
+					gl.ClearBuffer(BufferKind.Depth, 0, &depth);
+				}
+			}
 		}
 
 		/// <summary>
@@ -112,58 +181,86 @@ namespace LibRender2
 		/// </summary>
 		public static void TextureBarrier(GlCapabilities capabilities)
 		{
-			if (capabilities != null && capabilities.SupportsTextureBarrier)
+			GL gl = SilkGl.Context;
+			if (gl != null && capabilities != null && capabilities.SupportsTextureBarrier)
 			{
-				GL.TextureBarrier();
+				gl.TextureBarrier();
 			}
 		}
 
-		/// <summary>Returns the current GL error without throwing.</summary>
-		public static ErrorCode DrainError()
+		/// <summary>Returns the current GL error without throwing, or 0 when unavailable.</summary>
+		public static GLEnum DrainError()
 		{
-			return GL.GetError();
+			GL gl = SilkGl.Context;
+			return gl != null ? gl.GetError() : (GLEnum)0;
 		}
 	}
 
 	/// <summary>GL 3.3 sampler object with the common filter/wrap presets.</summary>
+	/// <remarks>
+	/// Migrated to Silk.NET.OpenGL (Phase 1). When the Silk binding is unavailable the
+	/// handle stays 0 and every operation is a no-op, matching the other migrated leaves'
+	/// degradation.
+	/// </remarks>
 	public sealed class GlSampler : IDisposable
 	{
-		private int handle;
+		private uint handle;
 		private bool disposed;
 
-		public int Handle { get { return handle; } }
+		public uint Handle { get { return handle; } }
 
 		public GlSampler(TextureMinFilter minFilter = TextureMinFilter.Linear,
 			TextureMagFilter magFilter = TextureMagFilter.Linear,
 			TextureWrapMode wrap = TextureWrapMode.ClampToEdge)
 		{
-			GL.GenSamplers(1, out handle);
-			GL.SamplerParameter(handle, SamplerParameterName.TextureMinFilter, (int)minFilter);
-			GL.SamplerParameter(handle, SamplerParameterName.TextureMagFilter, (int)magFilter);
-			GL.SamplerParameter(handle, SamplerParameterName.TextureWrapS, (int)wrap);
-			GL.SamplerParameter(handle, SamplerParameterName.TextureWrapT, (int)wrap);
-			GL.SamplerParameter(handle, SamplerParameterName.TextureWrapR, (int)wrap);
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			handle = gl.GenSampler();
+			gl.SamplerParameter(handle, SamplerParameterI.TextureMinFilter, (int)minFilter);
+			gl.SamplerParameter(handle, SamplerParameterI.TextureMagFilter, (int)magFilter);
+			gl.SamplerParameter(handle, SamplerParameterI.TextureWrapS, (int)wrap);
+			gl.SamplerParameter(handle, SamplerParameterI.TextureWrapT, (int)wrap);
+			gl.SamplerParameter(handle, SamplerParameterI.TextureWrapR, (int)wrap);
 		}
 
 		public void SetAnisotropy(float value)
 		{
-			GL.SamplerParameter(handle, SamplerParameterName.TextureMaxAnisotropyExt, value);
+			GL gl = SilkGl.Context;
+			if (gl != null && handle != 0)
+			{
+				gl.SamplerParameter(handle, SamplerParameterF.TextureMaxAnisotropy, value);
+			}
 		}
 
 		public void SetCompareMode(bool enabled)
 		{
-			GL.SamplerParameter(handle, SamplerParameterName.TextureCompareMode,
-				(int)(enabled ? TextureCompareMode.CompareRefToTexture : TextureCompareMode.None));
+			GL gl = SilkGl.Context;
+			if (gl != null && handle != 0)
+			{
+				gl.SamplerParameter(handle, SamplerParameterI.TextureCompareMode,
+					(int)(enabled ? TextureCompareMode.CompareRefToTexture : TextureCompareMode.None));
+			}
 		}
 
 		public void Bind(int unit)
 		{
-			GL.BindSampler(unit, handle);
+			GL gl = SilkGl.Context;
+			if (gl != null && handle != 0)
+			{
+				gl.BindSampler((uint)unit, handle);
+			}
 		}
 
 		public static void Unbind(int unit)
 		{
-			GL.BindSampler(unit, 0);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.BindSampler((uint)unit, 0);
+			}
 		}
 
 		public void Dispose()
@@ -172,9 +269,10 @@ namespace LibRender2
 			{
 				return;
 			}
-			if (handle != 0)
+			GL gl = SilkGl.Context;
+			if (gl != null && handle != 0)
 			{
-				GL.DeleteSamplers(1, ref handle);
+				gl.DeleteSampler(handle);
 			}
 			disposed = true;
 			GC.SuppressFinalize(this);
@@ -195,7 +293,8 @@ namespace LibRender2
 
 		public static bool Enable(GlCapabilities capabilities, Action<string> log)
 		{
-			if (installed || capabilities == null || !capabilities.SupportsDebugOutput || log == null)
+			GL gl = SilkGl.Context;
+			if (installed || gl == null || capabilities == null || !capabilities.SupportsDebugOutput || log == null)
 			{
 				return installed;
 			}
@@ -203,24 +302,30 @@ namespace LibRender2
 			{
 				sink = log;
 				callback = OnDebugMessage;
-				GL.DebugMessageCallback(callback, IntPtr.Zero);
-				GL.DebugMessageControl(DebugSourceControl.DontCare, DebugTypeControl.DontCare,
-					DebugSeverityControl.DontCare, 0, (int[])null, true);
-				GL.DebugMessageControl(DebugSourceControl.DontCare, DebugTypeControl.DontCare,
-					DebugSeverityControl.DebugSeverityNotification, 0, (int[])null, false);
+				unsafe
+				{
+					gl.DebugMessageCallback(callback, (void*)IntPtr.Zero);
+				}
+				unsafe
+				{
+					gl.DebugMessageControl(DebugSource.DontCare, (GLEnum)DebugType.DontCare, DebugSeverity.DontCare,
+						0, (uint*)null, true);
+					gl.DebugMessageControl(DebugSource.DontCare, (GLEnum)DebugType.DontCare,
+						DebugSeverity.DebugSeverityNotification, 0, (uint*)null, false);
+				}
 				installed = true;
 			}
 			catch
 			{
-				GL.GetError();
+				gl.GetError();
 				callback = null;
 				sink = null;
 			}
 			return installed;
 		}
 
-		private static void OnDebugMessage(DebugSource source, DebugType type, int id,
-			DebugSeverity severity, int length, IntPtr message, IntPtr userParam)
+		private static void OnDebugMessage(GLEnum source, GLEnum type, int id,
+			GLEnum severity, int length, IntPtr message, IntPtr userParam)
 		{
 			if (sink == null)
 			{

@@ -9,11 +9,8 @@ using OpenBve.Input;
 using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Runtime;
-using OpenTK;
-using OpenTK.Input;
-using OpenTK.Graphics.OpenGL;
 using TrainManager;
-using ButtonState = OpenTK.Input.ButtonState;
+using Vector2 = OpenBveApi.Math.Vector2;
 
 namespace OpenBve
 {
@@ -113,13 +110,10 @@ namespace OpenBve
 			}
 			Screen.Initialize();
 			currentResult = result;
-			Program.Renderer.GameWindow.Closing += OpenTKQuit;
-			Program.Renderer.GameWindow.Run();
-		}
-
-		private static void OpenTKQuit(object sender, CancelEventArgs e)
-		{
-			Quit = QuitMode.QuitProgram;
+			// Joysticks enumerate from the Silk input context, which exists only now.
+			Program.Joysticks.RefreshJoysticks();
+			Program.MainWindow.Window.Closing += () => { Quit = QuitMode.QuitProgram; };
+			Silk.NET.Windowing.WindowExtensions.Run(Program.MainWindow.Window);
 		}
 
 		/********************
@@ -129,8 +123,9 @@ namespace OpenBve
 		// MOUSE EVENTS
 		//
 
-		/// <summary>The current mouse state</summary>
-		internal static MouseState currentMouseState, previousMouseState;
+		/// <summary>Silk-tracked mouse position (set from IMouse events in the window host;
+		/// replaces the OpenTK Mouse.GetState() polling).</summary>
+		internal static int CurrentMouseX, CurrentMouseY, PreviousMouseX, PreviousMouseY;
 
 		internal static bool MouseGrabEnabled = false;
 		internal static bool MouseGrabIgnoreOnce = false;
@@ -139,7 +134,7 @@ namespace OpenBve
 		/// <summary>Called when a mouse button is pressed</summary>
 		/// <param name="sender">The sender</param>
 		/// <param name="e">The button arguments</param>
-		internal static void mouseDownEvent(object sender, MouseButtonEventArgs e)
+		internal static void mouseDownEvent(Silk.NET.Input.MouseButton button, int x, int y)
 		{
 			if (Program.Renderer.CurrentInterface == InterfaceType.LoadScreen)
 			{
@@ -147,40 +142,40 @@ namespace OpenBve
 				return;
 			}
 			timeSinceLastMouseEvent = 0;
-			if (e.Button == MouseButton.Right)
+			if (button == Silk.NET.Input.MouseButton.Right)
 			{
 				MouseGrabEnabled = !MouseGrabEnabled;
 				MouseGrabIgnoreOnce = true;
 			}
-			if (e.Button == MouseButton.Left)
+			if (button == Silk.NET.Input.MouseButton.Left)
 			{
 				if (Game.Menu != null && Game.Menu.IsSidebarMode)
 				{
 					OpenBveApi.Math.Vector4 rect = Game.Menu.GetToggleButtonRect();
-					if (e.X >= rect.X && e.X <= rect.X + rect.Z && e.Y >= rect.Y && e.Y <= rect.Y + rect.W)
+					if (x >= rect.X && x <= rect.X + rect.Z && y >= rect.Y && y <= rect.Y + rect.W)
 					{
-						Game.Menu.ProcessMouseDown(e.X, e.Y);
+						Game.Menu.ProcessMouseDown(x, y);
 						return;
 					}
 				}
 				switch (Program.Renderer.CurrentInterface)
 				{
 					case InterfaceType.Normal:
-						Program.Renderer.Touch.TouchCheck(new Vector2(e.X, e.Y));
+						Program.Renderer.Touch.TouchCheck(new Vector2(x, y));
 						break;
 					case InterfaceType.Menu:
 					case InterfaceType.GLMainMenu:
 						// if currently in a menu, forward the click to the menu system
-						Game.Menu.ProcessMouseDown(e.X, e.Y);
+						Game.Menu.ProcessMouseDown(x, y);
 						break;
 					case InterfaceType.SwitchChangeMap:
-						Game.SwitchChangeDialog.ProcessMouseDown(e.X, e.Y);
+						Game.SwitchChangeDialog.ProcessMouseDown(x, y);
 						break;
 				}
 			}
 		}
 
-		internal static void mouseUpEvent(object sender, MouseButtonEventArgs e)
+		internal static void mouseUpEvent(Silk.NET.Input.MouseButton button, int x, int y)
 		{
 			if (Program.Renderer.CurrentInterface == InterfaceType.LoadScreen)
 			{
@@ -188,23 +183,21 @@ namespace OpenBve
 				return;
 			}
 			timeSinceLastMouseEvent = 0;
-			if (e.Button == MouseButton.Left)
+			if (button == Silk.NET.Input.MouseButton.Left)
 			{
 				if (Program.Renderer.CurrentInterface == InterfaceType.Normal)
 				{
-					Program.Renderer.Touch.LeaveCheck(new Vector2(e.X, e.Y));
+					Program.Renderer.Touch.LeaveCheck(new Vector2(x, y));
 				}
 				else if (Program.Renderer.CurrentInterface == InterfaceType.Menu || Program.Renderer.CurrentInterface == InterfaceType.GLMainMenu)
 				{
-					Game.Menu.ProcessMouseUp(e.X, e.Y);
+					Game.Menu.ProcessMouseUp(x, y);
 				}
 			}
 		}
 
 		/// <summary>Called when the mouse is moved</summary>
-		/// <param name="sender">The sender</param>
-		/// <param name="e">The move arguments</param>
-		internal static void mouseMoveEvent(object sender, MouseMoveEventArgs e)
+		internal static void mouseMoveEvent(int x, int y)
 		{
 			timeSinceLastMouseEvent = 0;
 			// Forward movement appropriately
@@ -212,26 +205,24 @@ namespace OpenBve
 			{
 				case InterfaceType.Menu:
 				case InterfaceType.GLMainMenu:
-					Game.Menu.ProcessMouseMove(e.X, e.Y);
+					Game.Menu.ProcessMouseMove(x, y);
 					break;
 				case InterfaceType.SwitchChangeMap:
-					Game.SwitchChangeDialog.ProcessMouseMove(e.X, e.Y);
+					Game.SwitchChangeDialog.ProcessMouseMove(x, y);
 					break;
 			}
 		}
 
 		/// <summary>Called when the state of the mouse wheel changes</summary>
-		/// <param name="sender">The sender</param>
-		/// <param name="e">The button arguments</param>
-		internal static void mouseWheelEvent(object sender, MouseWheelEventArgs e)
+		internal static void mouseWheelEvent(int delta)
 		{
 			timeSinceLastMouseEvent = 0;
 			if (Program.Renderer.CurrentInterface >= InterfaceType.Menu)
 			{
-				MouseState mouse = Mouse.GetState();
-				Game.Menu.lastMouseX = mouse.X;
-				Game.Menu.lastMouseY = mouse.Y;
-				Game.Menu.ProcessMouseScroll(e.Delta);
+				Game.Menu.lastMouseX = CurrentMouseX;
+				Game.Menu.lastMouseY = CurrentMouseY;
+				// Silk reports scroll in lines; menu expects OpenTK-style int ticks.
+				Game.Menu.ProcessMouseScroll(delta);
 			}
 		}
 
@@ -248,11 +239,11 @@ namespace OpenBve
 
 			if (Interface.CurrentOptions.CursorHideDelay > 0 && timeSinceLastMouseEvent > Interface.CurrentOptions.CursorHideDelay)
 			{
-				Program.Renderer.GameWindow.CursorVisible = false;
+				Program.SetCursorVisible(false);
 			}
 			else
 			{
-				Program.Renderer.GameWindow.CursorVisible = true;
+				Program.SetCursorVisible(true);
 			}
 
 			if (MainLoop.MouseGrabEnabled)
@@ -335,9 +326,7 @@ namespace OpenBve
 			}
 			if (MouseGrabEnabled)
 			{
-				previousMouseState = currentMouseState;
-				currentMouseState = Mouse.GetState();
-				if (previousMouseState != currentMouseState)
+				if (PreviousMouseX != CurrentMouseX || PreviousMouseY != CurrentMouseY)
 				{
 					if (MouseGrabIgnoreOnce)
 					{
@@ -345,9 +334,11 @@ namespace OpenBve
 					}
 					else if (MouseGrabEnabled)
 					{
-						MouseGrabTarget = new OpenBveApi.Math.Vector2(currentMouseState.X - previousMouseState.X, currentMouseState.Y - previousMouseState.Y);
+						MouseGrabTarget = new OpenBveApi.Math.Vector2(CurrentMouseX - PreviousMouseX, CurrentMouseY - PreviousMouseY);
 					}
 				}
+				PreviousMouseX = CurrentMouseX;
+				PreviousMouseY = CurrentMouseY;
 			}
 
 			//Traverse the controls array
@@ -582,26 +573,26 @@ namespace OpenBve
 			{
 				return;
 			}
-			var error = GL.GetError();
-			if (error != ErrorCode.NoError) {
+			var error = LibRender2.SilkNet.SilkGl.Context != null ? LibRender2.SilkNet.SilkGl.Context.GetError() : Silk.NET.OpenGL.GLEnum.NoError;
+			if (error != Silk.NET.OpenGL.GLEnum.NoError) {
 				string message = Location + ": ";
 				switch (error) {
-					case ErrorCode.InvalidEnum:
+					case Silk.NET.OpenGL.GLEnum.InvalidEnum:
 						message += "GL_INVALID_ENUM";
 						break;
-					case ErrorCode.InvalidValue:
+					case Silk.NET.OpenGL.GLEnum.InvalidValue:
 						message += "GL_INVALID_VALUE";
 						break;
-					case ErrorCode.InvalidOperation:
+					case Silk.NET.OpenGL.GLEnum.InvalidOperation:
 						message += "GL_INVALID_OPERATION";
 						break;
-					case ErrorCode.StackOverflow:
+					case Silk.NET.OpenGL.GLEnum.StackOverflow:
 						message += "GL_STACK_OVERFLOW";
 						break;
-					case ErrorCode.StackUnderflow:
+					case Silk.NET.OpenGL.GLEnum.StackUnderflow:
 						message += "GL_STACK_UNDERFLOW";
 						break;
-					case ErrorCode.OutOfMemory:
+					case Silk.NET.OpenGL.GLEnum.OutOfMemory:
 						if (IntPtr.Size == 4)
 						{
 							/*
@@ -615,7 +606,7 @@ namespace OpenBve
 						}
 						message += "GL_OUT_OF_MEMORY";
 						break;
-					case ErrorCode.TableTooLargeExt:
+					case (Silk.NET.OpenGL.GLEnum)0x8031: // GL_TABLE_TOO_LARGE_EXT - no Silk GLEnum member
 						message += "GL_TABLE_TOO_LARGE";
 						break;
 					default:
@@ -628,3 +619,6 @@ namespace OpenBve
 #endif
 	}
 }
+
+
+

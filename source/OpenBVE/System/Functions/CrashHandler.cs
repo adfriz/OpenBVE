@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using OpenBveApi.Hosts;
@@ -114,21 +115,17 @@ namespace OpenBve
                 outputFile.WriteLine(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
                 outputFile.WriteLine("OpenBVE " + Application.ProductVersion + " Crash Log");
                 var Platform = "Unknown";
-                if (OpenTK.Configuration.RunningOnWindows)
+                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
                 {
                     Platform = "Windows";
                 }
-                else if (OpenTK.Configuration.RunningOnLinux)
+                else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
                 {
                     Platform = "Linux";
                 }
-                else if (OpenTK.Configuration.RunningOnMacOS)
+                else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
                 {
                     Platform = "MacOS";
-                }
-                else if (OpenTK.Configuration.RunningOnSdl2)
-                {
-                    Platform = "SDL2";
                 }
                 outputFile.WriteLine("Program is running on the " + Platform + " backend");
                 if (Interface.CurrentOptions.FullscreenMode)
@@ -221,21 +218,17 @@ namespace OpenBve
                 outputFile.WriteLine(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
                 outputFile.WriteLine("OpenBVE " + Application.ProductVersion + " Crash Log");
                 var Platform = "Unknown";
-                if (OpenTK.Configuration.RunningOnWindows)
+                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
                 {
                     Platform = "Windows";
                 }
-                else if (OpenTK.Configuration.RunningOnLinux)
+                else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
                 {
                     Platform = "Linux";
                 }
-                else if (OpenTK.Configuration.RunningOnMacOS)
+                else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
                 {
                     Platform = "MacOS";
-                }
-                else if (OpenTK.Configuration.RunningOnSdl2)
-                {
-                    Platform = "SDL2";
                 }
                 outputFile.WriteLine("Program is running on the " + Platform + " backend");
                 if (Interface.CurrentOptions.FullscreenMode)
@@ -293,3 +286,5 @@ namespace OpenBve
 		}
     }
 }
+
+

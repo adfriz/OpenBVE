@@ -6,7 +6,7 @@ using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using OpenTK.Input;
+using Key = OpenBveApi.Input.Key;
 using Path = OpenBveApi.Path;
 
 namespace LibRender2.Primitives
@@ -329,7 +329,7 @@ namespace LibRender2.Primitives
 
 		public override void SyncPointer()
 		{
-			if (draggingScrollbar && !OpenTK.Input.Mouse.GetState().IsButtonDown(OpenTK.Input.MouseButton.Left))
+			if (draggingScrollbar && !LibRender2.SilkNet.SilkInputState.IsLeftButtonPressed())
 			{
 				draggingScrollbar = false;
 			}
@@ -394,7 +394,7 @@ namespace LibRender2.Primitives
 			if (selectedIndex < 0 && entries.Count > 0) Select(0);
 		}
 
-		public override void KeyDown(Key key)
+		public override void KeyDown(OpenBveApi.Input.Key key)
 		{
 			switch (key)
 			{
@@ -427,3 +427,4 @@ namespace LibRender2.Primitives
 		}
 	}
 }
+

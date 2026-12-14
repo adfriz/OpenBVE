@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Reflection;
 using System.Windows.Forms;
@@ -13,7 +13,7 @@ using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+
 using Vector2 = OpenBveApi.Math.Vector2;
 
 namespace OpenBve {
@@ -163,3 +163,4 @@ namespace OpenBve {
 		}
 	}
 }
+

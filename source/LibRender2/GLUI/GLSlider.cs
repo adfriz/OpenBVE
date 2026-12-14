@@ -77,8 +77,8 @@ namespace LibRender2.Primitives
                 {
                         double trackLength = TrackLength();
                         double along = IsVertical
-                                ? OpenTK.MathHelper.Clamp(GlobalLocation.Y + Size.Y - 6.0 - y, 0.0, trackLength - 12.0)
-                                : OpenTK.MathHelper.Clamp(x - GlobalLocation.X - 6.0, 0.0, trackLength - 12.0);
+                                ? ClampHelper.Clamp(GlobalLocation.Y + Size.Y - 6.0 - y, 0.0, trackLength - 12.0)
+                                : ClampHelper.Clamp(x - GlobalLocation.X - 6.0, 0.0, trackLength - 12.0);
                         return (along) / (trackLength - 12.0);
                 }
 
@@ -193,3 +193,4 @@ namespace LibRender2.Primitives
                 }
         }
 }
+

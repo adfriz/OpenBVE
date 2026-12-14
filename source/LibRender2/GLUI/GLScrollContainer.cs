@@ -1,7 +1,7 @@
+using System;
+using LibRender2.SilkNet;
 using OpenBveApi.Math;
 using OpenBveApi.Colors;
-using OpenTK.Graphics.OpenGL;
-using OpenTK.Input;
 
 namespace LibRender2.Primitives
 {
@@ -161,9 +161,19 @@ namespace LibRender2.Primitives
 		{
 			if (!IsVisible) return;
 			if (IsLayoutDirty) PerformLayout();
-			bool wasScissored = GL.IsEnabled(EnableCap.ScissorTest);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			bool wasScissored = gl != null && gl.IsEnabled(Silk.NET.OpenGL.EnableCap.ScissorTest);
 			int[] previous = new int[4];
-			if (wasScissored) GL.GetInteger(GetPName.ScissorBox, previous);
+			if (wasScissored)
+			{
+				unsafe
+				{
+					fixed (int* pin = previous)
+					{
+						gl.GetInteger(Silk.NET.OpenGL.GetPName.ScissorBox, pin);
+					}
+				}
+			}
 			try
 			{
 				int x = (int)System.Math.Floor(GlobalLocation.X);
@@ -179,16 +189,16 @@ namespace LibRender2.Primitives
 					w = System.Math.Max(0, right - x);
 					h = System.Math.Max(0, top - y);
 				}
-				GL.Enable(EnableCap.ScissorTest);
-				GL.Scissor(x, y, w, h);
+				gl?.Enable(Silk.NET.OpenGL.EnableCap.ScissorTest);
+				gl?.Scissor(x, y, (uint)w, (uint)h);
 				DrawZebraStripes();
 				base.Draw();
 				DrawScrollbar();
 			}
 			finally
 			{
-				if (wasScissored) GL.Scissor(previous[0], previous[1], previous[2], previous[3]);
-				else GL.Disable(EnableCap.ScissorTest);
+				if (wasScissored) gl.Scissor(previous[0], previous[1], (uint)previous[2], (uint)previous[3]);
+				else gl?.Disable(Silk.NET.OpenGL.EnableCap.ScissorTest);
 			}
 		}
 
@@ -256,7 +266,7 @@ namespace LibRender2.Primitives
                         ScrollBy(-delta * Step);
                 }
 
-                public override void KeyDown(Key key)
+                public override void KeyDown(OpenBveApi.Input.Key key)
                 {
                         if (scroll.HandleKey(key, ViewportHeight)) PerformLayout();
                 }

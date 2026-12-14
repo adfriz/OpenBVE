@@ -158,21 +158,21 @@ namespace DenshaDeGoInput
 					break;
 			}
 
-			label_select.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Select] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
-			label_start.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Start] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
-			label_a.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.A] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
-			label_b.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.B] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
-			label_c.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.C] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
-			label_d.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.D] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
-			label_up.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Up] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
-			label_down.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Down] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
-			label_left.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Left] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
-			label_right.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Right] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
-			label_ldoor.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.LDoor] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
-			label_rdoor.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.RDoor] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
-			label_pedal.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Pedal] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
-			label_a2.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.A2] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
-			label_ats.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.ATS] == OpenTK.Input.ButtonState.Pressed ? Color.White : Color.Black;
+			label_select.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Select] == JoystickButtonState.Pressed ? Color.White : Color.Black;
+			label_start.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Start] == JoystickButtonState.Pressed ? Color.White : Color.Black;
+			label_a.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.A] == JoystickButtonState.Pressed ? Color.White : Color.Black;
+			label_b.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.B] == JoystickButtonState.Pressed ? Color.White : Color.Black;
+			label_c.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.C] == JoystickButtonState.Pressed ? Color.White : Color.Black;
+			label_d.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.D] == JoystickButtonState.Pressed ? Color.White : Color.Black;
+			label_up.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Up] == JoystickButtonState.Pressed ? Color.White : Color.Black;
+			label_down.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Down] == JoystickButtonState.Pressed ? Color.White : Color.Black;
+			label_left.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Left] == JoystickButtonState.Pressed ? Color.White : Color.Black;
+			label_right.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Right] == JoystickButtonState.Pressed ? Color.White : Color.Black;
+			label_ldoor.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.LDoor] == JoystickButtonState.Pressed ? Color.White : Color.Black;
+			label_rdoor.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.RDoor] == JoystickButtonState.Pressed ? Color.White : Color.Black;
+			label_pedal.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Pedal] == JoystickButtonState.Pressed ? Color.White : Color.Black;
+			label_a2.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.A2] == JoystickButtonState.Pressed ? Color.White : Color.Black;
+			label_ats.ForeColor = InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.ATS] == JoystickButtonState.Pressed ? Color.White : Color.Black;
 
 			if (!InputTranslator.Controllers.ContainsKey(InputTranslator.ActiveControllerGuid))
 			{

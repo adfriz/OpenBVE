@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -21,7 +21,7 @@ using OpenBveApi.Math;
 using OpenBveApi.Objects;
 using OpenBveApi.Packages;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+
 using Path = OpenBveApi.Path;
 using Vector2 = OpenBveApi.Math.Vector2;
 
@@ -377,7 +377,7 @@ namespace OpenBve {
 			panel.ShadowFilterRadiusDropdown.Enabled = softnessEnabled;
 			panel.ShadowLightAngleLabel.Enabled = softnessEnabled;
 			panel.ShadowLightAngleNumber.Enabled = softnessEnabled;
-			panel.ShadowStrengthValueLabel.Text = shadowEnabled ? (int)Math.Round(panel.ShadowStrengthSlider.Value) + @"%" : @"—";
+			panel.ShadowStrengthValueLabel.Text = shadowEnabled ? (int)Math.Round(panel.ShadowStrengthSlider.Value) + @"%" : @"�";
 		}
 
 		private void OnGLShadowSmoothChanged() {
@@ -1013,3 +1013,4 @@ namespace OpenBve {
 		}
 	}
 }
+

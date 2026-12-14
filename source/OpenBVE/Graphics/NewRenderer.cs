@@ -15,7 +15,7 @@ using OpenBveApi.Math;
 using OpenBveApi.Objects;
 using OpenBveApi.Routes;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -108,19 +108,19 @@ namespace OpenBve.Graphics
 					float cr = n * inv255 * Program.CurrentRoute.CurrentFog.Color.R;
 					float cg = n * inv255 * Program.CurrentRoute.CurrentFog.Color.G;
 					float cb = n * inv255 * Program.CurrentRoute.CurrentFog.Color.B;
-					GL.ClearColor(cr, cg, cb, 1.0f);
+					LibRender2.SilkNet.SilkGl.Context?.ClearColor(cr, cg, cb, 1.0f);
 				}
 				else
 				{
-					GL.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+					LibRender2.SilkNet.SilkGl.Context?.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 				}
 			}
 			else
 			{
-				GL.ClearColor(Interface.CurrentOptions.ClearColor.R * inv255, Interface.CurrentOptions.ClearColor.G * inv255, Interface.CurrentOptions.ClearColor.B * inv255, 1.0f);
+				LibRender2.SilkNet.SilkGl.Context?.ClearColor(Interface.CurrentOptions.ClearColor.R * inv255, Interface.CurrentOptions.ClearColor.G * inv255, Interface.CurrentOptions.ClearColor.B * inv255, 1.0f);
 			}
 
-			GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+			LibRender2.SilkNet.SilkGl.Context?.Clear(Silk.NET.OpenGL.ClearBufferMask.ColorBufferBit | Silk.NET.OpenGL.ClearBufferMask.DepthBufferBit);
 			
 			// set up camera and lighting early for shadows
 			CurrentViewMatrix = Matrix4D.LookAt(Vector3.Zero, new Vector3(Camera.AbsoluteDirection.X, Camera.AbsoluteDirection.Y, -Camera.AbsoluteDirection.Z), new Vector3(Camera.AbsoluteUp.X, Camera.AbsoluteUp.Y, -Camera.AbsoluteUp.Z));
@@ -177,7 +177,7 @@ namespace OpenBve.Graphics
 
             // render background
             // n.b. must disable shadows
-            GL.Disable(EnableCap.DepthTest);
+            LibRender2.SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
 			DefaultShader.SetShadowEnabled(false);
 			Program.CurrentRoute.UpdateBackground(TimeElapsed, Program.Renderer.CurrentInterface != InterfaceType.Normal);
 			DefaultShader.SetShadowEnabled(ShadowsEnabled);
@@ -241,31 +241,31 @@ namespace OpenBve.Graphics
 			if (Interface.CurrentOptions.TransparencyMode == TransparencyMode.Performance)
 			{
 				SetBlendFunc();
-				SetAlphaFunc(AlphaFunction.Greater, 0.0f);
-				GL.DepthMask(false);
+				SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Greater, 0.0f);
+				LibRender2.SilkNet.SilkGl.Context?.DepthMask(false);
 
 				RenderAlphaFaces(alphaFaces);
 			}
 			else
 			{
 				UnsetBlendFunc();
-				SetAlphaFunc(AlphaFunction.Equal, 1.0f);
-				GL.DepthMask(true);
+				SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Equal, 1.0f);
+				LibRender2.SilkNet.SilkGl.Context?.DepthMask(true);
 
 				RenderAlphaFaces(alphaFaces, true);
 
 				SetBlendFunc();
-				SetAlphaFunc(AlphaFunction.Less, 1.0f);
-				GL.DepthMask(false);
+				SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Less, 1.0f);
+				LibRender2.SilkNet.SilkGl.Context?.DepthMask(false);
 
 				RenderAlphaFaces(alphaFaces, qualityBlendPass: true);
 			}
 
 			// motion blur
 			ResetOpenGlState();
-			SetAlphaFunc(AlphaFunction.Greater, 0.0f);
-			GL.Disable(EnableCap.DepthTest);
-			GL.DepthMask(false);
+			SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Greater, 0.0f);
+			LibRender2.SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+			LibRender2.SilkNet.SilkGl.Context?.DepthMask(false);
 			OptionLighting = false;
 
 			if (Interface.CurrentOptions.MotionBlur != MotionBlurMode.None)
@@ -276,7 +276,7 @@ namespace OpenBve.Graphics
 
 			// particle sources
 			SetBlendFunc();
-			SetAlphaFunc(AlphaFunction.Greater, 0.0f);
+			SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Greater, 0.0f);
 			if(CurrentInterface != InterfaceType.GLMainMenu)
 			{
 				foreach (TrainBase train in Program.TrainManager.Trains)
@@ -335,7 +335,7 @@ namespace OpenBve.Graphics
 			if (Camera.CurrentRestriction == CameraRestrictionMode.NotAvailable || Camera.CurrentRestriction == CameraRestrictionMode.Restricted3D)
 			{
 				ResetOpenGlState(); // TODO: inserted
-				GL.Clear(ClearBufferMask.DepthBufferBit);
+				LibRender2.SilkNet.SilkGl.Context?.Clear(Silk.NET.OpenGL.ClearBufferMask.DepthBufferBit);
 				OptionLighting = true;
 				Color24 prevOptionAmbientColor = Lighting.OptionAmbientColor;
 				Color24 prevOptionDiffuseColor = Lighting.OptionDiffuseColor;
@@ -361,22 +361,22 @@ namespace OpenBve.Graphics
 				if (Interface.CurrentOptions.TransparencyMode == TransparencyMode.Performance)
 				{
 					SetBlendFunc();
-					SetAlphaFunc(AlphaFunction.Greater, 0.0f);
-					GL.DepthMask(false);
+					SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Greater, 0.0f);
+					LibRender2.SilkNet.SilkGl.Context?.DepthMask(false);
 
 					RenderAlphaFaces(overlayAlphaFaces);
 				}
 				else
 				{
 					UnsetBlendFunc();
-					SetAlphaFunc(AlphaFunction.Equal, 1.0f);
-					GL.DepthMask(true);
+					SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Equal, 1.0f);
+					LibRender2.SilkNet.SilkGl.Context?.DepthMask(true);
 
 					RenderAlphaFaces(overlayAlphaFaces, true);
 
 					SetBlendFunc();
-					SetAlphaFunc(AlphaFunction.Less, 1.0f);
-					GL.DepthMask(false);
+					SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Less, 1.0f);
+					LibRender2.SilkNet.SilkGl.Context?.DepthMask(false);
 
 					RenderAlphaFaces(overlayAlphaFaces, qualityBlendPass: true);
 				}
@@ -397,8 +397,8 @@ namespace OpenBve.Graphics
 
                 SetBlendFunc();
 				UnsetAlphaFunc();
-				GL.Disable(EnableCap.DepthTest);
-				GL.DepthMask(false);
+				LibRender2.SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+				LibRender2.SilkNet.SilkGl.Context?.DepthMask(false);
 				RenderAlphaFaces(overlayAlphaFaces);
 			}
 			// render touch
@@ -421,8 +421,8 @@ namespace OpenBve.Graphics
 			// render overlays
 			ResetOpenGlState();
 			UnsetAlphaFunc();
-			SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha); //FIXME: Remove when text switches between two renderer types
-			GL.Disable(EnableCap.DepthTest);
+			SetBlendFunc(Silk.NET.OpenGL.BlendingFactor.SrcAlpha, Silk.NET.OpenGL.BlendingFactor.OneMinusSrcAlpha); //FIXME: Remove when text switches between two renderer types
+			LibRender2.SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
 			overlays.Render(RealTimeElapsed);
 			if (CurrentInterface == InterfaceType.Menu || CurrentInterface == InterfaceType.GLMainMenu || Game.Menu.IsSidebarMode)
 			{
@@ -440,3 +440,7 @@ namespace OpenBve.Graphics
 		}
 	}
 }
+
+
+
+

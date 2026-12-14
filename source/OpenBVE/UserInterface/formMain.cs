@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -17,8 +17,8 @@ using OpenBveApi.Hosts;
 using OpenBveApi.Packages;
 using OpenBveApi.Interface;
 using OpenBveApi.Objects;
-using OpenTK.Input;
-using ButtonState = OpenTK.Input.ButtonState;
+
+
 using ContentAlignment = System.Drawing.ContentAlignment;
 using Control = System.Windows.Forms.Control;
 using Path = OpenBveApi.Path;
@@ -50,7 +50,7 @@ namespace OpenBve {
 		/// <summary>Content-area height in layout units, for page root construction.</summary>
 		private static float GLContentHeight => (float)GLPageHost.ContentLayoutSize.Y;
 
-		/// <summary>Creates the launcher window, runs the GL setups and the dirty-only ProcessEvents loop.</summary>
+		/// <summary>Creates the launcher window, runs the GL setups and the dirty-only DoEvents loop.</summary>
 		private void RunLauncher() {
 			int width = Interface.CurrentOptions.MainMenuWidth;
 			int height = Interface.CurrentOptions.MainMenuHeight;
@@ -60,22 +60,17 @@ namespace OpenBve {
 				height = 700;
 			}
 			var window = GLPageHost.CreateLauncherWindow(width, height);
-			try {
-				string file = Path.CombineFile(Program.FileSystem.GetDataFolder(), "icon.ico");
-				window.Icon = new Icon(file);
-			} catch {
-				// Ignored
-			}
+			// Window icon dropped in the Silk migration (was best-effort); needs RawImage conversion.
 			if (maximized) {
-				window.WindowState = OpenTK.WindowState.Maximized;
+				window.WindowState = Silk.NET.Windowing.WindowState.Maximized;
 			} else {
-				System.Drawing.Rectangle bounds = OpenTK.DisplayDevice.Default.Bounds;
-				window.Location = new System.Drawing.Point(bounds.Left + (bounds.Width - width) / 2, bounds.Top + (bounds.Height - height) / 2);
-				if (width >= 0.95 * bounds.Width || height >= 0.95 * bounds.Height) {
-					window.WindowState = OpenTK.WindowState.Maximized;
+				Silk.NET.Maths.Rectangle<int> bounds = window.Monitor.Bounds;
+				window.Position = new Silk.NET.Maths.Vector2D<int>(bounds.Origin.X + (bounds.Size.X - width) / 2, bounds.Origin.Y + (bounds.Size.Y - height) / 2);
+				if (width >= 0.95 * bounds.Size.X || height >= 0.95 * bounds.Size.Y) {
+					window.WindowState = Silk.NET.Windowing.WindowState.Maximized;
 				}
 			}
-			window.Closing += OnLauncherClosing;
+			window.Closing += () => OnLauncherClosing(window);
 			OnLauncherLoad();
 			GlSidebarOnLoad(this, EventArgs.Empty);
 			GlStartPageOnLoad(this, EventArgs.Empty);
@@ -87,10 +82,10 @@ namespace OpenBve {
 			// OnLauncherLoad's SetGLNavPage ran before the hosts existed, so
 			// activate the initial page now that hosts + renderer are ready.
 			SetGLNavPage(glNavPage);
-			window.Visible = true;
+			window.IsVisible = true;
 			DateTime lastTick = DateTime.MinValue;
-			while (!window.IsExiting && !GLPageHost.ExitRequested) {
-				window.ProcessEvents();
+			while (!window.IsClosing && !GLPageHost.ExitRequested) {
+				window.DoEvents();
 				if (GLPageHost.ExitRequested) {
 					break;
 				}
@@ -110,10 +105,10 @@ namespace OpenBve {
 			GLPageHost.Shutdown();
 		}
 
-		private void OnLauncherClosing(object sender, System.ComponentModel.CancelEventArgs e) {
+		private void OnLauncherClosing(Silk.NET.Windowing.IWindow launcherWindow) {
 			// Always complete closing through the save flow + RequestExit;
 			// the native close is suppressed so saves/dialogs can finish.
-			e.Cancel = true;
+			launcherWindow.IsClosing = false;
 			if (workerThread.IsBusy) {
 				ShowGLMessageBox(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "error_busy_thread"}), Application.ProductName);
 				return;
@@ -274,8 +269,8 @@ namespace OpenBve {
 				: Interface.CurrentOptions.GameMode;
 			Interface.CurrentOptions.RouteFolder = glStartReady && glRouteFolder != null ? glRouteFolder : Interface.CurrentOptions.RouteFolder;
 			Interface.CurrentOptions.TrainFolder = glStartReady && glTrainFolder != null ? glTrainFolder : Interface.CurrentOptions.TrainFolder;
-			Interface.CurrentOptions.MainMenuWidth = GLPageHost.Window != null && GLPageHost.Window.WindowState == OpenTK.WindowState.Maximized ? -1 : GLPageHost.Window != null ? GLPageHost.Window.ClientSize.Width : Interface.CurrentOptions.MainMenuWidth;
-			Interface.CurrentOptions.MainMenuHeight = GLPageHost.Window != null && GLPageHost.Window.WindowState == OpenTK.WindowState.Maximized ? -1 : GLPageHost.Window != null ? GLPageHost.Window.ClientSize.Height : Interface.CurrentOptions.MainMenuHeight;
+			Interface.CurrentOptions.MainMenuWidth = GLPageHost.Window != null && GLPageHost.Window.WindowState == Silk.NET.Windowing.WindowState.Maximized ? -1 : GLPageHost.Window != null ? GLPageHost.Window.Size.X : Interface.CurrentOptions.MainMenuWidth;
+			Interface.CurrentOptions.MainMenuHeight = GLPageHost.Window != null && GLPageHost.Window.WindowState == Silk.NET.Windowing.WindowState.Maximized ? -1 : GLPageHost.Window != null ? GLPageHost.Window.Size.Y : Interface.CurrentOptions.MainMenuHeight;
 			// Ensure viewing distance exceeds the near clipping plane (values already in CurrentOptions).
 			{
 				double maxNearClip = Math.Max(Interface.CurrentOptions.NearClipScenery, Math.Max(Interface.CurrentOptions.NearClipCab, Interface.CurrentOptions.NearClipBase));
@@ -691,3 +686,4 @@ namespace OpenBve {
 
 	}
 }
+

@@ -1,9 +1,15 @@
 ﻿using System;
 using System.Collections.Generic;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
+using Silk.NET.OpenGL;
 
 namespace LibRender2
 {
+	/// <remarks>
+	/// Migrated to Silk.NET.OpenGL (Phase 1, Option B): signatures speak Silk enums and
+	/// calls go through <see cref="SilkGl.Context"/> (no-op when unavailable, handles
+	/// stay 0). Handles remain <c>int</c> storage so existing comparisons are unchanged.
+	/// </remarks>
 	public class FrameBufferObject : IDisposable
 	{
 		public static List<FrameBufferObject> Disposable = new List<FrameBufferObject>();
@@ -17,7 +23,8 @@ namespace LibRender2
 
 		public FrameBufferObject()
 		{
-			GL.GenFramebuffers(1, out handle);
+			GL gl = SilkGl.Context;
+			handle = gl != null ? (int)gl.GenFramebuffer() : 0;
 			colorBuffers = new Dictionary<int, I2dPixelArray>();
 
 			Disposable.Add(this);
@@ -25,16 +32,28 @@ namespace LibRender2
 
 		public void Bind()
 		{
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			int current;
-			GL.GetInteger(GetPName.FramebufferBinding, out current);
+			// GL_FRAMEBUFFER_BINDING (0x8CA6) - Silk's GetPName has no FramebufferBinding
+			// member; DrawFramebufferBinding is the same constant.
+			gl.GetInteger(GetPName.DrawFramebufferBinding, out current);
 			previousFramebuffers.Push(current);
-			GL.BindFramebuffer(FramebufferTarget.Framebuffer, handle);
+			gl.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)handle);
 		}
 
-		public void SetTextureBuffer(TargetBuffer Target, PixelInternalFormat InternalFormat, PixelFormat Format, PixelType Type, int Width, int Height, int Number = 0)
+		public void SetTextureBuffer(TargetBuffer Target, InternalFormat InternalFormat, PixelFormat Format, PixelType Type, int Width, int Height, int Number = 0)
 		{
 			TextureBuffer buffer = new TextureBuffer(InternalFormat, Format, Type, Width, Height);
 
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			switch (Target)
 			{
 				case TargetBuffer.Color:
@@ -45,7 +64,7 @@ namespace LibRender2
 						Bind();
 					}
 					colorBuffers[Number] = buffer;
-					GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, (FramebufferAttachment)((int)FramebufferAttachment.ColorAttachment0 + Number), TextureTarget.Texture2D, buffer.handle, 0);
+					gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, (FramebufferAttachment)((int)FramebufferAttachment.ColorAttachment0 + Number), TextureTarget.Texture2D, (uint)buffer.handle, 0);
 					break;
 				case TargetBuffer.Depth:
 					if (depthBuffer != null)
@@ -55,7 +74,7 @@ namespace LibRender2
 						Bind();
 					}
 					depthBuffer = buffer;
-					GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment, TextureTarget.Texture2D, buffer.handle, 0);
+					gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment, TextureTarget.Texture2D, (uint)buffer.handle, 0);
 					break;
 				case TargetBuffer.Stencil:
 					if (stencilBuffer != null)
@@ -65,15 +84,20 @@ namespace LibRender2
 						Bind();
 					}
 					stencilBuffer = buffer;
-					GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.StencilAttachment, TextureTarget.Texture2D, buffer.handle, 0);
+					gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.StencilAttachment, TextureTarget.Texture2D, (uint)buffer.handle, 0);
 					break;
 			}
 		}
 
-		public void SetRenderBuffer(TargetBuffer Target, RenderbufferStorage Format, int Width, int Height, int Number = 0)
+		public void SetRenderBuffer(TargetBuffer Target, InternalFormat Format, int Width, int Height, int Number = 0)
 		{
 			RenderBuffer buffer = new RenderBuffer(Format, Width, Height);
 
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			switch (Target)
 			{
 				case TargetBuffer.Color:
@@ -84,7 +108,7 @@ namespace LibRender2
 						Bind();
 					}
 					colorBuffers[Number] = buffer;
-					GL.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, (FramebufferAttachment)((int)FramebufferAttachment.ColorAttachment0 + Number), RenderbufferTarget.Renderbuffer, buffer.handle);
+					gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, (FramebufferAttachment)((int)FramebufferAttachment.ColorAttachment0 + Number), RenderbufferTarget.Renderbuffer, (uint)buffer.handle);
 					break;
 				case TargetBuffer.Depth:
 					if (depthBuffer != null)
@@ -94,7 +118,7 @@ namespace LibRender2
 						Bind();
 					}
 					depthBuffer = buffer;
-					GL.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment, RenderbufferTarget.Renderbuffer, buffer.handle);
+					gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment, RenderbufferTarget.Renderbuffer, (uint)buffer.handle);
 					break;
 				case TargetBuffer.Stencil:
 					if (stencilBuffer != null)
@@ -104,20 +128,20 @@ namespace LibRender2
 						Bind();
 					}
 					stencilBuffer = buffer;
-					GL.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.StencilAttachment, RenderbufferTarget.Renderbuffer, buffer.handle);
+					gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.StencilAttachment, RenderbufferTarget.Renderbuffer, (uint)buffer.handle);
 					break;
 			}
 		}
 
-		public void DrawBuffers(DrawBuffersEnum[] Targets)
+		public void DrawBuffers(DrawBufferMode[] Targets)
 		{
-			GL.DrawBuffers(Targets.Length, Targets);
+			SilkGl.Context?.DrawBuffers(Targets.AsSpan());
 		}
 
 		/// <summary>Restores the framebuffer that was bound before <see cref="Bind"/>.</summary>
 		public void UnBind()
 		{
-			GL.BindFramebuffer(FramebufferTarget.Framebuffer, previousFramebuffers.Count > 0 ? previousFramebuffers.Pop() : 0);
+			SilkGl.Context?.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)(previousFramebuffers.Count > 0 ? previousFramebuffers.Pop() : 0));
 		}
 
 		public void BindBuffer(TargetBuffer Target, int Number = 0)
@@ -165,7 +189,11 @@ namespace LibRender2
 					buffer.Value?.Dispose();
 				}
 
-				GL.DeleteFramebuffer(handle);
+				GL gl = SilkGl.Context;
+				if (gl != null && handle != 0)
+				{
+					gl.DeleteFramebuffer((uint)handle);
+				}
 				GC.SuppressFinalize(this);
 				disposed = true;
 			}
@@ -190,33 +218,46 @@ namespace LibRender2
 		{
 			internal readonly int handle;
 
-			internal TextureBuffer(PixelInternalFormat InternalFormat, PixelFormat Format, PixelType Type, int Width, int Height)
+			internal TextureBuffer(InternalFormat InternalFormat, PixelFormat Format, PixelType Type, int Width, int Height)
 			{
-				GL.GenTextures(1, out handle);
-				GL.BindTexture(TextureTarget.Texture2D, handle);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-				GL.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat, Width, Height, 0, Format, Type, IntPtr.Zero);
-				GL.BindTexture(TextureTarget.Texture2D, 0);
+				GL gl = SilkGl.Context;
+				if (gl == null)
+				{
+					handle = 0;
+					return;
+				}
+				handle = (int)gl.GenTexture();
+				gl.BindTexture(TextureTarget.Texture2D, (uint)handle);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+				unsafe
+				{
+					gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat, (uint)Width, (uint)Height, 0, Format, Type, (void*)IntPtr.Zero);
+				}
+				gl.BindTexture(TextureTarget.Texture2D, 0);
 			}
 
 			internal override void Bind()
 			{
-				GL.BindTexture(TextureTarget.Texture2D, handle);
+				SilkGl.Context?.BindTexture(TextureTarget.Texture2D, (uint)handle);
 			}
 
 			internal override void UnBind()
 			{
-				GL.BindTexture(TextureTarget.Texture2D, 0);
+				SilkGl.Context?.BindTexture(TextureTarget.Texture2D, 0);
 			}
 
 			public override void Dispose()
 			{
 				if (!disposed)
 				{
-					GL.DeleteTexture(handle);
+					GL gl = SilkGl.Context;
+					if (gl != null && handle != 0)
+					{
+						gl.DeleteTexture((uint)handle);
+					}
 					GC.SuppressFinalize(this);
 					disposed = true;
 				}
@@ -227,29 +268,39 @@ namespace LibRender2
 		{
 			internal readonly int handle;
 
-			internal RenderBuffer(RenderbufferStorage Format, int Width, int Height)
+			internal RenderBuffer(InternalFormat Format, int Width, int Height)
 			{
-				GL.GenRenderbuffers(1, out handle);
-				GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, handle);
-				GL.RenderbufferStorage(RenderbufferTarget.Renderbuffer, Format, Width, Height);
-				GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, 0);
+				GL gl = SilkGl.Context;
+				if (gl == null)
+				{
+					handle = 0;
+					return;
+				}
+				handle = (int)gl.GenRenderbuffer();
+				gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, (uint)handle);
+				gl.RenderbufferStorage(RenderbufferTarget.Renderbuffer, Format, (uint)Width, (uint)Height);
+				gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, 0);
 			}
 
 			internal override void Bind()
 			{
-				GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, handle);
+				SilkGl.Context?.BindRenderbuffer(RenderbufferTarget.Renderbuffer, (uint)handle);
 			}
 
 			internal override void UnBind()
 			{
-				GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, 0);
+				SilkGl.Context?.BindRenderbuffer(RenderbufferTarget.Renderbuffer, 0);
 			}
 
 			public override void Dispose()
 			{
 				if (!disposed)
 				{
-					GL.DeleteRenderbuffer(handle);
+					GL gl = SilkGl.Context;
+					if (gl != null && handle != 0)
+					{
+						gl.DeleteRenderbuffer((uint)handle);
+					}
 					GC.SuppressFinalize(this);
 					disposed = true;
 				}

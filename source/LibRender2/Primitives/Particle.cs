@@ -28,7 +28,7 @@ using OpenBveApi.Colors;
 using System.Linq;
 using OpenBveApi.Objects;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
 using OpenBveApi.World;
 
 namespace LibRender2.Primitives
@@ -78,8 +78,8 @@ namespace LibRender2.Primitives
 
 						particlesVAO[i * 4 + j] = new VertexArrayObject();
 						particlesVAO[i * 4 + j].Bind();
-						particlesVAO[i * 4 + j].SetVBO(new VertexBufferObject(vertexData, BufferUsageHint.StaticDraw));
-						particlesVAO[i * 4 + j].SetIBO(new IndexBufferObjectUS(Enumerable.Range(0, vertexData.Length).Select(x => (ushort)x).ToArray(), BufferUsageHint.StaticDraw));
+						particlesVAO[i * 4 + j].SetVBO(new VertexBufferObject(vertexData, Silk.NET.OpenGL.BufferUsageARB.StaticDraw));
+						particlesVAO[i * 4 + j].SetIBO(new IndexBufferObjectUS(Enumerable.Range(0, vertexData.Length).Select(x => (ushort)x).ToArray(), Silk.NET.OpenGL.BufferUsageARB.StaticDraw));
 						particlesVAO[i * 4 + j].SetAttributes(renderer.DefaultShader.VertexLayout);
 						particlesVAO[i * 4 + j].UnBind();
 					}
@@ -97,12 +97,12 @@ namespace LibRender2.Primitives
 		public void Draw(int particleIndex, Vector3 worldPosition, Vector3 worldDirection, Vector3 worldUp, Vector3 worldSide, Vector2 size, Texture texture, float opacity)
 		{
 			renderer.UnsetBlendFunc();
-			renderer.SetAlphaFunc(AlphaFunction.Equal, 1.0f);
-			GL.DepthMask(true);
+			renderer.SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Equal, 1.0f);
+			SilkGl.Context?.DepthMask(true);
 			DrawRetained(particleIndex, worldPosition, worldDirection, worldUp, worldSide, size, texture, opacity);
 			renderer.SetBlendFunc();
-			renderer.SetAlphaFunc(AlphaFunction.Less, 1.0f);
-			GL.DepthMask(false);
+			renderer.SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Less, 1.0f);
+			SilkGl.Context?.DepthMask(false);
 			DrawRetained(particleIndex, worldPosition, worldDirection, worldUp, worldSide, size, texture, opacity);
         }
 
@@ -122,17 +122,17 @@ namespace LibRender2.Primitives
 			// texture
 			if (texture != null && renderer.currentHost.LoadTexture(ref texture, OpenGlTextureWrapMode.ClampClamp))
 			{
-				GL.Enable(EnableCap.Texture2D);
-				GL.BindTexture(TextureTarget.Texture2D, texture.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
+				SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.Texture2D);
+				SilkGl.Context?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)texture.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
 			}
 			else
 			{
-				GL.Disable(EnableCap.Texture2D);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Texture2D);
 			}
 
 			particlesVAO[particleIndex].Bind();
-			particlesVAO[particleIndex].Draw(PrimitiveType.Quads);
-			GL.Disable(EnableCap.Texture2D);
+			particlesVAO[particleIndex].Draw(Silk.NET.OpenGL.PrimitiveType.Quads);
+			SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Texture2D);
 
 		}
 	}

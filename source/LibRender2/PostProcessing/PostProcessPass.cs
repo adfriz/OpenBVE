@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using LibRender2.Shaders;
-using OpenTK;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
+using Silk.NET.Maths;
 
 namespace LibRender2.PostProcessing
 {
@@ -148,7 +149,7 @@ namespace LibRender2.PostProcessing
 		// matters when a long chain is enabled, as every pass writes the same values each frame.
 		private readonly Dictionary<int, float> lastScalars = new Dictionary<int, float>();
 		private readonly Dictionary<int, int> lastIntegers = new Dictionary<int, int>();
-		private readonly Dictionary<int, Vector4> lastVectors = new Dictionary<int, Vector4>();
+		private readonly Dictionary<int, Vector4D<float>> lastVectors = new Dictionary<int, Vector4D<float>>();
 		private int sourceLocation = -1;
 		private int strengthLocation = -1;
 		private int exposureLocation = -1;
@@ -158,7 +159,8 @@ namespace LibRender2.PostProcessing
 		{
 			if (!extraLocations.TryGetValue(name, out int location))
 			{
-				location = GL.GetUniformLocation(shader.Handle, name);
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				location = gl != null ? gl.GetUniformLocation((uint)shader.Handle, name) : -1;
 				extraLocations.Add(name, location);
 			}
 			return location;
@@ -176,7 +178,7 @@ namespace LibRender2.PostProcessing
 			{
 				return;
 			}
-			GL.ProgramUniform1(shader.Handle, location, value);
+			SilkGl.Context?.ProgramUniform1((uint)shader.Handle, location, value);
 			lastScalars[location] = value;
 		}
 
@@ -196,16 +198,20 @@ namespace LibRender2.PostProcessing
 			{
 				return;
 			}
-			GL.ProgramUniform1(shader.Handle, location, value);
+			SilkGl.Context?.ProgramUniform1((uint)shader.Handle, location, value);
 			lastIntegers[location] = value;
 		}
 
-		internal void SetFloatArray(string name, float[] values)
+		internal unsafe void SetFloatArray(string name, float[] values)
 		{
 			int location = Location(name);
-			if (location != -1 && values != null && values.Length > 0)
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl != null && location != -1 && values != null && values.Length > 0)
 			{
-				GL.ProgramUniform1(shader.Handle, location, values.Length, values);
+				fixed (float* pin = values)
+				{
+					gl.ProgramUniform1((uint)shader.Handle, location, (uint)values.Length, pin);
+				}
 			}
 		}
 
@@ -216,68 +222,93 @@ namespace LibRender2.PostProcessing
 			{
 				return;
 			}
-			Vector4 value = new Vector4(x, y, z, w);
-			if (lastVectors.TryGetValue(location, out Vector4 previous) && previous == value)
+			Vector4D<float> value = new Vector4D<float>(x, y, z, w);
+			if (lastVectors.TryGetValue(location, out Vector4D<float> previous) && previous == value)
+			{
+				return;
+			}
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
 			{
 				return;
 			}
 			switch (components)
 			{
-				case 2: GL.ProgramUniform2(shader.Handle, location, x, y); break;
-				case 3: GL.ProgramUniform3(shader.Handle, location, x, y, z); break;
-				default: GL.ProgramUniform4(shader.Handle, location, x, y, z, w); break;
+				case 2: gl.ProgramUniform2((uint)shader.Handle, location, x, y); break;
+				case 3: gl.ProgramUniform3((uint)shader.Handle, location, x, y, z); break;
+				default: gl.ProgramUniform4((uint)shader.Handle, location, x, y, z, w); break;
 			}
 			lastVectors[location] = value;
 		}
 
-		internal void SetVec2(string name, Vector2 value)
+		internal void SetVec2(string name, Vector2D<float> value)
 		{
 			SetVec(name, 2, value.X, value.Y, 0.0f, 0.0f);
 		}
 
-		internal void SetVec3(string name, Vector3 value)
+		internal void SetVec3(string name, Vector3D<float> value)
 		{
 			SetVec(name, 3, value.X, value.Y, value.Z, 0.0f);
 		}
 
-		internal void SetVec4(string name, Vector4 value)
+		internal void SetVec4(string name, Vector4D<float> value)
 		{
 			SetVec(name, 4, value.X, value.Y, value.Z, value.W);
 		}
 
 		/// <summary>Sets a mat4 uniform, e.g. a previous-frame view-projection for temporal effects.</summary>
-		internal void SetMatrix4(string name, ref Matrix4 value)
+		internal void SetMatrix4(string name, Matrix4X4<float> value)
 		{
 			int location = Location(name);
-			if (location != -1)
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl != null && location != -1)
 			{
-				GL.ProgramUniformMatrix4(shader.Handle, location, false, ref value);
+				// GCHandle pin: C# 7.3 rejects pointers to constructed unmanaged types.
+				GCHandle pin = GCHandle.Alloc(value, GCHandleType.Pinned);
+				try
+				{
+					unsafe
+					{
+						gl.ProgramUniformMatrix4((uint)shader.Handle, location, false,
+							new Span<float>((void*)pin.AddrOfPinnedObject().ToPointer(), 16));
+					}
+				}
+				finally
+				{
+					pin.Free();
+				}
 			}
 		}
 
 		internal PostMaterial(BaseRenderer renderer, string fragmentName)
 		{
 			shader = new AbstractShader(renderer, "post", fragmentName, true, true);
-			sourceLocation = GL.GetUniformLocation(shader.Handle, "uSource");
-			strengthLocation = GL.GetUniformLocation(shader.Handle, "uStrength");
-			exposureLocation = GL.GetUniformLocation(shader.Handle, "uExposure");
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			sourceLocation = gl != null ? gl.GetUniformLocation((uint)shader.Handle, "uSource") : -1;
+			strengthLocation = gl != null ? gl.GetUniformLocation((uint)shader.Handle, "uStrength") : -1;
+			exposureLocation = gl != null ? gl.GetUniformLocation((uint)shader.Handle, "uExposure") : -1;
 		}
 
 		internal void Activate(int sourceTexture, float strength, float exposure = 1.0f)
 		{
-			GL.UseProgram(shader.Handle);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			gl.UseProgram((uint)shader.Handle);
 			TextureBinder.Bind(0, sourceTexture);
 			if (sourceLocation != -1)
 			{
-				GL.Uniform1(sourceLocation, 0);
+				gl.Uniform1(sourceLocation, 0);
 			}
 			if (strengthLocation != -1)
 			{
-				GL.Uniform1(strengthLocation, strength);
+				gl.Uniform1(strengthLocation, strength);
 			}
 			if (exposureLocation != -1)
 			{
-				GL.Uniform1(exposureLocation, exposure);
+				gl.Uniform1(exposureLocation, exposure);
 			}
 		}
 
@@ -346,22 +377,29 @@ namespace LibRender2.PostProcessing
 
 		internal FullScreenTriangle()
 		{
-			GL.GenVertexArrays(1, out vao);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			vao = gl != null ? (int)gl.GenVertexArray() : 0;
 		}
 
 		internal void Draw()
 		{
-			GL.BindVertexArray(vao);
-			GL.DrawArrays(PrimitiveType.Triangles, 0, 3);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.BindVertexArray((uint)vao);
+				gl.DrawArrays(Silk.NET.OpenGL.PrimitiveType.Triangles, 0, 3);
+			}
 		}
 
 		public void Dispose()
 		{
 			if (!disposed)
 			{
-				if (vao != 0)
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				if (gl != null && vao != 0)
 				{
-					GL.DeleteVertexArrays(1, ref vao);
+					uint handle = (uint)vao;
+					gl.DeleteVertexArrays(1, ref handle);
 					vao = 0;
 				}
 				disposed = true;

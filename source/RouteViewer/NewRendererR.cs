@@ -17,7 +17,6 @@ using OpenBveApi.Objects;
 using OpenBveApi.Routes;
 using OpenBveApi.Runtime;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
 using RouteManager2.Events;
 using RouteManager2.Tracks;
 using Vector2 = OpenBveApi.Math.Vector2;
@@ -104,19 +103,19 @@ namespace RouteViewer
 					float cr = n * inv255 * Program.CurrentRoute.CurrentFog.Color.R;
 					float cg = n * inv255 * Program.CurrentRoute.CurrentFog.Color.G;
 					float cb = n * inv255 * Program.CurrentRoute.CurrentFog.Color.B;
-					GL.ClearColor(cr, cg, cb, 1.0f);
+					LibRender2.SilkNet.SilkGl.Context?.ClearColor(cr, cg, cb, 1.0f);
 				}
 				else
 				{
-					GL.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+					LibRender2.SilkNet.SilkGl.Context?.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 				}
 			}
 			else
 			{
-				GL.ClearColor(Interface.CurrentOptions.ClearColor.R * inv255, Interface.CurrentOptions.ClearColor.G * inv255, Interface.CurrentOptions.ClearColor.B * inv255, 1.0f);
+				LibRender2.SilkNet.SilkGl.Context?.ClearColor(Interface.CurrentOptions.ClearColor.R * inv255, Interface.CurrentOptions.ClearColor.G * inv255, Interface.CurrentOptions.ClearColor.B * inv255, 1.0f);
 			}
 
-			GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+			LibRender2.SilkNet.SilkGl.Context?.Clear(Silk.NET.OpenGL.ClearBufferMask.ColorBufferBit | Silk.NET.OpenGL.ClearBufferMask.DepthBufferBit);
 
 			// set up camera and lighting
 			CurrentViewMatrix = Matrix4D.LookAt(Vector3.Zero, new Vector3(Camera.AbsoluteDirection.X, Camera.AbsoluteDirection.Y, -Camera.AbsoluteDirection.Z), new Vector3(Camera.AbsoluteUp.X, Camera.AbsoluteUp.Y, -Camera.AbsoluteUp.Z));
@@ -170,7 +169,7 @@ namespace RouteViewer
 			BindCSMToDefaultShader();
 
             // render background
-            GL.Disable(EnableCap.DepthTest);
+            LibRender2.SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
 			DefaultShader.SetShadowEnabled(false);
 			Program.CurrentRoute.UpdateBackground(timeElapsed, false);
 			DefaultShader.SetShadowEnabled(ShadowsEnabled);
@@ -230,22 +229,22 @@ namespace RouteViewer
 			if (Interface.CurrentOptions.TransparencyMode == TransparencyMode.Performance)
 			{
 				SetBlendFunc();
-				SetAlphaFunc(AlphaFunction.Greater, 0.0f);
-				GL.DepthMask(false);
+				SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Greater, 0.0f);
+				LibRender2.SilkNet.SilkGl.Context?.DepthMask(false);
 
 				RenderAlphaFaces(alphaFaces);
 			}
 			else
 			{
 				UnsetBlendFunc();
-				SetAlphaFunc(AlphaFunction.Equal, 1.0f);
-				GL.DepthMask(true);
+				SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Equal, 1.0f);
+				LibRender2.SilkNet.SilkGl.Context?.DepthMask(true);
 
 				RenderAlphaFaces(alphaFaces, true);
 
 				SetBlendFunc();
-				SetAlphaFunc(AlphaFunction.Less, 1.0f);
-				GL.DepthMask(false);
+				SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Less, 1.0f);
+				LibRender2.SilkNet.SilkGl.Context?.DepthMask(false);
 				RenderAlphaFaces(alphaFaces, qualityBlendPass: true);
 			}
 
@@ -321,9 +320,9 @@ namespace RouteViewer
 			OptionLighting = false;
 			Fog.Enabled = false;
 			UnsetAlphaFunc();
-			GL.Disable(EnableCap.DepthTest);
+			LibRender2.SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
 			// Overlays use this as the ambient blend state, which they restore after drawing
-			SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+			SetBlendFunc(Silk.NET.OpenGL.BlendingFactor.SrcAlpha, Silk.NET.OpenGL.BlendingFactor.OneMinusSrcAlpha);
 			RenderOverlays(timeElapsed);
 			OptionLighting = true;
 		}
@@ -353,9 +352,9 @@ namespace RouteViewer
 				return;
 			}
 
-			GL.Enable(EnableCap.CullFace);
-			GL.Enable(EnableCap.DepthTest);
-			GL.DepthMask(true);
+			LibRender2.SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.CullFace);
+			LibRender2.SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.DepthTest);
+			LibRender2.SilkNet.SilkGl.Context?.DepthMask(true);
 			OptionLighting = false;
 
 			double markerDistance = EventMarkerDistance;
@@ -860,3 +859,4 @@ namespace RouteViewer
 		}
 	}
 }
+

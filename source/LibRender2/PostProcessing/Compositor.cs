@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using LibRender2.PostProcessing.Passes;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
 
 namespace LibRender2.PostProcessing
 {
@@ -128,8 +128,8 @@ namespace LibRender2.PostProcessing
 			}
 			if (maxTextureUnits < 0)
 			{
-				int value;
-				GL.GetInteger(GetPName.MaxTextureImageUnits, out value);
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				int value = gl != null ? gl.GetInteger(Silk.NET.OpenGL.GetPName.MaxTextureImageUnits) : 0;
 				maxTextureUnits = value > 0 ? value : 8;
 			}
 			if (nextTextureUnit + count > maxTextureUnits)
@@ -440,20 +440,28 @@ namespace LibRender2.PostProcessing
 		{
 			try
 			{
-				int texture = GL.GenTexture();
-				int framebuffer = GL.GenFramebuffer();
-				GL.BindTexture(TextureTarget.Texture2D, texture);
-				GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba16f, 1, 1, 0,
-					OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.Float, IntPtr.Zero);
-				GL.BindFramebuffer(FramebufferTarget.Framebuffer, framebuffer);
-				GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
-					TextureTarget.Texture2D, texture, 0);
-				bool complete = GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer) == FramebufferErrorCode.FramebufferComplete;
-				GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
-				GL.BindTexture(TextureTarget.Texture2D, 0);
-				GL.DeleteFramebuffer(framebuffer);
-				GL.DeleteTexture(texture);
-				return complete && GL.GetError() == ErrorCode.NoError;
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				if (gl == null)
+				{
+					return false;
+				}
+				uint texture = gl.GenTexture();
+				uint framebuffer = gl.GenFramebuffer();
+				gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, texture);
+				unsafe
+				{
+					gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.Rgba16f, 1, 1, 0,
+						Silk.NET.OpenGL.PixelFormat.Rgba, Silk.NET.OpenGL.PixelType.Float, (void*)IntPtr.Zero);
+				}
+				gl.BindFramebuffer(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, framebuffer);
+				gl.FramebufferTexture2D(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, Silk.NET.OpenGL.FramebufferAttachment.ColorAttachment0,
+					Silk.NET.OpenGL.TextureTarget.Texture2D, texture, 0);
+				bool complete = gl.CheckFramebufferStatus(Silk.NET.OpenGL.FramebufferTarget.Framebuffer) == Silk.NET.OpenGL.GLEnum.FramebufferComplete;
+				gl.BindFramebuffer(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, 0);
+				gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, 0);
+				gl.DeleteFramebuffer(framebuffer);
+				gl.DeleteTexture(texture);
+				return complete && (int)gl.GetError() == 0;
 			}
 			catch
 			{
@@ -587,7 +595,7 @@ namespace LibRender2.PostProcessing
 				loggedFrame = true;
 				renderer.fileSystem?.AppendToLogFile("[PostFX] Scene target FBO=" + buffers[0].Framebuffer +
 					" texture=" + buffers[0].ColorTexture + " targets=" + buffers.Count +
-					" pooled=" + frameTargets.Count + " err=" + GL.GetError());
+					" pooled=" + frameTargets.Count + " err=" + (SilkGl.Context?.GetError().ToString() ?? "n/a"));
 			}
 		}
 
@@ -603,8 +611,8 @@ namespace LibRender2.PostProcessing
 
 		private void BindScreen()
 		{
-			GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
-			GL.Viewport(0, 0, width, height);
+			SilkGl.Context?.BindFramebuffer(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, 0);
+			SilkGl.Context?.Viewport(0, 0, (uint)width, (uint)height);
 		}
 
 		/// <summary>
@@ -641,18 +649,18 @@ namespace LibRender2.PostProcessing
 			// Passes can be toggled between BeginFrame and here; make sure the scratch
 			// targets exist for whatever is actually active in this frame.
 			AcquireChainTargets();
-			bool depthTest = GL.IsEnabled(EnableCap.DepthTest);
-			bool cullFace = GL.IsEnabled(EnableCap.CullFace);
-			bool blend = GL.IsEnabled(EnableCap.Blend);
+			bool depthTest = SilkGl.Context != null && SilkGl.Context.IsEnabled(Silk.NET.OpenGL.EnableCap.DepthTest);
+			bool cullFace = SilkGl.Context != null && SilkGl.Context.IsEnabled(Silk.NET.OpenGL.EnableCap.CullFace);
+			bool blend = SilkGl.Context != null && SilkGl.Context.IsEnabled(Silk.NET.OpenGL.EnableCap.Blend);
 			try
 			{
 				loggedFrameFailure = false;
 				// Full-screen passes must not inherit scene depth/cull/blend state: a depth test
 				// against a target without a depth attachment, or SrcAlpha blending against an
 				// empty destination, silently turns the chain black.
-				GL.Disable(EnableCap.DepthTest);
-				GL.Disable(EnableCap.CullFace);
-				GL.Disable(EnableCap.Blend);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Blend);
 				int writeIndex = 1;
 				RenderTarget current = buffers[0];
 				int lastActive = -1;
@@ -726,13 +734,13 @@ namespace LibRender2.PostProcessing
 			{
 				sceneTargetBound = false;
 				ReleaseFrameTargets();
-				GL.BindVertexArray(0);
+				SilkGl.Context?.BindVertexArray(0);
 				TextureBinder.ResetActiveUnit();
-				GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
-				GL.Viewport(0, 0, width, height);
-				if (depthTest) GL.Enable(EnableCap.DepthTest); else GL.Disable(EnableCap.DepthTest);
-				if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
-				if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
+				SilkGl.Context?.BindFramebuffer(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, 0);
+				SilkGl.Context?.Viewport(0, 0, (uint)width, (uint)height);
+				if (depthTest) SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.DepthTest); else SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+				if (cullFace) SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.CullFace); else SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
+				if (blend) SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.Blend); else SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Blend);
 				renderer.lastVAO = -1;
 				renderer.LastBoundTexture = null;
 			}
@@ -802,15 +810,15 @@ namespace LibRender2.PostProcessing
 			}
 			RenderTarget source = RenderTarget.Wrap(sceneTexture, depthTexture, width, height);
 			preUpscaleDepth = depthTexture;
-			bool depthTest = GL.IsEnabled(EnableCap.DepthTest);
-			bool cullFace = GL.IsEnabled(EnableCap.CullFace);
-			bool blend = GL.IsEnabled(EnableCap.Blend);
+			bool depthTest = SilkGl.Context != null && SilkGl.Context.IsEnabled(Silk.NET.OpenGL.EnableCap.DepthTest);
+			bool cullFace = SilkGl.Context != null && SilkGl.Context.IsEnabled(Silk.NET.OpenGL.EnableCap.CullFace);
+			bool blend = SilkGl.Context != null && SilkGl.Context.IsEnabled(Silk.NET.OpenGL.EnableCap.Blend);
 			int write = 0;
 			try
 			{
-				GL.Disable(EnableCap.DepthTest);
-				GL.Disable(EnableCap.CullFace);
-				GL.Disable(EnableCap.Blend);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Blend);
 				for (int i = 0; i < passes.Count; i++)
 				{
 					if (!RunsBeforeUpscale(passes[i]) && !(aoBefore && passes[i] == AmbientOcclusion))
@@ -835,11 +843,11 @@ namespace LibRender2.PostProcessing
 			}
 			finally
 			{
-				if (depthTest) GL.Enable(EnableCap.DepthTest); else GL.Disable(EnableCap.DepthTest);
-				if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
-				if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
+				if (depthTest) SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.DepthTest); else SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+				if (cullFace) SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.CullFace); else SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
+				if (blend) SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.Blend); else SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Blend);
 				preUpscaleDepth = 0;
-				GL.BindVertexArray(0);
+				SilkGl.Context?.BindVertexArray(0);
 				TextureBinder.ResetActiveUnit();
 				renderer.lastVAO = -1;
 				renderer.LastBoundTexture = null;
@@ -880,15 +888,15 @@ namespace LibRender2.PostProcessing
 				frameTargets.Add(scratch[i]);
 			}
 			RenderTarget current = RenderTarget.Wrap(upscaledTexture, 0, width, height);
-			bool depthTest = GL.IsEnabled(EnableCap.DepthTest);
-			bool cullFace = GL.IsEnabled(EnableCap.CullFace);
-			bool blend = GL.IsEnabled(EnableCap.Blend);
+			bool depthTest = SilkGl.Context != null && SilkGl.Context.IsEnabled(Silk.NET.OpenGL.EnableCap.DepthTest);
+			bool cullFace = SilkGl.Context != null && SilkGl.Context.IsEnabled(Silk.NET.OpenGL.EnableCap.CullFace);
+			bool blend = SilkGl.Context != null && SilkGl.Context.IsEnabled(Silk.NET.OpenGL.EnableCap.Blend);
 			int write = 0;
 			try
 			{
-				GL.Disable(EnableCap.DepthTest);
-				GL.Disable(EnableCap.CullFace);
-				GL.Disable(EnableCap.Blend);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Blend);
 				for (int i = 0; i < passes.Count; i++)
 				{
 					if (!RunsAfterUpscale(passes[i]))
@@ -897,8 +905,8 @@ namespace LibRender2.PostProcessing
 					}
 					if (i == lastActive)
 					{
-						GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
-						GL.Viewport(0, 0, width, height);
+						SilkGl.Context?.BindFramebuffer(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, 0);
+						SilkGl.Context?.Viewport(0, 0, (uint)width, (uint)height);
 						ExecuteAfterUpscalePass(renderer, passes[i], current, width, height, depthWidth, depthHeight, true);
 						current = null;
 						continue;
@@ -919,8 +927,8 @@ namespace LibRender2.PostProcessing
 				try
 				{
 					// Still present the finished upscale rather than leaving a stale window.
-					GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
-					GL.Viewport(0, 0, width, height);
+					SilkGl.Context?.BindFramebuffer(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, 0);
+					SilkGl.Context?.Viewport(0, 0, (uint)width, (uint)height);
 					finalPass.EncodeGamma = false;
 					finalPass.Execute(renderer, RenderTarget.Wrap(upscaledTexture, 0, width, height));
 				}
@@ -931,12 +939,12 @@ namespace LibRender2.PostProcessing
 			}
 			finally
 			{
-				if (depthTest) GL.Enable(EnableCap.DepthTest); else GL.Disable(EnableCap.DepthTest);
-				if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
-				if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
-				GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
-				GL.Viewport(0, 0, width, height);
-				GL.BindVertexArray(0);
+				if (depthTest) SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.DepthTest); else SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+				if (cullFace) SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.CullFace); else SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
+				if (blend) SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.Blend); else SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Blend);
+				SilkGl.Context?.BindFramebuffer(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, 0);
+				SilkGl.Context?.Viewport(0, 0, (uint)width, (uint)height);
+				SilkGl.Context?.BindVertexArray(0);
 				TextureBinder.ResetActiveUnit();
 				renderer.lastVAO = -1;
 				renderer.LastBoundTexture = null;
@@ -969,16 +977,16 @@ namespace LibRender2.PostProcessing
 			{
 				return;
 			}
-			bool depthTest = GL.IsEnabled(EnableCap.DepthTest);
-			bool cullFace = GL.IsEnabled(EnableCap.CullFace);
-			bool blend = GL.IsEnabled(EnableCap.Blend);
+			bool depthTest = SilkGl.Context != null && SilkGl.Context.IsEnabled(Silk.NET.OpenGL.EnableCap.DepthTest);
+			bool cullFace = SilkGl.Context != null && SilkGl.Context.IsEnabled(Silk.NET.OpenGL.EnableCap.CullFace);
+			bool blend = SilkGl.Context != null && SilkGl.Context.IsEnabled(Silk.NET.OpenGL.EnableCap.Blend);
 			try
 			{
-				GL.Disable(EnableCap.DepthTest);
-				GL.Disable(EnableCap.CullFace);
-				GL.Disable(EnableCap.Blend);
-				GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
-				GL.Viewport(0, 0, width, height);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Blend);
+				SilkGl.Context?.BindFramebuffer(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, 0);
+				SilkGl.Context?.Viewport(0, 0, (uint)width, (uint)height);
 				finalPass.EncodeGamma = false;
 				finalPass.Execute(renderer, RenderTarget.Wrap(texture, 0, width, height));
 			}
@@ -988,12 +996,12 @@ namespace LibRender2.PostProcessing
 			}
 			finally
 			{
-				if (depthTest) GL.Enable(EnableCap.DepthTest); else GL.Disable(EnableCap.DepthTest);
-				if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
-				if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
-				GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
-				GL.Viewport(0, 0, width, height);
-				GL.BindVertexArray(0);
+				if (depthTest) SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.DepthTest); else SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+				if (cullFace) SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.CullFace); else SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
+				if (blend) SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.Blend); else SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Blend);
+				SilkGl.Context?.BindFramebuffer(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, 0);
+				SilkGl.Context?.Viewport(0, 0, (uint)width, (uint)height);
+				SilkGl.Context?.BindVertexArray(0);
 				TextureBinder.ResetActiveUnit();
 				renderer.lastVAO = -1;
 				renderer.LastBoundTexture = null;

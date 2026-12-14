@@ -22,7 +22,7 @@
 
 using System;
 using System.Collections.Generic;
-using OpenTK.Input;
+using OpenBveApi.Interface;
 
 namespace KatoInput
 {
@@ -117,7 +117,7 @@ namespace KatoInput
 		/// <summary>The controller model.</summary>
 		private ControllerModels controllerModel;
 
-		/// <summary>The controller index in OpenTK.</summary>
+		/// <summary>The controller index in the host joystick snapshots.</summary>
 		private int controllerIndex;
 
 		private EC1Controller(Guid guid, string name, int index, ControllerModels model, int brakeNotches, int powerNotches, bool hasReverser)
@@ -132,29 +132,36 @@ namespace KatoInput
 		/// <summary>Lists the controllers supported by this class.</summary>
 		internal static void GetControllers(Dictionary<Guid, Controller> controllerList)
 		{
-			// Check the first 10 joysticks, should be enough
-			for (int i = 0; i < 10; i++)
+			// Devices come from the host's joystick snapshots (matched by driver-reported
+			// name; snapshots carry no vendor/product ID). The EC-1 was previously matched
+			// by the USB VID:PID 2e8a:106d parsed from the old joystick GUID; Windows and
+			// SDL report this device by its product name "KATO EC-1", so match on "kato"
+			// or on the model name ("ec-1" / "ec1") as a fallback. There is a single
+			// supported model, so no further distinction by capability profile is needed
+			// beyond the original minimums below.
+			foreach (JoystickDeviceSnapshot device in JoystickState.GetAll())
 			{
-				Guid guid = Joystick.GetGuid(i);
-				string name = Joystick.GetName(i);
-				string controllerId = GetControllerId(guid);
-				switch (controllerId)
+				Guid guid;
+				if (!Guid.TryParse(device.Guid, out guid))
 				{
-					// KATO EC-1
-					case "2e8a:106d":
-						// The controller uses buttons 7-10 and axis 2, we need those at minimum
-						if (Joystick.GetCapabilities(i).ButtonCount >= 10 && Joystick.GetCapabilities(i).AxisCount >= 2)
+					continue;
+				}
+				string name = device.Name ?? string.Empty;
+				bool isEC1 = name.IndexOf("kato", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("ec-1", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("ec1", StringComparison.InvariantCultureIgnoreCase) >= 0;
+				if (isEC1)
+				{
+					// KATO EC-1: the controller uses buttons 7-10 and axis 2, we need those at minimum
+					if (device.ButtonCount >= 10 && device.AxisCount >= 2)
+					{
+						Controller controller = new EC1Controller(guid, name, device.Index, ControllerModels.EC1, 8, 5, true);
+						controller.State.IsConnected = device.IsConnected;
+						if (!controllerList.ContainsKey(guid))
 						{
-							Controller controller = new EC1Controller(guid, name, i, ControllerModels.EC1, 8, 5, true);
-							controller.State.IsConnected = Joystick.GetState(i).IsConnected;
-							if (!controllerList.ContainsKey(guid))
-							{
-								controllerList.Add(guid, controller);
-							}
+							controllerList.Add(guid, controller);
 						}
-						break;
-					default:
-						continue;
+					}
 				}
 			}
 		}
@@ -162,17 +169,17 @@ namespace KatoInput
 		/// <summary>Updates the state of the controller.</summary>
 		internal override void Update()
 		{
-			JoystickState state = Joystick.GetState(controllerIndex);
+			JoystickDeviceSnapshot state = JoystickState.GetByIndex(controllerIndex);
 			UpdatePreviousState();
-			State.IsConnected = state.IsConnected;
+			State.IsConnected = state != null && state.IsConnected;
 
 			if (State.IsConnected)
 			{
 				HandleNotchesEnum handleButtons = HandleNotchesEnum.None;
-				handleButtons = state.IsButtonDown(9) ? handleButtons | HandleNotchesEnum.Handle1 : handleButtons & ~HandleNotchesEnum.Handle1;
-				handleButtons = state.IsButtonDown(8) ? handleButtons | HandleNotchesEnum.Handle2 : handleButtons & ~HandleNotchesEnum.Handle2;
-				handleButtons = state.IsButtonDown(7) ? handleButtons | HandleNotchesEnum.Handle3 : handleButtons & ~HandleNotchesEnum.Handle3;
-				handleButtons = state.IsButtonDown(6) ? handleButtons | HandleNotchesEnum.Handle4 : handleButtons & ~HandleNotchesEnum.Handle4;
+				handleButtons = state.GetButton(9) == JoystickButtonState.Pressed ? handleButtons | HandleNotchesEnum.Handle1 : handleButtons & ~HandleNotchesEnum.Handle1;
+				handleButtons = state.GetButton(8) == JoystickButtonState.Pressed ? handleButtons | HandleNotchesEnum.Handle2 : handleButtons & ~HandleNotchesEnum.Handle2;
+				handleButtons = state.GetButton(7) == JoystickButtonState.Pressed ? handleButtons | HandleNotchesEnum.Handle3 : handleButtons & ~HandleNotchesEnum.Handle3;
+				handleButtons = state.GetButton(6) == JoystickButtonState.Pressed ? handleButtons | HandleNotchesEnum.Handle4 : handleButtons & ~HandleNotchesEnum.Handle4;
 
 				State.BrakeNotch = brakeNotchMap.ContainsKey(handleButtons) ? brakeNotchMap[handleButtons] : ControllerState.BrakeNotches.Released;
 				State.PowerNotch = powerNotchMap.ContainsKey(handleButtons) ? powerNotchMap[handleButtons] : ControllerState.PowerNotches.N;

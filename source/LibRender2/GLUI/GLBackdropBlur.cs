@@ -1,7 +1,9 @@
 using System;
 using LibRender2.PostProcessing;
 using LibRender2.Shaders;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
+using Shader = LibRender2.Shaders.Shader;
+using Silk.NET.OpenGL;
 
 namespace LibRender2.Primitives
 {
@@ -41,9 +43,10 @@ namespace LibRender2.Primitives
 			{
 				shader = new Shader(renderer, "backdrop", "backdrop", true);
 				shader.Activate();
-				sourceLocation = GL.GetUniformLocation(shader.Handle, "uSource");
-				directionLocation = GL.GetUniformLocation(shader.Handle, "uDirection");
-				flipLocation = GL.GetUniformLocation(shader.Handle, "uFlipV");
+				GL gl = SilkGl.Context;
+				sourceLocation = gl != null ? gl.GetUniformLocation((uint)shader.Handle, "uSource") : -1;
+				directionLocation = gl != null ? gl.GetUniformLocation((uint)shader.Handle, "uDirection") : -1;
+				flipLocation = gl != null ? gl.GetUniformLocation((uint)shader.Handle, "uFlipV") : -1;
 				available = true;
 				renderer.fileSystem?.AppendToLogFile("[GLBackdropBlur] uniforms: source=" + sourceLocation +
 					", direction=" + directionLocation + ", flip=" + flipLocation);
@@ -75,14 +78,18 @@ namespace LibRender2.Primitives
 				blurTarget = new RenderTarget(targetWidth, targetHeight, false, RenderTargetFormat.Sdr);
 			}
 
-			int previousDraw = GL.GetInteger(GetPName.DrawFramebufferBinding);
-			int previousRead = GL.GetInteger(GetPName.ReadFramebufferBinding);
+			GL gl = SilkGl.Context;
+			if (gl == null) return;
+			int previousDraw;
+			gl.GetInteger(GetPName.DrawFramebufferBinding, out previousDraw);
+			int previousRead;
+			gl.GetInteger(GetPName.ReadFramebufferBinding, out previousRead);
 			int[] previousViewport = new int[4];
-			GL.GetInteger(GetPName.Viewport, previousViewport);
-			bool blendWasEnabled = GL.IsEnabled(EnableCap.Blend);
-			bool depthWasEnabled = GL.IsEnabled(EnableCap.DepthTest);
-			GL.Disable(EnableCap.Blend);
-			GL.Disable(EnableCap.DepthTest);
+			gl.GetInteger(GetPName.Viewport, previousViewport.AsSpan());
+			bool blendWasEnabled = gl.IsEnabled(EnableCap.Blend);
+			bool depthWasEnabled = gl.IsEnabled(EnableCap.DepthTest);
+			gl.Disable(EnableCap.Blend);
+			gl.Disable(EnableCap.DepthTest);
 
 			try
 			{
@@ -90,12 +97,12 @@ namespace LibRender2.Primitives
 				if (sourceTexture == 0)
 				{
 					// No compositor scene target: resolve the presented default framebuffer.
-					GL.BindFramebuffer(FramebufferTarget.ReadFramebuffer, 0);
-					GL.ReadBuffer(ReadBufferMode.Back);
-					GL.BindFramebuffer(FramebufferTarget.DrawFramebuffer, captureTarget.Framebuffer);
+					gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, 0);
+					gl.ReadBuffer(ReadBufferMode.Back);
+					gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, (uint)captureTarget.Framebuffer);
 					// The window may be multisampled. Resolving MSAA into a single-sample
 					// target requires NEAREST; LINEAR makes the blit fail and leaves black.
-					GL.BlitFramebuffer(0, 0, width, height, 0, 0, targetWidth, targetHeight,
+					gl.BlitFramebuffer(0, 0, width, height, 0, 0, targetWidth, targetHeight,
 						ClearBufferMask.ColorBufferBit, BlitFramebufferFilter.Nearest);
 					sourceTexture = captureTarget.ColorTexture;
 				}
@@ -105,28 +112,28 @@ namespace LibRender2.Primitives
 				// shader's cached IsActive flag can be stale after Compositor.EndFrame().
 				// Force the program here; otherwise these passes silently run with the last
 				// post shader and produce an unblurred copy of the scene.
-				GL.UseProgram(shader.Handle);
+				gl.UseProgram((uint)shader.Handle);
 				shader.IsActive = true;
 				renderer.CurrentShader = shader;
-				if (sourceLocation >= 0) GL.Uniform1(sourceLocation, 0);
-				GL.ActiveTexture(TextureUnit.Texture0);
+				if (sourceLocation >= 0) gl.Uniform1(sourceLocation, 0);
+				gl.ActiveTexture(TextureUnit.Texture0);
 
 				// Horizontal pass: source -> blur.
-				GL.BindFramebuffer(FramebufferTarget.DrawFramebuffer, blurTarget.Framebuffer);
-				GL.Viewport(0, 0, targetWidth, targetHeight);
-				GL.BindTexture(TextureTarget.Texture2D, sourceTexture);
-				if (directionLocation >= 0) GL.Uniform2(directionLocation, Strength / targetWidth, 0f);
-				if (flipLocation >= 0) GL.Uniform1(flipLocation, 0);
+				gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, (uint)blurTarget.Framebuffer);
+				gl.Viewport(0, 0, (uint)targetWidth, (uint)targetHeight);
+				gl.BindTexture(TextureTarget.Texture2D, (uint)sourceTexture);
+				if (directionLocation >= 0) gl.Uniform2(directionLocation, Strength / targetWidth, 0f);
+				if (flipLocation >= 0) gl.Uniform1(flipLocation, 0);
 				renderer.dummyVao.Bind();
-				GL.DrawArrays(PrimitiveType.Triangles, 0, 3);
+				gl.DrawArrays(PrimitiveType.Triangles, 0, 3);
 
 				// Vertical pass with V flip: blur -> capture. The flip makes the texture
 				// sample correctly with the rectangle shader's top-left UV origin.
-				GL.BindFramebuffer(FramebufferTarget.DrawFramebuffer, captureTarget.Framebuffer);
-				GL.BindTexture(TextureTarget.Texture2D, blurTarget.ColorTexture);
-				if (directionLocation >= 0) GL.Uniform2(directionLocation, 0f, Strength / targetHeight);
-				if (flipLocation >= 0) GL.Uniform1(flipLocation, 1);
-				GL.DrawArrays(PrimitiveType.Triangles, 0, 3);
+				gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, (uint)captureTarget.Framebuffer);
+				gl.BindTexture(TextureTarget.Texture2D, (uint)blurTarget.ColorTexture);
+				if (directionLocation >= 0) gl.Uniform2(directionLocation, 0f, Strength / targetHeight);
+				if (flipLocation >= 0) gl.Uniform1(flipLocation, 1);
+				gl.DrawArrays(PrimitiveType.Triangles, 0, 3);
 				if (!checkedOnce)
 				{
 					renderer.fileSystem?.AppendToLogFile("[GLBackdropBlur] ready, source=" + sourceTexture +
@@ -135,18 +142,18 @@ namespace LibRender2.Primitives
 			}
 			finally
 			{
-				GL.BindFramebuffer(FramebufferTarget.ReadFramebuffer, previousRead);
-				GL.BindFramebuffer(FramebufferTarget.DrawFramebuffer, previousDraw);
-				GL.Viewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
-				if (blendWasEnabled) GL.Enable(EnableCap.Blend);
-				if (depthWasEnabled) GL.Enable(EnableCap.DepthTest);
-				GL.BindTexture(TextureTarget.Texture2D, 0);
+				gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, (uint)previousRead);
+				gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, (uint)previousDraw);
+				gl.Viewport(previousViewport[0], previousViewport[1], (uint)previousViewport[2], (uint)previousViewport[3]);
+				if (blendWasEnabled) gl.Enable(EnableCap.Blend);
+				if (depthWasEnabled) gl.Enable(EnableCap.DepthTest);
+				gl.BindTexture(TextureTarget.Texture2D, 0);
 				renderer.LastBoundTexture = null;
 				if (!checkedOnce)
 				{
 					checkedOnce = true;
-					ErrorCode error = GL.GetError();
-					if (error != ErrorCode.NoError)
+					GLEnum error = gl.GetError();
+					if ((int)error != 0)
 					{
 						available = false;
 						renderer.fileSystem?.AppendToLogFile("[GLBackdropBlur] disabled: " + error);

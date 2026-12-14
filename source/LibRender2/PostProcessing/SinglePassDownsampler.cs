@@ -1,6 +1,6 @@
 using System;
 using LibRender2.Shaders;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
 
 namespace LibRender2.PostProcessing
 {
@@ -11,16 +11,25 @@ namespace LibRender2.PostProcessing
 	/// validated with a canary dispatch on creation and silently retires to the fallback on
 	/// any shader or driver failure. Only SDR RGBA8 targets are supported by the compute path.
 	/// </summary>
+	/// <remarks>
+	/// Fully migrated to Silk.NET.OpenGL (see documentation/SilkNetMigration.md Phase 1):
+	/// this file has no OpenTK reference. When the Silk binding is unavailable the compute
+	/// path simply stays disabled and <see cref="Downsample"/> uses the target's
+	/// glGenerateMipmap fallback - that is the designed degradation, not an OpenTK fallback.
+	/// Unit-0 texture binds still go through <see cref="TextureBinder"/> (the shared,
+	/// not-yet-migrated helper) so active-unit handling stays in one place.
+	/// </remarks>
 	public sealed class SinglePassDownsampler : IDisposable
 	{
 		private const int MaxMipLevels = 12;
 		private const int CounterUnit = 0;
-		private const MemoryBarrierFlags ImageBarriers =
-			MemoryBarrierFlags.ShaderImageAccessBarrierBit | MemoryBarrierFlags.TextureFetchBarrierBit;
+		private const Silk.NET.OpenGL.MemoryBarrierMask ImageBarriers =
+			Silk.NET.OpenGL.MemoryBarrierMask.ShaderImageAccessBarrierBit | Silk.NET.OpenGL.MemoryBarrierMask.TextureFetchBarrierBit;
 
 		private readonly BaseRenderer renderer;
+		private readonly Silk.NET.OpenGL.GL gl;
 		private ComputeShader shader;
-		private int counterBuffer;
+		private uint counterBuffer;
 		private bool available;
 		private bool disposed;
 
@@ -30,6 +39,12 @@ namespace LibRender2.PostProcessing
 		public SinglePassDownsampler(BaseRenderer renderer)
 		{
 			this.renderer = renderer;
+			gl = SilkGl.Context;
+			if (gl == null)
+			{
+				Log("Silk.NET.OpenGL unavailable (" + SilkGl.InitError + "); using glGenerateMipmap fallback.");
+				return;
+			}
 			if (renderer.Capabilities == null || !renderer.Capabilities.SupportsComputeShaders)
 			{
 				Log("GL 4.3 unavailable; using glGenerateMipmap fallback.");
@@ -43,7 +58,7 @@ namespace LibRender2.PostProcessing
 			}
 			catch (Exception ex)
 			{
-				GL.GetError();
+				gl.GetError();
 				Log("Compute validation failed: " + ex.Message + "; using glGenerateMipmap fallback.");
 				ReleaseGpu();
 			}
@@ -53,42 +68,48 @@ namespace LibRender2.PostProcessing
 		private void Validate()
 		{
 			shader = new ComputeShader("post_spd");
-			GL.GenBuffers(1, out counterBuffer);
-			GL.BindBuffer(BufferTarget.AtomicCounterBuffer, counterBuffer);
-			GL.BufferData(BufferTarget.AtomicCounterBuffer, (IntPtr)4, IntPtr.Zero, BufferUsageHint.DynamicDraw);
-			GL.BindBuffer(BufferTarget.AtomicCounterBuffer, 0);
+			gl.GenBuffers(1, out counterBuffer);
+			gl.BindBuffer(Silk.NET.OpenGL.BufferTargetARB.AtomicCounterBuffer, counterBuffer);
+			unsafe
+			{
+				gl.BufferData(Silk.NET.OpenGL.BufferTargetARB.AtomicCounterBuffer, new UIntPtr(4), (void*)IntPtr.Zero, Silk.NET.OpenGL.BufferUsageARB.DynamicDraw);
+			}
+			gl.BindBuffer(Silk.NET.OpenGL.BufferTargetARB.AtomicCounterBuffer, 0);
 
 			// 64x64 canary with storage for mips 1..6, so every imageStore has a destination.
-			int canary = GL.GenTexture();
-			GL.ActiveTexture(TextureUnit.Texture0);
-			GL.BindTexture(TextureTarget.Texture2D, canary);
-			GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, 64, 64, 0,
-				OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, IntPtr.Zero);
-			for (int level = 1; level <= 6; level++)
+			uint canary = gl.GenTexture();
+			gl.ActiveTexture(Silk.NET.OpenGL.TextureUnit.Texture0);
+			gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, canary);
+			unsafe
 			{
-				int size = 64 >> level;
-				GL.TexImage2D(TextureTarget.Texture2D, level, PixelInternalFormat.Rgba8, size, size, 0,
-					OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, IntPtr.Zero);
+				gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.Rgba8, 64, 64, 0,
+					Silk.NET.OpenGL.PixelFormat.Rgba, Silk.NET.OpenGL.PixelType.UnsignedByte, (void*)IntPtr.Zero);
+				for (int level = 1; level <= 6; level++)
+				{
+					int size = 64 >> level;
+					gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, level, Silk.NET.OpenGL.InternalFormat.Rgba8, (uint)size, (uint)size, 0,
+						Silk.NET.OpenGL.PixelFormat.Rgba, Silk.NET.OpenGL.PixelType.UnsignedByte, (void*)IntPtr.Zero);
+				}
 			}
 			for (int level = 1; level <= MaxMipLevels; level++)
 			{
-				GL.BindImageTexture(level, level <= 6 ? canary : 0, level <= 6 ? level : 0,
-					false, 0, TextureAccess.ReadWrite, SizedInternalFormat.Rgba8);
+				gl.BindImageTexture((uint)level, level <= 6 ? canary : 0, level <= 6 ? level : 0,
+					false, 0, Silk.NET.OpenGL.BufferAccessARB.ReadWrite, Silk.NET.OpenGL.InternalFormat.Rgba8);
 			}
 			ResetCounter();
-			TextureBinder.Bind(0, canary);
+			TextureBinder.Bind(0, (int)canary);
 			shader.Activate();
 			shader.SetInt("uMipCount", 6);
 			shader.SetInt("uNumGroups", 1);
 			shader.Dispatch(1, 1, 1);
-			GL.MemoryBarrier(ImageBarriers);
+			gl.MemoryBarrier(ImageBarriers);
 			ComputeShader.Deactivate();
 			UnbindImages();
 
-			ErrorCode error = GL.GetError();
-			GL.BindTexture(TextureTarget.Texture2D, 0);
-			GL.DeleteTexture(canary);
-			if (error != ErrorCode.NoError)
+			Silk.NET.OpenGL.GLEnum error = gl.GetError();
+			gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, 0);
+			gl.DeleteTexture(canary);
+			if ((int)error != 0)
 			{
 				throw new InvalidOperationException("Canary dispatch reported GL error " + error);
 			}
@@ -97,17 +118,17 @@ namespace LibRender2.PostProcessing
 		private void ResetCounter()
 		{
 			uint zero = 0;
-			GL.BindBuffer(BufferTarget.AtomicCounterBuffer, counterBuffer);
-			GL.BufferSubData(BufferTarget.AtomicCounterBuffer, IntPtr.Zero, (IntPtr)4, ref zero);
-			GlCore.BindBufferBase(BufferTarget.AtomicCounterBuffer, CounterUnit, counterBuffer);
-			GL.BindBuffer(BufferTarget.AtomicCounterBuffer, 0);
+			gl.BindBuffer(Silk.NET.OpenGL.BufferTargetARB.AtomicCounterBuffer, counterBuffer);
+			gl.BufferSubData(Silk.NET.OpenGL.BufferTargetARB.AtomicCounterBuffer, IntPtr.Zero, new UIntPtr(4), ref zero);
+			gl.BindBufferBase(Silk.NET.OpenGL.BufferTargetARB.AtomicCounterBuffer, CounterUnit, counterBuffer);
+			gl.BindBuffer(Silk.NET.OpenGL.BufferTargetARB.AtomicCounterBuffer, 0);
 		}
 
-		private static void UnbindImages()
+		private void UnbindImages()
 		{
 			for (int level = 1; level <= MaxMipLevels; level++)
 			{
-				GL.BindImageTexture(level, 0, 0, false, 0, TextureAccess.ReadWrite, SizedInternalFormat.Rgba8);
+				gl.BindImageTexture((uint)level, 0, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.ReadWrite, Silk.NET.OpenGL.InternalFormat.Rgba8);
 			}
 		}
 
@@ -147,19 +168,19 @@ namespace LibRender2.PostProcessing
 				TextureBinder.Bind(0, target.ColorTexture);
 				for (int level = 1; level < levels; level++)
 				{
-					GL.BindImageTexture(level, target.ColorTexture, level, false, 0,
-						TextureAccess.ReadWrite, SizedInternalFormat.Rgba8);
+					gl.BindImageTexture((uint)level, (uint)target.ColorTexture, level, false, 0,
+						Silk.NET.OpenGL.BufferAccessARB.ReadWrite, Silk.NET.OpenGL.InternalFormat.Rgba8);
 				}
 				shader.Activate();
 				shader.SetInt("uMipCount", levels - 1);
 				shader.SetInt("uNumGroups", groupsX * groupsY);
 				shader.Dispatch(groupsX, groupsY, 1);
-				GL.MemoryBarrier(ImageBarriers);
+				gl.MemoryBarrier(ImageBarriers);
 				ComputeShader.Deactivate();
 				UnbindImages();
 
-				ErrorCode error = GL.GetError();
-				if (error != ErrorCode.NoError)
+				Silk.NET.OpenGL.GLEnum error = gl.GetError();
+				if ((int)error != 0)
 				{
 					throw new InvalidOperationException("Downsample dispatch reported GL error " + error);
 				}
@@ -180,7 +201,7 @@ namespace LibRender2.PostProcessing
 			shader = null;
 			if (counterBuffer != 0)
 			{
-				GL.DeleteBuffers(1, ref counterBuffer);
+				gl.DeleteBuffers(1, ref counterBuffer);
 				counterBuffer = 0;
 			}
 		}
@@ -201,3 +222,5 @@ namespace LibRender2.PostProcessing
 		}
 	}
 }
+
+

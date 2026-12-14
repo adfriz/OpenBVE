@@ -181,7 +181,7 @@ namespace LibRender2.Primitives
 				used = need;
 				capacity++;
 			}
-			return (int)OpenTK.MathHelper.Clamp(capacity, 1, System.Math.Max(1, tabButtons.Length));
+			return (int)ClampHelper.Clamp(capacity, 1, System.Math.Max(1, tabButtons.Length));
 		}
 
 		/// <summary>Height available to the tab strip (bar height minus vertical padding).</summary>
@@ -224,7 +224,7 @@ namespace LibRender2.Primitives
 			if (index < firstVisibleTab) firstVisibleTab = index;
 			else if (index >= firstVisibleTab + capacity) firstVisibleTab = index - capacity + 1;
 			int maxStart = System.Math.Max(0, tabButtons.Length - capacity);
-			firstVisibleTab = (int)OpenTK.MathHelper.Clamp(firstVisibleTab, 0, maxStart);
+			firstVisibleTab = (int)ClampHelper.Clamp(firstVisibleTab, 0, maxStart);
 		}
 
 		/// <summary>Offset arrows move the selection and page the strip when needed.</summary>
@@ -272,7 +272,7 @@ namespace LibRender2.Primitives
 
 			int capacity = VisibleCapacity();
 			int maxStart = System.Math.Max(0, tabButtons.Length - capacity);
-			firstVisibleTab = (int)OpenTK.MathHelper.Clamp(firstVisibleTab, 0, maxStart);
+			firstVisibleTab = (int)ClampHelper.Clamp(firstVisibleTab, 0, maxStart);
 			float uniformWidth = TabSizingMode == GLTabSizingMode.Uniform ? UniformTabWidth() : 0f;
 			for (int i = 0; i < tabButtons.Length; i++)
 			{
@@ -294,3 +294,4 @@ namespace LibRender2.Primitives
 		}
 	}
 }
+

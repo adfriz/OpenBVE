@@ -20,7 +20,7 @@
 //CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 using System.Collections.Generic;
-using OpenTK.Input;
+using OpenBveApi.Interface;
 
 namespace SanYingInput
 {
@@ -95,7 +95,7 @@ namespace SanYingInput
 		/// <param name="buttonsState">State of the button of the joy-stick</param>
 		/// <param name="notchPosition">Position of the notch</param>
 		/// <returns>Middle position or not</returns>
-		public static bool TranslateNotchPosition(List<ButtonState> buttonsState, out int notchPosition)
+		public static bool TranslateNotchPosition(List<JoystickButtonState> buttonsState, out int notchPosition)
 		{
 			MakeBitFromNotchButtons(buttonsState, out uint notchButtonsState);
 
@@ -114,7 +114,7 @@ namespace SanYingInput
 		/// </summary>
 		/// <param name="buttonsState">State of the button of the joy-stick</param>
 		/// <param name="notchButtonsState">The bit flag which expresses the state of the button about notch</param>
-		public static void MakeBitFromNotchButtons(List<ButtonState> buttonsState, out uint notchButtonsState)
+		public static void MakeBitFromNotchButtons(List<JoystickButtonState> buttonsState, out uint notchButtonsState)
 		{
 			notchButtonsState = (uint)BT7_10_Pressed.None;
 
@@ -123,19 +123,19 @@ namespace SanYingInput
 				return;
 			}
 
-			if (buttonsState[6] == ButtonState.Pressed)
+			if (buttonsState[6] == JoystickButtonState.Pressed)
 			{
 				notchButtonsState |= (uint)BT7_10_Pressed.BT7;
 			}
-			if (buttonsState[7] == ButtonState.Pressed)
+			if (buttonsState[7] == JoystickButtonState.Pressed)
 			{
 				notchButtonsState |= (uint)BT7_10_Pressed.BT8;
 			}
-			if (buttonsState[8] == ButtonState.Pressed)
+			if (buttonsState[8] == JoystickButtonState.Pressed)
 			{
 				notchButtonsState |= (uint)BT7_10_Pressed.BT9;
 			}
-			if (buttonsState[9] == ButtonState.Pressed)
+			if (buttonsState[9] == JoystickButtonState.Pressed)
 			{
 				notchButtonsState |= (uint)BT7_10_Pressed.BT10;
 			}

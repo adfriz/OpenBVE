@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using OpenBveApi.Math;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
-using OpenTK.Input;
+using Key = OpenBveApi.Input.Key;
 
 namespace LibRender2.Primitives
 {
@@ -332,7 +332,7 @@ namespace LibRender2.Primitives
                         }
                 }
 
-                public override void KeyDown(Key key)
+                public override void KeyDown(OpenBveApi.Input.Key key)
                 {
                         if (key == Key.BackSpace)
                         {

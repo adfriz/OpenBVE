@@ -31,7 +31,7 @@ using OpenBveApi.Math;
 using OpenBveApi.Textures;
 using OpenBveApi.Trains;
 using OpenBveApi.World;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
 
 namespace LibRender2.Smoke
 {
@@ -239,9 +239,9 @@ namespace LibRender2.Smoke
 				return;
 			}
 
-			GL.Enable(EnableCap.CullFace);
-			GL.Enable(EnableCap.DepthTest);
-			GL.DepthMask(true);
+			SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.CullFace);
+			SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.DepthTest);
+			SilkGl.Context?.DepthMask(true);
 
 			if (ParticleTexture == null)
 			{

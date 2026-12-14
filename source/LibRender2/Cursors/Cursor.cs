@@ -9,13 +9,62 @@ using OpenBveApi.Interface;
 
 namespace LibRender2
 {
+	/// <summary>An OS cursor image (custom bitmap or a standard cursor kind), applied via Silk input.
+	/// Formerly OpenTK.MouseCursor; pixel data is straight RGBA rows copied from the source bitmap.</summary>
+	public sealed class CursorImage
+	{
+		public int HotspotX;
+		public int HotspotY;
+		public int Width;
+		public int Height;
+		public byte[] Rgba;
+		/// <summary>When true, this is a standard OS cursor (see <see cref="Standard"/>) and Rgba is unused.</summary>
+		public bool IsStandard;
+		public Silk.NET.Input.StandardCursor Standard;
+
+		/// <summary>The default arrow cursor.</summary>
+		public static readonly CursorImage Default = new CursorImage { IsStandard = true, Standard = Silk.NET.Input.StandardCursor.Default };
+
+		/// <summary>Copies a GDI bitmap (32bpp premultiplied BGRA) into straight RGBA rows.</summary>
+		internal static CursorImage FromBitmap(Bitmap bitmap, int hotspotX, int hotspotY)
+		{
+			int w = bitmap.Width;
+			int h = bitmap.Height;
+			byte[] rgba = new byte[w * h * 4];
+			BitmapData data = bitmap.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+			try
+			{
+				int stride = Math.Abs(data.Stride);
+				byte[] scan = new byte[stride * h];
+				System.Runtime.InteropServices.Marshal.Copy(data.Scan0, scan, 0, scan.Length);
+				for (int y = 0; y < h; y++)
+				{
+					int srcRow = y * stride;
+					for (int x = 0; x < w; x++)
+					{
+						int s = srcRow + x * 4;
+						int d = (y * w + x) * 4;
+						rgba[d] = scan[s + 2];
+						rgba[d + 1] = scan[s + 1];
+						rgba[d + 2] = scan[s];
+						rgba[d + 3] = scan[s + 3];
+					}
+				}
+			}
+			finally
+			{
+			}
+			return new CursorImage { HotspotX = hotspotX, HotspotY = hotspotY, Width = w, Height = h, Rgba = rgba };
+		}
+	}
+
 	public class MouseCursor
 	{
 		internal readonly BaseRenderer Renderer;
 		public readonly string FileName;
-		public readonly OpenTK.MouseCursor MyCursor;
-		public readonly OpenTK.MouseCursor MyCursorPlus;
-		public readonly OpenTK.MouseCursor MyCursorMinus;
+		public readonly CursorImage MyCursor;
+		public readonly CursorImage MyCursorPlus;
+		public readonly CursorImage MyCursorMinus;
 		public readonly Image Image;
 
 		public MouseCursor(BaseRenderer renderer, string fileName, Bitmap image)
@@ -33,9 +82,7 @@ namespace LibRender2
 					using (Graphics g = Graphics.FromImage(Plus))
 					{
 						g.DrawImage(image, 0.0f, 0.0f, image.Width, image.Height);
-						BitmapData data = Plus.LockBits(new Rectangle(0, 0, Plus.Width, Plus.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
-						MyCursorPlus = new OpenTK.MouseCursor(5, 0, data.Width, data.Height, data.Scan0);
-						Plus.UnlockBits(data);
+						MyCursorPlus = CursorImage.FromBitmap(Plus, 5, 0);
 					}
 				}
 				else
@@ -44,9 +91,7 @@ namespace LibRender2
 					using (Graphics g = Graphics.FromImage(Plus))
 					{
 						g.DrawImage(image, 0.0f, 0.0f, image.Width, image.Height);
-						BitmapData data = Plus.LockBits(new Rectangle(0, 0, Plus.Width, Plus.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
-						MyCursorPlus = new OpenTK.MouseCursor(5, 0, data.Width, data.Height, data.Scan0);
-						Plus.UnlockBits(data);
+						MyCursorPlus = CursorImage.FromBitmap(Plus, 5, 0);
 					}
 				}
 			}
@@ -58,9 +103,7 @@ namespace LibRender2
 					using (Graphics g = Graphics.FromImage(Minus))
 					{
 						g.DrawImage(image, 0.0f, 0.0f, image.Width, image.Height);
-						BitmapData data = Minus.LockBits(new Rectangle(0, 0, Minus.Width, Minus.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
-						MyCursorMinus = new OpenTK.MouseCursor(5, 0, data.Width, data.Height, data.Scan0);
-						Minus.UnlockBits(data);
+						MyCursorMinus = CursorImage.FromBitmap(Minus, 5, 0);
 					}
 				}
 				else
@@ -69,17 +112,13 @@ namespace LibRender2
 					using (Graphics g = Graphics.FromImage(Minus))
 					{
 						g.DrawImage(image, 0.0f, 0.0f, image.Width, image.Height);
-						BitmapData data = Minus.LockBits(new Rectangle(0, 0, Minus.Width, Minus.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
-						MyCursorMinus = new OpenTK.MouseCursor(5, 0, data.Width, data.Height, data.Scan0);
-						Minus.UnlockBits(data);
+						MyCursorMinus = CursorImage.FromBitmap(Minus, 5, 0);
 					}
 				}
 			}
 
 			{
-				BitmapData data = image.LockBits(new Rectangle(0, 0, image.Width, image.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
-				MyCursor = new OpenTK.MouseCursor(5, 0, data.Width, data.Height, data.Scan0);
-				image.UnlockBits(data);
+				MyCursor = CursorImage.FromBitmap(image, 5, 0);
 			}
 		}
 
@@ -99,15 +138,15 @@ namespace LibRender2
 	public static class AvailableCursors
 	{
 		public static readonly List<MouseCursor> CursorList = new List<MouseCursor>();
-		public static OpenTK.MouseCursor CurrentCursor;
-		public static OpenTK.MouseCursor CurrentCursorPlus;
-		public static OpenTK.MouseCursor CurrentCursorMinus;
-		public static OpenTK.MouseCursor ScrollCursor;
-		public static OpenTK.MouseCursor ResizeCursor;
-		private static OpenTK.MouseCursor verticalResizeCursor;
-		private static OpenTK.MouseCursor diagonalResizeCursor;
-		private static OpenTK.MouseCursor diagonalMirrorResizeCursor;
-		private static OpenTK.MouseCursor moveCursor;
+		public static CursorImage CurrentCursor;
+		public static CursorImage CurrentCursorPlus;
+		public static CursorImage CurrentCursorMinus;
+		public static CursorImage ScrollCursor;
+		public static CursorImage ResizeCursor;
+		private static CursorImage verticalResizeCursor;
+		private static CursorImage diagonalResizeCursor;
+		private static CursorImage diagonalMirrorResizeCursor;
+		private static CursorImage moveCursor;
 		internal static BaseRenderer Renderer;
 		public static void LoadCursorImages(BaseRenderer renderer, string CursorFolder)
 		{
@@ -164,7 +203,7 @@ namespace LibRender2
 		}
 
 		/// <summary>Gets a horizontal (west-east) resize cursor, loading resize_a_horizontal.png on first use</summary>
-		public static OpenTK.MouseCursor GetResizeCursor()
+		public static CursorImage GetResizeCursor()
 		{
 			if (ResizeCursor == null)
 			{
@@ -174,7 +213,7 @@ namespace LibRender2
 		}
 
 		/// <summary>Gets a vertical (north-south) resize cursor.</summary>
-		public static OpenTK.MouseCursor GetVerticalResizeCursor()
+		public static CursorImage GetVerticalResizeCursor()
 		{
 			if (verticalResizeCursor == null)
 			{
@@ -184,7 +223,7 @@ namespace LibRender2
 		}
 
 		/// <summary>Gets a diagonal resize cursor. Mirror is the north-east / south-west direction.</summary>
-		public static OpenTK.MouseCursor GetDiagonalResizeCursor(bool mirror = false)
+		public static CursorImage GetDiagonalResizeCursor(bool mirror = false)
 		{
 			if (mirror)
 			{
@@ -202,7 +241,7 @@ namespace LibRender2
 		}
 
 		/// <summary>Gets a four-way move cursor for dragging window title bars.</summary>
-		public static OpenTK.MouseCursor GetMoveCursor()
+		public static CursorImage GetMoveCursor()
 		{
 			if (moveCursor == null)
 			{
@@ -212,7 +251,7 @@ namespace LibRender2
 		}
 
 		/// <summary>Loads a cursor image from the Symbols folder of the data directory, or null if unavailable</summary>
-		private static OpenTK.MouseCursor LoadSymbolCursor(string fileName)
+		private static CursorImage LoadSymbolCursor(string fileName)
 		{
 			try
 			{
@@ -221,9 +260,7 @@ namespace LibRender2
 				if (!File.Exists(file)) return null;
 				using (Bitmap bitmap = new Bitmap(file))
 				{
-					BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
-					OpenTK.MouseCursor cursor = new OpenTK.MouseCursor(data.Width / 2, data.Height / 2, data.Width, data.Height, data.Scan0);
-					bitmap.UnlockBits(data);
+					CursorImage cursor = CursorImage.FromBitmap(bitmap, bitmap.Width / 2, bitmap.Height / 2);
 					return cursor;
 				}
 			}
@@ -234,7 +271,7 @@ namespace LibRender2
 		}
 
 		/// <summary>Procedurally draws a four-headed move cursor.</summary>
-		private static OpenTK.MouseCursor CreateMoveCursor()
+		private static CursorImage CreateMoveCursor()
 		{
 			const int size = 32;
 			const int center = size / 2;
@@ -261,15 +298,13 @@ namespace LibRender2
 						}
 					}
 				}
-				BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
-				OpenTK.MouseCursor cursor = new OpenTK.MouseCursor(size / 2, size / 2, data.Width, data.Height, data.Scan0);
-				bitmap.UnlockBits(data);
+				CursorImage cursor = CursorImage.FromBitmap(bitmap, size / 2, size / 2);
 				return cursor;
 			}
 		}
 
 		/// <summary>Procedurally draws a double-headed horizontal arrow cursor</summary>
-		private static OpenTK.MouseCursor CreateResizeCursor()
+		private static CursorImage CreateResizeCursor()
 		{
 			const int size = 32;
 			const int cy = size / 2;
@@ -292,11 +327,12 @@ namespace LibRender2
 						}
 					}
 				}
-				BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
-				OpenTK.MouseCursor cursor = new OpenTK.MouseCursor(size / 2, size / 2, data.Width, data.Height, data.Scan0);
-				bitmap.UnlockBits(data);
+				CursorImage cursor = CursorImage.FromBitmap(bitmap, size / 2, size / 2);
 				return cursor;
 			}
 		}
 	}
 }
+
+
+

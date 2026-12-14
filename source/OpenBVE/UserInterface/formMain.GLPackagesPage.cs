@@ -21,7 +21,7 @@ using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Packages;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+
 using Path = OpenBveApi.Path;
 using Vector2 = OpenBveApi.Math.Vector2;
 
@@ -1046,7 +1046,8 @@ namespace OpenBve {
 					throw new DirectoryNotFoundException(directory);
 				}
 				if (!Program.CurrentHost.MonoRuntime) {
-					Directory.GetAccessControl(directory);
+					// System.IO.FileSystem.AccessControl (was Directory.GetAccessControl on net48).
+					new DirectoryInfo(directory).GetAccessControl();
 				}
 				using (FileStream fs = File.OpenWrite(currentPackage.FileName)) {
 					// Just attempt to open the file for writing as a test
@@ -1356,3 +1357,4 @@ namespace OpenBve {
 		}
 	}
 }
+

@@ -26,7 +26,7 @@ using LibRender2.PostProcessing;
 using LibRender2.PostProcessing.Passes;
 using LibRender2.Screens;
 using LibRender2.Viewports;
-using OpenTK;
+
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -294,8 +294,8 @@ namespace LibRender2.Menu
 					BaseMenu.Renderer.SetWindowSize((int)(res.Width * BaseMenu.Renderer.ScaleFactor.X), (int)(res.Height * BaseMenu.Renderer.ScaleFactor.Y));
 					if (BaseMenu.CurrentOptions.FullscreenMode)
 					{
-						IList<DisplayResolution> resolutions = DisplayDevice.Default.AvailableResolutions;
-						foreach (DisplayResolution currentResolution in resolutions)
+						IList<ScreenResolution> resolutions = BaseMenu.Renderer.Screen.AvailableResolutions;
+						foreach (ScreenResolution currentResolution in resolutions)
 						{
 							//Test resolution
 							if (currentResolution.Width == BaseMenu.Renderer.Screen.Width / BaseMenu.Renderer.ScaleFactor.X &&
@@ -304,9 +304,9 @@ namespace LibRender2.Menu
 								try
 								{
 									//HACK: some resolutions will result in openBVE not appearing on screen in full screen, so restore resolution then change resolution
-									DisplayDevice.Default.RestoreResolution();
-									DisplayDevice.Default.ChangeResolution(currentResolution);
-									BaseMenu.Renderer.SetWindowState(WindowState.Fullscreen);
+									BaseMenu.Renderer.RestoreDisplayResolution();
+									BaseMenu.Renderer.TryChangeDisplayResolution(currentResolution.Width, currentResolution.Height);
+									BaseMenu.Renderer.SetWindowState(Silk.NET.Windowing.WindowState.Fullscreen);
 									BaseMenu.Renderer.SetWindowSize((int)(currentResolution.Width * BaseMenu.Renderer.ScaleFactor.X), (int)(currentResolution.Height * BaseMenu.Renderer.ScaleFactor.Y));
 									BaseMenu.CurrentOptions.FullscreenWidth = currentResolution.Width;
 									BaseMenu.CurrentOptions.FullscreenHeight = currentResolution.Height;
@@ -330,13 +330,13 @@ namespace LibRender2.Menu
 					BaseMenu.CurrentOptions.FullscreenMode = !BaseMenu.CurrentOptions.FullscreenMode;
 					if (!BaseMenu.CurrentOptions.FullscreenMode)
 					{
-						BaseMenu.Renderer.SetWindowState(WindowState.Normal);
-						DisplayDevice.Default.RestoreResolution();
+						BaseMenu.Renderer.SetWindowState(Silk.NET.Windowing.WindowState.Normal);
+						BaseMenu.Renderer.RestoreDisplayResolution();
 					}
 					else
 					{
-						IList<DisplayResolution> resolutions = DisplayDevice.Default.AvailableResolutions;
-						foreach (DisplayResolution currentResolution in resolutions)
+						IList<ScreenResolution> resolutions = BaseMenu.Renderer.Screen.AvailableResolutions;
+						foreach (ScreenResolution currentResolution in resolutions)
 						{
 							//Test resolution
 							if (currentResolution.Width == BaseMenu.Renderer.Screen.Width / BaseMenu.Renderer.ScaleFactor.X &&
@@ -345,9 +345,9 @@ namespace LibRender2.Menu
 								try
 								{
 									//HACK: some resolutions will result in openBVE not appearing on screen in full screen, so restore resolution then change resolution
-									DisplayDevice.Default.RestoreResolution();
-									DisplayDevice.Default.ChangeResolution(currentResolution);
-									BaseMenu.Renderer.SetWindowState(WindowState.Fullscreen);
+									BaseMenu.Renderer.RestoreDisplayResolution();
+									BaseMenu.Renderer.TryChangeDisplayResolution(currentResolution.Width, currentResolution.Height);
+									BaseMenu.Renderer.SetWindowState(Silk.NET.Windowing.WindowState.Fullscreen);
 									BaseMenu.Renderer.SetWindowSize((int)(currentResolution.Width * BaseMenu.Renderer.ScaleFactor.X), (int)(currentResolution.Height * BaseMenu.Renderer.ScaleFactor.Y));
 									return;
 								}
@@ -485,7 +485,7 @@ namespace LibRender2.Menu
 
 		}
 
-		public void ProcessKeyDown(OpenTK.Input.Key key)
+		public void ProcessKeyDown(OpenBveApi.Input.Key key)
 		{
 			if (Type != OptionType.ViewingDistance && Type != OptionType.NearClip)
 			{
@@ -497,9 +497,9 @@ namespace LibRender2.Menu
 				customValue = Entries[CurrentlySelectedOption].ToString();
 			}
 
-			if (key >= OpenTK.Input.Key.Number0 && key <= OpenTK.Input.Key.Number9)
+			if (key >= OpenBveApi.Input.Key.Number0 && key <= OpenBveApi.Input.Key.Number9)
 			{
-				int digit = (int)key - (int)OpenTK.Input.Key.Number0;
+				int digit = (int)key - (int)OpenBveApi.Input.Key.Number0;
 				if (customValue == Entries[CurrentlySelectedOption].ToString())
 				{
 					customValue = digit.ToString();
@@ -510,9 +510,9 @@ namespace LibRender2.Menu
 				}
 				ApplyCustomValue();
 			}
-			else if (key >= OpenTK.Input.Key.Keypad0 && key <= OpenTK.Input.Key.Keypad9)
+			else if (key >= OpenBveApi.Input.Key.Keypad0 && key <= OpenBveApi.Input.Key.Keypad9)
 			{
-				int digit = (int)key - (int)OpenTK.Input.Key.Keypad0;
+				int digit = (int)key - (int)OpenBveApi.Input.Key.Keypad0;
 				if (customValue == Entries[CurrentlySelectedOption].ToString())
 				{
 					customValue = digit.ToString();
@@ -523,7 +523,7 @@ namespace LibRender2.Menu
 				}
 				ApplyCustomValue();
 			}
-			else if (key == OpenTK.Input.Key.Period || key == OpenTK.Input.Key.KeypadPeriod)
+			else if (key == OpenBveApi.Input.Key.Period || key == OpenBveApi.Input.Key.KeypadPeriod)
 			{
 				if (!customValue.Contains("."))
 				{
@@ -531,7 +531,7 @@ namespace LibRender2.Menu
 					ApplyCustomValue();
 				}
 			}
-			else if (key == OpenTK.Input.Key.BackSpace)
+			else if (key == OpenBveApi.Input.Key.BackSpace)
 			{
 				if (customValue.Length > 0)
 				{
@@ -625,3 +625,6 @@ namespace LibRender2.Menu
 
 	}
 }
+
+
+

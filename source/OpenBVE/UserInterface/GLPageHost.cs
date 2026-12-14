@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Threading;
@@ -13,17 +13,16 @@ using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using OpenTK;
-using OpenTK.Graphics;
-using OpenTK.Graphics.OpenGL;
-using OpenTK.Input;
+using Silk.NET.Input;
+using Silk.NET.Maths;
+using Silk.NET.Windowing;
 using Vector2 = OpenBveApi.Math.Vector2;
 using GLControl = LibRender2.Primitives.GLControl;
 
 namespace OpenBve {
 	/// <summary>
 	/// Shared hosting scaffold for the GLUI launcher pages on the single
-	/// OpenTK GameWindow (no WinForms hosting): one shared renderer/context,
+	/// Silk.NET window (no WinForms hosting): one shared renderer/context,
 	/// a composite root (sidebar region + active page root), modal overlays
 	/// above the page root, mouse/keyboard forwarding in layout units, and
 	/// dirty-only drawing driven by the launcher loop in formMain.
@@ -34,7 +33,10 @@ namespace OpenBve {
 		/// <summary>Width of the sidebar region, in window client pixels.</summary>
 		internal const float SidebarWidth = 160f;
 
-		private static GameWindow window;
+		private static IWindow window;
+		// Kept alive for the process lifetime: disposing the input context
+		// would unregister the keyboard/mouse event sources.
+		private static IInputContext inputContext;
 		private static NewRenderer sharedRenderer;
 		private static bool sharedReady;
 		private static bool sharedFailed;
@@ -61,10 +63,10 @@ namespace OpenBve {
 			set => needsRedraw = value;
 		}
 
-		internal static GameWindow Window => window;
+		internal static IWindow Window => window;
 
 		internal static Vector2 WindowClientSizePx => window != null
-			? new Vector2(window.ClientSize.Width, window.ClientSize.Height)
+			? new Vector2(window.Size.X, window.Size.Y)
 			: new Vector2(1, 1);
 
 		/// <summary>Content-area size in layout units (window minus the sidebar strip).</summary>
@@ -225,6 +227,7 @@ namespace OpenBve {
 			try {
 				window.MakeCurrent();
 				sharedRenderer = new NewRenderer(Program.CurrentHost, Interface.CurrentOptions, Program.FileSystem);
+				sharedRenderer.SilkWindow = window; // Phase 3/5: Silk host wiring (Vulkan gate + window helpers)
 				Vector2 content = ContentLayoutSize;
 				sharedRenderer.Screen.Width = Math.Max(1, (int)content.X);
 				sharedRenderer.Screen.Height = Math.Max(1, (int)content.Y);
@@ -282,27 +285,45 @@ namespace OpenBve {
 		}
 
 		/// <summary>Creates the launcher window at the highest GL version the driver accepts (game fallback ladder).</summary>
-		internal static GameWindow CreateLauncherWindow(int width, int height) {
+		internal static IWindow CreateLauncherWindow(int width, int height) {
 			UIManagedThreadId = Thread.CurrentThread.ManagedThreadId;
 			bool apple = Program.CurrentHost.Platform == HostPlatform.AppleOSX;
 			bool forwardCompatible = (apple && IntPtr.Size != 4) || Interface.CurrentOptions.ForceForwardsCompatibleContext;
-			GraphicsMode mode = new GraphicsMode(new ColorFormat(8, 8, 8, 8), 24, 8, 0);
 			string title = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"program", "title"});
-			window = GlCapabilities.CreateWindow((major, minor) => {
-				if (major == 0) {
-					return forwardCompatible
-						? new GameWindow(width, height, mode, title, GameWindowFlags.Default, DisplayDevice.Default, 3, 3, GraphicsContextFlags.ForwardCompatible)
-						: new GameWindow(width, height, mode, title, GameWindowFlags.Default);
-				}
-				return new GameWindow(width, height, mode, title, GameWindowFlags.Default, DisplayDevice.Default, major, minor,
-					forwardCompatible ? GraphicsContextFlags.ForwardCompatible : GraphicsContextFlags.Default);
+			Silk.NET.Windowing.Window.PrioritizeGlfw();
+			window = GlCapabilities.CreateSilkWindow((major, minor) => {
+				WindowOptions windowOptions = WindowOptions.Default;
+				windowOptions.IsVisible = false;
+				windowOptions.Size = new Vector2D<int>(width, height);
+				windowOptions.Title = title;
+				windowOptions.VSync = true;
+				windowOptions.FramesPerSecond = 0;
+				windowOptions.UpdatesPerSecond = 0;
+				windowOptions.API = new GraphicsAPI(ContextAPI.OpenGL, ContextProfile.Core,
+					forwardCompatible ? ContextFlags.ForwardCompatible : (ContextFlags)0,
+					new APIVersion(major, minor));
+				windowOptions.PreferredBitDepth = new Vector4D<int>(8, 8, 8, 8);
+				windowOptions.PreferredDepthBufferBits = 24;
+				windowOptions.PreferredStencilBufferBits = 8;
+				windowOptions.Samples = 0;
+				return Silk.NET.Windowing.Window.Create(windowOptions);
 			}, out _, message => Program.FileSystem.AppendToLogFile(message), capAt41: apple);
-			window.VSync = VSyncMode.On;
-			window.MouseDown += OnWindowMouseDown;
-			window.MouseMove += OnWindowMouseMove;
-			window.MouseUp += OnWindowMouseUp;
-			window.MouseWheel += OnWindowMouseWheel;
-			window.KeyDown += OnWindowKeyDown;
+			// Bind Silk.NET.OpenGL over this window's context (same pattern as
+			// the ObjectViewer/RouteViewer/GLSceneEditor hosts).
+			LibRender2.SilkNet.SilkGl.BindToWindow(window);
+			inputContext = window.CreateInput();
+			if (inputContext.Mice.Count > 0) {
+				IMouse mouse = inputContext.Mice[0];
+				LibRender2.SilkNet.SilkInputState.SetMouse(mouse);
+				mouse.MouseDown += OnWindowMouseDown;
+				mouse.MouseMove += OnWindowMouseMove;
+				mouse.MouseUp += OnWindowMouseUp;
+				mouse.Scroll += OnWindowMouseWheel;
+			}
+			if (inputContext.Keyboards.Count > 0) {
+				LibRender2.SilkNet.SilkInputState.SetKeyboard(inputContext.Keyboards[0]);
+				inputContext.Keyboards[0].KeyDown += OnWindowKeyDown;
+			}
 			window.Resize += OnWindowResize;
 			return window;
 		}
@@ -364,7 +385,7 @@ namespace OpenBve {
 			exitRequested = false;
 			needsRedraw = true;
 			try {
-				window?.Dispose();
+				((System.IDisposable)window)?.Dispose();
 			} catch {
 				// ignored
 			}
@@ -397,7 +418,7 @@ namespace OpenBve {
 		}
 
 		internal void Focus() {
-			// The single OT window takes OS focus by being shown/clicked;
+			// The single window takes OS focus by being shown/clicked;
 			// there is no per-control focus to move.
 		}
 
@@ -477,8 +498,8 @@ namespace OpenBve {
 			}
 			try {
 				window.MakeCurrent();
-				int pw = window.ClientSize.Width;
-				int ph = window.ClientSize.Height;
+				int pw = window.Size.X;
+				int ph = window.Size.Y;
 				if (pw <= 0 || ph <= 0) {
 					return;
 				}
@@ -503,10 +524,10 @@ namespace OpenBve {
 					sharedRenderer.Rectangle.Update(fullLayout);
 					sharedRenderer.OpenGlString.Update(fullLayout);
 				}
-				GL.Viewport(0, 0, pw, ph);
+				LibRender2.SilkNet.SilkGl.Context?.Viewport(0, 0, (uint)pw, (uint)ph);
 				Color128 bg = GLTheme.PanelBackground;
-				GL.ClearColor(bg.R, bg.G, bg.B, bg.A);
-				GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+				LibRender2.SilkNet.SilkGl.Context?.ClearColor(bg.R, bg.G, bg.B, bg.A);
+				LibRender2.SilkNet.SilkGl.Context?.Clear(Silk.NET.OpenGL.ClearBufferMask.ColorBufferBit | Silk.NET.OpenGL.ClearBufferMask.DepthBufferBit);
 
 				sharedRenderer.PushMatrix(MatrixMode.Projection);
 				Matrix4D.CreateOrthographicOffCenter(0.0f, (int)fullLayout.X, (int)fullLayout.Y, 0.0f, -1.0f, 1.0f, out sharedRenderer.CurrentProjectionMatrix);
@@ -544,7 +565,7 @@ namespace OpenBve {
 
 				sharedRenderer.PopMatrix(MatrixMode.Modelview);
 				sharedRenderer.PopMatrix(MatrixMode.Projection);
-				window.SwapBuffers();
+				window.GLContext.SwapBuffers();
 			} catch (Exception ex) {
 				// Surface once through the active host's failure path.
 				GLPageHost host = activeHost ?? sidebarHost;
@@ -574,36 +595,15 @@ namespace OpenBve {
 			}
 		}
 
-		// ===== window input (single OT window; layout-unit routing) =====
+		// ===== window input (single Silk window; layout-unit routing) =====
 
-		// OT3 button-event coordinates come from its polled mouse state, which
-		// only updates on move events (a click without a preceding move
-		// reports 0,0). Track the last move position and prefer it then.
-		private static int lastMouseX;
-		private static int lastMouseY;
-		private static bool hasLastMousePos;
-
-		private static void EventCoords(MouseButtonEventArgs e, out int x, out int y) {
-			// Prefer the last tracked move position: OT3 button args carry
-			// polled state that unrelated move messages can overwrite
-			// between a press and its release.
-			if (hasLastMousePos) {
-				x = lastMouseX;
-				y = lastMouseY;
-			} else {
-				x = e.X;
-				y = e.Y;
-			}
-		}
-
-		private static void OnWindowMouseDown(object sender, MouseButtonEventArgs e) {
-			if (activeHost == null || !sharedReady || e.Button != MouseButton.Left) {
+		private static void OnWindowMouseDown(IMouse mouse, Silk.NET.Input.MouseButton button) {
+			if (activeHost == null || !sharedReady || button != Silk.NET.Input.MouseButton.Left) {
 				return;
 			}
 			needsRedraw = true;
-			EventCoords(e, out int ex, out int ey);
-			int mx = ScaleX(ex);
-			int my = ScaleY(ey);
+			int mx = ScaleX((int)mouse.Position.X);
+			int my = ScaleY((int)mouse.Position.Y);
 			if (activeHost.HasOverlay) {
 				activeHost.TopOverlay.MouseDown(mx, my);
 			} else {
@@ -612,45 +612,42 @@ namespace OpenBve {
 			}
 		}
 
-		private static void OnWindowMouseMove(object sender, MouseMoveEventArgs e) {
-			lastMouseX = e.X;
-			lastMouseY = e.Y;
-			hasLastMousePos = true;
+		private static void OnWindowMouseMove(IMouse mouse, System.Numerics.Vector2 pos) {
 			if (activeHost == null || !sharedReady) {
 				return;
 			}
 			needsRedraw = true;
 			GLControl target = activeHost.HasOverlay ? activeHost.TopOverlay : compositeRoot;
-			target?.MouseMove(ScaleX(e.X), ScaleY(e.Y));
+			target?.MouseMove(ScaleX((int)pos.X), ScaleY((int)pos.Y));
 		}
 
-		private static void OnWindowMouseUp(object sender, MouseButtonEventArgs e) {
-			if (activeHost == null || !sharedReady || e.Button != MouseButton.Left) {
+		private static void OnWindowMouseUp(IMouse mouse, Silk.NET.Input.MouseButton button) {
+			if (activeHost == null || !sharedReady || button != Silk.NET.Input.MouseButton.Left) {
 				return;
 			}
 			needsRedraw = true;
-			EventCoords(e, out int ex, out int ey);
 			GLControl target = activeHost.HasOverlay ? activeHost.TopOverlay : compositeRoot;
-			target?.MouseUp(ScaleX(ex), ScaleY(ey));
+			target?.MouseUp(ScaleX((int)mouse.Position.X), ScaleY((int)mouse.Position.Y));
 		}
 
-		private static void OnWindowMouseWheel(object sender, MouseWheelEventArgs e) {
+		private static void OnWindowMouseWheel(IMouse mouse, ScrollWheel wheel) {
 			if (activeHost == null || !sharedReady) {
 				return;
 			}
 			needsRedraw = true;
 			GLControl target = activeHost.HasOverlay ? activeHost.TopOverlay : compositeRoot;
-			target?.MouseWheel(e.Delta);
+			target?.MouseWheel((int)wheel.Y);
 		}
 
-		private static void OnWindowKeyDown(object sender, KeyboardKeyEventArgs e) {
+		private static void OnWindowKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scancode) {
 			if (activeHost == null || !sharedReady) {
 				return;
 			}
 			needsRedraw = true;
-			if (e.Key == Key.Tab) {
+			if (key == Silk.NET.Input.Key.Tab) {
+				bool shift = keyboard.IsKeyPressed(Silk.NET.Input.Key.ShiftLeft) || keyboard.IsKeyPressed(Silk.NET.Input.Key.ShiftRight);
 				GLContainer container = (activeHost.HasOverlay ? activeHost.TopOverlay : activeHost.Root) as GLContainer;
-				if (e.Shift) {
+				if (shift) {
 					container?.MoveFocusPrevious();
 				} else {
 					container?.MoveFocusNext();
@@ -660,21 +657,28 @@ namespace OpenBve {
 			if (!activeHost.forwardKeyboard && !activeHost.HasOverlay) {
 				return;
 			}
+			OpenBveApi.Input.Key apiKey;
+			if (!SilkKeyTranslation.TryTranslate(key, out apiKey)) {
+				return;
+			}
 			if (activeHost.HasOverlay) {
 				// Overlay first (Enter/Escape semantics), then the focused
 				// control inside it (text entry); skip the latter if the
 				// overlay dismissed itself during handling.
-				activeHost.TopOverlay.KeyDown(e.Key);
+				activeHost.TopOverlay.KeyDown(apiKey);
 				if (activeHost.HasOverlay) {
-					GLControl.FocusedControl?.KeyDown(e.Key);
+					GLControl.FocusedControl?.KeyDown(apiKey);
 				}
 			} else {
-				GLControl.FocusedControl?.KeyDown(e.Key);
+				GLControl.FocusedControl?.KeyDown(apiKey);
 			}
 		}
 
-		private static void OnWindowResize(object sender, EventArgs e) {
+		private static void OnWindowResize(Vector2D<int> size) {
 			needsRedraw = true;
 		}
 	}
 }
+
+
+

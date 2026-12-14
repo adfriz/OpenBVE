@@ -221,7 +221,7 @@ namespace DenshaDeGoInput
 		public void OnUpdateFrame()
 		{
 			// Store previous state of the buttons
-			OpenTK.Input.ButtonState[] previousButtonState = (OpenTK.Input.ButtonState[])InputTranslator.ControllerButtons.Clone();
+			JoystickButtonState[] previousButtonState = (JoystickButtonState[])InputTranslator.ControllerButtons.Clone();
 
 			// Brake handle (release)
 			if (brakeHandleMoved)
@@ -248,7 +248,7 @@ namespace DenshaDeGoInput
 			// Buttons (release)
 			for (int i = 0; i < ButtonCommands.Length; i++)
 			{
-				if (InputTranslator.ControllerButtons[i] == OpenTK.Input.ButtonState.Released && previousButtonState[i] == OpenTK.Input.ButtonState.Pressed)
+				if (InputTranslator.ControllerButtons[i] == JoystickButtonState.Released && previousButtonState[i] == JoystickButtonState.Pressed)
 				{
 					KeyUp(this, new InputEventArgs(ButtonCommands[i]));
 				}
@@ -277,7 +277,7 @@ namespace DenshaDeGoInput
 				// Buttons (apply)
 				for (int i = 0; i < ButtonCommands.Length; i++)
 				{
-					if (InputTranslator.ControllerButtons[i] == OpenTK.Input.ButtonState.Pressed && previousButtonState[i] == OpenTK.Input.ButtonState.Released)
+					if (InputTranslator.ControllerButtons[i] == JoystickButtonState.Pressed && previousButtonState[i] == JoystickButtonState.Released)
 					{
 						KeyDown(this, new InputEventArgs(ButtonCommands[i]));
 					}

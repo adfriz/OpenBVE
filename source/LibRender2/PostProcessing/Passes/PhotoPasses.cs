@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using OpenTK;
+
 
 namespace LibRender2.PostProcessing.Passes
 {
@@ -277,7 +277,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		protected override void SetUniforms(PostMaterial material, BaseRenderer renderer, RenderTarget source)
 		{
-			material.SetVec3("uWeights", new Vector3(red, green, blue));
+			material.SetVec3("uWeights", new Silk.NET.Maths.Vector3D<float>(red, green, blue));
 		}
 	}
 
@@ -388,7 +388,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		protected override void SetUniforms(PostMaterial material, BaseRenderer renderer, RenderTarget source)
 		{
-			material.SetVec2("uCentre", new Vector2(centreX, centreY));
+			material.SetVec2("uCentre", new Silk.NET.Maths.Vector2D<float>(centreX, centreY));
 		}
 	}
 
@@ -461,7 +461,7 @@ namespace LibRender2.PostProcessing.Passes
 		protected override void SetUniforms(PostMaterial material, BaseRenderer renderer, RenderTarget source)
 		{
 			material.SetFloat("uScale", Scale);
-			material.SetVec2("uResolution", new Vector2(source.Width, source.Height));
+			material.SetVec2("uResolution", new Silk.NET.Maths.Vector2D<float>(source.Width, source.Height));
 		}
 	}
 
@@ -503,7 +503,7 @@ namespace LibRender2.PostProcessing.Passes
 		protected override void SetUniforms(PostMaterial material, BaseRenderer renderer, RenderTarget source)
 		{
 			material.SetFloat("uThreshold", Threshold);
-			material.SetVec2("uTexel", new Vector2(1.0f / Math.Max(1, source.Width), 1.0f / Math.Max(1, source.Height)));
+			material.SetVec2("uTexel", new Silk.NET.Maths.Vector2D<float>(1.0f / Math.Max(1, source.Width), 1.0f / Math.Max(1, source.Height)));
 		}
 	}
 
@@ -606,3 +606,4 @@ namespace LibRender2.PostProcessing.Passes
 		};
 	}
 }
+

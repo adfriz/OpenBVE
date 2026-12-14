@@ -3,7 +3,7 @@ using OpenBveApi;
 using OpenBveApi.Math;
 using OpenBveApi.Routes;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+
 using RouteManager2.Events;
 using RouteManager2.Tracks;
 using System;
@@ -69,9 +69,9 @@ namespace OpenBve.Graphics.Renderers
 				return;
 			}
 
-			GL.Enable(EnableCap.CullFace);
-			GL.Enable(EnableCap.DepthTest);
-			GL.DepthMask(true);
+			LibRender2.SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.CullFace);
+			LibRender2.SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.DepthTest);
+			LibRender2.SilkNet.SilkGl.Context?.DepthMask(true);
 
 			double da = -renderer.Camera.BackwardViewingDistance - renderer.Camera.ExtraViewingDistance;
 			double db = renderer.Camera.ForwardViewingDistance + renderer.Camera.ExtraViewingDistance;
@@ -263,3 +263,5 @@ namespace OpenBve.Graphics.Renderers
 		}
 	}
 }
+
+

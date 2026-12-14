@@ -19,10 +19,7 @@ using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Objects;
 using OpenBveApi.Routes;
-using OpenTK;
-using OpenTK.Graphics;
-using OpenTK.Graphics.OpenGL;
-using OpenTK.Input;
+using Key = OpenBveApi.Input.Key;
 using RouteManager2;
 using System;
 using System.Diagnostics;
@@ -32,7 +29,6 @@ using System.Runtime;
 using System.Text;
 using System.Windows.Forms;
 using Buffer = System.Buffer;
-using ButtonState = OpenTK.Input.ButtonState;
 
 namespace RouteViewer
 {
@@ -59,6 +55,69 @@ namespace RouteViewer
 		internal static Host CurrentHost = null;
 
 		internal static NewRenderer Renderer;
+
+		/// <summary>The Silk window host (Phase 3); null until created in Main.</summary>
+		internal static RouteViewer MainWindow;
+
+		/// <summary>The Silk mouse, for cursor visibility (GLUI cursors route through it later).</summary>
+		internal static Silk.NET.Input.IMouse SilkMouse;
+
+		/// <summary>Title requested from any thread; applied on the render thread (GLFW titles are main-thread only).</summary>
+		private static volatile string pendingWindowTitle;
+
+		internal static void SetWindowTitle(string title)
+		{
+			pendingWindowTitle = title;
+		}
+
+		internal static void ApplyPendingTitle(Silk.NET.Windowing.IWindow window)
+		{
+			string title = pendingWindowTitle;
+			if (title != null)
+			{
+				window.Title = title;
+				pendingWindowTitle = null;
+			}
+		}
+
+		internal static void SetCursorVisible(bool visible)
+		{
+			if (SilkMouse != null)
+			{
+				SilkMouse.Cursor.CursorMode = visible ? Silk.NET.Input.CursorMode.Normal : Silk.NET.Input.CursorMode.Hidden;
+			}
+		}
+
+		/// <summary>Presents the back buffer now (explicit presents; auto-swap is off for this host).</summary>
+		internal static void SwapBuffers()
+		{
+			if (MainWindow != null)
+			{
+				try { MainWindow.Window.GLContext.SwapBuffers(); }
+				catch (ObjectDisposedException) { }
+				catch (InvalidOperationException) { }
+			}
+		}
+
+		/// <summary>Applies the VSync/FPS-limit options to the live Silk window.</summary>
+		internal static void ApplyVSyncAndFpsLimit()
+		{
+			if (MainWindow == null) return;
+			MainWindow.Window.VSync = Interface.CurrentOptions.VerticalSynchronization;
+			// FPS Limit is disabled when VSync is ON (monitor refresh rate is used instead);
+			// FramesPerSecond 0 = uncapped/vsync-paced, never combined with VSync on.
+			MainWindow.Window.FramesPerSecond = !Interface.CurrentOptions.VerticalSynchronization && Interface.CurrentOptions.FPSLimit > 0 ? Interface.CurrentOptions.FPSLimit : 0;
+		}
+
+		/// <summary>Resizes the Silk window (Renderer.SetWindowSize keeps Screen dims in sync).</summary>
+		internal static void SetWindowSize(int width, int height)
+		{
+			Renderer.SetWindowSize(width, height);
+			if (MainWindow != null)
+			{
+				MainWindow.Window.Size = new Silk.NET.Maths.Vector2D<int>(width, height);
+			}
+		}
 
 		internal static CurrentRoute CurrentRoute;
 
@@ -123,20 +182,11 @@ namespace RouteViewer
 			FileSystem.CreateFileSystem();
 			Sounds = new Sounds(CurrentHost);
 			Options.LoadOptions();
-			// n.b. Init the toolkit before the renderer
-			ToolkitOptions options = new ToolkitOptions
-			{
-				Backend = PlatformBackend.PreferX11
-			};
-
 			if (CurrentHost.Platform == HostPlatform.MicrosoftWindows)
 			{
 				// We're managing our own DPI
-				options.EnableHighResolution = false;
 				SetProcessDPIAware();
 			}
-
-			Toolkit.Init(options);
 
 			Renderer = new NewRenderer(CurrentHost, Interface.CurrentOptions, FileSystem);
 			MessageLog = GLUI.MessageLog(Renderer);
@@ -244,7 +294,6 @@ namespace RouteViewer
 			folder = FileSystem.GetDataFolder("Cursors");
 			LibRender2.AvailableCursors.LoadCursorImages(Renderer, folder);
 			// application
-			Renderer.GraphicsMode = new GraphicsMode(new ColorFormat(8, 8, 8, 8), 24, 8, Interface.CurrentOptions.AntiAliasingLevel);
 			if (Renderer.Screen.Width == 0 || Renderer.Screen.Height == 0)
 			{
 				//Duff values saved, so reset to something sensible else we crash
@@ -252,26 +301,20 @@ namespace RouteViewer
 				Renderer.Screen.Height = 768;
 			}
 			Renderer.CameraTrackFollower = new TrackFollower(CurrentHost);
-			Renderer.GameWindow = RouteViewer.Create(Renderer.Screen.Width, Renderer.Screen.Height, Renderer.GraphicsMode, "Route Viewer");
-			Renderer.GameWindow.Visible = true;
-			Renderer.GameWindow.TargetUpdateFrequency = 0;
-			Renderer.GameWindow.TargetRenderFrequency = 0;
-			Renderer.GameWindow.Title = "Route Viewer";
-			Renderer.GameWindow.VSync = Interface.CurrentOptions.VerticalSynchronization ? VSyncMode.On : VSyncMode.Off;
-			// FPS Limit is disabled when VSync is ON (monitor refresh rate is used instead)
-			if (!Interface.CurrentOptions.VerticalSynchronization && Interface.CurrentOptions.FPSLimit > 0)
-			{
-				Renderer.GameWindow.TargetRenderFrequency = Interface.CurrentOptions.FPSLimit;
-			}
+			// Silk host: Renderer.GameWindow (OpenTK) stays null; bit depth/MSAA/VSync/FPS
+			// are WindowOptions in RouteViewer.Create.
+			MainWindow = RouteViewer.Create(Renderer.Screen.Width, Renderer.Screen.Height, "Route Viewer");
+			LibRender2.SilkNet.SilkGl.BindToWindow(MainWindow.Window);
+			MainWindow.Window.IsVisible = true;
 			processCommandLineArgs = true;
 			try
 			{
-				Renderer.GameWindow.Run();
+				Silk.NET.Windowing.WindowExtensions.Run(MainWindow.Window);
 			}
 			catch (ObjectDisposedException)
 			{
-				// OpenTK 3.x dispatches one more ProcessEvents() after the close message has
-				// already disposed the native window. At that point shutdown is complete.
+				// A close racing the event loop can dispose the native window mid-dispatch.
+				// At that point shutdown is complete.
 			}
 			finally
 			{
@@ -603,7 +646,7 @@ namespace RouteViewer
 			{
 				CurrentlyLoading = true;
 				Renderer.RenderScene(0.0);
-				Renderer.GameWindow.SwapBuffers();
+				SwapBuffers();
 				CameraAlignment a = Renderer.Camera.Alignment;
 				if (LoadRoute())
 				{
@@ -619,57 +662,59 @@ namespace RouteViewer
 			}
 		}
 
-		internal static void MouseWheelEvent(object sender, MouseWheelEventArgs e)
+		internal static void MouseWheelEvent(int delta)
 		{
 			// The message log takes the wheel when the pointer is over it, otherwise the camera zooms.
 			if (MessageLog != null && MessageLog.IsVisible && (MessageLog.IsPointerInside || MessageLog.HasModalOverlay))
 			{
-				MessageLog.MouseWheel(e.Delta);
+				MessageLog.MouseWheel(delta);
 				return;
 			}
 			switch (Renderer.CurrentInterface)
 			{
 				case InterfaceType.Menu:
 				case InterfaceType.GLMainMenu:
-					Game.Menu.ProcessMouseScroll(e.Delta);
+					Game.Menu.ProcessMouseScroll(delta);
 					break;
 			}
 		}
 
-		internal static void MouseMoveEvent(object sender, MouseMoveEventArgs e)
+		internal static void MouseMoveEvent(int x, int y)
 		{
 			if (MessageLog != null && MessageLog.IsVisible)
 			{
-				MessageLog.MouseMove(e.X, e.Y);
-				if (MessageLog.HitTest(e.X, e.Y) || MessageLog.IsDragging || MessageLog.HasModalOverlay) return;
+				MessageLog.MouseMove(x, y);
+				if (MessageLog.HitTest(x, y) || MessageLog.IsDragging || MessageLog.HasModalOverlay) return;
 			}
 			switch (Renderer.CurrentInterface)
 			{
 				case InterfaceType.Menu:
 				case InterfaceType.GLMainMenu:
-					Game.Menu.ProcessMouseMove(e.X, e.Y);
+					Game.Menu.ProcessMouseMove(x, y);
 					break;
 			}
 		}
 
-		internal static void MouseEvent(object sender, MouseButtonEventArgs e)
+		internal static void MouseEvent(int x, int y, bool pressed, Silk.NET.Input.MouseButton button)
 		{
-			if (MessageLog != null && MessageLog.IsVisible && e.IsPressed) MessageLog.SyncPointer();
+			CurrentMouseX = x;
+			CurrentMouseY = y;
+			if (MessageLog != null && MessageLog.IsVisible && pressed) MessageLog.SyncPointer();
 			// Clicks outside the log cannot reach it, so let it drop any stale keyboard focus
-			if (MessageLog != null && MessageLog.IsVisible && e.IsPressed) MessageLog.ClearFocusOutside(e.X, e.Y);
+			if (MessageLog != null && MessageLog.IsVisible && pressed) MessageLog.ClearFocusOutside(x, y);
 			// The log is an overlay: clicks on it (or a drag already in progress) never reach the menu or camera.
-			if (MessageLog != null && MessageLog.IsVisible && (MessageLog.HitTest(e.X, e.Y) || MessageLog.IsDragging || MessageLog.HasModalOverlay))
+			if (MessageLog != null && MessageLog.IsVisible && (MessageLog.HitTest(x, y) || MessageLog.IsDragging || MessageLog.HasModalOverlay))
 			{
-				if (e.IsPressed) MessageLog.MouseDown(e.X, e.Y);
-				else MessageLog.MouseUp(e.X, e.Y);
+				if (pressed) MessageLog.MouseDown(x, y);
+				else MessageLog.MouseUp(x, y);
 				return;
 			}
-			if (e.IsPressed && Game.Menu != null && Game.Menu.IsSidebarMode)
+			if (pressed && Game.Menu != null && Game.Menu.IsSidebarMode)
 			{
 				OpenBveApi.Math.Vector4 rect = Game.Menu.GetToggleButtonRect();
-				if (e.X >= rect.X && e.X <= rect.X + rect.Z && e.Y >= rect.Y && e.Y <= rect.Y + rect.W)
+				if (x >= rect.X && x <= rect.X + rect.Z && y >= rect.Y && y <= rect.Y + rect.W)
 				{
-					Game.Menu.ProcessMouseDown(e.X, e.Y);
+					Game.Menu.ProcessMouseDown(x, y);
 					return;
 				}
 			}
@@ -677,31 +722,34 @@ namespace RouteViewer
 			{
 				case InterfaceType.Menu:
 				case InterfaceType.GLMainMenu:
-					if (e.IsPressed)
+					if (pressed)
 					{
 						// viewer hooks up and down to same event
-						Game.Menu.ProcessMouseDown(e.X, e.Y);
+						Game.Menu.ProcessMouseDown(x, y);
 					}
 					else
 					{
-						Game.Menu.ProcessMouseUp(e.X, e.Y);
+						Game.Menu.ProcessMouseUp(x, y);
 					}
 					break;
 				default:
-					switch (e.Button)
+					// Note: the OpenTK version read e.Mouse.RightButton for the middle
+					// button too; the event button's own pressed state is used here.
+					switch (button)
 					{
-						case OpenTK.Input.MouseButton.Left:
-							MouseButton = e.Mouse.LeftButton == ButtonState.Pressed ? 1 : 0;
+						case Silk.NET.Input.MouseButton.Left:
+							MouseButton = pressed ? 1 : 0;
 							break;
-						case OpenTK.Input.MouseButton.Right:
-							MouseButton = e.Mouse.RightButton == ButtonState.Pressed ? 2 : 0;
+						case Silk.NET.Input.MouseButton.Right:
+							MouseButton = pressed ? 2 : 0;
 							break;
-						case OpenTK.Input.MouseButton.Middle:
-							MouseButton = e.Mouse.RightButton == ButtonState.Pressed ? 3 : 0;
+						case Silk.NET.Input.MouseButton.Middle:
+							MouseButton = pressed ? 3 : 0;
 							break;
 					}
 
-					previousMouseState = Mouse.GetState();
+					PreviousMouseX = x;
+					PreviousMouseY = y;
 					if (MouseButton == 0)
 					{
 						Renderer.Camera.AlignmentDirection.Yaw = 0.0;
@@ -714,18 +762,22 @@ namespace RouteViewer
 			
 		}
 
-		internal static MouseState currentMouseState;
-		internal static MouseState previousMouseState;
+		// Silk-tracked mouse state (set from IMouse events in the window host;
+		// replaces the OpenTK Mouse.GetState() polling).
+		internal static int CurrentMouseX;
+		internal static int CurrentMouseY;
+		internal static int PreviousMouseX;
+		internal static int PreviousMouseY;
+		internal static bool MouseLeftDown;
+		internal static bool MouseRightDown;
+		internal static bool MouseMiddleDown;
 
 		internal static void MouseMovement()
 		{
 			if (MouseButton == 0 || Renderer.CurrentInterface != InterfaceType.Normal) return;
 
-			currentMouseState = Mouse.GetState();
 			// A mouse-up can be consumed by the log overlay, leaving the cached camera button set.
-			if (!currentMouseState.IsButtonDown(OpenTK.Input.MouseButton.Left) &&
-			    !currentMouseState.IsButtonDown(OpenTK.Input.MouseButton.Right) &&
-			    !currentMouseState.IsButtonDown(OpenTK.Input.MouseButton.Middle))
+			if (!MouseLeftDown && !MouseRightDown && !MouseMiddleDown)
 			{
 				MouseButton = 0;
 				Renderer.Camera.AlignmentDirection.Yaw = 0.0;
@@ -734,7 +786,7 @@ namespace RouteViewer
 				Renderer.Camera.AlignmentDirection.Position.Y = 0.0;
 				return;
 			}
-			if (currentMouseState != previousMouseState)
+			if (CurrentMouseX != PreviousMouseX || CurrentMouseY != PreviousMouseY)
 			{
 				Renderer.Camera.AlignmentDirection.Yaw = 0.0;
 				Renderer.Camera.AlignmentDirection.Pitch = 0.0;
@@ -742,24 +794,28 @@ namespace RouteViewer
 				Renderer.Camera.AlignmentDirection.Position.Y = 0.0;
 				if (MouseButton == 1)
 				{
-					Renderer.Camera.AlignmentDirection.Yaw = 0.025 * (previousMouseState.X - currentMouseState.X);
-					Renderer.Camera.AlignmentDirection.Pitch = 0.025 * (previousMouseState.Y - currentMouseState.Y);
+					Renderer.Camera.AlignmentDirection.Yaw = 0.025 * (PreviousMouseX - CurrentMouseX);
+					Renderer.Camera.AlignmentDirection.Pitch = 0.025 * (PreviousMouseY - CurrentMouseY);
 				}
 				else if (MouseButton == 2)
 				{
-					Renderer.Camera.AlignmentDirection.Position.X = 0.1 * (previousMouseState.X - currentMouseState.X);
-					Renderer.Camera.AlignmentDirection.Position.Y = 0.1 * (previousMouseState.Y - currentMouseState.Y);
+					Renderer.Camera.AlignmentDirection.Position.X = 0.1 * (PreviousMouseX - CurrentMouseX);
+					Renderer.Camera.AlignmentDirection.Position.Y = 0.1 * (PreviousMouseY - CurrentMouseY);
 				}
 				
 			}
 		}
 
-		internal static void FileDrop(object sender, FileDropEventArgs e)
+		internal static void FileDrop(string[] files)
 		{
+			if (files == null || files.Length == 0 || string.IsNullOrEmpty(files[0]))
+			{
+				return;
+			}
 			//Seem to need to flush the WM queue after dropping a file, else it crashes nastily after load on Mono
 			Application.DoEvents();
 			CurrentlyLoading = true;
-			CurrentRouteFile = e.FileName;
+			CurrentRouteFile = files[0];
 			lock (Renderer.VisibilityUpdateLock)
 			{
 				UpdateCaption();
@@ -773,11 +829,11 @@ namespace RouteViewer
 
 		}
 
-		internal static void KeyDownEvent(object sender, KeyboardKeyEventArgs e)
+		internal static void KeyDownEvent(OpenBveApi.Input.Key key)
 		{
 			// F8 / O toggle the GL options sidebar whether the menu is open or not.
 			// This must precede the menu-input guard below, which would swallow F8.
-			if (e.Key == Key.O || e.Key == Key.F8)
+			if (key == Key.O || key == Key.F8)
 			{
 				if (CurrentlyLoading)
 				{
@@ -792,14 +848,14 @@ namespace RouteViewer
 			}
 			// P toggles the rail-path sidebar. While it is open the interface is Menu, so the
 			// guard below would otherwise swallow the key before the switch is reached.
-			if (e.Key == Key.P && Game.Menu != null &&
+			if (key == Key.P && Game.Menu != null &&
 			    !(LibRender2.Primitives.GLControl.FocusedControl is LibRender2.Primitives.GLTextField))
 			{
 				if (!CurrentlyLoading) Game.Menu.ToggleRailPaths();
 				return;
 			}
 			// F9 opens / closes the cross-platform message log in every interface.
-			if (e.Key == Key.F9)
+			if (key == Key.F9)
 			{
 				ToggleMessageLog();
 				return;
@@ -807,25 +863,25 @@ namespace RouteViewer
 			// While the log is up, navigation keys scroll it and Escape closes it.
 			if (MessageLog != null && MessageLog.IsVisible)
 			{
-				MessageLog.KeyDown(e.Key);
+				MessageLog.KeyDown(key);
 				if (MessageLog.HasModalOverlay) return;
-				if (e.Key == Key.Escape || e.Key == Key.Up || e.Key == Key.Down || e.Key == Key.Left || e.Key == Key.Right ||
-				    e.Key == Key.PageUp || e.Key == Key.PageDown || e.Key == Key.Home || e.Key == Key.End ||
-				    e.Key == Key.Tab || e.Key == Key.Enter || e.Key == Key.KeypadEnter || e.Key == Key.Space)
+				if (key == Key.Escape || key == Key.Up || key == Key.Down || key == Key.Left || key == Key.Right ||
+				    key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End ||
+				    key == Key.Tab || key == Key.Enter || key == Key.KeypadEnter || key == Key.Space)
 				{
 					return;
 				}
 			}
 			if (Renderer.CurrentInterface != InterfaceType.Normal)
 			{
-				Game.Menu.ProcessKeyDown(e.Key);
-				if (e.Key != Key.Up && e.Key != Key.Down && e.Key != Key.Enter && e.Key != Key.Escape && e.Key != Key.Left && e.Key != Key.Right)
+				Game.Menu.ProcessKeyDown(key);
+				if (key != Key.Up && key != Key.Down && key != Key.Enter && key != Key.Escape && key != Key.Left && key != Key.Right)
 				{
 					return;
 				}
 			}
 			double speedModified = (ShiftPressed ? 2.0 : 1.0) * (ControlPressed ? 4.0 : 1.0) * (AltPressed ? 8.0 : 1.0);
-			switch (e.Key)
+			switch (key)
 			{
 				case Key.ShiftLeft:
 				case Key.ShiftRight:
@@ -861,9 +917,19 @@ namespace RouteViewer
 							if (!Interface.CurrentOptions.LoadingBackground)
 							{
 								Renderer.RenderScene(0.0);
-								Renderer.GameWindow.SwapBuffers();
+								SwapBuffers();
 								textureBytes = new byte[Renderer.Screen.Width * Renderer.Screen.Height * 4];
-								GL.ReadPixels(0, 0, Renderer.Screen.Width, Renderer.Screen.Height, PixelFormat.Rgba, PixelType.UnsignedByte, textureBytes);
+								Silk.NET.OpenGL.GL gl = LibRender2.SilkNet.SilkGl.Context;
+								if (gl != null)
+								{
+									unsafe
+									{
+										fixed (byte* pin = textureBytes)
+										{
+											gl.ReadPixels(0, 0, (uint)Renderer.Screen.Width, (uint)Renderer.Screen.Height, (Silk.NET.OpenGL.GLEnum)(int)Silk.NET.OpenGL.PixelFormat.Rgba, (Silk.NET.OpenGL.GLEnum)(int)Silk.NET.OpenGL.PixelType.UnsignedByte, pin);
+										}
+									}
+								}
 								// GL.ReadPixels is reversed for what it wants as a texture, so we've got to flip it
 								byte[] tmp = new byte[Renderer.Screen.Width * 4]; // temp row
 								int currentLine = 0;
@@ -1130,7 +1196,7 @@ namespace RouteViewer
 						JumpToPositionEnabled = true;
 						JumpToPositionValue = string.Empty;
 					}
-					JumpToPositionValue += char.ConvertFromUtf32(48 + e.Key - Key.Number0);
+					JumpToPositionValue += char.ConvertFromUtf32(48 + key - Key.Number0);
 					break;
 				case Key.Period:
 					if (!JumpToPositionEnabled)
@@ -1203,7 +1269,7 @@ namespace RouteViewer
 					{
 						if (CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4)
 						{
-							Renderer.GameWindow.TargetRenderFrequency = 0;
+							if (MainWindow != null) MainWindow.Window.FramesPerSecond = 0;
 							Renderer.CurrentInterface = InterfaceType.Menu;
 							Game.Menu.PushMenu(MenuType.GameStart);
 						}
@@ -1212,9 +1278,9 @@ namespace RouteViewer
 			}
 		}
 
-		internal static void KeyUpEvent(object sender, KeyboardKeyEventArgs e)
+		internal static void KeyUpEvent(OpenBveApi.Input.Key key)
 		{
-			switch (e.Key)
+			switch (key)
 			{
 				case Key.LShift:
 				case Key.RShift:
@@ -1267,11 +1333,12 @@ namespace RouteViewer
 		internal static void UpdateCaption() {
 			if (CurrentRouteFile != null)
 			{
-				Renderer.GameWindow.Title = CurrentlyLoading ? @"Loading: " + System.IO.Path.GetFileName(CurrentRouteFile) + " - " + Application.ProductName : System.IO.Path.GetFileName(CurrentRouteFile) + " - " + Application.ProductName;
+				SetWindowTitle(CurrentlyLoading ? @"Loading: " + System.IO.Path.GetFileName(CurrentRouteFile) + " - " + Application.ProductName : System.IO.Path.GetFileName(CurrentRouteFile) + " - " + Application.ProductName);
 			} else
 			{
-				Renderer.GameWindow.Title = Application.ProductName;
+				SetWindowTitle(Application.ProductName);
 			}
 		}
 	}
 }
+

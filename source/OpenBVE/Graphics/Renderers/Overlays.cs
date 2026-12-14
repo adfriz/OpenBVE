@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using DavyKager;
 using LibRender2.Overlays;
 using LibRender2.Screens;
@@ -11,7 +11,7 @@ using OpenBveApi.Math;
 using OpenBveApi.Runtime;
 using OpenBveApi.Textures;
 using OpenBveApi.Trains;
-using OpenTK.Graphics.OpenGL;
+
 using Vector2 = OpenBveApi.Math.Vector2;
 
 namespace OpenBve.Graphics.Renderers
@@ -44,10 +44,10 @@ namespace OpenBve.Graphics.Renderers
 			}
 			//Initialize openGL
 			renderer.SetBlendFunc();
-			GL.Enable(EnableCap.Blend);
-			renderer.PushMatrix(MatrixMode.Projection);
+			LibRender2.SilkNet.SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.Blend);
+			renderer.PushMatrix(LibRender2.MatrixMode.Projection);
 			Matrix4D.CreateOrthographicOffCenter(0.0f, renderer.Screen.Width, renderer.Screen.Height, 0.0f, -1.0f, 1.0f, out renderer.CurrentProjectionMatrix);
-			renderer.PushMatrix(MatrixMode.Modelview);
+			renderer.PushMatrix(LibRender2.MatrixMode.Modelview);
 			renderer.CurrentViewMatrix = Matrix4D.Identity;
 
 			//Check which overlays to show
@@ -194,8 +194,11 @@ namespace OpenBve.Graphics.Renderers
 			}
 
 			// finalize
-			renderer.PopMatrix(MatrixMode.Projection);
-			renderer.PopMatrix(MatrixMode.Modelview);
+			renderer.PopMatrix(LibRender2.MatrixMode.Projection);
+			renderer.PopMatrix(LibRender2.MatrixMode.Modelview);
 		}
 	}
 }
+
+
+

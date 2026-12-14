@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -17,8 +17,7 @@ using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
-using OpenTK.Input;
+
 using Key = OpenBveApi.Input.Key;
 using Path = OpenBveApi.Path;
 using Vector2 = OpenBveApi.Math.Vector2;
@@ -79,7 +78,7 @@ namespace OpenBve {
 					glJoystickButtonSnapshot[guid] = buttonSnapshot;
 				}
 				for (int i = 0; i < buttons; i++) {
-					bool pressed = joystick.GetButton(i) == OpenTK.Input.ButtonState.Pressed;
+					bool pressed = joystick.GetButton(i) == OpenBve.Input.ButtonState.Pressed;
 					if (pressed != buttonSnapshot[i]) {
 						changed = true;
 					}
@@ -537,13 +536,12 @@ namespace OpenBve {
 				CancelGLGrab(restoreText: true);
 				return;
 			}
-			OpenTK.Input.KeyboardState kbState = OpenTK.Input.Keyboard.GetState();
 			for (int j = 0; j < glKeyList.Count; j++) {
 				Key k = glKeyList[j];
 				if (k == Key.Disabled || k == Key.Unknown) {
 					continue;
 				}
-				if (kbState.IsKeyDown((OpenTK.Input.Key)k)) {
+				if (SilkKeyTranslation.IsApiKeyPressed(k)) {
 					int i = glControlsPanel.ControlsTable.SelectedIndex;
 					if (i < 0) {
 						CancelGLGrab(restoreText: true);
@@ -613,7 +611,7 @@ namespace OpenBve {
 				}
 				int buttons = Program.Joysticks.AttachedJoysticks[guid].ButtonCount();
 				for (int i = 0; i < buttons; i++) {
-					if (Program.Joysticks.AttachedJoysticks[guid].GetButton(i) == OpenTK.Input.ButtonState.Pressed) {
+					if (Program.Joysticks.AttachedJoysticks[guid].GetButton(i) == OpenBve.Input.ButtonState.Pressed) {
 						if (railDriver) {
 							Interface.CurrentControls[j].Method = ControlMethod.RailDriver;
 						}
@@ -778,3 +776,7 @@ namespace OpenBve {
 			}
 	}
 }
+
+
+
+

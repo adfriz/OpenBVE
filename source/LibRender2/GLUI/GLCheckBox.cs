@@ -2,7 +2,7 @@ using System;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
-using OpenTK.Input;
+using Key = OpenBveApi.Input.Key;
 
 namespace LibRender2.Primitives
 {
@@ -92,7 +92,7 @@ namespace LibRender2.Primitives
 			Toggle();
 		}
 
-		public override void KeyDown(Key key)
+		public override void KeyDown(OpenBveApi.Input.Key key)
 		{
 			if (key == Key.Space) Toggle();
 		}

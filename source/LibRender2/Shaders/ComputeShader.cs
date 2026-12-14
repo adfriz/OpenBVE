@@ -27,9 +27,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using System.Runtime.InteropServices;
+using LibRender2.SilkNet;
 using OpenBveApi.Math;
-using OpenTK;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.Maths;
 
 namespace LibRender2.Shaders
 {
@@ -37,8 +38,14 @@ namespace LibRender2.Shaders
 	/// Standalone GL 4.3 compute program. Kept separate from AbstractShader so the existing
 	/// vertex/fragment shader path is untouched.
 	/// </summary>
+	/// <remarks>
+	/// Migrated to Silk.NET.OpenGL (Phase 1). Construction throws when the binding is
+	/// unavailable, exactly as it threw on compile/link failure under OpenTK; uniform
+	/// setters then no-op defensively on a null binding.
+	/// </remarks>
 	public class ComputeShader : IDisposable
 	{
+		private readonly Silk.NET.OpenGL.GL gl;
 		private readonly int handle;
 		private readonly Dictionary<string, int> uniformLocations = new Dictionary<string, int>();
 		private bool disposed;
@@ -52,8 +59,13 @@ namespace LibRender2.Shaders
 		/// </summary>
 		public ComputeShader(string shaderName, string defines = null)
 		{
-			handle = GL.CreateProgram();
-			int shader = GL.CreateShader(ShaderType.ComputeShader);
+			gl = SilkGl.Context;
+			if (gl == null)
+			{
+				throw new InvalidOperationException("Silk.NET.OpenGL unavailable - cannot compile compute shaders");
+			}
+			handle = (int)gl.CreateProgram();
+			int shader = (int)gl.CreateShader(Silk.NET.OpenGL.ShaderType.ComputeShader);
 			try
 			{
 				Assembly assembly = Assembly.GetExecutingAssembly();
@@ -78,29 +90,29 @@ namespace LibRender2.Shaders
 					}
 				}
 				// Compute kernels may use the same #include chunks as the fragment shaders.
-				GL.ShaderSource(shader, AbstractShader.ResolveIncludes(source, null));
-				GL.CompileShader(shader);
+				gl.ShaderSource((uint)shader, AbstractShader.ResolveIncludes(source, null));
+				gl.CompileShader((uint)shader);
 				int status;
-				GL.GetShader(shader, ShaderParameter.CompileStatus, out status);
+				gl.GetShader((uint)shader, Silk.NET.OpenGL.ShaderParameterName.CompileStatus, out status);
 				if (status == 0)
 				{
-					throw new ApplicationException("Compute shader compile error: " + GL.GetShaderInfoLog(shader));
+					throw new ApplicationException("Compute shader compile error: " + gl.GetShaderInfoLog((uint)shader));
 				}
-				GL.AttachShader(handle, shader);
-				GL.LinkProgram(handle);
-				GL.GetProgram(handle, GetProgramParameterName.LinkStatus, out status);
+				gl.AttachShader((uint)handle, (uint)shader);
+				gl.LinkProgram((uint)handle);
+				gl.GetProgram((uint)handle, Silk.NET.OpenGL.ProgramPropertyARB.LinkStatus, out status);
 				if (status == 0)
 				{
-					throw new ApplicationException("Compute shader link error: " + GL.GetProgramInfoLog(handle));
+					throw new ApplicationException("Compute shader link error: " + gl.GetProgramInfoLog((uint)handle));
 				}
 			}
 			catch
 			{
-				GL.DeleteShader(shader);
-				GL.DeleteProgram(handle);
+				gl.DeleteShader((uint)shader);
+				gl.DeleteProgram((uint)handle);
 				throw;
 			}
-			GL.DeleteShader(shader);
+			gl.DeleteShader((uint)shader);
 		}
 
 		private int Location(string name)
@@ -108,7 +120,7 @@ namespace LibRender2.Shaders
 			int location;
 			if (!uniformLocations.TryGetValue(name, out location))
 			{
-				location = GL.GetUniformLocation(handle, name);
+				location = gl != null ? gl.GetUniformLocation((uint)handle, name) : -1;
 				uniformLocations.Add(name, location);
 			}
 			return location;
@@ -116,12 +128,12 @@ namespace LibRender2.Shaders
 
 		public void Activate()
 		{
-			GL.UseProgram(handle);
+			gl?.UseProgram((uint)handle);
 		}
 
 		public static void Deactivate()
 		{
-			GL.UseProgram(0);
+			SilkGl.Context?.UseProgram(0);
 		}
 
 		public void SetInt(string name, int value)
@@ -129,7 +141,7 @@ namespace LibRender2.Shaders
 			int location = Location(name);
 			if (location >= 0)
 			{
-				GL.ProgramUniform1(handle, location, value);
+				gl?.ProgramUniform1((uint)handle, location, value);
 			}
 		}
 
@@ -138,7 +150,7 @@ namespace LibRender2.Shaders
 			int location = Location(name);
 			if (location >= 0)
 			{
-				GL.ProgramUniform1(handle, location, value);
+				gl?.ProgramUniform1((uint)handle, location, value);
 			}
 		}
 
@@ -148,22 +160,27 @@ namespace LibRender2.Shaders
 			int location = Location(name);
 			if (location >= 0)
 			{
-				GL.ProgramUniform1(handle, location, value);
+				gl?.ProgramUniform1((uint)handle, location, value);
 			}
 		}
 
 		/// <summary>Uploads an unsigned integer array uniform.</summary>
-		public void SetUintArray(string name, uint[] values)
+		public unsafe void SetUintArray(string name, uint[] values)
 		{
 			int location = Location(name);
 			if (location < 0 || values == null || values.Length == 0)
 			{
 				return;
 			}
-			// Bit-pattern copy: OpenTK exposes the uint-array uniform overload through int[].
-			int[] bits = new int[values.Length];
-			System.Buffer.BlockCopy(values, 0, bits, 0, values.Length * sizeof(uint));
-			GL.ProgramUniform1(handle, location, bits.Length, bits);
+			if (gl == null)
+			{
+				return;
+			}
+			fixed (uint* pin = values)
+			{
+				// Silk's array overload takes the bit pattern as int* with an int count.
+				gl.ProgramUniform1((uint)handle, location, (uint)values.Length, (int*)pin);
+			}
 		}
 
 		/// <summary>Uploads a vec4 uniform without changing the current program.</summary>
@@ -172,7 +189,7 @@ namespace LibRender2.Shaders
 			int location = Location(name);
 			if (location >= 0)
 			{
-				GL.ProgramUniform4(handle, location, x, y, z, w);
+				gl?.ProgramUniform4((uint)handle, location, x, y, z, w);
 			}
 		}
 
@@ -182,7 +199,7 @@ namespace LibRender2.Shaders
 			int location = Location(name);
 			if (location >= 0)
 			{
-				GL.ProgramUniform2(handle, location, x, y);
+				gl?.ProgramUniform2((uint)handle, location, x, y);
 			}
 		}
 
@@ -192,7 +209,7 @@ namespace LibRender2.Shaders
 			int location = Location(name);
 			if (location >= 0)
 			{
-				GL.ProgramUniform3(handle, location, x, y, z);
+				gl?.ProgramUniform3((uint)handle, location, x, y, z);
 			}
 		}
 
@@ -202,7 +219,7 @@ namespace LibRender2.Shaders
 			int location = Location(name);
 			if (location >= 0)
 			{
-				GL.ProgramUniform2(handle, location, x, y);
+				gl?.ProgramUniform2((uint)handle, location, x, y);
 			}
 		}
 
@@ -212,7 +229,7 @@ namespace LibRender2.Shaders
 			int location = Location(name);
 			if (location >= 0)
 			{
-				GL.ProgramUniform3(handle, location, x, y, z);
+				gl?.ProgramUniform3((uint)handle, location, x, y, z);
 			}
 		}
 
@@ -224,17 +241,30 @@ namespace LibRender2.Shaders
 			{
 				return;
 			}
-			Matrix4 matrix = new Matrix4(
-				(float)value.Row0.X, (float)value.Row0.Y, (float)value.Row0.Z, (float)value.Row0.W,
-				(float)value.Row1.X, (float)value.Row1.Y, (float)value.Row1.Z, (float)value.Row1.W,
-				(float)value.Row2.X, (float)value.Row2.Y, (float)value.Row2.Z, (float)value.Row2.W,
-				(float)value.Row3.X, (float)value.Row3.Y, (float)value.Row3.Z, (float)value.Row3.W);
-			GL.ProgramUniformMatrix4(handle, location, false, ref matrix);
+			if (gl == null)
+			{
+				return;
+			}
+			Matrix4X4<float> matrix = SilkMathConversions.ToSilk(value);
+			// GCHandle pin: C# 7.3 rejects pointers to constructed unmanaged types.
+			GCHandle pin = GCHandle.Alloc(matrix, GCHandleType.Pinned);
+			try
+			{
+				unsafe
+				{
+					gl.ProgramUniformMatrix4((uint)handle, location, false,
+						new Span<float>((void*)pin.AddrOfPinnedObject().ToPointer(), 16));
+				}
+			}
+			finally
+			{
+				pin.Free();
+			}
 		}
 
 		public void Dispatch(int groupsX, int groupsY, int groupsZ)
 		{
-			GL.DispatchCompute(groupsX, groupsY, groupsZ);
+			gl?.DispatchCompute((uint)groupsX, (uint)groupsY, (uint)groupsZ);
 		}
 
 		/// <summary>
@@ -254,7 +284,17 @@ namespace LibRender2.Shaders
 		public int[] GetWorkgroupSize()
 		{
 			int[] size = new int[3];
-			GL.GetProgram(handle, (GetProgramParameterName)ProgramParameter.MaxComputeWorkGroupSize, size);
+			if (gl != null)
+			{
+				// GL_MAX_COMPUTE_WORK_GROUP_SIZE (0x91BB) - no Silk GetProgramParameterName enum.
+				unsafe
+				{
+					fixed (int* pin = size)
+					{
+						gl.GetProgram((uint)handle, (Silk.NET.OpenGL.GLEnum)0x91BB, pin);
+					}
+				}
+			}
 			return size;
 		}
 
@@ -262,7 +302,7 @@ namespace LibRender2.Shaders
 		{
 			if (!disposed)
 			{
-				GL.DeleteProgram(handle);
+				gl?.DeleteProgram((uint)handle);
 				disposed = true;
 				GC.SuppressFinalize(this);
 			}

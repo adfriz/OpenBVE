@@ -30,7 +30,7 @@ using OpenBveApi.Math;
 using OpenBveApi.Objects;
 using OpenBveApi.Textures;
 using OpenBveApi.World;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
 
 namespace LibRender2.Primitives
 {
@@ -322,8 +322,8 @@ namespace LibRender2.Primitives
 			vertexCount = vertexData.Length;
 			defaultVAO = new VertexArrayObject();
 			defaultVAO.Bind();
-			defaultVAO.SetVBO(new VertexBufferObject(vertexData, BufferUsageHint.StaticDraw));
-			defaultVAO.SetIBO(new IndexBufferObjectUS(Enumerable.Range(0, vertexData.Length).Select(x => (ushort)x).ToArray(), BufferUsageHint.StaticDraw));
+			defaultVAO.SetVBO(new VertexBufferObject(vertexData, Silk.NET.OpenGL.BufferUsageARB.StaticDraw));
+			defaultVAO.SetIBO(new IndexBufferObjectUS(Enumerable.Range(0, vertexData.Length).Select(x => (ushort)x).ToArray(), Silk.NET.OpenGL.BufferUsageARB.StaticDraw));
 			defaultVAO.SetAttributes(renderer.DefaultShader.VertexLayout);
 			defaultVAO.UnBind();
         }
@@ -399,7 +399,7 @@ namespace LibRender2.Primitives
 			shader.SetOpacity(1.0f);
 			// render polygon
 			defaultVAO.Bind();
-			defaultVAO.Draw(PrimitiveType.Triangles);
+			defaultVAO.Draw(Silk.NET.OpenGL.PrimitiveType.Triangles);
         }
 
 		/// <summary>Draws the default cube geometry once for every instance in the currently uploaded batch</summary>
@@ -408,7 +408,7 @@ namespace LibRender2.Primitives
 		internal void DrawInstanced(int instanceCount)
 		{
 			defaultVAO.Bind();
-			defaultVAO.DrawInstanced(PrimitiveType.Triangles, 0, vertexCount, instanceCount);
+			defaultVAO.DrawInstanced(Silk.NET.OpenGL.PrimitiveType.Triangles, 0, vertexCount, instanceCount);
 		}
 
 		/// <summary>Draws a 3D cube</summary>
@@ -434,18 +434,18 @@ namespace LibRender2.Primitives
 			// texture
 			if (TextureIndex != null && renderer.currentHost.LoadTexture(ref TextureIndex, OpenGlTextureWrapMode.ClampClamp))
 			{
-				GL.Enable(EnableCap.Texture2D);
-				GL.BindTexture(TextureTarget.Texture2D, TextureIndex.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
+				SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.Texture2D);
+				SilkGl.Context?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)TextureIndex.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
 			}
 			else
 			{
-				GL.Disable(EnableCap.Texture2D);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Texture2D);
 			}
 
 			// render polygon
 			VAO.Bind();
-			VAO.Draw(PrimitiveType.Triangles);
-			GL.Disable(EnableCap.Texture2D);
+			VAO.Draw(Silk.NET.OpenGL.PrimitiveType.Triangles);
+			SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.Texture2D);
 		}
 	}
 }

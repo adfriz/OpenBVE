@@ -1,5 +1,5 @@
 using System;
-using OpenTK.Input;
+using Key = OpenBveApi.Input.Key;
 
 namespace LibRender2.Primitives
 {
@@ -23,7 +23,7 @@ namespace LibRender2.Primitives
 		}
 
 		/// <summary>Applies a scroll key. Returns true when the key was handled.</summary>
-		public bool HandleKey(Key key, double pageSize)
+		public bool HandleKey(OpenBveApi.Input.Key key, double pageSize)
 		{
 			switch (key)
 			{

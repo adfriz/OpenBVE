@@ -90,21 +90,5 @@ namespace KatoInput
 			PreviousState.PowerNotch = State.PowerNotch;
 			PreviousState.ReverserPosition = State.ReverserPosition;
 		}
-
-		/// <summary>Gets a controller's ID string from an OpenTK GUID.</summary>
-		/// <param name="guid">The OpenTK GUID of the joystick.</param>
-		protected static string GetControllerId(Guid guid)
-		{
-			string id = guid.ToString("N");
-			// OpenTK joysticks have a GUID which contains the vendor and product ID. It differs between platforms.
-			switch (KatoInput.CurrentHost.Platform)
-			{
-				case OpenBveApi.Hosts.HostPlatform.MicrosoftWindows:
-				case OpenBveApi.Hosts.HostPlatform.WINE:
-					return String.Format("{0}:{1}", id.Substring(4, 4), id.Substring(0, 4));
-				default:
-					return String.Format("{0}:{1}", id.Substring(10, 2) + id.Substring(8, 2), id.Substring(18, 2) + id.Substring(16, 2));
-			}
-		}
 	}
 }

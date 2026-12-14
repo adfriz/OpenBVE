@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
-using OpenTK.Input;
+using Key = OpenBveApi.Input.Key;
 
 namespace LibRender2.Primitives
 {
@@ -122,7 +122,7 @@ namespace LibRender2.Primitives
 			if (!IsVisible || !Enabled) return;
 			FocusedControl = this;
 			if (ReadOnly) return;
-			caretLine = OpenTK.MathHelper.Clamp(scroll + (int)((y - GlobalLocation.Y - Padding) / LineHeight), 0, lines.Count - 1);
+			caretLine = ClampHelper.Clamp(scroll + (int)((y - GlobalLocation.Y - Padding) / LineHeight), 0, lines.Count - 1);
 			string current = lines[caretLine];
 			float target = (float)(x - GlobalLocation.X - Padding);
 			caretColumn = current.Length;
@@ -143,11 +143,10 @@ namespace LibRender2.Primitives
 			ClampScroll();
 		}
 
-		public override void KeyDown(Key key)
+		public override void KeyDown(OpenBveApi.Input.Key key)
 		{
 			if (ReadOnly || !Enabled) return;
-			KeyboardState keys = Keyboard.GetState();
-			bool shift = keys.IsKeyDown(Key.LShift) || keys.IsKeyDown(Key.RShift);
+			bool shift = SilkNet.SilkInputState.IsShiftPressed();
 			ClampCaret();
 
 			if (key == Key.Up) { caretLine--; EnsureCaretVisible(); return; }
@@ -215,3 +214,4 @@ namespace LibRender2.Primitives
 		}
 	}
 }
+

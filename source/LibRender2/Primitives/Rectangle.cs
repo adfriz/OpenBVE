@@ -23,10 +23,10 @@
 //SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 using LibRender2.Shaders;
+using LibRender2.SilkNet;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
 
 namespace LibRender2.Primitives
 {
@@ -156,14 +156,14 @@ namespace LibRender2.Primitives
 		public void DrawAlpha(Texture texture, Vector2 point, Vector2 size, Color128? color = null, Vector2? textureCoordinates = null, OpenGlTextureWrapMode? wrapMode = null)
 		{
 			renderer.UnsetBlendFunc();
-			renderer.SetAlphaFunc(AlphaFunction.Equal, 1.0f);
-			GL.DepthMask(true);
+			renderer.SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Equal, 1.0f);
+			SilkGl.Context?.DepthMask(true);
 			Draw(texture, point, size, color, textureCoordinates, wrapMode);
 			renderer.SetBlendFunc();
-			renderer.SetAlphaFunc(AlphaFunction.Less, 1.0f);
-			GL.DepthMask(false);
+			renderer.SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Less, 1.0f);
+			SilkGl.Context?.DepthMask(false);
 			Draw(texture, point, size, color, textureCoordinates, wrapMode);
-			renderer.SetAlphaFunc(AlphaFunction.Equal, 1.0f);
+			renderer.SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Equal, 1.0f);
 		}
 
 		/// <summary>Draws a simple 2D rectangle using two-pass alpha blending, using the texture size.</summary>
@@ -178,14 +178,14 @@ namespace LibRender2.Primitives
 				return;
 			}
 			renderer.UnsetBlendFunc();
-			renderer.SetAlphaFunc(AlphaFunction.Equal, 1.0f);
-			GL.DepthMask(true);
+			renderer.SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Equal, 1.0f);
+			SilkGl.Context?.DepthMask(true);
 			Draw(texture, point, texture.Size, color, textureCoordinates);
 			renderer.SetBlendFunc();
-			renderer.SetAlphaFunc(AlphaFunction.Less, 1.0f);
-			GL.DepthMask(false);
+			renderer.SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Less, 1.0f);
+			SilkGl.Context?.DepthMask(false);
 			Draw(texture, point, texture.Size, color, textureCoordinates);
-			renderer.SetAlphaFunc(AlphaFunction.Equal, 1.0f);
+			renderer.SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Equal, 1.0f);
 		}
 
 		/// <summary>Draws a simple 2D rectangle.</summary>
@@ -276,9 +276,9 @@ namespace LibRender2.Primitives
 			Shader.Activate();
 			// Bind explicitly to unit 0 and point the sampler at it. Other subsystems use
 			// direct state access and can leave the legacy active unit somewhere else.
-			GL.ActiveTexture(TextureUnit.Texture0);
+			SilkGl.Context?.ActiveTexture(Silk.NET.OpenGL.TextureUnit.Texture0);
 			Shader.SetTexture(0);
-			GL.BindTexture(TextureTarget.Texture2D, textureName);
+			SilkGl.Context?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)textureName);
 			renderer.LastBoundTexture = null;
 			Color128 effectiveColor = ApplyUiModulate(color);
 			Shader.SetColor(effectiveColor);
@@ -300,7 +300,7 @@ namespace LibRender2.Primitives
 				Shader.SetRadius(0f);
 			}
 			renderer.dummyVao.Bind();
-			GL.DrawArrays(PrimitiveType.TriangleStrip, 0, 6);
+			SilkGl.Context?.DrawArrays(Silk.NET.OpenGL.PrimitiveType.TriangleStrip, 0, 6);
 			if (radius > 0.5f)
 			{
 				Shader.SetRadius(0f);
@@ -370,7 +370,7 @@ namespace LibRender2.Primitives
 			{
 				if (renderer.LastBoundTexture != texture.OpenGlTextures[(int)wrapMode])
 				{
-					GL.BindTexture(TextureTarget.Texture2D, texture.OpenGlTextures[(int)wrapMode].Name);
+					SilkGl.Context?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)texture.OpenGlTextures[(int)wrapMode].Name);
 					renderer.LastBoundTexture = texture.OpenGlTextures[(int)wrapMode];
 				}
 			}
@@ -399,7 +399,7 @@ namespace LibRender2.Primitives
 			 * If this is not done, it will generate an InvalidOperation error code
 			 */
 			renderer.dummyVao.Bind();
-			GL.DrawArrays(PrimitiveType.TriangleStrip, 0, 6);
+			SilkGl.Context?.DrawArrays(Silk.NET.OpenGL.PrimitiveType.TriangleStrip, 0, 6);
 		}
 	}
 }

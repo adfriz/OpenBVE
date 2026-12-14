@@ -4,7 +4,6 @@ using OpenBveApi;
 using OpenBveApi.Graphics;
 using OpenBveApi.Interface;
 using OpenBveApi.Objects;
-using OpenTK.Graphics;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -759,7 +758,7 @@ namespace RouteViewer
             // is safe; any failure silently falls back to the flag path.
             try
             {
-                if (Program.Renderer == null || Program.Renderer.GameWindow == null || Program.CurrentlyLoading)
+                if (Program.Renderer == null || Program.MainWindow == null || Program.CurrentlyLoading)
                 {
                     return;
                 }
@@ -771,7 +770,7 @@ namespace RouteViewer
                 {
                     return;
                 }
-                if (!Program.Renderer.GameWindow.Exists || Program.Renderer.GameWindow.IsExiting)
+                if (Program.MainWindow.Window.IsClosing)
                 {
                     return;
                 }
@@ -779,7 +778,7 @@ namespace RouteViewer
                 Program.Renderer.RenderScene(0.0);
                 Program.Renderer.EndFrame();
                 Program.Renderer.RenderOverlayUI(0.0);
-                Program.Renderer.GameWindow.SwapBuffers();
+                Program.SwapBuffers();
             }
             catch
             {
@@ -922,7 +921,7 @@ namespace RouteViewer
             Interface.CurrentOptions.AntiAliasingLevel = (int)AntialiasingLevel.Value;
             if (Interface.CurrentOptions.AntiAliasingLevel != previousAntialiasingLevel)
             {
-                Program.Renderer.GraphicsMode = new GraphicsMode(new ColorFormat(8, 8, 8, 8), 24, 8, Interface.CurrentOptions.AntiAliasingLevel);
+                // AA samples are a window-creation option now; applied on next restart (flag kept for the reload trigger below).
 	            GraphicsModeChanged = true;
             }
             //Transparency quality
@@ -940,7 +939,7 @@ namespace RouteViewer
 			{
 				if (width.Value > 300 && height.Value > 300)
 				{
-					Program.Renderer.SetWindowSize((int)width.Value, (int)height.Value);
+					Program.SetWindowSize((int)width.Value, (int)height.Value);
 					Program.Renderer.UpdateViewport(ViewportChangeMode.NoChange);
 				}
 			}
@@ -1012,12 +1011,8 @@ namespace RouteViewer
 			// Map combo index to FPSLimit value
 			int[] fpsPresets = { 0, 30, 60, 120, 240 };
 			Interface.CurrentOptions.FPSLimit = comboBoxFPSLimit.SelectedIndex >= 0 ? fpsPresets[comboBoxFPSLimit.SelectedIndex] : 0;
-			Program.Renderer.GameWindow.VSync = Interface.CurrentOptions.VerticalSynchronization ? OpenTK.VSyncMode.On : OpenTK.VSyncMode.Off;
-			// FPS Limit is disabled when VSync is ON (monitor refresh rate is used instead).
-			// TargetRenderFrequency must stay 0 in that case: combining VSync ON with a
-			// non-zero target causes the OpenTK loop to spin and keeps CPU load high,
-			// even though the stored FPSLimit value is preserved for when VSync is turned off again.
-			Program.Renderer.GameWindow.TargetRenderFrequency = !Interface.CurrentOptions.VerticalSynchronization && Interface.CurrentOptions.FPSLimit > 0 ? Interface.CurrentOptions.FPSLimit : 0;
+			// FPS Limit stays disabled with VSync on (see ApplyVSyncAndFpsLimit).
+			Program.ApplyVSyncAndFpsLimit();
 
             // Sun direction is already updated in real-time via slider events
 

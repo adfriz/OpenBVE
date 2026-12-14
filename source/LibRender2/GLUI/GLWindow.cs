@@ -4,7 +4,7 @@ using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using OpenTK.Input;
+using Key = OpenBveApi.Input.Key;
 
 namespace LibRender2.Primitives
 {
@@ -181,7 +181,7 @@ namespace LibRender2.Primitives
 			drag.End();
 			activeEdges = ResizeEdge.None;
 			hoveredEdges = ResizeEdge.None;
-			Renderer.SetCursor(OpenTK.MouseCursor.Default);
+			Renderer.SetCursor(CursorImage.Default);
 		}
 
 		public void Toggle()
@@ -285,8 +285,8 @@ namespace LibRender2.Primitives
 			double maxX = System.Math.Max(0.0, Renderer.Screen.Width - Size.X);
 			double maxY = System.Math.Max(0.0, Renderer.Screen.Height - Size.Y);
 			GlobalPosition = new Vector2(
-				(float)OpenTK.MathHelper.Clamp(GlobalLocation.X, 0.0, maxX),
-				(float)OpenTK.MathHelper.Clamp(GlobalLocation.Y, 0.0, maxY));
+				(float)ClampHelper.Clamp(GlobalLocation.X, 0.0, maxX),
+				(float)ClampHelper.Clamp(GlobalLocation.Y, 0.0, maxY));
 		}
 
 		private bool IsOnTitleBar(int x, int y)
@@ -329,10 +329,10 @@ namespace LibRender2.Primitives
 
 			double minWidth = System.Math.Min(MinimumSize.X, Renderer.Screen.Width);
 			double minHeight = System.Math.Min(MinimumSize.Y, Renderer.Screen.Height);
-			left = OpenTK.MathHelper.Clamp(left, 0.0, Renderer.Screen.Width - minWidth);
-			top = OpenTK.MathHelper.Clamp(top, 0.0, Renderer.Screen.Height - minHeight);
-			right = OpenTK.MathHelper.Clamp(right, left + minWidth, Renderer.Screen.Width);
-			bottom = OpenTK.MathHelper.Clamp(bottom, top + minHeight, Renderer.Screen.Height);
+			left = ClampHelper.Clamp(left, 0.0, Renderer.Screen.Width - minWidth);
+			top = ClampHelper.Clamp(top, 0.0, Renderer.Screen.Height - minHeight);
+			right = ClampHelper.Clamp(right, left + minWidth, Renderer.Screen.Width);
+			bottom = ClampHelper.Clamp(bottom, top + minHeight, Renderer.Screen.Height);
 
 			GlobalPosition = new Vector2((float)left, (float)top);
 			Size = new Vector2((float)(right - left), (float)(bottom - top));
@@ -341,12 +341,12 @@ namespace LibRender2.Primitives
 
 		private void UpdateCursor(int x, int y)
 		{
-			OpenTK.MouseCursor cursor = OpenTK.MouseCursor.Default;
+			CursorImage cursor = CursorImage.Default;
 			hoveredEdges = HitTestEdges(x, y);
 			if (HeaderButtonAt(x, y) != null)
 			{
 				// Header buttons sit inside the title bar; they must not inherit the move cursor.
-				cursor = OpenTK.MouseCursor.Default;
+				cursor = CursorImage.Default;
 				hoveredEdges = ResizeEdge.None;
 			}
 			else if (hoveredEdges != ResizeEdge.None)
@@ -463,7 +463,7 @@ namespace LibRender2.Primitives
 		{
 			base.MouseWheel(delta);
 		}
-		protected virtual void OnContentKeyDown(Key key)
+		protected virtual void OnContentKeyDown(OpenBveApi.Input.Key key)
 		{
 			GLControl focused = FocusedControl;
 			if (focused != null && focused != this && focused.IsVisible) focused.KeyDown(key);
@@ -566,7 +566,7 @@ namespace LibRender2.Primitives
 			OnContentMouseWheel(delta);
 		}
 
-		public override void KeyDown(Key key)
+		public override void KeyDown(OpenBveApi.Input.Key key)
 		{
 			if (!IsVisible) return;
 			if (key == Key.Escape)
@@ -586,3 +586,5 @@ namespace LibRender2.Primitives
 		}
 	}
 }
+
+

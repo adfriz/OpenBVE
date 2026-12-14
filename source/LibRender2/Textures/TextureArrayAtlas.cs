@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using LibRender2.SilkNet;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
 using PixelFormat = OpenBveApi.Textures.PixelFormat;
 
 namespace LibRender2.Textures
@@ -16,6 +16,8 @@ namespace LibRender2.Textures
 	}
 
 	/// <summary>Groups same-size, same-wrap textures into arrays; others keep 2D.</summary>
+	/// <remarks>Migrated to Silk.NET.OpenGL (Phase 1); when the binding is unavailable
+	/// atlases get handle 0 and uploads no-op, so callers keep using 2D textures.</remarks>
 	public sealed class TextureArrayAtlas : IDisposable
 	{
 		/// <summary>GL_MAX_ARRAY_TEXTURE_LAYERS is at least 256 on every supported context</summary>
@@ -111,35 +113,39 @@ namespace LibRender2.Textures
 			{
 				this.width = width;
 				this.height = height;
-				GL.GenTextures(1, out int name);
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				int name = gl != null ? (int)gl.GenTexture() : 0;
 				Texture = name;
 				int levels = 1 + (int)Math.Floor(Math.Log(Math.Max(width, height), 2.0));
-				TextureTarget target = TextureTarget.Texture2DArray;
-				if (TextureBinder.DirectStateAccess)
+				Silk.NET.OpenGL.TextureTarget target = Silk.NET.OpenGL.TextureTarget.Texture2DArray;
+				if (gl != null && TextureBinder.DirectStateAccess)
 				{
-					GL.TextureStorage3D(name, levels, SizedInternalFormat.Rgba8, width, height, MaxLayers);
-					GL.TextureParameter(name, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
-					GL.TextureParameter(name, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-					GL.TextureParameter(name, TextureParameterName.TextureWrapS, Wrap(wrap, true));
-					GL.TextureParameter(name, TextureParameterName.TextureWrapT, Wrap(wrap, false));
+					gl.TextureStorage3D((uint)name, (uint)levels, Silk.NET.OpenGL.SizedInternalFormat.Rgba8, (uint)width, (uint)height, (uint)MaxLayers);
+					gl.TextureParameter((uint)name, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.LinearMipmapLinear);
+					gl.TextureParameter((uint)name, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Linear);
+					gl.TextureParameter((uint)name, Silk.NET.OpenGL.TextureParameterName.TextureWrapS, Wrap(wrap, true));
+					gl.TextureParameter((uint)name, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, Wrap(wrap, false));
 				}
-				else
+				else if (gl != null)
 				{
-					GL.BindTexture(target, name);
+					gl.BindTexture(target, (uint)name);
 					if (TextureBinder.ImmutableStorage)
 					{
-						GL.TexStorage3D(TextureTarget3d.Texture2DArray, levels, SizedInternalFormat.Rgba8, width, height, MaxLayers);
+						gl.TexStorage3D(target, (uint)levels, Silk.NET.OpenGL.SizedInternalFormat.Rgba8, (uint)width, (uint)height, (uint)MaxLayers);
 					}
 					else
 					{
-						GL.TexImage3D(target, 0, PixelInternalFormat.Rgba8, width, height, MaxLayers,
-							0, OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, IntPtr.Zero);
+						unsafe
+						{
+							gl.TexImage3D(target, 0, Silk.NET.OpenGL.InternalFormat.Rgba8, (uint)width, (uint)height, (uint)MaxLayers,
+								0, Silk.NET.OpenGL.PixelFormat.Rgba, Silk.NET.OpenGL.PixelType.UnsignedByte, (void*)IntPtr.Zero);
+						}
 					}
-					GL.TexParameter(target, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
-					GL.TexParameter(target, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-					GL.TexParameter(target, TextureParameterName.TextureWrapS, Wrap(wrap, true));
-					GL.TexParameter(target, TextureParameterName.TextureWrapT, Wrap(wrap, false));
-					GL.BindTexture(target, 0);
+					gl.TexParameter(target, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.LinearMipmapLinear);
+					gl.TexParameter(target, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Linear);
+					gl.TexParameter(target, Silk.NET.OpenGL.TextureParameterName.TextureWrapS, Wrap(wrap, true));
+					gl.TexParameter(target, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, Wrap(wrap, false));
+					gl.BindTexture(target, 0);
 				}
 				byte[] white = new byte[width * height * 4];
 				for (int i = 0; i < white.Length; i += 4)
@@ -171,19 +177,30 @@ namespace LibRender2.Textures
 
 			private void Upload(int layer, byte[] pixels)
 			{
-				if (TextureBinder.DirectStateAccess)
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				if (gl == null || pixels == null)
 				{
-					GL.TextureSubImage3D(Texture, 0, 0, 0, layer, width, height, 1,
-						OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, pixels);
-					GL.GenerateTextureMipmap(Texture);
+					return;
 				}
-				else
+				unsafe
 				{
-					GL.BindTexture(TextureTarget.Texture2DArray, Texture);
-					GL.TexSubImage3D(TextureTarget.Texture2DArray, 0, 0, 0, layer, width, height, 1,
-						OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, pixels);
-					GL.GenerateMipmap(GenerateMipmapTarget.Texture3D);
-					GL.BindTexture(TextureTarget.Texture2DArray, 0);
+					fixed (byte* pin = pixels)
+					{
+						if (TextureBinder.DirectStateAccess)
+						{
+							gl.TextureSubImage3D((uint)Texture, 0, 0, 0, layer, (uint)width, (uint)height, 1,
+								Silk.NET.OpenGL.PixelFormat.Rgba, Silk.NET.OpenGL.PixelType.UnsignedByte, pin);
+							gl.GenerateTextureMipmap((uint)Texture);
+						}
+						else
+						{
+							gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2DArray, (uint)Texture);
+							gl.TexSubImage3D(Silk.NET.OpenGL.TextureTarget.Texture2DArray, 0, 0, 0, layer, (uint)width, (uint)height, 1,
+								Silk.NET.OpenGL.PixelFormat.Rgba, Silk.NET.OpenGL.PixelType.UnsignedByte, pin);
+							gl.GenerateMipmap(Silk.NET.OpenGL.TextureTarget.Texture3D);
+							gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2DArray, 0);
+						}
+					}
 				}
 			}
 
@@ -192,14 +209,18 @@ namespace LibRender2.Textures
 				bool repeat = horizontal
 					? (wrap & OpenGlTextureWrapMode.RepeatClamp) != 0
 					: (wrap & OpenGlTextureWrapMode.ClampRepeat) != 0;
-				return (int)(repeat ? TextureWrapMode.Repeat : TextureWrapMode.ClampToEdge);
+				return (int)(repeat ? Silk.NET.OpenGL.TextureWrapMode.Repeat : Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
 			}
 
 			public void Dispose()
 			{
 				if (!disposed)
 				{
-					GL.DeleteTexture(Texture);
+					Silk.NET.OpenGL.GL gl = SilkGl.Context;
+					if (gl != null && Texture != 0)
+					{
+						gl.DeleteTexture((uint)Texture);
+					}
 					disposed = true;
 				}
 			}

@@ -40,7 +40,7 @@
 using System;
 using System.IO;
 using System.Text;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
 
 namespace LibRender2.Lightings
 {
@@ -246,18 +246,19 @@ namespace LibRender2.Lightings
 			EnvironmentMap map = new EnvironmentMap();
 			try
 			{
-				GL.GenTextures(1, out map.textureName);
-				TextureTarget target = TextureTarget.Texture2D;
-				TextureBinder.SetParameter(map.textureName, target, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
-				TextureBinder.SetParameter(map.textureName, target, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-				TextureBinder.SetParameter(map.textureName, target, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
-				TextureBinder.SetParameter(map.textureName, target, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				map.textureName = gl != null ? (int)gl.GenTexture() : 0;
+				Silk.NET.OpenGL.TextureTarget target = Silk.NET.OpenGL.TextureTarget.Texture2D;
+				TextureBinder.SetParameter(map.textureName, target, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.LinearMipmapLinear);
+				TextureBinder.SetParameter(map.textureName, target, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Linear);
+				TextureBinder.SetParameter(map.textureName, target, Silk.NET.OpenGL.TextureParameterName.TextureWrapS, (int)Silk.NET.OpenGL.TextureWrapMode.Repeat);
+				TextureBinder.SetParameter(map.textureName, target, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
 				map.MaxLod = (float)Math.Floor(Math.Log(Math.Max(image.Width, image.Height), 2.0));
 				int levels = (int)map.MaxLod + 1;
 				TextureBinder.Allocate2D(map.textureName, target, levels,
-					PixelInternalFormat.Rgb16f, SizedInternalFormat.Rgb16f, PixelFormat.Rgb, image.Width, image.Height);
-				TextureBinder.SubImage2D(map.textureName, target, PixelInternalFormat.Rgb16f,
-					PixelFormat.Rgb, image.Width, image.Height, image.Pixels);
+					Silk.NET.OpenGL.InternalFormat.Rgb16f, Silk.NET.OpenGL.SizedInternalFormat.Rgb16f, Silk.NET.OpenGL.PixelFormat.Rgb, image.Width, image.Height);
+				TextureBinder.SubImage2D(map.textureName, target, Silk.NET.OpenGL.InternalFormat.Rgb16f,
+					Silk.NET.OpenGL.PixelFormat.Rgb, image.Width, image.Height, image.Pixels);
 				TextureBinder.GenerateMipmap(map.textureName, target);
 				float cubeMaxLod;
 				int cubeName;
@@ -276,18 +277,18 @@ namespace LibRender2.Lightings
 		}
 
 		/// <summary>Binds the environment texture to the given unit</summary>
-		public void Bind(TextureUnit unit)
+		public void Bind(Silk.NET.OpenGL.TextureUnit unit)
 		{
 			if (textureName == 0) return;
-			TextureBinder.Bind((int)unit - (int)TextureUnit.Texture0, textureName);
+			TextureBinder.Bind((int)unit - (int)Silk.NET.OpenGL.TextureUnit.Texture0, textureName);
 			TextureBinder.ResetActiveUnit();
 		}
 
 		/// <summary>Binds the GGX-prefiltered cubemap to the given unit</summary>
-		public void BindCube(TextureUnit unit)
+		public void BindCube(Silk.NET.OpenGL.TextureUnit unit)
 		{
 			if (cubeTextureName == 0) return;
-			TextureBinder.BindCube((int)unit - (int)TextureUnit.Texture0, cubeTextureName);
+			TextureBinder.BindCube((int)unit - (int)Silk.NET.OpenGL.TextureUnit.Texture0, cubeTextureName);
 			TextureBinder.ResetActiveUnit();
 		}
 
@@ -300,7 +301,11 @@ namespace LibRender2.Lightings
 			{
 				try
 				{
-					GL.DeleteTexture(textureName);
+					Silk.NET.OpenGL.GL gl = SilkGl.Context;
+						if (gl != null)
+						{
+							gl.DeleteTexture((uint)textureName);
+						}
 				}
 				catch
 				{
@@ -312,7 +317,11 @@ namespace LibRender2.Lightings
 			{
 				try
 				{
-					GL.DeleteTexture(cubeTextureName);
+					Silk.NET.OpenGL.GL gl = SilkGl.Context;
+						if (gl != null)
+						{
+							gl.DeleteTexture((uint)cubeTextureName);
+						}
 				}
 				catch
 				{
@@ -324,3 +333,4 @@ namespace LibRender2.Lightings
 		}
 	}
 }
+

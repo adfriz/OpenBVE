@@ -10,10 +10,55 @@ namespace OpenBveApi.Hosts
 {
 	public abstract partial class HostInterface
 	{
+#if NET10_0_OR_GREATER
+		private static bool pluginResolvingRegistered;
+
+		/// <summary>
+		/// Unifies the engine assemblies onto the copies already loaded by the .NET 10 host.
+		/// Net48-built plugins reference the net48 OpenBveApi (same name/version, 1.5.5.0):
+		/// without this, the default load context would happily load a second copy sitting
+		/// next to the plugin and every shared type would be a different identity
+		/// (<c>InvalidCastException</c> on the first plugin interface call). Returning the
+		/// host's loaded assembly keeps one identity for the whole process.
+		/// </summary>
+		internal static void RegisterPluginAssemblyResolving()
+		{
+			if (pluginResolvingRegistered)
+			{
+				return;
+			}
+			pluginResolvingRegistered = true;
+			System.Runtime.Loader.AssemblyLoadContext.Default.Resolving += (context, name) =>
+			{
+				switch (name.Name)
+				{
+					case "OpenBveApi":
+					case "LibRender2":
+					case "SoundManager":
+					case "RouteManager2":
+					case "TrainManager":
+						foreach (Assembly loaded in System.Runtime.Loader.AssemblyLoadContext.Default.Assemblies)
+						{
+							if (loaded.GetName().Name == name.Name)
+							{
+								return loaded;
+							}
+						}
+						return null;
+					default:
+						return null;
+				}
+			};
+		}
+#endif
+
 		/// <summary>Loads all non-runtime plugins.</summary>
 		/// <returns>Whether loading all plugins was successful.</returns>
 		public bool LoadPlugins(FileSystem.FileSystem fileSystem, BaseOptions CurrentOptions, out string errorMessage, object trainManagerReference = null, object rendererReference = null)
 		{
+#if NET10_0_OR_GREATER
+			RegisterPluginAssemblyResolving();
+#endif
 			if (Plugins != null && Plugins.Length != 0)
 			{
 				// plugins already loaded

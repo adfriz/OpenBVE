@@ -192,9 +192,9 @@ namespace LibRender2.Primitives
                         int r = SelectedColor.R, g = SelectedColor.G, b = SelectedColor.B;
                         switch (channel)
                         {
-                                case 0: r = OpenTK.MathHelper.Clamp(r + delta, 0, 255); break;
-                                case 1: g = OpenTK.MathHelper.Clamp(g + delta, 0, 255); break;
-                                default: b = OpenTK.MathHelper.Clamp(b + delta, 0, 255); break;
+                                case 0: r = ClampHelper.Clamp(r + delta, 0, 255); break;
+                                case 1: g = ClampHelper.Clamp(g + delta, 0, 255); break;
+                                default: b = ClampHelper.Clamp(b + delta, 0, 255); break;
                         }
                         ApplyColor(RestrictToPalette(new Color24((byte)r, (byte)g, (byte)b)), true);
                         OnClick?.Invoke(this, EventArgs.Empty);
@@ -332,7 +332,7 @@ namespace LibRender2.Primitives
                 {
                         SliderGeometry(out Vector2 sliderLoc, out Vector2 sliderSize);
                         double v = 1.0 - (y - sliderLoc.Y) / sliderSize.Y;
-                        val = OpenTK.MathHelper.Clamp(v, 0.0, 1.0);
+                        val = ClampHelper.Clamp(v, 0.0, 1.0);
                         ApplyColor(HsvToRgb(hue, sat, val), true);
                 }
 
@@ -500,7 +500,7 @@ namespace LibRender2.Primitives
                 public override bool OnAdjust(int direction)
                 {
                         if (!Enabled) return false;
-                        val = OpenTK.MathHelper.Clamp(val + direction * 0.05, 0.0, 1.0);
+                        val = ClampHelper.Clamp(val + direction * 0.05, 0.0, 1.0);
                         ApplyColor(RestrictToPalette(HsvToRgb(hue, sat, val)), true);
                         return true;
                 }
@@ -508,7 +508,7 @@ namespace LibRender2.Primitives
                 public override void SyncPointer()
                 {
                         if ((draggingWheel || draggingSlider) &&
-                            !OpenTK.Input.Mouse.GetState().IsButtonDown(OpenTK.Input.MouseButton.Left))
+                            !LibRender2.SilkNet.SilkInputState.IsLeftButtonPressed())
                         {
                                 draggingWheel = false;
                                 draggingSlider = false;
@@ -602,3 +602,5 @@ namespace LibRender2.Primitives
                 }
         }
 }
+
+

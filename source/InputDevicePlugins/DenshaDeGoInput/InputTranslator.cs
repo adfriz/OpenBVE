@@ -24,7 +24,7 @@
 
 using System;
 using System.Collections.Generic;
-using OpenTK.Input;
+using OpenBveApi.Interface;
 
 namespace DenshaDeGoInput
 {
@@ -153,7 +153,7 @@ namespace DenshaDeGoInput
 		/// <summary>
 		/// The current state of the controller's buttons.
 		/// </summary>
-		internal static ButtonState[] ControllerButtons = new ButtonState[15];
+		internal static JoystickButtonState[] ControllerButtons = new JoystickButtonState[15];
 
 		/// <summary>
 		/// The current brake notch reported by the controller.
@@ -306,7 +306,7 @@ namespace DenshaDeGoInput
 				IsControllerConnected = false;
 				for (int i = 0; i < ControllerButtons.Length; i++)
 				{
-					ControllerButtons[i] = ButtonState.Released;
+					ControllerButtons[i] = JoystickButtonState.Released;
 				}
 			}
 		}

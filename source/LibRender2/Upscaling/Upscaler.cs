@@ -23,11 +23,12 @@
 //SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 using LibRender2.PostProcessing;
+using LibRender2.SilkNet;
 using OpenBveApi;
 using OpenBveApi.Graphics;
 using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL;
 using System;
 using System.IO;
 using System.Reflection;
@@ -57,6 +58,8 @@ namespace LibRender2.Upscaling
         {
                 /// <summary>Holds a reference to the base renderer</summary>
                 private readonly BaseRenderer renderer;
+                /// <summary>Cached Silk binding (null when unavailable; every GL site then no-ops, matching the other migrated leaves).</summary>
+                private readonly Silk.NET.OpenGL.GL gl;
 
                 // --- GL objects ---
                 private int programHandle;
@@ -161,6 +164,7 @@ namespace LibRender2.Upscaling
                 public Upscaler(BaseRenderer renderer)
                 {
                         this.renderer = renderer;
+                        gl = SilkGl.Context;
                         // No framebuffer objects means no low-resolution scene target; leave
                         // Available false so the renderers keep drawing straight to the window.
                         if (renderer.Capabilities == null || !renderer.Capabilities.IsAtLeast(3, 0))
@@ -171,7 +175,7 @@ namespace LibRender2.Upscaling
                         Available = true;
                         try
                         {
-                                msaaSamples = renderer.GraphicsMode != null ? Math.Max(0, renderer.GraphicsMode.Samples) : 0;
+                                msaaSamples = renderer.SilkWindow != null ? Math.Max(0, renderer.SilkWindow.Samples ?? 0) : 0;
                         }
                         catch
                         {
@@ -210,8 +214,18 @@ namespace LibRender2.Upscaling
                         // Save the caller's target. When post processing is enabled this is the
                         // compositor's offscreen texture, and the upscaled scene must go there.
                         havePreviousTarget = true;
-                        GL.GetInteger(GetPName.FramebufferBinding, out previousFramebuffer);
-                        GL.GetInteger(GetPName.Viewport, previousViewport);
+                        if (gl != null)
+                        {
+                                // GL_FRAMEBUFFER_BINDING (0x8CA6) - Silk's GetPName has no FramebufferBinding member.
+                                gl.GetInteger(GetPName.DrawFramebufferBinding, out previousFramebuffer);
+                                unsafe
+                                {
+                                        fixed (int* pin = previousViewport)
+                                        {
+                                                gl.GetInteger(GetPName.Viewport, pin);
+                                        }
+                                }
+                        }
 
                         ComputeSceneSize(windowW, windowH, out int sceneW, out int sceneH);
 
@@ -248,7 +262,7 @@ namespace LibRender2.Upscaling
                                 {
                                         renderer.currentHost.AddMessage(MessageType.Error, false, "The upscaler failed to initialize and has been disabled: " + ex.Message);
                                         Failed = true;
-                                        GL.GetError();
+                                        gl?.GetError();
                                         DisposeGlObjects();
                                         RestoreCallerTarget(windowW, windowH);
                                         return;
@@ -259,14 +273,14 @@ namespace LibRender2.Upscaling
 
                         if (msaaSamples > 1)
                         {
-                                GL.BindFramebuffer(FramebufferTarget.Framebuffer, msaaFbo);
+                                gl?.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)msaaFbo);
                         }
                         else
                         {
-                                GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFbo);
+                                gl?.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)sceneFbo);
                         }
 
-                        GL.Viewport(0, 0, sceneW, sceneH);
+                        gl?.Viewport(0, 0, (uint)sceneW, (uint)sceneH);
                 }
 
                 /// <summary>
@@ -283,27 +297,27 @@ namespace LibRender2.Upscaling
 
                         if (msaaSamples > 1)
                         {
-                                GL.BindFramebuffer(FramebufferTarget.Framebuffer, msaaFbo);
+                                gl?.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)msaaFbo);
                         }
                         else
                         {
-                                GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFbo);
+                                gl?.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)sceneFbo);
                         }
 
-                        GL.Viewport(0, 0, configuredSceneW, configuredSceneH);
+                        gl?.Viewport(0, 0, (uint)configuredSceneW, (uint)configuredSceneH);
                 }
 
                 /// <summary>Restores the framebuffer and viewport which were active before the low-resolution pass</summary>
                 private void RestoreCallerTarget(int windowW, int windowH)
                 {
-                        GL.BindFramebuffer(FramebufferTarget.Framebuffer, havePreviousTarget ? previousFramebuffer : 0);
+                        gl?.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)(havePreviousTarget ? previousFramebuffer : 0));
                         if (havePreviousTarget && previousViewport[2] > 0 && previousViewport[3] > 0)
                         {
-                                GL.Viewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
+                                gl?.Viewport(previousViewport[0], previousViewport[1], (uint)previousViewport[2], (uint)previousViewport[3]);
                         }
                         else
                         {
-                                GL.Viewport(0, 0, windowW, windowH);
+                                gl?.Viewport(0, 0, (uint)windowW, (uint)windowH);
                         }
                         havePreviousTarget = false;
                 }
@@ -326,13 +340,13 @@ namespace LibRender2.Upscaling
                         int windowH = configuredWindowH;
 
                         // 1. Resolve MSAA scene into the scene texture
-                        if (msaaSamples > 1)
+                        if (msaaSamples > 1 && gl != null)
                         {
-                                GL.BindFramebuffer(FramebufferTarget.ReadFramebuffer, msaaFbo);
-                                GL.BindFramebuffer(FramebufferTarget.DrawFramebuffer, sceneFbo);
+                                gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, (uint)msaaFbo);
+                                gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, (uint)sceneFbo);
                                 // Resolve depth as well so the AO pass can sample the same surfaces the
                                 // upscaler used, instead of seeing an empty depth buffer.
-                                GL.BlitFramebuffer(0, 0, configuredSceneW, configuredSceneH, 0, 0, configuredSceneW, configuredSceneH,
+                                gl.BlitFramebuffer(0, 0, configuredSceneW, configuredSceneH, 0, 0, configuredSceneW, configuredSceneH,
                                         ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit, BlitFramebufferFilter.Nearest);
                         }
 
@@ -366,17 +380,17 @@ namespace LibRender2.Upscaling
                         }
 
                         // Save blend factors and set clean raster state for the fullscreen pass
-                        BlendingFactor srcFactor = renderer.GetBlendSrcFactor();
-                        BlendingFactor dstFactor = renderer.GetBlendDestFactor();
+                        Silk.NET.OpenGL.BlendingFactor srcFactor = renderer.GetBlendSrcFactor();
+                        Silk.NET.OpenGL.BlendingFactor dstFactor = renderer.GetBlendDestFactor();
                         bool blendWasEnabled = renderer.IsBlendEnabled();
 
-                        GL.Disable(EnableCap.DepthTest);
-                        GL.DepthMask(false);
-                        GL.Disable(EnableCap.CullFace);
-                        GL.Disable(EnableCap.ScissorTest);
-                        GL.Disable(EnableCap.AlphaTest);
-                        GL.Disable(EnableCap.Blend);
-                        GL.ColorMask(true, true, true, true);
+                        gl?.Disable(EnableCap.DepthTest);
+                        gl?.DepthMask(false);
+                        gl?.Disable(EnableCap.CullFace);
+                        gl?.Disable(EnableCap.ScissorTest);
+                        gl?.Disable((GLEnum)0x0BC0); // GL_ALPHA_TEST - no Silk EnableCap member
+                        gl?.Disable(EnableCap.Blend);
+                        gl?.ColorMask(true, true, true, true);
 
                         // Program switching must go through the renderer's current shader tracking.
                         // The active shader stays referenced (mirrors AbstractShader.Deactivate()):
@@ -387,7 +401,7 @@ namespace LibRender2.Upscaling
                         {
                                 renderer.CurrentShader.IsActive = false;
                         }
-                        GL.UseProgram(programHandle);
+                        gl?.UseProgram((uint)programHandle);
 
                         renderer.dummyVao.Bind();
 
@@ -425,35 +439,36 @@ namespace LibRender2.Upscaling
 
                                 if (configuredMode == UpscalerMode.Fsr1)
                                 {
-                                        GL.ProgramUniform1(programHandle, uSrcLoc, 0);
-                                        GL.ProgramUniform4(programHandle, uEasuCon0Loc, scaleX, scaleY, 0.5f * scaleX - 0.5f, 0.5f * scaleY - 0.5f);
-                                        GL.ProgramUniform2(programHandle, uTexelStepLoc, 1.0f / configuredSceneW, 1.0f / configuredSceneH);
-                                        GL.ProgramUniform2(programHandle, uDstResInvLoc, 1.0f / windowW, 1.0f / windowH);
-                                        GL.ProgramUniform1(programHandle, uSharpnessLoc, sharpness);
+                                        gl?.ProgramUniform1((uint)programHandle, uSrcLoc, 0);
+                                        gl?.ProgramUniform4((uint)programHandle, uEasuCon0Loc, scaleX, scaleY, 0.5f * scaleX - 0.5f, 0.5f * scaleY - 0.5f);
+                                        gl?.ProgramUniform2((uint)programHandle, uTexelStepLoc, 1.0f / configuredSceneW, 1.0f / configuredSceneH);
+                                        gl?.ProgramUniform2((uint)programHandle, uDstResInvLoc, 1.0f / windowW, 1.0f / windowH);
+                                        gl?.ProgramUniform1((uint)programHandle, uSharpnessLoc, sharpness);
                                 }
                                 else
                                 {
                                         // Qualcomm SGSR v1 (mobile + edge direction variant)
-                                        GL.ProgramUniform1(programHandle, uSrcLoc, 0);
-                                        GL.ProgramUniform2(programHandle, uInputSizeLoc, (float)configuredSceneW, (float)configuredSceneH);
-                                        GL.ProgramUniform2(programHandle, uTexelStepLoc, 1.0f / configuredSceneW, 1.0f / configuredSceneH);
-                                        GL.ProgramUniform1(programHandle, uEdgeSharpnessLoc, 1.0f + sharpness);
+                                        gl?.ProgramUniform1((uint)programHandle, uSrcLoc, 0);
+                                        gl?.ProgramUniform2((uint)programHandle, uInputSizeLoc, (float)configuredSceneW, (float)configuredSceneH);
+                                        gl?.ProgramUniform2((uint)programHandle, uTexelStepLoc, 1.0f / configuredSceneW, 1.0f / configuredSceneH);
+                                        gl?.ProgramUniform1((uint)programHandle, uEdgeSharpnessLoc, 1.0f + sharpness);
                                 }
                         }
 
-                        GL.DrawArrays(PrimitiveType.Triangles, 0, 3);
+                        gl?.DrawArrays(PrimitiveType.Triangles, 0, 3);
 
                         // 3. Restore state for the native-resolution overlay pass
                         TextureBinder.Bind(0, 0);
                         TextureBinder.ResetActiveUnit();
-                        GL.UseProgram(0);
+                        gl?.UseProgram(0);
                         renderer.LastBoundTexture = null;
                         renderer.lastVAO = -1;
 
                         if (blendWasEnabled)
                         {
-                                GL.Enable(EnableCap.Blend);
-                                GL.BlendFunc(srcFactor, dstFactor);
+                                gl?.Enable(EnableCap.Blend);
+                                // BaseRenderer still speaks OpenTK blending factors until its own leaf.
+                                gl?.BlendFunc((BlendingFactor)(int)srcFactor, (BlendingFactor)(int)dstFactor);
                         }
 
                         if (afterPasses)
@@ -519,7 +534,7 @@ namespace LibRender2.Upscaling
                                 {
                                         renderer.currentHost?.AddMessage(MessageType.Warning, false,
                                                 "SGSR gather path unavailable, using the portable shader: " + ex.Message);
-                                        GL.GetError();
+                                        gl?.GetError();
                                 }
                         }
 
@@ -530,38 +545,42 @@ namespace LibRender2.Upscaling
                 /// <summary>Compiles and links a shader pair into a new program</summary>
                 private int BuildProgram(string vertexSource, string fragmentSource)
                 {
-                        int program = GL.CreateProgram();
+                        if (gl == null)
+                        {
+                                throw new InvalidOperationException("Silk.NET.OpenGL unavailable - cannot build upscaler program");
+                        }
+                        int program = (int)gl.CreateProgram();
                         int vertexShader = 0;
                         int fragmentShader = 0;
                         try
                         {
                                 vertexShader = CompileShader(ShaderType.VertexShader, vertexSource);
                                 fragmentShader = CompileShader(ShaderType.FragmentShader, fragmentSource);
-                                GL.AttachShader(program, vertexShader);
-                                GL.AttachShader(program, fragmentShader);
-                                GL.BindFragDataLocation(program, 0, "fragColor");
-                                GL.LinkProgram(program);
-                                GL.GetProgram(program, GetProgramParameterName.LinkStatus, out int success);
+                                gl.AttachShader((uint)program, (uint)vertexShader);
+                                gl.AttachShader((uint)program, (uint)fragmentShader);
+                                gl.BindFragDataLocation((uint)program, 0, "fragColor");
+                                gl.LinkProgram((uint)program);
+                                gl.GetProgram((uint)program, ProgramPropertyARB.LinkStatus, out int success);
                                 if (success == 0)
                                 {
-                                        throw new Exception("Shader link error: " + GL.GetProgramInfoLog(program));
+                                        throw new Exception("Shader link error: " + gl.GetProgramInfoLog((uint)program));
                                 }
                                 return program;
                         }
                         catch
                         {
-                                GL.DeleteProgram(program);
+                                gl.DeleteProgram((uint)program);
                                 throw;
                         }
                         finally
                         {
                                 if (vertexShader != 0)
                                 {
-                                        GL.DeleteShader(vertexShader);
+                                        gl.DeleteShader((uint)vertexShader);
                                 }
                                 if (fragmentShader != 0)
                                 {
-                                        GL.DeleteShader(fragmentShader);
+                                        gl.DeleteShader((uint)fragmentShader);
                                 }
                         }
                 }
@@ -571,13 +590,13 @@ namespace LibRender2.Upscaling
                 {
                         // Uniforms that do not exist in the active program return -1,
                         // which GL.ProgramUniform* silently ignores.
-                        uSrcLoc = GL.GetUniformLocation(programHandle, "uSrc");
-                        uEasuCon0Loc = GL.GetUniformLocation(programHandle, "uEasuCon0");
-                        uInputSizeLoc = GL.GetUniformLocation(programHandle, "uInputSize");
-                        uTexelStepLoc = GL.GetUniformLocation(programHandle, "uTexelStep");
-                        uDstResInvLoc = GL.GetUniformLocation(programHandle, "uDstResInv");
-                        uSharpnessLoc = GL.GetUniformLocation(programHandle, "uSharpness");
-                        uEdgeSharpnessLoc = GL.GetUniformLocation(programHandle, "uEdgeSharpness");
+                        uSrcLoc = gl != null ? gl.GetUniformLocation((uint)programHandle, "uSrc") : -1;
+                        uEasuCon0Loc = gl != null ? gl.GetUniformLocation((uint)programHandle, "uEasuCon0") : -1;
+                        uInputSizeLoc = gl != null ? gl.GetUniformLocation((uint)programHandle, "uInputSize") : -1;
+                        uTexelStepLoc = gl != null ? gl.GetUniformLocation((uint)programHandle, "uTexelStep") : -1;
+                        uDstResInvLoc = gl != null ? gl.GetUniformLocation((uint)programHandle, "uDstResInv") : -1;
+                        uSharpnessLoc = gl != null ? gl.GetUniformLocation((uint)programHandle, "uSharpness") : -1;
+                        uEdgeSharpnessLoc = gl != null ? gl.GetUniformLocation((uint)programHandle, "uEdgeSharpness") : -1;
                 }
 
                 /// <summary>Opens an embedded resource of the LibRender2 assembly</summary>
@@ -606,14 +625,18 @@ namespace LibRender2.Upscaling
                 /// <summary>Compiles an individual shader object</summary>
                 private int CompileShader(ShaderType type, string source)
                 {
-                        int shader = GL.CreateShader(type);
-                        GL.ShaderSource(shader, source);
-                        GL.CompileShader(shader);
-                        GL.GetShader(shader, ShaderParameter.CompileStatus, out int status);
+                        if (gl == null)
+                        {
+                                throw new InvalidOperationException("Silk.NET.OpenGL unavailable - cannot compile upscaler shaders");
+                        }
+                        int shader = (int)gl.CreateShader(type);
+                        gl.ShaderSource((uint)shader, source);
+                        gl.CompileShader((uint)shader);
+                        gl.GetShader((uint)shader, ShaderParameterName.CompileStatus, out int status);
                         if (status == 0)
                         {
-                                string infoLog = GL.GetShaderInfoLog(shader);
-                                GL.DeleteShader(shader);
+                                string infoLog = gl.GetShaderInfoLog((uint)shader);
+                                gl.DeleteShader((uint)shader);
                                 throw new Exception(type + " compile error: " + infoLog);
                         }
                         return shader;
@@ -622,64 +645,75 @@ namespace LibRender2.Upscaling
                 /// <summary>Creates the low-resolution scene texture and framebuffers</summary>
                 private void CreateSceneTargets(int width, int height)
                 {
-                        GL.GenTextures(1, out sceneTexture);
-                        GL.BindTexture(TextureTarget.Texture2D, sceneTexture);
-                        GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, width, height, 0,
-                                OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, IntPtr.Zero);
-                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
-                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMaxLevel, 0);
+                        if (gl == null)
+                        {
+                                throw new InvalidOperationException("Silk.NET.OpenGL unavailable - cannot create upscaler targets");
+                        }
+                        sceneTexture = (int)gl.GenTexture();
+                        gl.BindTexture(TextureTarget.Texture2D, (uint)sceneTexture);
+                        unsafe
+                        {
+                                gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, (uint)width, (uint)height, 0,
+                                        PixelFormat.Rgba, PixelType.UnsignedByte, (void*)IntPtr.Zero);
+                        }
+                        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
+                        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+                        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+                        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+                        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMaxLevel, 0);
 
-                        GL.GenFramebuffers(1, out sceneFbo);
-                        GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFbo);
-                        GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D, sceneTexture, 0);
+                        sceneFbo = (int)gl.GenFramebuffer();
+                        gl.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)sceneFbo);
+                        gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D, (uint)sceneTexture, 0);
                         // A depth *texture* instead of a renderbuffer: post-processing passes
                         // (notably AO) need to sample the scene depth after this pass has run.
-                        GL.GenTextures(1, out sceneDepthTexture);
-                        GL.BindTexture(TextureTarget.Texture2D, sceneDepthTexture);
-                        GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Depth24Stencil8, width, height, 0,
-                                OpenTK.Graphics.OpenGL.PixelFormat.DepthStencil, PixelType.UnsignedInt248, IntPtr.Zero);
-                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
-                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
-                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-                        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareMode, (int)TextureCompareMode.None);
-                        GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment,
-                                TextureTarget.Texture2D, sceneDepthTexture, 0);
-
-                        if (GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer) != FramebufferErrorCode.FramebufferComplete)
+                        sceneDepthTexture = (int)gl.GenTexture();
+                        gl.BindTexture(TextureTarget.Texture2D, (uint)sceneDepthTexture);
+                        unsafe
                         {
-                                throw new Exception("Low-resolution scene framebuffer is incomplete: " + GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer));
+                                gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Depth24Stencil8, (uint)width, (uint)height, 0,
+                                        PixelFormat.DepthStencil, PixelType.UnsignedInt248, (void*)IntPtr.Zero);
+                        }
+                        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
+                        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
+                        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+                        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+                        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareMode, (int)TextureCompareMode.None);
+                        gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment,
+                                TextureTarget.Texture2D, (uint)sceneDepthTexture, 0);
+
+                        // GL_FRAMEBUFFER_COMPLETE (0x8CD5).
+                        if ((int)gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer) != 0x8CD5)
+                        {
+                                throw new Exception("Low-resolution scene framebuffer is incomplete: " + gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer));
                         }
 
                         if (msaaSamples > 1)
                         {
-                                GL.GenFramebuffers(1, out msaaFbo);
-                                GL.BindFramebuffer(FramebufferTarget.Framebuffer, msaaFbo);
-                                GL.GenRenderbuffers(1, out msaaColorRbo);
-                                GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, msaaColorRbo);
-                                GL.RenderbufferStorageMultisample(RenderbufferTarget.Renderbuffer, msaaSamples, RenderbufferStorage.Rgba8, width, height);
-                                GL.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, RenderbufferTarget.Renderbuffer, msaaColorRbo);
-                                GL.GenRenderbuffers(1, out msaaDepthRbo);
-                                GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, msaaDepthRbo);
-                                GL.RenderbufferStorageMultisample(RenderbufferTarget.Renderbuffer, msaaSamples, RenderbufferStorage.Depth24Stencil8, width, height);
-                                GL.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment, RenderbufferTarget.Renderbuffer, msaaDepthRbo);
+                                msaaFbo = (int)gl.GenFramebuffer();
+                                gl.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)msaaFbo);
+                                msaaColorRbo = (int)gl.GenRenderbuffer();
+                                gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, (uint)msaaColorRbo);
+                                gl.RenderbufferStorageMultisample(RenderbufferTarget.Renderbuffer, (uint)msaaSamples, InternalFormat.Rgba8, (uint)width, (uint)height);
+                                gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, RenderbufferTarget.Renderbuffer, (uint)msaaColorRbo);
+                                msaaDepthRbo = (int)gl.GenRenderbuffer();
+                                gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, (uint)msaaDepthRbo);
+                                gl.RenderbufferStorageMultisample(RenderbufferTarget.Renderbuffer, (uint)msaaSamples, InternalFormat.Depth24Stencil8, (uint)width, (uint)height);
+                                gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment, RenderbufferTarget.Renderbuffer, (uint)msaaDepthRbo);
 
-                                if (GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer) != FramebufferErrorCode.FramebufferComplete)
+                                if ((int)gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer) != 0x8CD5)
                                 {
                                         // Some drivers refuse multisampled depth/stencil renderbuffers.
                                         // Lose MSAA for this upscaler rather than losing upscaling.
                                         DeleteMsaaTargets();
                                         msaaSamples = 0;
-                                        GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFbo);
+                                        gl.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)sceneFbo);
                                         renderer.currentHost?.AddMessage(MessageType.Warning, false,
                                                 "Multisampled upscaler target unavailable; using the non-MSAA path.");
                                 }
                         }
 
-                        GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+                        gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
                 }
 
                 /// <summary>Deletes only the multisampled scene targets</summary>
@@ -687,17 +721,17 @@ namespace LibRender2.Upscaling
                 {
                         if (msaaFbo != 0)
                         {
-                                GL.DeleteFramebuffer(msaaFbo);
+                                gl?.DeleteFramebuffer((uint)msaaFbo);
                                 msaaFbo = 0;
                         }
                         if (msaaColorRbo != 0)
                         {
-                                GL.DeleteRenderbuffer(msaaColorRbo);
+                                gl?.DeleteRenderbuffer((uint)msaaColorRbo);
                                 msaaColorRbo = 0;
                         }
                         if (msaaDepthRbo != 0)
                         {
-                                GL.DeleteRenderbuffer(msaaDepthRbo);
+                                gl?.DeleteRenderbuffer((uint)msaaDepthRbo);
                                 msaaDepthRbo = 0;
                         }
                 }
@@ -707,23 +741,23 @@ namespace LibRender2.Upscaling
                 {
                         if (programHandle != 0)
                         {
-                                GL.DeleteProgram(programHandle);
+                                gl?.DeleteProgram((uint)programHandle);
                                 programHandle = 0;
                         }
                         if (sceneFbo != 0)
                         {
-                                GL.DeleteFramebuffer(sceneFbo);
+                                gl?.DeleteFramebuffer((uint)sceneFbo);
                                 sceneFbo = 0;
                         }
                         if (sceneDepthTexture != 0)
                         {
-                                GL.DeleteTexture(sceneDepthTexture);
+                                gl?.DeleteTexture((uint)sceneDepthTexture);
                                 sceneDepthTexture = 0;
                         }
                         DeleteMsaaTargets();
                         if (sceneTexture != 0)
                         {
-                                GL.DeleteTexture(sceneTexture);
+                                gl?.DeleteTexture((uint)sceneTexture);
                                 sceneTexture = 0;
                         }
                         afterTarget?.Dispose();
@@ -741,3 +775,5 @@ namespace LibRender2.Upscaling
                 }
         }
 }
+
+

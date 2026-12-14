@@ -1,7 +1,7 @@
 using System;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
-using OpenTK.Input;
+using Key = OpenBveApi.Input.Key;
 
 namespace LibRender2.Primitives
 {
@@ -107,13 +107,13 @@ namespace LibRender2.Primitives
 			BindChildren();
 			double extent = Orientation == GLSplitOrientation.Vertical ? Size.X : Size.Y;
 			double cross = Orientation == GLSplitOrientation.Vertical ? Size.Y : Size.X;
-			double first = OpenTK.MathHelper.Clamp(extent * SplitPosition, 0.0, extent - DividerThickness);
+			double first = ClampHelper.Clamp(extent * SplitPosition, 0.0, extent - DividerThickness);
 			// Respect pane bound minimums (Godot behaviour): a pane can be dragged small but never
 			// crushed to nothing / pushed off-window, and the other pane keeps its own minimum.
 			double minFirst = Orientation == GLSplitOrientation.Vertical ? PaneBoundMinimum(Panel1).X : PaneBoundMinimum(Panel1).Y;
 			double minSecond = Orientation == GLSplitOrientation.Vertical ? PaneBoundMinimum(Panel2).X : PaneBoundMinimum(Panel2).Y;
 			double maxFirst = extent - DividerThickness - minSecond;
-			if (maxFirst >= minFirst) first = OpenTK.MathHelper.Clamp(first, minFirst, maxFirst);
+			if (maxFirst >= minFirst) first = ClampHelper.Clamp(first, minFirst, maxFirst);
 			clampedFirstExtent = first;
 			double second = System.Math.Max(0.0, extent - first - DividerThickness);
 			// Local-space assignment (parent-relative migration).
@@ -182,7 +182,7 @@ namespace LibRender2.Primitives
 
 		public override void SyncPointer()
 		{
-			if (dragging && !OpenTK.Input.Mouse.GetState().IsButtonDown(OpenTK.Input.MouseButton.Left))
+			if (dragging && !LibRender2.SilkNet.SilkInputState.IsLeftButtonPressed())
 			{
 				dragging = false;
 			}
@@ -214,7 +214,7 @@ namespace LibRender2.Primitives
 			{
 				Renderer.SetCursor(onDivider
 					? cursorOrientation == GLSplitOrientation.Vertical ? AvailableCursors.GetResizeCursor() : AvailableCursors.GetVerticalResizeCursor()
-					: OpenTK.MouseCursor.Default);
+					: CursorImage.Default);
 			}
 			catch
 			{
@@ -225,7 +225,7 @@ namespace LibRender2.Primitives
 				double pointer = Orientation == GLSplitOrientation.Vertical ? x - GlobalLocation.X : y - GlobalLocation.Y;
 				if (extent > DividerThickness)
 				{
-					SplitPosition = OpenTK.MathHelper.Clamp(pointer / extent, 0.0, 1.0);
+					SplitPosition = ClampHelper.Clamp(pointer / extent, 0.0, 1.0);
 				}
 				PerformLayout();
 				return;
@@ -239,7 +239,7 @@ namespace LibRender2.Primitives
 			base.MouseUp(x, y);
 		}
 
-		public override void KeyDown(Key key)
+		public override void KeyDown(OpenBveApi.Input.Key key)
 		{
 			double step = 0.02;
 			if (key == Key.Left || key == Key.Up) SplitPosition = System.Math.Max(0.0, SplitPosition - step);
@@ -267,3 +267,6 @@ namespace LibRender2.Primitives
 		}
 	}
 }
+
+
+

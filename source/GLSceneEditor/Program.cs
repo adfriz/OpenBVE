@@ -14,10 +14,9 @@ using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Textures;
 using OpenBveApi.Trains;
-using OpenTK;
-using OpenTK.Graphics;
-using OpenTK.Graphics.OpenGL;
-using OpenTK.Input;
+using Silk.NET.Input;
+using Silk.NET.Maths;
+using Silk.NET.Windowing;
 using FileSystem = OpenBveApi.FileSystem.FileSystem;
 using Vector2 = OpenBveApi.Math.Vector2;
 using Vector3 = OpenBveApi.Math.Vector3;
@@ -139,7 +138,7 @@ namespace GLSceneEditor
 
 		public override void Save(string fileName)
 		{
-			// The standalone editor does not persist options.
+			// The standalone editor does not persist windowOptions.
 		}
 	}
 
@@ -152,57 +151,74 @@ namespace GLSceneEditor
 		}
 	}
 
-	/// <summary>OpenTK window hosting a fullscreen <see cref="GLSceneEditorPanel"/>.</summary>
-	internal sealed class EditorWindow : GameWindow
+	/// <summary>Silk.NET (GLFW) window hosting a fullscreen <see cref="GLSceneEditorPanel"/>.
+	/// Phase 3 windowing pilot: this host no longer uses OpenTK; the renderer keeps its
+	/// (null) OpenTK <c>GameWindow</c> field, and GL calls go through SilkGl bound over
+	/// this window's context. Keyboard input is translated Silk.Key -> OpenTK.Input.Key
+	/// by member name at this boundary until the GLUI signature retypes to OpenBveApi.Key.</summary>
+	internal sealed class EditorWindow
 	{
-		private const int DefaultWidth = 1400;
-		private const int DefaultHeight = 900;
-
+		private readonly IWindow window;
 		private readonly EditorRenderer renderer;
 		private readonly FileSystem fileSystem;
 		private readonly string initialFile;
 		private GLSceneEditorPanel panel;
+		private IInputContext input;
 		private bool deinitialized;
 
-		internal EditorWindow(EditorRenderer renderer, FileSystem fileSystem, string initialFile, GraphicsMode mode)
-			: base(DefaultWidth, DefaultHeight, mode, "GLScene Editor", GameWindowFlags.Default)
+		internal EditorWindow(EditorRenderer renderer, FileSystem fileSystem, string initialFile, IWindow window)
 		{
 			this.renderer = renderer;
 			this.fileSystem = fileSystem;
 			this.initialFile = initialFile;
-			Init();
+			this.window = window;
+			// renderer.GameWindow deliberately stays null: there is no OpenTK window.
+			// BaseRenderer's cursor/window-state helpers and the VAO context checks
+			// are null-guarded for Silk hosts.
+			window.Load += OnLoad;
+			window.Render += OnRender;
+			window.Resize += OnResize;
+			window.Closing += OnClosing;
+			window.FileDrop += OnFileDrop;
 		}
 
-		internal EditorWindow(EditorRenderer renderer, FileSystem fileSystem, string initialFile, GraphicsMode mode, int major, int minor)
-			: base(DefaultWidth, DefaultHeight, mode, "GLScene Editor", GameWindowFlags.Default, DisplayDevice.Default, major, minor, GraphicsContextFlags.Default)
+		internal IWindow Window
 		{
-			this.renderer = renderer;
-			this.fileSystem = fileSystem;
-			this.initialFile = initialFile;
-			Init();
+			get { return window; }
 		}
 
-		private void Init()
+		private void OnFileDrop(string[] files)
 		{
-			VSync = VSyncMode.On;
-			renderer.GameWindow = this; // GLUI cursors (split dividers, edges) route through this
-			FileDrop += HandleFileDrop;
-		}
-
-		private void HandleFileDrop(object sender, FileDropEventArgs e)
-		{
-			if (panel != null && !string.IsNullOrEmpty(e.FileName))
+			if (panel != null && files != null && files.Length > 0 && !string.IsNullOrEmpty(files[0]))
 			{
-				panel.OpenFile(e.FileName);
+				panel.OpenFile(files[0]);
 			}
 		}
 
-		protected override void OnLoad(EventArgs e)
+		private void AttachInput()
 		{
-			base.OnLoad(e);
-			VSync = VSyncMode.On;
-			int width = Math.Max(1, ClientSize.Width);
-			int height = Math.Max(1, ClientSize.Height);
+			input = window.CreateInput();
+			if (input.Keyboards.Count > 0)
+			{
+				LibRender2.SilkNet.SilkInputState.SetKeyboard(input.Keyboards[0]);
+				input.Keyboards[0].KeyDown += OnKeyDown;
+			}
+			if (input.Mice.Count > 0)
+			{
+				IMouse mouse = input.Mice[0];
+				LibRender2.SilkNet.SilkInputState.SetMouse(mouse);
+				mouse.MouseDown += OnMouseDown;
+				mouse.MouseUp += OnMouseUp;
+				mouse.MouseMove += OnMouseMove;
+				mouse.Scroll += OnMouseScroll;
+			}
+		}
+
+		private void OnLoad()
+		{
+			AttachInput();
+			int width = Math.Max(1, window.FramebufferSize.X);
+			int height = Math.Max(1, window.FramebufferSize.Y);
 			// Screen size must be set before Initialize(): the compositor and text
 			// targets are sized from it.
 			renderer.Screen.Width = width;
@@ -222,7 +238,7 @@ namespace GLSceneEditor
 			{
 				if (!string.IsNullOrEmpty(panel.FilePath))
 				{
-					Title = "GLScene Editor - " + System.IO.Path.GetFileName(panel.FilePath);
+					window.Title = "GLScene Editor - " + System.IO.Path.GetFileName(panel.FilePath);
 				}
 			};
 
@@ -252,9 +268,8 @@ namespace GLSceneEditor
 			}
 		}
 
-		protected override void OnRenderFrame(FrameEventArgs e)
+		private void OnRender(double delta)
 		{
-			base.OnRenderFrame(e);
 			if (renderer.RenderThreadJobWaiting)
 			{
 				while (!renderer.RenderThreadJobs.IsEmpty)
@@ -267,25 +282,28 @@ namespace GLSceneEditor
 					job();
 					lock (job)
 					{
-						Monitor.Pulse(job);
+						System.Threading.Monitor.Pulse(job);
 					}
 				}
 				renderer.RenderThreadJobWaiting = false;
 			}
-			GL.ClearColor(0.25f, 0.25f, 0.25f, 1f);
-			GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+			Silk.NET.OpenGL.GL gl = LibRender2.SilkNet.SilkGl.Context;
+			if (gl != null)
+			{
+				gl.ClearColor(0.25f, 0.25f, 0.25f, 1f);
+				gl.Clear(Silk.NET.OpenGL.ClearBufferMask.ColorBufferBit | Silk.NET.OpenGL.ClearBufferMask.DepthBufferBit);
+			}
 			if (panel != null)
 			{
 				panel.Draw();
 			}
-			SwapBuffers();
+			// ShouldSwapAutomatically (WindowOptions.Default) swaps after Render.
 		}
 
-		protected override void OnResize(EventArgs e)
+		private void OnResize(Vector2D<int> size)
 		{
-			base.OnResize(e);
-			int width = ClientSize.Width;
-			int height = ClientSize.Height;
+			int width = size.X;
+			int height = size.Y;
 			if (width <= 0 || height <= 0)
 			{
 				return;
@@ -317,71 +335,78 @@ namespace GLSceneEditor
 		// Input coords are client pixels, which equal GLUI coords because the host
 		// reports HostApplication.TrainEditor (ScaleFactor == Vector2.One).
 
-		protected override void OnMouseDown(MouseButtonEventArgs e)
+		private void OnMouseDown(IMouse mouse, Silk.NET.Input.MouseButton button)
 		{
-			base.OnMouseDown(e);
+			if (button == Silk.NET.Input.MouseButton.Left)
+			{
+				LibRender2.SilkNet.SilkInputState.SetLeftButton(true);
+			}
 			if (panel == null)
 			{
 				return;
 			}
 			panel.SyncPointer();
-			panel.MouseDown(e.X, e.Y);
+			panel.MouseDown((int)mouse.Position.X, (int)mouse.Position.Y);
 		}
 
-		protected override void OnMouseUp(MouseButtonEventArgs e)
+		private void OnMouseUp(IMouse mouse, Silk.NET.Input.MouseButton button)
 		{
-			base.OnMouseUp(e);
+			if (button == Silk.NET.Input.MouseButton.Left)
+			{
+				LibRender2.SilkNet.SilkInputState.SetLeftButton(false);
+			}
 			if (panel != null)
 			{
-				panel.MouseUp(e.X, e.Y);
+				panel.MouseUp((int)mouse.Position.X, (int)mouse.Position.Y);
 			}
 		}
 
-		protected override void OnMouseMove(MouseMoveEventArgs e)
+		private void OnMouseMove(IMouse mouse, System.Numerics.Vector2 position)
 		{
-			base.OnMouseMove(e);
 			if (panel != null)
 			{
-				panel.MouseMove(e.X, e.Y);
+				panel.MouseMove((int)position.X, (int)position.Y);
 			}
 		}
 
-		protected override void OnMouseWheel(MouseWheelEventArgs e)
+		private void OnMouseScroll(IMouse mouse, ScrollWheel wheel)
 		{
-			base.OnMouseWheel(e);
 			if (panel != null)
 			{
-				panel.MouseWheel(e.Delta);
+				// Silk reports scroll in lines (float); GLUI expects OpenTK-style int ticks.
+				panel.MouseWheel((int)wheel.Y);
 			}
 		}
 
-		protected override void OnKeyDown(KeyboardKeyEventArgs e)
+		private void OnKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scancode)
 		{
-			base.OnKeyDown(e);
 			if (panel == null)
 			{
 				return;
 			}
-			if (e.Key == Key.F5)
+			if (key == Silk.NET.Input.Key.F5)
 			{
 				panel.Reload();
 			}
 			else
 			{
-				panel.KeyDown(e.Key);
+				OpenBveApi.Input.Key apiKey;
+				if (LibRender2.SilkNet.SilkKeyMap.TryTranslate(key, out apiKey))
+				{
+					panel.KeyDown(apiKey);
+				}
 			}
 		}
 
-		protected override void OnClosing(CancelEventArgs e)
+		private void OnClosing()
 		{
 			DeInitializeOnce();
-			base.OnClosing(e);
 		}
 
-		protected override void OnUnload(EventArgs e)
+		/// <summary>Idempotent renderer shutdown; also called after Run() returns.</summary>
+		internal void Shutdown()
 		{
 			DeInitializeOnce();
-			base.OnUnload(e);
 		}
 
 		private void DeInitializeOnce()
@@ -417,18 +442,11 @@ namespace GLSceneEditor
 
 			EditorOptions options = new EditorOptions();
 
-			// Init the toolkit before the renderer/window (same as ObjectViewer).
-			ToolkitOptions toolkitOptions = new ToolkitOptions
-			{
-				Backend = PlatformBackend.PreferX11
-			};
 			if (host.Platform == HostPlatform.MicrosoftWindows)
 			{
 				// We're managing our own DPI.
-				toolkitOptions.EnableHighResolution = false;
 				SetProcessDPIAware();
 			}
-			Toolkit.Init(toolkitOptions);
 
 			EditorRenderer renderer = new EditorRenderer(host, options, fileSystem);
 			host.RendererRef = renderer;
@@ -453,16 +471,30 @@ namespace GLSceneEditor
 				}
 			}
 
-			GraphicsMode mode = new GraphicsMode(new ColorFormat(8, 8, 8, 8), 24, 8, 0);
-			// LibRender2's shaders need a GL 3.x/4.x context, so probe like ObjectViewer
-			// does instead of taking OpenTK's legacy default context.
-			GameWindow window = GlCapabilities.CreateWindow((major, minor) =>
+			// LibRender2's shaders need a GL 3.x/4.x context, so probe down the version
+			// ladder like the OpenTK hosts do (GlCapabilities.CreateSilkWindow).
+			Silk.NET.Windowing.Window.PrioritizeGlfw();
+			EditorWindow editor = null;
+			IWindow window;
+			try
 			{
-				if (major == 0)
-				{
-					return new EditorWindow(renderer, fileSystem, initialFile, mode);
-				}
-				return new EditorWindow(renderer, fileSystem, initialFile, mode, major, minor);
+				window = GlCapabilities.CreateSilkWindow((major, minor) =>
+			{
+				WindowOptions windowOptions = WindowOptions.Default;
+				windowOptions.IsVisible = false;
+				windowOptions.Size = new Vector2D<int>(1400, 900);
+				windowOptions.Title = "GLScene Editor";
+				windowOptions.VSync = true;
+				windowOptions.FramesPerSecond = 0;
+				windowOptions.UpdatesPerSecond = 0;
+				windowOptions.API = new GraphicsAPI(ContextAPI.OpenGL, ContextProfile.Core, ContextFlags.ForwardCompatible, new APIVersion(major, minor));
+				windowOptions.PreferredBitDepth = new Vector4D<int>(8, 8, 8, 8);
+				windowOptions.PreferredDepthBufferBits = 24;
+				windowOptions.PreferredStencilBufferBits = 8;
+				windowOptions.Samples = 0;
+				IWindow created = Silk.NET.Windowing.Window.Create(windowOptions);
+				editor = new EditorWindow(renderer, fileSystem, initialFile, created);
+				return created;
 			}, out GlCapabilities capabilities, message =>
 			{
 				try
@@ -473,19 +505,33 @@ namespace GLSceneEditor
 				{
 					// Logging must never throw.
 				}
-			}, capAt41: host.Platform == HostPlatform.AppleOSX);
+				}, capAt41: host.Platform == HostPlatform.AppleOSX);
+			}
+			catch (Exception ex)
+			{
+				try { fileSystem.AppendToLogFile("GLSceneEditor: could not create a Silk.NET GL window: " + ex); } catch { }
+				return;
+			}
 			// capabilities is only informational here; the renderer redetects on Initialize().
-			window.Visible = true;
-			window.Title = "GLScene Editor";
+			// Bind Silk.NET.OpenGL over this window's context (the Phase 3 path in SilkGl).
+			LibRender2.SilkNet.SilkGl.BindToWindow(window);
+			window.IsVisible = true;
 			try
 			{
 				window.Run();
 			}
 			catch (ObjectDisposedException)
 			{
-				// OpenTK 3.x dispatches one more ProcessEvents() after the close message
-				// has disposed the native window. At that point shutdown is complete.
+				// A close racing the event loop can dispose the native window mid-dispatch.
+				// At that point shutdown is complete.
+			}
+			if (editor != null)
+			{
+				editor.Shutdown();
 			}
 		}
 	}
 }
+
+
+

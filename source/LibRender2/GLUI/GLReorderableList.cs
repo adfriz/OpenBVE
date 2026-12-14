@@ -157,7 +157,7 @@ namespace LibRender2.Primitives
 
 		public override void SyncPointer()
 		{
-			if (dragging && !OpenTK.Input.Mouse.GetState().IsButtonDown(OpenTK.Input.MouseButton.Left))
+			if (dragging && !LibRender2.SilkNet.SilkInputState.IsLeftButtonPressed())
 			{
 				CancelDrag();
 			}
@@ -270,3 +270,4 @@ namespace LibRender2.Primitives
 		}
 	}
 }
+

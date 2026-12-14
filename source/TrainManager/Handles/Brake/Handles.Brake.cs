@@ -4,7 +4,6 @@ using OpenBveApi.Interface;
 using OpenBveApi.Routes;
 using RouteManager2.MessageManager;
 using System.Globalization;
-using System.Runtime.InteropServices.WindowsRuntime;
 using TrainManager.Trains;
 
 namespace TrainManager.Handles

@@ -1,14 +1,22 @@
 using System;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL;
 
 namespace LibRender2
 {
 	/// <summary>
-	/// Helper for sampler setup. On GL 4.5+ textures are bound with <see cref="GL.BindTextureUnit"/>,
+	/// Helper for sampler setup. On GL 4.5+ textures are bound with <c>glBindTextureUnit</c>,
 	/// which targets a unit directly and leaves the global active-texture unit alone. On GL 4.1 the
 	/// legacy ActiveTexture + BindTexture pair is used, so behaviour is identical on old contexts.
 	/// Configured once from the detected capabilities in BaseRenderer.Initialize().
 	/// </summary>
+	/// <remarks>
+	/// Fully migrated to Silk.NET.OpenGL (Phase 1, documentation/SilkNetMigration.md):
+	/// signatures speak Silk enums and the bodies call <see cref="SilkNet.SilkGl.Context"/>.
+	/// When that binding is unavailable every method is a no-op - the same degradation the
+	/// already-migrated leaves use; the init log line "[Silk.NET.OpenGL] unavailable ..."
+	/// is the diagnostic. Enum values are the GL constants themselves, so callers that
+	/// only have OpenTK enum values can cast through <c>int</c> at the boundary.
+	/// </remarks>
 	public static class TextureBinder
 	{
 		private static bool directStateAccess;
@@ -35,14 +43,19 @@ namespace LibRender2
 		/// <summary>Binds a 2D texture to a numbered texture unit.</summary>
 		public static void Bind(int unit, int texture)
 		{
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			if (directStateAccess)
 			{
-				GL.BindTextureUnit(unit, texture);
+				gl.BindTextureUnit((uint)unit, (uint)texture);
 			}
 			else
 			{
-				GL.ActiveTexture((TextureUnit)((int)TextureUnit.Texture0 + unit));
-				GL.BindTexture(TextureTarget.Texture2D, texture);
+				gl.ActiveTexture((TextureUnit)((int)TextureUnit.Texture0 + unit));
+				gl.BindTexture(TextureTarget.Texture2D, (uint)texture);
 			}
 		}
 
@@ -71,163 +84,237 @@ namespace LibRender2
 		/// </remarks>
 		public static void ResetActiveUnit()
 		{
-			GL.ActiveTexture(TextureUnit.Texture0);
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			gl.ActiveTexture(TextureUnit.Texture0);
 		}
 
 		/// <summary>Sets a texture's compare mode without binding it on GL 4.5+.</summary>
 		public static void SetCompareMode(int texture, bool enabled)
 		{
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			int mode = (int)(enabled ? TextureCompareMode.CompareRefToTexture : TextureCompareMode.None);
 			if (directStateAccess)
 			{
-				int[] parameter = { mode };
-				GL.TextureParameterI(texture, TextureParameterName.TextureCompareMode, parameter);
+				gl.TextureParameterI((uint)texture, TextureParameterName.TextureCompareMode, ref mode);
 			}
 			else
 			{
-				GL.BindTexture(TextureTarget.Texture2D, texture);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareMode, mode);
+				gl.BindTexture(TextureTarget.Texture2D, (uint)texture);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareMode, mode);
 			}
 		}
 
 		/// <summary>Uploads a byte image into an existing 2D texture without binding it on GL 4.5+.</summary>
 		public static void SubImage2D(int texture, int width, int height, PixelFormat format, byte[] pixels)
 		{
-			if (directStateAccess)
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null || pixels == null)
 			{
-				GL.TextureSubImage2D(texture, 0, 0, 0, width, height, format, PixelType.UnsignedByte, pixels);
+				return;
 			}
-			else
+			unsafe
 			{
-				GL.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, width, height, format, PixelType.UnsignedByte, pixels);
+				fixed (byte* pin = pixels)
+				{
+					if (directStateAccess)
+					{
+						gl.TextureSubImage2D((uint)texture, 0, 0, 0, (uint)width, (uint)height, format, PixelType.UnsignedByte, pin);
+					}
+					else
+					{
+						gl.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, (uint)width, (uint)height, format, PixelType.UnsignedByte, pin);
+					}
+				}
 			}
 		}
 
 		/// <summary>Sets a texture parameter without binding on the DSA path.</summary>
 		public static void SetParameter(int texture, TextureTarget target, TextureParameterName name, int value)
 		{
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			if (directStateAccess)
 			{
-				GL.TextureParameter(texture, name, value);
+				gl.TextureParameter((uint)texture, name, value);
 			}
 			else
 			{
-				GL.BindTexture(target, texture);
-				GL.TexParameter(target, name, value);
+				gl.BindTexture(target, (uint)texture);
+				gl.TexParameter(target, name, value);
 			}
 		}
 
 		/// <summary>Allocates a 2D texture: DSA on 4.5, immutable storage on 4.2, TexImage on 4.1.</summary>
 		public static void Allocate2D(int texture, TextureTarget target, int levels,
-			PixelInternalFormat internalFormat,SizedInternalFormat sized, PixelFormat format, int width, int height)
+			InternalFormat internalFormat, SizedInternalFormat sized, PixelFormat format, int width, int height)
 		{
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			if (directStateAccess)
 			{
-				GL.TextureStorage2D(texture, levels, sized, width, height);
+				gl.TextureStorage2D((uint)texture, (uint)levels, sized, (uint)width, (uint)height);
 			}
 			else if (immutableStorage)
 			{
-				GL.TexStorage2D((TextureTarget2d)(int)target, levels, sized, width, height);
+				gl.TexStorage2D(target, (uint)levels, sized, (uint)width, (uint)height);
 			}
 			else
 			{
-				GL.BindTexture(target, texture);
-				GL.TexImage2D(target, 0, internalFormat, width, height, 0, format, PixelType.Float, IntPtr.Zero);
-				GL.BindTexture(target, 0);
+				gl.BindTexture(target, (uint)texture);
+				unsafe
+				{
+					gl.TexImage2D(target, 0, internalFormat, (uint)width, (uint)height, 0, format, PixelType.Float, (void*)IntPtr.Zero);
+				}
+				gl.BindTexture(target, 0);
 			}
 		}
 
 		/// <summary>Uploads float pixels, avoiding a bind on the DSA path.</summary>
 		public static void SubImage2D(int texture, TextureTarget target,
-			PixelInternalFormat internalFormat,PixelFormat format, int width, int height, float[] pixels)
+			InternalFormat internalFormat, PixelFormat format, int width, int height, float[] pixels)
 		{
-			if (directStateAccess)
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null || pixels == null)
 			{
-				GL.TextureSubImage2D(texture, 0, 0, 0, width, height, format, PixelType.Float, pixels);
+				return;
 			}
-			else
+			unsafe
 			{
-				GL.BindTexture(target, texture);
-				GL.TexSubImage2D(target, 0, 0, 0, width, height, format, PixelType.Float, pixels);
-				GL.BindTexture(target, 0);
+				fixed (float* pin = pixels)
+				{
+					if (directStateAccess)
+					{
+						gl.TextureSubImage2D((uint)texture, 0, 0, 0, (uint)width, (uint)height, format, PixelType.Float, pin);
+					}
+					else
+					{
+						gl.BindTexture(target, (uint)texture);
+						gl.TexSubImage2D(target, 0, 0, 0, (uint)width, (uint)height, format, PixelType.Float, pin);
+						gl.BindTexture(target, 0);
+					}
+				}
 			}
 		}
 
 		/// <summary>Allocates a cubemap: DSA/immutable storage once, or one TexImage per face on 4.1.</summary>
 		public static void AllocateCube(int texture, int levels, int size, SizedInternalFormat sized)
 		{
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			if (directStateAccess)
 			{
-				GL.TextureStorage2D(texture, levels, sized, size, size);
+				gl.TextureStorage2D((uint)texture, (uint)levels, sized, (uint)size, (uint)size);
 			}
 			else if (immutableStorage)
 			{
-				GL.TexStorage2D(TextureTarget2d.TextureCubeMap, levels, sized, size, size);
+				gl.TexStorage2D(TextureTarget.TextureCubeMap, (uint)levels, sized, (uint)size, (uint)size);
 			}
 		}
 
 		/// <summary>Uploads one cubemap face. Amount of storage comes from AllocateCube or TexImage.</summary>
 		public static void SubImageCube(int texture, int face, int level, int size,
-			PixelInternalFormat internalFormat,PixelFormat format, float[] pixels)
+			InternalFormat internalFormat, PixelFormat format, float[] pixels)
 		{
-			TextureTarget target = (TextureTarget)((int)TextureTarget.TextureCubeMapPositiveX + face);
-			if (directStateAccess)
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null || pixels == null)
 			{
-				GL.TextureSubImage3D(texture, level, 0, 0, face, size, size, 1, format, PixelType.Float, pixels);
+				return;
 			}
-			else
+			TextureTarget target = (TextureTarget)((int)TextureTarget.TextureCubeMapPositiveX + face);
+			unsafe
 			{
-				GL.BindTexture(TextureTarget.TextureCubeMap, texture);
-				if (immutableStorage)
+				fixed (float* pin = pixels)
 				{
-					GL.TexSubImage2D(target, level, 0, 0, size, size, format, PixelType.Float, pixels);
+					if (directStateAccess)
+					{
+						gl.TextureSubImage3D((uint)texture, level, 0, 0, face, (uint)size, (uint)size, 1, format, PixelType.Float, pin);
+					}
+					else
+					{
+						gl.BindTexture(TextureTarget.TextureCubeMap, (uint)texture);
+						if (immutableStorage)
+						{
+							gl.TexSubImage2D(target, level, 0, 0, (uint)size, (uint)size, format, PixelType.Float, pin);
+						}
+						else
+						{
+							gl.TexImage2D(target, level, internalFormat, (uint)size, (uint)size, 0, format, PixelType.Float, pin);
+						}
+						gl.BindTexture(TextureTarget.TextureCubeMap, 0);
+					}
 				}
-				else
-				{
-					GL.TexImage2D(target, level, internalFormat, size, size, 0, format, PixelType.Float, pixels);
-				}
-				GL.BindTexture(TextureTarget.TextureCubeMap, 0);
 			}
 		}
 
 		/// <summary>Binds a cubemap to a unit without disturbing the active unit on 4.5+.</summary>
 		public static void BindCube(int unit, int texture)
 		{
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			if (directStateAccess)
 			{
-				GL.BindTextureUnit(unit, texture);
+				gl.BindTextureUnit((uint)unit, (uint)texture);
 			}
 			else
 			{
-				GL.ActiveTexture((TextureUnit)((int)TextureUnit.Texture0 + unit));
-				GL.BindTexture(TextureTarget.TextureCubeMap, texture);
+				gl.ActiveTexture((TextureUnit)((int)TextureUnit.Texture0 + unit));
+				gl.BindTexture(TextureTarget.TextureCubeMap, (uint)texture);
 			}
 		}
 
 		/// <summary>Regenerates mipmaps of the given target without binding on GL 4.5+.</summary>
 		public static void GenerateMipmap(int texture, TextureTarget target)
 		{
-			if (directStateAccess)
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null)
 			{
-				GL.GenerateTextureMipmap(texture);
 				return;
 			}
-			GL.BindTexture(target, texture);
-			GL.GenerateMipmap(target == TextureTarget.TextureCubeMap
-				? GenerateMipmapTarget.TextureCubeMap : GenerateMipmapTarget.Texture2D);
-			GL.BindTexture(target, 0);
+			if (directStateAccess)
+			{
+				gl.GenerateTextureMipmap((uint)texture);
+				return;
+			}
+			gl.BindTexture(target, (uint)texture);
+			gl.GenerateMipmap(target);
+			gl.BindTexture(target, 0);
 		}
 
 		/// <summary>Regenerates a texture's mipmaps without binding it on GL 4.5+.</summary>
 		public static void GenerateMipmap(int texture)
 		{
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			if (directStateAccess)
 			{
-				GL.GenerateTextureMipmap(texture);
+				gl.GenerateTextureMipmap((uint)texture);
 			}
 			else
 			{
-				GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+				gl.GenerateMipmap(TextureTarget.Texture2D);
 			}
 		}
 	}

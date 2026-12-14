@@ -1,6 +1,7 @@
 using System;
 using LibRender2.Shaders;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
+using Silk.NET.OpenGL;
 
 namespace LibRender2.Lightings
 {
@@ -25,9 +26,9 @@ namespace LibRender2.Lightings
 			{
 				shader = new ComputeShader("froxel_light_assignment");
 				grid = new PersistentUniformBuffer(capabilities,
-					(FroxelLightGrid.FroxelCount + 1) * sizeof(uint), BufferTarget.ShaderStorageBuffer, false);
+					(FroxelLightGrid.FroxelCount + 1) * sizeof(uint), BufferTargetARB.ShaderStorageBuffer, false);
 				indices = new PersistentUniformBuffer(capabilities,
-					FroxelLightGrid.MaxLightIndices * sizeof(uint), BufferTarget.ShaderStorageBuffer, false);
+					FroxelLightGrid.MaxLightIndices * sizeof(uint), BufferTargetARB.ShaderStorageBuffer, false);
 			}
 			catch
 			{
@@ -53,10 +54,15 @@ namespace LibRender2.Lightings
 			{
 				return;
 			}
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			uint zero = 0;
 			grid.BindRaw();
-			GL.BufferSubData(BufferTarget.ShaderStorageBuffer,
-				new IntPtr(FroxelLightGrid.FroxelCount * sizeof(uint)), sizeof(uint), new[] { zero });
+			gl.BufferSubData(BufferTargetARB.ShaderStorageBuffer,
+				(IntPtr)(FroxelLightGrid.FroxelCount * sizeof(uint)), (UIntPtr)sizeof(uint), ref zero);
 			grid.Bind(4);
 			indices.Bind(5);
 
@@ -66,7 +72,7 @@ namespace LibRender2.Lightings
 			shader.SetVector2("uTanFov", tanX, tanY);
 			shader.Dispatch((FroxelLightGrid.FroxelCount + 63) / 64, 1, 1);
 			ComputeShader.Deactivate();
-			GL.MemoryBarrier(MemoryBarrierFlags.ShaderStorageBarrierBit);
+			gl.MemoryBarrier(MemoryBarrierMask.ShaderStorageBarrierBit);
 		}
 
 		public void Dispose()

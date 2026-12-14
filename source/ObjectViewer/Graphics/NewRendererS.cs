@@ -17,7 +17,6 @@ using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Objects;
 using OpenBveApi.Routes;
-using OpenTK.Graphics.OpenGL;
 using Vector2 = OpenBveApi.Math.Vector2;
 using Vector3 = OpenBveApi.Math.Vector3;
 
@@ -63,12 +62,12 @@ namespace ObjectViewer.Graphics
 
 		internal void ApplyBackgroundColor()
 		{
-			GL.ClearColor(Interface.CurrentOptions.BackgroundColor.R * inv255, Interface.CurrentOptions.BackgroundColor.G * inv255, Interface.CurrentOptions.BackgroundColor.B * inv255, 1.0f);
+			LibRender2.SilkNet.SilkGl.Context?.ClearColor(Interface.CurrentOptions.BackgroundColor.R * inv255, Interface.CurrentOptions.BackgroundColor.G * inv255, Interface.CurrentOptions.BackgroundColor.B * inv255, 1.0f);
 		}
 
 		internal void ApplyBackgroundColor(byte red, byte green, byte blue)
 		{
-			GL.ClearColor(red / 255.0f, green / 255.0f, blue / 255.0f, 1.0f);
+			LibRender2.SilkNet.SilkGl.Context?.ClearColor(red / 255.0f, green / 255.0f, blue / 255.0f, 1.0f);
 		}
 
 		// render scene
@@ -88,7 +87,7 @@ namespace ObjectViewer.Graphics
 				Upscaler.BeginScene();
 			}
 
-			GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+			LibRender2.SilkNet.SilkGl.Context?.Clear(Silk.NET.OpenGL.ClearBufferMask.ColorBufferBit | Silk.NET.OpenGL.ClearBufferMask.DepthBufferBit);
 			UpdateViewport(ViewportChangeMode.ChangeToScenery);
 			CurrentViewMatrix = Matrix4D.LookAt(Vector3.Zero, new Vector3(Camera.AbsoluteDirection.X, Camera.AbsoluteDirection.Y, -Camera.AbsoluteDirection.Z), new Vector3(Camera.AbsoluteUp.X, Camera.AbsoluteUp.Y, -Camera.AbsoluteUp.Z));
 			TransformedLightPosition = new Vector3(Lighting.OptionLightPosition.X, Lighting.OptionLightPosition.Y, -Lighting.OptionLightPosition.Z);
@@ -177,22 +176,22 @@ namespace ObjectViewer.Graphics
 			if (Interface.CurrentOptions.TransparencyMode == TransparencyMode.Performance)
 			{
 				SetBlendFunc();
-				SetAlphaFunc(AlphaFunction.Greater, 0.0f);
-				GL.DepthMask(false);
+				SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Greater, 0.0f);
+				LibRender2.SilkNet.SilkGl.Context?.DepthMask(false);
 
 				RenderAlphaFaces(alphaFaces);
 			}
 			else
 			{
 				UnsetBlendFunc();
-				SetAlphaFunc(AlphaFunction.Equal, 1.0f);
-				GL.DepthMask(true);
+				SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Equal, 1.0f);
+				LibRender2.SilkNet.SilkGl.Context?.DepthMask(true);
 
 				RenderAlphaFaces(alphaFaces, true);
 
 				SetBlendFunc();
-				SetAlphaFunc(AlphaFunction.Less, 1.0f);
-				GL.DepthMask(false);
+				SetAlphaFunc(Silk.NET.OpenGL.AlphaFunction.Less, 1.0f);
+				LibRender2.SilkNet.SilkGl.Context?.DepthMask(false);
 				RenderAlphaFaces(alphaFaces, qualityBlendPass: true);
 			}
 
@@ -217,9 +216,9 @@ namespace ObjectViewer.Graphics
             ResetOpenGlState();
 			OptionLighting = false;
 			UnsetAlphaFunc();
-			GL.Disable(EnableCap.DepthTest);
+			LibRender2.SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
 			// Overlays use this as the ambient blend state, which they restore after drawing
-			SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+			SetBlendFunc(Silk.NET.OpenGL.BlendingFactor.SrcAlpha, Silk.NET.OpenGL.BlendingFactor.OneMinusSrcAlpha);
 			RenderOverlays(timeElapsed);
 			OptionLighting = true;
 		}
@@ -421,3 +420,4 @@ namespace ObjectViewer.Graphics
 		}
 	}
 }
+

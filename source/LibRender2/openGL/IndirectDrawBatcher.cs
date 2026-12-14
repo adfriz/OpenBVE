@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
+using Silk.NET.OpenGL;
 
 namespace LibRender2
 {
@@ -21,7 +22,8 @@ namespace LibRender2
 			}
 			try
 			{
-				buffer = new PersistentUniformBuffer(capabilities, MaxCommands * CommandFloats * sizeof(uint), BufferTarget.DrawIndirectBuffer);
+				buffer = new PersistentUniformBuffer(capabilities, MaxCommands * CommandFloats * sizeof(uint),
+					BufferTargetARB.DrawIndirectBuffer);
 			}
 			catch
 			{
@@ -89,8 +91,15 @@ namespace LibRender2
 				uint[] commands = group.Value.ToArray();
 				buffer.Upload(commands);
 				buffer.BindRaw();
-				GL.MultiDrawElementsIndirect(group.Key.Mode, group.Key.IndexType,
-					IntPtr.Zero, commands.Length / CommandFloats, 0);
+				GL gl = SilkGl.Context;
+				if (gl != null)
+				{
+					unsafe
+					{
+						gl.MultiDrawElementsIndirect(group.Key.Mode, group.Key.IndexType,
+							(void*)IntPtr.Zero, (uint)(commands.Length / CommandFloats), 0);
+					}
+				}
 				calls++;
 				group.Value.Clear();
 			}

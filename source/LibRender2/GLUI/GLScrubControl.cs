@@ -2,7 +2,7 @@ using System;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
-using OpenTK.Input;
+using Key = OpenBveApi.Input.Key;
 
 namespace LibRender2.Primitives
 {
@@ -81,7 +81,7 @@ namespace LibRender2.Primitives
 		private void SetValue(float value, bool notify = true)
 		{
 			if (IntegerOnly) value = (float)Math.Round(value);
-			float clamped = OpenTK.MathHelper.Clamp(value, Minimum, Maximum);
+			float clamped = ClampHelper.Clamp(value, Minimum, Maximum);
 			if (clamped == Value) return;
 			Value = clamped;
 			if (notify)
@@ -163,7 +163,7 @@ namespace LibRender2.Primitives
 			{
 				float step = (float)(Size.X / (input.Length + 1f));
 				int rough = (int)System.Math.Round((x - start) / step);
-				return OpenTK.MathHelper.Clamp(rough, 0, input.Length);
+				return ClampHelper.Clamp(rough, 0, input.Length);
 			}
 			float cursor = start;
 			float bestDistance = float.MaxValue;
@@ -191,7 +191,7 @@ namespace LibRender2.Primitives
 
 		public override void SyncPointer()
 		{
-			if (dragging && !OpenTK.Input.Mouse.GetState().IsButtonDown(OpenTK.Input.MouseButton.Left))
+			if (dragging && !LibRender2.SilkNet.SilkInputState.IsLeftButtonPressed())
 			{
 				dragging = false;
 				moved = false;
@@ -222,9 +222,8 @@ namespace LibRender2.Primitives
 			double track = Math.Max(1.0, Size.X - ArrowWidth * 2);
 			float perPixel = (float)((Maximum - Minimum) / track);
 			float next = startValue + delta * perPixel;
-			var keys = Keyboard.GetState();
-			if (keys.IsKeyDown(Key.LShift) || keys.IsKeyDown(Key.RShift)) next = startValue + delta * perPixel * 0.1f;
-			if (keys.IsKeyDown(Key.LControl) || keys.IsKeyDown(Key.RControl))
+			if (SilkNet.SilkInputState.IsShiftPressed()) next = startValue + delta * perPixel * 0.1f;
+			if (SilkNet.SilkInputState.IsControlPressed())
 			{
 				next = (float)Math.Round(next / Increment) * Increment;
 			}
@@ -290,7 +289,7 @@ namespace LibRender2.Primitives
 			pressedArrow = -1;
 		}
 
-		public override void KeyDown(Key key)
+		public override void KeyDown(OpenBveApi.Input.Key key)
 		{
 			if (!IsEditing) return;
 			if (key == Key.Escape)
@@ -474,3 +473,5 @@ namespace LibRender2.Primitives
 		}
 	}
 }
+
+

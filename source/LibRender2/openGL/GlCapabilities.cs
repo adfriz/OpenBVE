@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.ExceptionServices;
-using OpenTK;
-using OpenTK.Graphics.OpenGL;
+
+
+using Silk.NET.OpenGL;
+using Silk.NET.Windowing;
 
 namespace LibRender2
 {
@@ -162,20 +163,27 @@ namespace LibRender2
 
 		/// <summary>Reads the version and limits of the currently current context. Never throws.</summary>
 		/// <param name="queryStrings">False on platforms where GL.GetString is known to be unsafe.</param>
+		/// <remarks>Queries go through Silk.NET.OpenGL (Phase 1); when the binding is
+		/// unavailable the safe 4.1 baseline with zeroed limits is returned. Only
+		/// </remarks>
 		public static GlCapabilities Detect(bool queryStrings = true)
 		{
 			int major = 4;
 			int minor = 1;
 			try
 			{
-				int detectedMajor;
-				int detectedMinor;
-				GL.GetInteger(GetPName.MajorVersion, out detectedMajor);
-				GL.GetInteger(GetPName.MinorVersion, out detectedMinor);
-				if (GL.GetError() == ErrorCode.NoError && detectedMajor > 0 && detectedMinor >= 0)
+				GL gl = SilkNet.SilkGl.Context;
+				if (gl != null)
 				{
-					major = detectedMajor;
-					minor = detectedMinor;
+					int detectedMajor;
+					int detectedMinor;
+					gl.GetInteger(GetPName.MajorVersion, out detectedMajor);
+					gl.GetInteger(GetPName.MinorVersion, out detectedMinor);
+					if ((int)gl.GetError() == 0 && detectedMajor > 0 && detectedMinor >= 0)
+					{
+						major = detectedMajor;
+						minor = detectedMinor;
+					}
 				}
 			}
 			catch
@@ -211,13 +219,18 @@ namespace LibRender2
 
 		private static string SafeString(StringName name, string fallback)
 		{
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null)
+			{
+				return fallback;
+			}
 			try
 			{
-				return GL.GetString(name) ?? fallback;
+				return gl.GetStringS(name) ?? fallback;
 			}
 			catch
 			{
-				GL.GetError();
+				gl.GetError();
 				return fallback;
 			}
 		}
@@ -233,10 +246,12 @@ namespace LibRender2
 			result.MaxDrawBuffers = SafeInt(GetPName.MaxDrawBuffers);
 			result.MaxColorAttachments = SafeInt(GetPName.MaxColorAttachments);
 			result.MaxUniformBlockSize = SafeInt(GetPName.MaxUniformBlockSize);
-			result.MaxShaderStorageBlockSize = SafeInt((GetPName)All.MaxShaderStorageBlockSize);
-			result.MaxShaderStorageBufferBindings = SafeInt((GetPName)All.MaxShaderStorageBufferBindings);
-			result.MaxComputeWorkGroupInvocations = SafeInt((GetPName)All.MaxComputeWorkGroupInvocations);
-			int[] groupSize = SafeIntArray((GetPName)All.MaxComputeWorkGroupSize, 3);
+			// Silk's GetPName lacks MaxShaderStorageBlockSize/MaxSamples members; cast the
+			// exact GL constants OpenTK's enums carried (All.MaxShaderStorageBlockSize).
+			result.MaxShaderStorageBlockSize = SafeInt((GetPName)0x90DE);
+			result.MaxShaderStorageBufferBindings = SafeInt(GetPName.MaxShaderStorageBufferBindings);
+			result.MaxComputeWorkGroupInvocations = SafeInt(GetPName.MaxComputeWorkGroupInvocations);
+			int[] groupSize = SafeIntArray(GetPName.MaxComputeWorkGroupSize, 3);
 			if (groupSize.Length == 3)
 			{
 				result.MaxComputeWorkGroupSizeX = groupSize[0];
@@ -246,24 +261,29 @@ namespace LibRender2
 			result.MaxArrayTextureLayers = SafeInt(GetPName.MaxArrayTextureLayers);
 			result.MaxCubeMapTextureSize = SafeInt(GetPName.MaxCubeMapTextureSize);
 			result.MaxVertexAttribs = SafeInt(GetPName.MaxVertexAttribs);
-			result.MaxSamples = SafeInt(GetPName.MaxSamples);
-			result.MaxElementIndex = (uint)SafeInt((GetPName)All.MaxElementIndex);
+			result.MaxSamples = SafeInt((GetPName)0x8D57);
+			result.MaxElementIndex = (uint)SafeInt(GetPName.MaxElementIndex);
 		}
 
 		private static int SafeInt(GetPName name)
 		{
 			int value;
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null)
+			{
+				return 0;
+			}
 			try
 			{
-				GL.GetInteger(name, out value);
-				if (GL.GetError() == ErrorCode.NoError)
+				gl.GetInteger(name, out value);
+				if ((int)gl.GetError() == 0)
 				{
 					return value;
 				}
 			}
 			catch
 			{
-				GL.GetError();
+				gl.GetError();
 			}
 			return 0;
 		}
@@ -271,29 +291,28 @@ namespace LibRender2
 		private static int[] SafeIntArray(GetPName name, int count)
 		{
 			int[] values = new int[count];
+			GL gl = SilkNet.SilkGl.Context;
+			if (gl == null)
+			{
+				return values;
+			}
 			try
 			{
-				GL.GetInteger(name, values);
-				if (GL.GetError() == ErrorCode.NoError)
+				gl.GetInteger(name, values.AsSpan());
+				if ((int)gl.GetError() == 0)
 				{
 					return values;
 				}
 			}
 			catch
 			{
-				GL.GetError();
+				gl.GetError();
 			}
 			return new int[count];
 		}
 
-		/// <summary>
-		/// Tries to create a window at the highest supported GL version, falling back one version at a
-		/// time and finally to the host's original (legacy) constructor. The factory receives the
-		/// requested major/minor; (0, 0) means "use the legacy constructor".
-		/// <paramref name="capAt41"/> limits requests to GL 4.1 (used on macOS).
 		/// </summary>
-		[HandleProcessCorruptedStateExceptions]
-		public static GameWindow CreateWindow(Func<int, int, GameWindow> factory, out GlCapabilities capabilities, Action<string> log = null, bool capAt41 = false)
+		public static IWindow CreateSilkWindow(Func<int, int, IWindow> factory, out GlCapabilities capabilities, Action<string> log = null, bool capAt41 = false)
 		{
 			if (factory == null)
 			{
@@ -306,11 +325,20 @@ namespace LibRender2
 				log("[GL] macOS: limiting GL context requests to 4.1.");
 			}
 
+			Exception lastError = null;
 			foreach (int[] version in candidates)
 			{
+				IWindow window = null;
 				try
 				{
-					GameWindow window = factory(version[0], version[1]);
+					window = factory(version[0], version[1]);
+					// Silk refuses GL entry points until the window is initialized
+					// ("just before the Load callback"); Initialize fires Load, which is
+					// where hosts do their renderer setup, and Run() will not re-fire it.
+					if (!window.IsInitialized)
+					{
+						window.Initialize();
+					}
 					window.MakeCurrent();
 					capabilities = Detect(false);
 					if (log != null)
@@ -321,21 +349,23 @@ namespace LibRender2
 				}
 				catch (Exception ex)
 				{
+					lastError = ex;
 					if (log != null)
 					{
 						log("[GL] Requested " + version[0] + "." + version[1] + " failed: " + ex.GetType().Name + ": " + ex.Message);
 					}
-					// Do NOT touch the GL API here: a failed creation may have left no current
-					// context at all, and GL.GetError() faults on some drivers in that state.
+					IDisposable disposable = window as IDisposable;
+					if (disposable != null)
+					{
+						try { disposable.Dispose(); } catch { }
+					}
+					// As in CreateWindow: do not touch GL after a failed creation.
 				}
 			}
 
-			capabilities = new GlCapabilities(4, 1, "legacy context", "unknown");
-			if (log != null)
-			{
-				log("[GL] No 4.x context could be created; falling back to the legacy context.");
-			}
-			return factory(0, 0);
+			throw new InvalidOperationException("No Silk.NET GL 4.x context could be created.", lastError);
 		}
 	}
 }
+
+

@@ -4,10 +4,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using LibRender2.SilkNet;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
 
 namespace LibRender2.Primitives
 {
@@ -710,19 +711,34 @@ namespace LibRender2.Primitives
 			if (previewRoot == null || previewScroll == null || Renderer == null || Renderer.Rectangle == null) return;
 			// Clip to the canvas scroll rect: when the scene root is wider than the canvas pane,
 			// the outline/handles must not draw over the neighbouring Properties pane.
-			bool wasScissored = GL.IsEnabled(EnableCap.ScissorTest);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			bool wasScissored = gl != null && gl.IsEnabled(Silk.NET.OpenGL.EnableCap.ScissorTest);
 			int[] previous = wasScissored ? new int[4] : null;
-			if (wasScissored) GL.GetInteger(GetPName.ScissorBox, previous);
+			if (wasScissored)
+			{
+				GCHandle pin = GCHandle.Alloc(previous, GCHandleType.Pinned);
+				try
+				{
+					unsafe
+					{
+						gl.GetInteger(Silk.NET.OpenGL.GetPName.ScissorBox, (int*)pin.AddrOfPinnedObject().ToPointer());
+					}
+				}
+				finally
+				{
+					pin.Free();
+				}
+			}
 			try
 			{
-				GL.Enable(EnableCap.ScissorTest);
-				GL.Scissor((int)previewScroll.GlobalLocation.X, (int)(Renderer.Screen.Height - (previewScroll.GlobalLocation.Y + previewScroll.Size.Y)), (int)System.Math.Ceiling(previewScroll.Size.X), (int)System.Math.Ceiling(previewScroll.Size.Y));
+				gl?.Enable(Silk.NET.OpenGL.EnableCap.ScissorTest);
+				gl?.Scissor((int)previewScroll.GlobalLocation.X, (int)(Renderer.Screen.Height - (previewScroll.GlobalLocation.Y + previewScroll.Size.Y)), (uint)(int)System.Math.Ceiling(previewScroll.Size.X), (uint)(int)System.Math.Ceiling(previewScroll.Size.Y));
 				DrawSelectionOutlineClipped();
 			}
 			finally
 			{
-				if (wasScissored) GL.Scissor(previous[0], previous[1], previous[2], previous[3]);
-				else GL.Disable(EnableCap.ScissorTest);
+				if (wasScissored) gl.Scissor(previous[0], previous[1], (uint)previous[2], (uint)previous[3]);
+				else gl?.Disable(Silk.NET.OpenGL.EnableCap.ScissorTest);
 			}
 		}
 

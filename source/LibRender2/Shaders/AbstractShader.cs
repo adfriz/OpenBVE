@@ -23,7 +23,8 @@
 //SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 using LibRender2.Fogs;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
+using Silk.NET.OpenGL;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -55,7 +56,8 @@ namespace LibRender2.Shaders
 		internal bool IsActive;
 		public AbstractShader(BaseRenderer renderer, string vertexShaderName, string fragmentShaderName, bool isFromStream, bool fragColor, bool useGlsl430 = false, bool deferLink = false)
 		{
-			Handle = GL.CreateProgram();
+			GL gl = SilkGl.Context;
+			Handle = gl != null ? (int)gl.CreateProgram() : 0;
 			Renderer = renderer;
 			if (isFromStream)
 			{
@@ -86,16 +88,19 @@ namespace LibRender2.Shaders
 			LoadShader(ApplyVersion(ResolveIncludes(File.ReadAllText(vertexShaderName, Encoding.UTF8), Path.GetDirectoryName(vertexShaderName)), useGlsl430, Renderer == null ? null : Renderer.Capabilities), ShaderType.VertexShader);
 			LoadShader(ApplyVersion(ResolveIncludes(File.ReadAllText(fragmentShaderName, Encoding.UTF8), Path.GetDirectoryName(fragmentShaderName)), useGlsl430, Renderer == null ? null : Renderer.Capabilities), ShaderType.FragmentShader);
 			}
-			GL.AttachShader(Handle, VertexShader);
-			GL.AttachShader(Handle, FragmentShader);
-
-			GL.DeleteShader(VertexShader);
-			GL.DeleteShader(FragmentShader);
-			if (fragColor)
+			if (gl != null)
 			{
-				GL.BindFragDataLocation(Handle, 0, "fragColor");
+				gl.AttachShader((uint)Handle, (uint)VertexShader);
+				gl.AttachShader((uint)Handle, (uint)FragmentShader);
+
+				gl.DeleteShader((uint)VertexShader);
+				gl.DeleteShader((uint)FragmentShader);
+				if (fragColor)
+				{
+					gl.BindFragDataLocation((uint)Handle, 0, "fragColor");
+				}
+				gl.LinkProgram((uint)Handle);
 			}
-			GL.LinkProgram(Handle);
 
 			if (deferLink && parallelCompile)
 			{
@@ -147,12 +152,17 @@ namespace LibRender2.Shaders
 			{
 				return;
 			}
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			lock (pendingLinks)
 			{
 				for (int i = pendingLinks.Count - 1; i >= 0; i--)
 				{
 					AbstractShader shader = pendingLinks[i];
-					GL.GetProgram(shader.Handle, (GetProgramParameterName)CompletionStatusArb, out var complete);
+					gl.GetProgram((uint)shader.Handle, (GLEnum)CompletionStatusArb, out var complete);
 					if (complete == 0)
 					{
 						continue;
@@ -173,10 +183,22 @@ namespace LibRender2.Shaders
 				}
 				return;
 			}
-			GL.GetProgram(Handle, GetProgramParameterName.LinkStatus, out var success);
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				linkError = "Shader Link error: Silk.NET.OpenGL unavailable";
+				Renderer?.fileSystem?.AppendToLogFile("[Shader] " + linkError);
+				linkChecked = true;
+				if (throwOnError)
+				{
+					throw new Exception(linkError);
+				}
+				return;
+			}
+			gl.GetProgram((uint)Handle, ProgramPropertyARB.LinkStatus, out var success);
 			if (success == 0)
 			{
-				linkError = "Shader Link error: " + GL.GetProgramInfoLog(Handle);
+				linkError = "Shader Link error: " + gl.GetProgramInfoLog((uint)Handle);
 				Renderer?.fileSystem?.AppendToLogFile("[Shader] " + linkError);
 			}
 			linkChecked = true;
@@ -289,30 +311,35 @@ namespace LibRender2.Shaders
 		/// <param name="shaderType">type of shader VertexShader or FragmentShader</param>
 		internal void LoadShader(string shaderSource, ShaderType shaderType)
 		{
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				throw new InvalidOperationException("Silk.NET.OpenGL unavailable - cannot compile shaders");
+			}
 			int status;
 
 			switch (shaderType)
 			{
 				case ShaderType.VertexShader:
-					VertexShader = GL.CreateShader(shaderType);
-					GL.ShaderSource(VertexShader, shaderSource);
-					GL.CompileShader(VertexShader);
-					GL.GetShader(VertexShader, ShaderParameter.CompileStatus, out status);
+					VertexShader = (int)gl.CreateShader(shaderType);
+					gl.ShaderSource((uint)VertexShader, shaderSource);
+					gl.CompileShader((uint)VertexShader);
+					gl.GetShader((uint)VertexShader, ShaderParameterName.CompileStatus, out status);
 					if (status == 0)
 					{
-						throw new ApplicationException(GL.GetShaderInfoLog(VertexShader));
+						throw new ApplicationException(gl.GetShaderInfoLog((uint)VertexShader));
 					}
 					break;
 				case ShaderType.FragmentShader:
 
-					FragmentShader = GL.CreateShader(shaderType);
-					GL.ShaderSource(FragmentShader, shaderSource);
-					GL.CompileShader(FragmentShader);
-					GL.GetShader(FragmentShader, ShaderParameter.CompileStatus, out status);
+					FragmentShader = (int)gl.CreateShader(shaderType);
+					gl.ShaderSource((uint)FragmentShader, shaderSource);
+					gl.CompileShader((uint)FragmentShader);
+					gl.GetShader((uint)FragmentShader, ShaderParameterName.CompileStatus, out status);
 
 					if (status == 0)
 					{
-						throw new ApplicationException(GL.GetShaderInfoLog(FragmentShader));
+						throw new ApplicationException(gl.GetShaderInfoLog((uint)FragmentShader));
 					}
 					break;
 				default:
@@ -333,7 +360,12 @@ namespace LibRender2.Shaders
 			{
 				Renderer.CurrentShader.IsActive = false;
 			}
-			GL.UseProgram(Handle);
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			gl.UseProgram((uint)Handle);
 			IsActive = true;
 			Renderer.lastVAO = -1;
 			Renderer.CurrentShader = this;
@@ -348,14 +380,14 @@ namespace LibRender2.Shaders
 				return;
 			}
 			IsActive = false;
-			GL.UseProgram(0);
+			SilkGl.Context?.UseProgram(0);
 			Renderer.lastVAO = -1;
 		}
 
 		/// <summary>Specifies the OpenGL alpha function to perform</summary>
 		/// <param name="alphaFunction">The comparison to use</param>
 		/// <param name="alphaComparison">The value to compare</param>
-		public virtual void SetAlphaFunction(AlphaFunction alphaFunction, float alphaComparison)
+		public virtual void SetAlphaFunction(Silk.NET.OpenGL.AlphaFunction alphaFunction, float alphaComparison)
 		{
 
 		}
@@ -393,7 +425,11 @@ namespace LibRender2.Shaders
 				{
 					pendingLinks.Remove(this);
 				}
-				GL.DeleteProgram(Handle);
+				GL gl = SilkGl.Context;
+				if (gl != null && Handle != 0)
+				{
+					gl.DeleteProgram((uint)Handle);
+				}
 				GC.SuppressFinalize(this);
 				disposed = true;
 			}

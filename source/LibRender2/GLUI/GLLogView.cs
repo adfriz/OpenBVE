@@ -4,7 +4,7 @@ using System.Text;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
-using OpenTK.Input;
+using Key = OpenBveApi.Input.Key;
 
 namespace LibRender2.Primitives
 {
@@ -230,7 +230,7 @@ namespace LibRender2.Primitives
 			float handleHeight = System.Math.Max(16f, height * VisibleLines / System.Math.Max(1, lines.Count));
 			float usable = System.Math.Max(1f, height - handleHeight);
 			float ratio = (float)((y - GlobalLocation.Y - handleHeight / 2f) / usable);
-			ratio = OpenTK.MathHelper.Clamp(ratio, 0f, 1f);
+			ratio = ClampHelper.Clamp(ratio, 0f, 1f);
 			scroll = (int)(ratio * System.Math.Max(0, lines.Count - VisibleLines));
 			ClampScroll();
 		}
@@ -241,7 +241,7 @@ namespace LibRender2.Primitives
 			float handleWidth = System.Math.Max(24f, trackWidth * TextWidth / System.Math.Max(1f, MaxLineWidth));
 			float usable = System.Math.Max(1f, trackWidth - handleWidth);
 			float ratio = (float)((x - GlobalLocation.X - handleWidth / 2f) / usable);
-			ratio = OpenTK.MathHelper.Clamp(ratio, 0f, 1f);
+			ratio = ClampHelper.Clamp(ratio, 0f, 1f);
 			horizontalScroll = (float)(ratio * System.Math.Max(0f, MaxLineWidth - TextWidth));
 			ClampHorizontal();
 		}
@@ -380,7 +380,7 @@ namespace LibRender2.Primitives
 			ClampScroll();
 		}
 
-		public override void KeyDown(Key key)
+		public override void KeyDown(OpenBveApi.Input.Key key)
 		{
 			switch (key)
 			{
@@ -398,3 +398,4 @@ namespace LibRender2.Primitives
 		}
 	}
 }
+

@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
 using LibRender2.Shaders;
+using LibRender2.SilkNet;
 using OpenBveApi.Math;
-using OpenTK;
-using OpenTK.Graphics.OpenGL;
 
 namespace LibRender2.PostProcessing.Passes
 {
@@ -84,15 +83,6 @@ namespace LibRender2.PostProcessing.Passes
 			}
 		}
 
-		private static Matrix4 ToFloat(Matrix4D value)
-		{
-			return new Matrix4(
-				(float)value.Row0.X, (float)value.Row0.Y, (float)value.Row0.Z, (float)value.Row0.W,
-				(float)value.Row1.X, (float)value.Row1.Y, (float)value.Row1.Z, (float)value.Row1.W,
-				(float)value.Row2.X, (float)value.Row2.Y, (float)value.Row2.Z, (float)value.Row2.W,
-				(float)value.Row3.X, (float)value.Row3.Y, (float)value.Row3.Z, (float)value.Row3.W);
-		}
-
 		// A large camera translation invalidates the reprojected history.
 		private bool CameraCut(Matrix4D view)
 		{
@@ -122,19 +112,32 @@ namespace LibRender2.PostProcessing.Passes
 			int write = 1 - current;
 			bool validHistory = hasHistory && history[previous] != null;
 
-			GL.GetInteger(GetPName.FramebufferBinding, out int savedFbo);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return sourceTexture;
+			}
+			// GL_FRAMEBUFFER_BINDING (0x8CA6) - Silk's GetPName has no FramebufferBinding
+			// member; DrawFramebufferBinding is the same constant.
+			gl.GetInteger(Silk.NET.OpenGL.GetPName.DrawFramebufferBinding, out int savedFbo);
 			int[] savedViewport = new int[4];
-			GL.GetInteger(GetPName.Viewport, savedViewport);
-			bool depthTest = GL.IsEnabled(EnableCap.DepthTest);
-			bool cullFace = GL.IsEnabled(EnableCap.CullFace);
-			bool blend = GL.IsEnabled(EnableCap.Blend);
-			bool scissor = GL.IsEnabled(EnableCap.ScissorTest);
+			unsafe
+			{
+				fixed (int* pin = savedViewport)
+				{
+					gl.GetInteger(Silk.NET.OpenGL.GetPName.Viewport, pin);
+				}
+			}
+			bool depthTest = gl.IsEnabled(Silk.NET.OpenGL.EnableCap.DepthTest);
+			bool cullFace = gl.IsEnabled(Silk.NET.OpenGL.EnableCap.CullFace);
+			bool blend = gl.IsEnabled(Silk.NET.OpenGL.EnableCap.Blend);
+			bool scissor = gl.IsEnabled(Silk.NET.OpenGL.EnableCap.ScissorTest);
 			try
 			{
-				GL.Disable(EnableCap.DepthTest);
-				GL.Disable(EnableCap.CullFace);
-				GL.Disable(EnableCap.Blend);
-				GL.Disable(EnableCap.ScissorTest);
+				gl.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+				gl.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
+				gl.Disable(Silk.NET.OpenGL.EnableCap.Blend);
+				gl.Disable(Silk.NET.OpenGL.EnableCap.ScissorTest);
 				history[write].Bind();
 				if (material == null)
 				{
@@ -147,25 +150,23 @@ namespace LibRender2.PostProcessing.Passes
 				material.SetInt("uHistory", historyUnit);
 				material.SetInt("uDepth", depthUnit);
 				material.SetInt("uHasHistory", validHistory ? 1 : 0);
-				material.SetVec2("uResolution", new OpenTK.Vector2(wantedWidth, wantedHeight));
-				material.SetVec2("uNearFar", new OpenTK.Vector2(
+				material.SetVec2("uResolution", new Silk.NET.Maths.Vector2D<float>(wantedWidth, wantedHeight));
+				material.SetVec2("uNearFar", new Silk.NET.Maths.Vector2D<float>(
 					(float)Math.Max(0.01, renderer.currentOptions.NearClipScenery),
 					(float)Math.Max(renderer.currentOptions.NearClipScenery + 1.0, renderer.currentOptions.ViewingDistance)));
 				material.SetFloat("uBlend", Blend);
-				Matrix4 invProj = ToFloat(InvertSafe(proj));
-				Matrix4 prevViewProj = ToFloat(prevProj * prevView * InvertSafe(view));
-				material.SetMatrix4("uCurrInvProj", ref invProj);
-				material.SetMatrix4("uPrevViewProj", ref prevViewProj);
+				material.SetMatrix4("uCurrInvProj", SilkMathConversions.ToSilk(InvertSafe(proj)));
+				material.SetMatrix4("uPrevViewProj", SilkMathConversions.ToSilk(prevProj * prevView * InvertSafe(view)));
 				quad.Draw();
 			}
 			finally
 			{
-				GL.BindFramebuffer(FramebufferTarget.Framebuffer, savedFbo);
-				GL.Viewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
-				if (depthTest) GL.Enable(EnableCap.DepthTest); else GL.Disable(EnableCap.DepthTest);
-				if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
-				if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
-				if (scissor) GL.Enable(EnableCap.ScissorTest); else GL.Disable(EnableCap.ScissorTest);
+				gl.BindFramebuffer(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, (uint)savedFbo);
+				gl.Viewport(savedViewport[0], savedViewport[1], (uint)savedViewport[2], (uint)savedViewport[3]);
+				if (depthTest) gl.Enable(Silk.NET.OpenGL.EnableCap.DepthTest); else gl.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+				if (cullFace) gl.Enable(Silk.NET.OpenGL.EnableCap.CullFace); else gl.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
+				if (blend) gl.Enable(Silk.NET.OpenGL.EnableCap.Blend); else gl.Disable(Silk.NET.OpenGL.EnableCap.Blend);
+				if (scissor) gl.Enable(Silk.NET.OpenGL.EnableCap.ScissorTest); else gl.Disable(Silk.NET.OpenGL.EnableCap.ScissorTest);
 				TextureBinder.ResetActiveUnit();
 			}
 			current = write;

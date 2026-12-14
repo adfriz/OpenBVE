@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -21,28 +21,35 @@ using OpenBveApi.Colors;
 using OpenBveApi.Runtime;
 using OpenBveApi.Interface;
 using OpenBveApi.Trains;
-using OpenTK;
-using OpenTK.Graphics;
-using OpenTK.Input;
+using Silk.NET.Input;
+using Silk.NET.Maths;
+using Silk.NET.Windowing;
 using OpenBveApi;
 using OpenBveApi.Graphics;
 using OpenBveApi.Hosts;
 using OpenBveApi.Math;
 using OpenBveApi.Routes;
-using OpenTK.Graphics.OpenGL;
 using RouteManager2.MessageManager;
 using SoundManager;
 using TrainManager.Car;
 using TrainManager.Trains;
 using Path = System.IO.Path;
-using Vector2 = OpenTK.Vector2;
 using Control = OpenBveApi.Interface.Control;
 using MouseCursor = LibRender2.MouseCursor;
 
 namespace OpenBve
 {
-	internal class OpenBVEGame: GameWindow
+	/// <summary>Silk.NET (GLFW) game window host (Phase 3; formerly the OpenTK GameWindow
+	/// subclass). The renderer keeps its null OpenTK GameWindow field and gains
+	/// SilkWindow; GL goes through SilkGl bound over this window's context.
+	/// Input handlers keep the OpenTK override ordering: the GL in-game panel
+	/// intercepts keys/buttons first, touch-cursor logic runs after mouse-move
+	/// forwarding. The .ico window icon is dropped for now (Silk needs RawImage).</summary>
+	internal class OpenBVEGame
 	{
+		private readonly IWindow window;
+		private IInputContext inputContext;
+		private double lastRenderDelta;
 		/// <summary>The current time acceleration factor</summary>
 		private int TimeFactor = 1;
 		private double TotalTimeElapsedForInfo;
@@ -51,55 +58,312 @@ namespace OpenBve
 		private bool firstFrame;
 		private double RenderTimeElapsed;
 		private double RenderRealTimeElapsed;
-		//We need to explicitly specify the default constructor
-		public OpenBVEGame(int width, int height, GraphicsMode currentGraphicsMode, GameWindowFlags @default): base(width, height, currentGraphicsMode, Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"program","title"}), @default)
+		private OpenBVEGame(IWindow window)
 		{
-			Program.FileSystem.AppendToLogFile("Creating game window with standard context.");
-			if (Program.CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4)
+			this.window = window;
+			// Wire the renderer now: the version ladder calls Initialize() on the
+			// returned window, which fires Load (renderer init) before Screen's
+			// CreateGameWindow assignment would run.
+			if (Program.Renderer != null)
 			{
-				return;
+				Program.Renderer.SilkWindow = window;
 			}
-			try
-			{
-				string assemblyFolder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-				Icon ico = new Icon(OpenBveApi.Path.CombineFile(OpenBveApi.Path.CombineDirectory(assemblyFolder, "Data"), "icon.ico"));
-				Icon = ico;
-			}
-			catch
-			{
-				//it's only an icon
-			}
+			window.Load += OnLoad;
+			window.Render += OnRender;
+			window.Update += OnUpdate;
+			window.Resize += OnResize;
+			window.Closing += OnClosing;
+			window.FileDrop += OnFileDrop;
 		}
 
-		public OpenBVEGame(int width, int height, GraphicsMode currentGraphicsMode, GameWindowFlags @default, GraphicsContextFlags flags): this(width, height, currentGraphicsMode, @default, 3, 3, flags)
+		/// <summary>The Silk window.</summary>
+		internal IWindow Window
 		{
+			get { return window; }
 		}
 
-		public OpenBVEGame(int width, int height, GraphicsMode currentGraphicsMode, GameWindowFlags @default, int major, int minor, GraphicsContextFlags flags): base(width, height, currentGraphicsMode, Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"program","title"}), @default, DisplayDevice.Default, major, minor, flags)
+		/// <summary>Creates the game window down the GL version ladder (see GlCapabilities.CreateSilkWindow).
+		/// A non-null <paramref name="videoMode"/> requests exclusive fullscreen at that mode at creation
+		/// (Silk exposes VideoMode only creation-side; runtime toggles are borderless).</summary>
+		internal static OpenBVEGame Create(int width, int height, bool forwardCompatible, Silk.NET.Windowing.VideoMode? videoMode = null)
 		{
-			Program.FileSystem.AppendToLogFile("Creating game window with forwards-compatible context.");
+			Program.FileSystem.AppendToLogFile(forwardCompatible ? "Creating game window with forwards-compatible context." : "Creating game window with standard context.");
 			if (Program.CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4)
 			{
 				Interface.CurrentOptions.ForceForwardsCompatibleContext = true;
+				forwardCompatible = true;
+			}
+			bool apple = Program.CurrentHost.Platform == HostPlatform.AppleOSX;
+			OpenBVEGame host = null;
+			GlCapabilities.CreateSilkWindow((major, minor) =>
+			{
+				WindowOptions windowOptions = WindowOptions.Default;
+				windowOptions.IsVisible = false;
+				windowOptions.Size = new Vector2D<int>(width, height);
+				windowOptions.Title = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"program", "title"});
+				windowOptions.VSync = Interface.CurrentOptions.VerticalSynchronization;
+				windowOptions.FramesPerSecond = !Interface.CurrentOptions.VerticalSynchronization && Interface.CurrentOptions.FPSLimit > 0 ? Interface.CurrentOptions.FPSLimit : 0;
+				windowOptions.UpdatesPerSecond = 0;
+				// Explicit presents at the original SwapBuffers sites (menu branch, main
+				// branch, loading loop); auto-swap would double-present the cleared
+				// back buffer as black frames between real frames (visible flicker).
+				windowOptions.ShouldSwapAutomatically = false;
+				windowOptions.API = new GraphicsAPI(ContextAPI.OpenGL, ContextProfile.Core,
+					forwardCompatible ? ContextFlags.ForwardCompatible : (ContextFlags)0,
+					new APIVersion(major, minor));
+				windowOptions.PreferredBitDepth = new Vector4D<int>(8, 8, 8, 8);
+				windowOptions.PreferredDepthBufferBits = 24;
+				windowOptions.PreferredStencilBufferBits = 8;
+				windowOptions.Samples = Interface.CurrentOptions.AntiAliasingLevel;
+				if (videoMode.HasValue)
+				{
+					windowOptions.VideoMode = videoMode.Value;
+					windowOptions.WindowState = Silk.NET.Windowing.WindowState.Fullscreen;
+				}
+				IWindow created = Silk.NET.Windowing.Window.Create(windowOptions);
+				host = new OpenBVEGame(created);
+				return created;
+			}, out GlCapabilities capabilities, message => Program.FileSystem.AppendToLogFile(message), capAt41: apple);
+			return host;
+		}
+
+		/// <summary>Creates the game window Vulkan-first (no GL context) for the OPENBVE_VULKAN scene path.</summary>
+		internal static OpenBVEGame CreateVulkan(int width, int height, Silk.NET.Windowing.VideoMode? videoMode)
+		{
+			Silk.NET.Windowing.Window.PrioritizeGlfw();
+			WindowOptions windowOptions = WindowOptions.DefaultVulkan;
+			windowOptions.IsVisible = false;
+			windowOptions.Size = new Vector2D<int>(width, height);
+			windowOptions.Title = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"program", "title"});
+			windowOptions.VSync = Interface.CurrentOptions.VerticalSynchronization;
+			windowOptions.FramesPerSecond = !Interface.CurrentOptions.VerticalSynchronization && Interface.CurrentOptions.FPSLimit > 0 ? Interface.CurrentOptions.FPSLimit : 0;
+			windowOptions.UpdatesPerSecond = 0;
+			if (videoMode.HasValue)
+			{
+				windowOptions.VideoMode = videoMode.Value;
+				windowOptions.WindowState = Silk.NET.Windowing.WindowState.Fullscreen;
+			}
+			IWindow created = Silk.NET.Windowing.Window.Create(windowOptions);
+			return new OpenBVEGame(created);
+		}
+
+		private LibRender2.Vulkan.VulkanBackend vulkanBackend;
+		private LibRender2.Vulkan.SceneSoupData vulkanSoup;
+		private double vulkanAzimuth;
+		private double vulkanElevation = 0.32;
+		private double vulkanDistScale = 0.6;
+		private bool vulkanDragging;
+		private bool vulkanUserControl;
+		private int vulkanLastX;
+		private int vulkanLastY;
+
+		private void AttachInput()
+		{
+			inputContext = window.CreateInput();
+			Program.SilkInput = inputContext;
+			Program.SilkJoysticks = inputContext.Joysticks;
+			if (inputContext.Keyboards.Count > 0)
+			{
+				Program.SilkKeyboard = inputContext.Keyboards[0];
+				LibRender2.SilkNet.SilkInputState.SetKeyboard(Program.SilkKeyboard);
+				Program.SilkKeyboard.KeyDown += OnSilkKeyDown;
+				Program.SilkKeyboard.KeyUp += OnSilkKeyUp;
+			}
+			if (inputContext.Mice.Count > 0)
+			{
+				IMouse mouse = inputContext.Mice[0];
+				Program.SilkMouse = mouse;
+				LibRender2.SilkNet.SilkInputState.SetMouse(mouse);
+				mouse.MouseDown += OnSilkMouseDown;
+				mouse.MouseUp += OnSilkMouseUp;
+				mouse.MouseMove += OnSilkMouseMove;
+				mouse.Scroll += OnSilkMouseScroll;
+			}
+			// Joysticks enumerate from the live input context (was OpenTK-global).
+			try { Program.Joysticks?.RefreshJoysticks(); } catch { }
+		}
+
+		private void OnSilkKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scancode)
+		{
+			// Vulkan scene mode: GL menu/panel/touch input is inert (no GL renderer initialized).
+			if (Program.VulkanSceneMode) return;
+			// GL in-game panel intercepts first (was the OnKeyDown override).
+			if (key == Silk.NET.Input.Key.F9)
+			{
+				GLInGamePanel.Instance.Toggle(Program.Renderer);
 				return;
 			}
-			try
+			OpenBveApi.Input.Key apiKey;
+			if (!SilkKeyTranslation.TryTranslate(key, out apiKey))
 			{
-				var assemblyFolder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-				Icon ico = new Icon(OpenBveApi.Path.CombineFile(OpenBveApi.Path.CombineDirectory(assemblyFolder, "Data"), "icon.ico"));
-				Icon = ico;
+				return;
 			}
-			catch
+			if (GLInGamePanel.Instance.IsOpen)
 			{
-				//it's only an icon
+				GLInGamePanel.Instance.KeyDown(apiKey);
+				return;
+			}
+			bool shift = keyboard.IsKeyPressed(Silk.NET.Input.Key.ShiftLeft) || keyboard.IsKeyPressed(Silk.NET.Input.Key.ShiftRight);
+			bool control = keyboard.IsKeyPressed(Silk.NET.Input.Key.ControlLeft) || keyboard.IsKeyPressed(Silk.NET.Input.Key.ControlRight);
+			bool alt = keyboard.IsKeyPressed(Silk.NET.Input.Key.AltLeft) || keyboard.IsKeyPressed(Silk.NET.Input.Key.AltRight);
+			MainLoop.KeyDownEvent(apiKey, shift, control, alt);
+		}
+
+		private void OnSilkKeyUp(IKeyboard keyboard, Silk.NET.Input.Key key, int scancode)
+		{
+			// Vulkan scene mode: GL menu/panel/touch input is inert (no GL renderer initialized).
+			if (Program.VulkanSceneMode) return;
+			OpenBveApi.Input.Key apiKey;
+			if (SilkKeyTranslation.TryTranslate(key, out apiKey))
+			{
+				MainLoop.KeyUpEvent(apiKey);
+			}
+		}
+
+		private void OnSilkMouseDown(IMouse mouse, Silk.NET.Input.MouseButton button)
+		{
+			if (Program.VulkanSceneMode)
+			{
+				vulkanDragging = button == Silk.NET.Input.MouseButton.Left;
+				vulkanUserControl = true;
+				vulkanLastX = (int)mouse.Position.X;
+				vulkanLastY = (int)mouse.Position.Y;
+				return;
+			}
+			TrackButton(button, true);
+			int x = (int)mouse.Position.X, y = (int)mouse.Position.Y;
+			MainLoop.CurrentMouseX = x;
+			MainLoop.CurrentMouseY = y;
+			if (GLInGamePanel.Instance.IsOpen)
+			{
+				GLInGamePanel.Instance.MouseDown(x, y);
+				return;
+			}
+			MainLoop.mouseDownEvent(button, x, y);
+		}
+
+		private void OnSilkMouseUp(IMouse mouse, Silk.NET.Input.MouseButton button)
+		{
+			if (Program.VulkanSceneMode)
+			{
+				vulkanDragging = false;
+				return;
+			}
+			TrackButton(button, false);
+			int x = (int)mouse.Position.X, y = (int)mouse.Position.Y;
+			MainLoop.CurrentMouseX = x;
+			MainLoop.CurrentMouseY = y;
+			if (GLInGamePanel.Instance.IsOpen)
+			{
+				GLInGamePanel.Instance.MouseUp(x, y);
+				return;
+			}
+			MainLoop.mouseUpEvent(button, x, y);
+		}
+
+		private void OnSilkMouseMove(IMouse mouse, System.Numerics.Vector2 position)
+		{
+			int x = (int)position.X, y = (int)position.Y;
+			if (Program.VulkanSceneMode)
+			{
+				// Orbit camera by dragging; wheel zooms (see OnSilkMouseScroll).
+				if (vulkanDragging)
+				{
+					vulkanAzimuth += (x - vulkanLastX) * 0.01;
+					vulkanElevation = Math.Max(-0.2, Math.Min(1.2, vulkanElevation + (y - vulkanLastY) * 0.005));
+				}
+				vulkanLastX = x;
+				vulkanLastY = y;
+				MainLoop.CurrentMouseX = x;
+				MainLoop.CurrentMouseY = y;
+				return;
+			}
+			MainLoop.CurrentMouseX = x;
+			MainLoop.CurrentMouseY = y;
+			// Forwarding first (was base.OnMouseMove raising the event), then panel, then touch cursors.
+			MainLoop.mouseMoveEvent(x, y);
+			if (GLInGamePanel.Instance.IsOpen)
+			{
+				GLInGamePanel.Instance.MouseMove(x, y);
+				return;
+			}
+			if (Program.Renderer.CurrentInterface == InterfaceType.Normal)
+			{
+				if (Program.Renderer.Touch.MoveCheck(new Vector2(x, y), out MouseCursor.Status status, out MouseCursor newCursor))
+				{
+					if (newCursor != null)
+					{
+						switch (status)
+						{
+							case MouseCursor.Status.Default:
+								Program.Renderer.SetCursor(newCursor.MyCursor);
+								break;
+							case MouseCursor.Status.Plus:
+								Program.Renderer.SetCursor(newCursor.MyCursorPlus);
+								break;
+							case MouseCursor.Status.Minus:
+								Program.Renderer.SetCursor(newCursor.MyCursorMinus);
+								break;
+						}
+					}
+					else if (AvailableCursors.CurrentCursor != null)
+					{
+						switch (status)
+						{
+							case MouseCursor.Status.Default:
+								Program.Renderer.SetCursor(AvailableCursors.CurrentCursor);
+								break;
+							case MouseCursor.Status.Plus:
+								Program.Renderer.SetCursor(AvailableCursors.CurrentCursorPlus);
+								break;
+							case MouseCursor.Status.Minus:
+								Program.Renderer.SetCursor(AvailableCursors.CurrentCursorMinus);
+								break;
+						}
+					}
+				}
+				else
+				{
+					Program.Renderer.SetCursor(CursorImage.Default);
+				}
+			}
+		}
+
+		private void OnSilkMouseScroll(IMouse mouse, ScrollWheel wheel)
+		{
+			if (Program.VulkanSceneMode)
+			{
+				vulkanUserControl = true;
+				vulkanDistScale = Math.Max(0.12, Math.Min(2.5, vulkanDistScale * (wheel.Y > 0 ? 0.9 : 1.11)));
+				return;
+			}
+			MainLoop.mouseWheelEvent((int)wheel.Y);
+		}
+
+		private static void TrackButton(Silk.NET.Input.MouseButton button, bool pressed)
+		{
+			switch (button)
+			{
+				case Silk.NET.Input.MouseButton.Left:
+					LibRender2.SilkNet.SilkInputState.SetLeftButton(pressed);
+					break;
+			}
+		}
+
+		private void OnFileDrop(string[] files)
+		{
+			if (files != null && files.Length > 0 && GameMenu.Instance != null)
+			{
+				GameMenu.Instance.DragFile(this, files);
 			}
 		}
 
 
 		//This renders the frame
-		protected override void OnRenderFrame(FrameEventArgs e)
+		private void OnRender(double delta)
 		{
-			
+			lastRenderDelta = delta;
+
 			if (!firstFrame)
 			{
 				//If the load is not complete, then we shouldn't be running the mainloop
@@ -114,7 +378,7 @@ namespace OpenBve
 					currentJob();
 					lock (currentJob)
 					{
-						Monitor.Pulse(currentJob);
+						System.Threading.Monitor.Pulse(currentJob);
 					}
 				}
 			}
@@ -122,7 +386,15 @@ namespace OpenBve
 			Program.Renderer.RenderThreadJobWaiting = false;
 			double TimeElapsed = RenderTimeElapsed;
 			double RealTimeElapsed = RenderRealTimeElapsed;
-			
+
+			if (Program.VulkanSceneMode)
+			{
+				DrawVulkanFrame(delta);
+				RenderRealTimeElapsed = 0.0;
+				RenderTimeElapsed = 0.0;
+				return;
+			}
+
 			//Next, check if we're in paused/ in a menu
 			if(Program.Renderer.CurrentInterface != InterfaceType.Normal)
 			{
@@ -140,10 +412,10 @@ namespace OpenBve
 				// RenderScene presents the composed scene before drawing the HUD/menu.
 				Program.Renderer.RenderScene(TimeElapsed, RealTimeElapsed);
 				GLInGamePanel.Instance.Draw();
-				SwapBuffers();
+				Program.SwapBuffers();
 				if (MainLoop.Quit != QuitMode.ContinueGame)
 				{
-					Close();
+					window.Close();
 					if (Program.CurrentHost.MonoRuntime && MainLoop.Quit == QuitMode.QuitProgram)
 					{
 						Environment.Exit(0);
@@ -153,11 +425,9 @@ namespace OpenBve
 				return;
 			}
 			
-			//Use the OpenTK framerate as this is much more accurate
-			//Also avoids running a calculation
 			if (TotalTimeElapsedForInfo >= 0.2)
 			{
-				Program.Renderer.FrameRate = RenderFrequency;
+				Program.Renderer.FrameRate = lastRenderDelta > 0.0 ? 1.0 / lastRenderDelta : 0.0;
 				TotalTimeElapsedForInfo = 0.0;
 			}
 			
@@ -265,7 +535,7 @@ namespace OpenBve
 			Program.Renderer.Camera.AlignmentDirection = new CameraAlignment();
 			if (MainLoop.Quit != QuitMode.ContinueGame)
 			{
-				Exit();
+				window.Close();
 				if (Program.CurrentHost.MonoRuntime && MainLoop.Quit == QuitMode.QuitProgram)
 				{
 					Environment.Exit(0);
@@ -281,7 +551,7 @@ namespace OpenBve
 			Program.Renderer.RenderScene(TimeElapsed, RealTimeElapsed);
 			GLInGamePanel.Instance.Draw();
 			Program.Sounds.Update(TimeElapsed);
-			Program.Renderer.GameWindow.SwapBuffers();
+			Program.SwapBuffers();
 			Game.UpdateBlackBox();
 			// pause/menu
 
@@ -338,7 +608,7 @@ namespace OpenBve
 			}
 		}
 
-		protected override void OnUpdateFrame(FrameEventArgs e)
+		private void OnUpdate(double delta)
 		{
 			TimeFactor = MainLoop.TimeFactor;
 			// timer
@@ -432,9 +702,9 @@ namespace OpenBve
 			RenderRealTimeElapsed += RealTimeElapsed;
 		}
 
-		protected override void OnResize(EventArgs e)
+		private void OnResize(Silk.NET.Maths.Vector2D<int> size)
 		{
-			if(Width == 0 && Height == 0)
+			if(size.X == 0 && size.Y == 0)
 			{
 				/*
 				 * HACK: Don't resize if minimized
@@ -447,7 +717,7 @@ namespace OpenBve
 				return;
 			}
 			Program.Renderer.Screen.Minimized = false;
-			Screen.WindowResize(Width,Height);
+			Screen.WindowResize(size.X, size.Y);
 			// Refresh menu layout on every resize, not just in menu interfaces:
 			// the sidebar panel stays visible while driving
 			Game.Menu?.OnResize();
@@ -472,12 +742,304 @@ namespace OpenBve
 		private static extern int ShowWindow(int hwnd, int command);
 		[DllImport("user32.dll")]
 		private static extern int GetDesktopWindow();
-		protected override void OnLoad(EventArgs e)
+		/// <summary>Vulkan scene mode load: no GL renderer initialization (there is no GL
+		/// context on a Vulkan-first window); the route still parses CPU-side, placed
+		/// objects flatten into the Vulkan soup, and frames present via VulkanBackend.
+		/// Simulation update (OnUpdate) still runs; GL-only features (menu overlays,
+		/// loading screen art, timetable textures, train rendering) are skipped.</summary>
+		private void OnLoadVulkan()
 		{
-			if (Program.CurrentHost.Platform == HostPlatform.MicrosoftWindows && WindowState != WindowState.Fullscreen)
+			Program.FileSystem.AppendToLogFile("Game window initialised successfully (Vulkan scene mode).");
+			// No GL context exists on a Vulkan-first window: pin SilkGl unavailable so
+			// loader texture jobs take the designed degradation paths instead of
+			// faulting on dead entry points.
+			LibRender2.SilkNet.SilkGl.MarkUnavailable("Vulkan-first window: no GL context by design");
+			Program.Renderer.EnsureHeadlessLoadingResources();
+			vulkanBackend = LibRender2.Vulkan.VulkanBackend.TryCreate(window, message => Program.FileSystem.AppendToLogFile(message));
+			if (vulkanBackend == null)
 			{
-				int w = DisplayDevice.Default.Width;
-				int h = DisplayDevice.Default.Height;
+				Program.FileSystem.AppendToLogFile("[Vulkan] backend unavailable on Vulkan window; frames will be clear-only.");
+			}
+			Program.Renderer.Camera.Reset(new OpenBveApi.Math.Vector3(0.0, 2.5, 0.0));
+			if (string.IsNullOrEmpty(MainLoop.currentResult.RouteFile))
+			{
+				// Menu is GL-drawn; in this slice it does not render in Vulkan mode.
+				Program.FileSystem.AppendToLogFile("[Vulkan] no route supplied: editor/menu rendering is GL-only in this slice.");
+				Loading.Complete = true;
+				loadComplete = true;
+			}
+			else
+			{
+				Loading.LoadAsynchronously(MainLoop.currentResult.RouteFile, MainLoop.currentResult.RouteEncoding, MainLoop.currentResult.TrainFolder, MainLoop.currentResult.TrainEncoding, MainLoop.currentResult.RouteVariant);
+				VulkanLoadingLoop();
+			}
+			AttachInput();
+		}
+
+		private void VulkanLoadingLoop()
+		{
+			while (!Loading.Complete && !Loading.Cancel && !simulationSetup)
+			{
+				CPreciseTimer.GetElapsedTime();
+				window.DoEvents();
+				if (window.IsClosing)
+				{
+					Loading.Cancel = true;
+				}
+				vulkanBackend?.DrawFrame(0.05f, 0.10f, 0.25f, 1.0f);
+				PumpRenderJobs();
+				double time = CPreciseTimer.GetElapsedTime();
+				double wait = 1000.0 / 60.0 - time * 1000 - 50;
+				if (wait > 0)
+				{
+					Thread.Sleep((int)wait);
+				}
+			}
+			if (Loading.Cancel)
+			{
+				window.Close();
+				return;
+			}
+			BuildVulkanSoup();
+			loadComplete = true;
+			simulationSetup = true;
+			Program.Renderer.CurrentInterface = InterfaceType.Normal;
+			Program.FileSystem.AppendToLogFile("[Vulkan] route scene ready (static+dynamic soup).");
+		}
+
+		private void PumpRenderJobs()
+		{
+			if (Program.Renderer.RenderThreadJobWaiting)
+			{
+				while (!Program.Renderer.RenderThreadJobs.IsEmpty)
+				{
+					Program.Renderer.RenderThreadJobs.TryDequeue(out ThreadStart currentJob);
+					currentJob();
+					lock (currentJob)
+					{
+						System.Threading.Monitor.Pulse(currentJob);
+					}
+				}
+				Program.Renderer.RenderThreadJobWaiting = false;
+			}
+		}
+
+		private void BuildVulkanSoup()
+		{
+			if (vulkanBackend == null)
+			{
+				return;
+			}
+			double firstStationPosition = 0.0;
+			if (Program.CurrentRoute != null && Program.CurrentRoute.Stations != null)
+			{
+				for (int i = 0; i < Program.CurrentRoute.Stations.Length; i++)
+				{
+					if (Program.CurrentRoute.Stations[i].Stops.Length != 0)
+					{
+						firstStationPosition = Program.CurrentRoute.Stations[i].Stops[Program.CurrentRoute.Stations[i].Stops.Length - 1].TrackPosition;
+						break;
+					}
+				}
+			}
+			var states = new System.Collections.Generic.List<OpenBveApi.Objects.ObjectState>();
+			foreach (OpenBveApi.Objects.ObjectState state in Program.Renderer.StaticObjectStates)
+			{
+				if (true) // whole route (vertex cap in SceneSoup.Build still applies)
+				{
+					states.Add(state);
+				}
+			}
+			// Focus point: average world position of selected static states.
+			OpenBveApi.Math.Vector3 focus = OpenBveApi.Math.Vector3.Zero;
+			if (states.Count > 0)
+			{
+				foreach (OpenBveApi.Objects.ObjectState state in states)
+				{
+					focus += state.WorldPosition;
+				}
+				focus = new OpenBveApi.Math.Vector3(focus.X / states.Count, focus.Y / states.Count, focus.Z / states.Count);
+			}
+			// Dynamic states are NOT baked into the static soup: they are rebuilt
+			// per frame in UpdateVulkanDynamics (animated objects, trains).
+			vulkanSoup = LibRender2.Vulkan.SceneSoup.Build(states, focus, 1e9);
+			int[] groupSlots = new int[vulkanSoup.GroupTexturePaths.Length];
+			for (int gi = 0; gi < groupSlots.Length; gi++)
+			{
+				groupSlots[gi] = 0;
+				int slot = vulkanSoup.GroupTextures != null && gi < vulkanSoup.GroupTextures.Length && vulkanSoup.GroupTextures[gi] != null
+					? vulkanBackend.AddTextureFromTexture(vulkanSoup.GroupTextures[gi])
+					: -1;
+				if (slot <= 0)
+				{
+					string path = vulkanSoup.GroupTexturePaths[gi];
+					if (!string.IsNullOrEmpty(path) && System.IO.File.Exists(path))
+					{
+						slot = vulkanBackend.AddTextureEncoded(System.IO.File.ReadAllBytes(path));
+					}
+				}
+				if (slot > 0)
+				{
+					groupSlots[gi] = slot;
+				}
+			}
+			bool uploaded = vulkanBackend.UploadMeshGroups(vulkanSoup.Vertices, vulkanSoup.VertexCount, vulkanSoup.GroupStarts, vulkanSoup.GroupCounts, groupSlots, vulkanSoup.GroupBlend);
+			Program.FileSystem.AppendToLogFile("[Vulkan] scene soup: " + vulkanSoup.VertexCount + " vertices in " + groupSlots.Length + " texture groups, uploaded=" + uploaded + ".");
+		}
+
+		private readonly System.Collections.Generic.Dictionary<string, int> vulkanTextureSlotCache = new System.Collections.Generic.Dictionary<string, int>();
+		private bool vulkanDynamicLogDone;
+		private bool vulkanDynamicErrorLogged;
+
+		private int vulkanDynamicLastTick;
+		private long vulkanDynamicFingerprint = long.MinValue;
+
+		/// <summary>Advances animated objects/trains (CPU update, same calls as the GL
+		/// render path) and re-uploads their current prototypes as the dynamic buffer.
+		/// Throttled to ~5 Hz with a cheap change fingerprint — rebuilding and
+		/// re-uploading every frame (with a queue-idle wait) starved the UI thread.</summary>
+		private void UpdateVulkanDynamics(double simElapsed)
+		{
+			try
+			{
+				ObjectManager.UpdateAnimatedWorldObjects(simElapsed, false);
+				Program.TrainManager?.UpdateTrainObjects(simElapsed, false);
+			}
+			catch (Exception ex)
+			{
+				if (!vulkanDynamicErrorLogged)
+				{
+					vulkanDynamicErrorLogged = true;
+					Program.FileSystem.AppendToLogFile("[Vulkan] dynamic object update failed (continuing statics only): " + ex.GetType().Name + ": " + ex.Message);
+				}
+				return;
+			}
+			if (Program.Renderer.DynamicObjectStates == null || Program.Renderer.DynamicObjectStates.Count == 0)
+			{
+				return;
+			}
+			int now = Environment.TickCount;
+			if (now - vulkanDynamicLastTick < 200)
+			{
+				return;
+			}
+			vulkanDynamicLastTick = now;
+			double fingerprintD = 0;
+			foreach (OpenBveApi.Objects.ObjectState state in Program.Renderer.DynamicObjectStates)
+			{
+				fingerprintD += state.WorldPosition.X * 17.0 + state.WorldPosition.Y * 31.0 + state.WorldPosition.Z * 7.0;
+				fingerprintD += state.Prototype != null ? state.Prototype.GetHashCode() : 0;
+			}
+			long fp = (long)(fingerprintD * 1000.0);
+			if (fp == vulkanDynamicFingerprint)
+			{
+				return;
+			}
+			vulkanDynamicFingerprint = fp;
+			OpenBveApi.Math.Vector3 focus = vulkanSoup != null ? vulkanSoup.Center : OpenBveApi.Math.Vector3.Zero;
+			LibRender2.Vulkan.SceneSoupData dyn = LibRender2.Vulkan.SceneSoup.Build(Program.Renderer.DynamicObjectStates, focus, 1e9);
+			int[] groupSlots = new int[dyn.GroupTexturePaths.Length];
+			for (int gi = 0; gi < groupSlots.Length; gi++)
+			{
+				groupSlots[gi] = 0;
+				OpenBveApi.Textures.Texture texture = dyn.GroupTextures != null && gi < dyn.GroupTextures.Length ? dyn.GroupTextures[gi] : null;
+				string path = dyn.GroupTexturePaths[gi];
+				if (texture == null && (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)))
+				{
+					continue;
+				}
+				string cacheKey = LibRender2.Vulkan.SceneSoup.TextureGroupKey(texture, out string keyPath);
+				if (string.IsNullOrEmpty(cacheKey))
+				{
+					cacheKey = path;
+				}
+				int slot;
+				if (!vulkanTextureSlotCache.TryGetValue(cacheKey, out slot))
+				{
+					slot = texture != null
+						? vulkanBackend.AddTextureFromTexture(texture)
+						: vulkanBackend.AddTextureEncoded(System.IO.File.ReadAllBytes(keyPath));
+					if (slot > 0)
+					{
+						vulkanTextureSlotCache[cacheKey] = slot;
+					}
+				}
+				if (slot > 0)
+				{
+					groupSlots[gi] = slot;
+				}
+			}
+			vulkanBackend.UploadDynamicMeshGroups(dyn.Vertices, dyn.VertexCount, dyn.GroupStarts, dyn.GroupCounts, groupSlots, dyn.GroupBlend);
+			if (!vulkanDynamicLogDone)
+			{
+				vulkanDynamicLogDone = true;
+				Program.FileSystem.AppendToLogFile("[Vulkan] dynamic soup live: " + dyn.VertexCount + " vertices in " + groupSlots.Length + " groups from " + Program.Renderer.DynamicObjectStates.Count + " dynamic states.");
+			}
+		}
+
+		private void DrawVulkanFrame(double delta)
+		{
+			if (vulkanBackend == null)
+			{
+				window.DoEvents();
+				return;
+			}
+			UpdateVulkanDynamics(delta);
+			if (!vulkanUserControl)
+			{
+				vulkanAzimuth += delta * 0.15;
+			}
+			if (vulkanSoup != null)
+			{
+				SetVulkanCamera();
+			}
+			vulkanBackend.DrawFrame(0.05f, 0.10f, 0.25f, 1.0f);
+		}
+
+		private void SetVulkanCamera()
+		{
+			OpenBveApi.Math.Vector3 center = vulkanSoup.Center;
+			double radius = vulkanSoup.Radius;
+			double dist = radius * 1.35 * vulkanDistScale;
+			var eye = new Silk.NET.Maths.Vector3D<float>(
+				(float)(center.X + Math.Sin(vulkanAzimuth) * dist * 0.85),
+				(float)(center.Y + dist * vulkanElevation),
+				(float)(center.Z + Math.Cos(vulkanAzimuth) * dist * 0.85));
+			var target = new Silk.NET.Maths.Vector3D<float>((float)center.X, (float)center.Y, (float)center.Z);
+			Silk.NET.Maths.Matrix4X4<float> proj = Silk.NET.Maths.Matrix4X4.CreatePerspectiveFieldOfView((float)(45.0 * Math.PI / 180.0), 800f / 600f, 0.05f, (float)(radius * 20.0 + 100.0));
+			Silk.NET.Maths.Matrix4X4<float> view = Silk.NET.Maths.Matrix4X4.CreateLookAt(eye, target, new Silk.NET.Maths.Vector3D<float>(0.0f, 1.0f, 0.0f));
+			Silk.NET.Maths.Matrix4X4<float> m = Silk.NET.Maths.Matrix4X4.Multiply(view, proj);
+			float[] columnMajor =
+			{
+				m.M11, m.M12, m.M13, m.M14,
+				m.M21, m.M22, m.M23, m.M24,
+				m.M31, m.M32, m.M33, m.M34,
+				m.M41, m.M42, m.M43, m.M44
+			};
+			columnMajor[2] = columnMajor[2] * 0.5f + columnMajor[3] * 0.5f;
+			columnMajor[6] = columnMajor[6] * 0.5f + columnMajor[7] * 0.5f;
+			columnMajor[10] = columnMajor[10] * 0.5f + columnMajor[11] * 0.5f;
+			columnMajor[14] = columnMajor[14] * 0.5f + columnMajor[15] * 0.5f;
+			// Vulkan NDC Y is down: negate the Y row so world-up appears up (standard Vulkan Y-flip).
+			columnMajor[1] = -columnMajor[1];
+			columnMajor[5] = -columnMajor[5];
+			columnMajor[9] = -columnMajor[9];
+			columnMajor[13] = -columnMajor[13];
+			vulkanBackend.SetMvpColumnMajor(columnMajor);
+		}
+
+		private void OnLoad()
+		{
+			if (Program.VulkanSceneMode)
+			{
+				OnLoadVulkan();
+				return;
+			}
+			if (Program.CurrentHost.Platform == HostPlatform.MicrosoftWindows && window.WindowState != Silk.NET.Windowing.WindowState.Fullscreen)
+			{
+				Silk.NET.Windowing.VideoMode mode = window.Monitor.VideoMode;
+				int w = mode.Resolution.HasValue ? mode.Resolution.Value.X : 0;
+				int h = mode.Resolution.HasValue ? mode.Resolution.Value.Y : 0;
 				if (w == Interface.CurrentOptions.WindowWidth && h == Interface.CurrentOptions.WindowHeight)
 				{
 					// If we are not in full-screen, but height and width are equal to resolution, hide taskbar
@@ -486,8 +1048,9 @@ namespace OpenBve
 					ShowWindow(hwnd,0);
 					int hstart = FindWindowEx(GetDesktopWindow(), 0, "button", 0);
 					ShowWindow(hstart,0);
-					WindowBorder = WindowBorder.Hidden;
-					Bounds = new Rectangle(0, 0, w, h);
+					window.WindowBorder = Silk.NET.Windowing.WindowBorder.Hidden;
+					window.Position = new Vector2D<int>(0, 0);
+					window.Size = new Vector2D<int>(w, h);
 				}
 			}
 			Program.FileSystem.AppendToLogFile("Game window initialised successfully.");
@@ -518,15 +1081,8 @@ namespace OpenBve
 				Loading.LoadAsynchronously(MainLoop.currentResult.RouteFile, MainLoop.currentResult.RouteEncoding, MainLoop.currentResult.TrainFolder, MainLoop.currentResult.TrainEncoding, MainLoop.currentResult.RouteVariant);
 				LoadingScreenLoop();
 			}
-			//Add event handler hooks for keyboard and mouse buttons
-			//Do this after the renderer has init and the loop has started to prevent timing issues
-			KeyDown	+= MainLoop.KeyDownEvent;
-			KeyUp	+= MainLoop.KeyUpEvent;
-			MouseDown	+= MainLoop.mouseDownEvent;
-			MouseUp += MainLoop.mouseUpEvent;
-			MouseMove	+= MainLoop.mouseMoveEvent;
-			MouseWheel  += MainLoop.mouseWheelEvent;
-			FileDrop += GameMenu.Instance.DragFile;
+			//Hook up keyboard and mouse input after the renderer has init and the loop has started to prevent timing issues
+			AttachInput();
 
 			for (int i = 0; i < InputDevicePlugin.AvailablePluginInfos.Count; i++)
 			{
@@ -556,19 +1112,27 @@ namespace OpenBve
 				}
 			}
 		}
-		protected override void OnClosing(CancelEventArgs e)
+		private void OnClosing()
 		{
 			// Minor hack:
 			// If we are currently loading, catch the first close event, and terminate the loader threads
-			// before actually closing the game-window.
+			// before actually closing the window. Silk Closing has no veto: resetting
+			// IsClosing is the e.Cancel equivalent (cleanup below still runs once,
+			// exactly as the OpenTK version did before its cancel took effect).
 			if (Loading.Cancel)
 			{
 				return;
 			}
 			if (!Loading.Complete)
 			{
-				e.Cancel = true;
+				window.IsClosing = false;
 				Loading.Cancel = true;
+			}
+
+			if (vulkanBackend != null)
+			{
+				try { vulkanBackend.Dispose(); } catch { }
+				vulkanBackend = null;
 			}
 
 			try
@@ -607,103 +1171,14 @@ namespace OpenBve
 				int hstart = FindWindowEx(GetDesktopWindow(), 0, "button", 0);
 				ShowWindow(hstart,1);
 			}
-			base.OnClosing(e);
 		}
 
-		protected override void OnKeyDown(KeyboardKeyEventArgs e)
-		{
-			// F9 toggles the editable XML action panel; while it is open it captures keyboard/mouse.
-			if (e.Key == Key.F9)
-			{
-				GLInGamePanel.Instance.Toggle(Program.Renderer);
-				return;
-			}
-			if (GLInGamePanel.Instance.IsOpen)
-			{
-				GLInGamePanel.Instance.KeyDown(e.Key);
-				return;
-			}
-			base.OnKeyDown(e);
-		}
-
-		protected override void OnMouseDown(MouseButtonEventArgs e)
-		{
-			if (GLInGamePanel.Instance.IsOpen)
-			{
-				GLInGamePanel.Instance.MouseDown(e.X, e.Y);
-				return;
-			}
-			base.OnMouseDown(e);
-		}
-
-		protected override void OnMouseUp(MouseButtonEventArgs e)
-		{
-			if (GLInGamePanel.Instance.IsOpen)
-			{
-				GLInGamePanel.Instance.MouseUp(e.X, e.Y);
-				return;
-			}
-			base.OnMouseUp(e);
-		}
-
-		protected override void OnMouseMove(MouseMoveEventArgs e)
-		{
-			base.OnMouseMove(e);
-
-			if (GLInGamePanel.Instance.IsOpen)
-			{
-				GLInGamePanel.Instance.MouseMove(e.X, e.Y);
-				return;
-			}
-
-			if (Program.Renderer.CurrentInterface == InterfaceType.Normal)
-			{
-				if (Program.Renderer.Touch.MoveCheck(new Vector2(e.X, e.Y), out MouseCursor.Status Status, out MouseCursor newCursor))
-				{
-					if (newCursor != null)
-					{
-						switch (Status)
-						{
-							case MouseCursor.Status.Default: 
-								Program.Renderer.SetCursor(newCursor.MyCursor);
-								break;
-							case MouseCursor.Status.Plus:
-								Program.Renderer.SetCursor(newCursor.MyCursorPlus);
-								break;
-							case MouseCursor.Status.Minus:
-								Program.Renderer.SetCursor(newCursor.MyCursorMinus);
-								break;
-						}
-					}
-					else if (AvailableCursors.CurrentCursor != null)
-					{
-						switch (Status)
-						{
-							case MouseCursor.Status.Default:
-								Program.Renderer.SetCursor(AvailableCursors.CurrentCursor);
-								break;
-							case MouseCursor.Status.Plus:
-								Program.Renderer.SetCursor(AvailableCursors.CurrentCursorPlus);
-								break;
-							case MouseCursor.Status.Minus:
-								Program.Renderer.SetCursor(AvailableCursors.CurrentCursorMinus);
-								break;
-						}
-					}
-				}
-				else
-				{
-					Program.Renderer.SetCursor(OpenTK.MouseCursor.Default);
-				}
-			}
-		}
-
-		/// <summary>This method is called once the route and train data have been preprocessed, in order to physically setup the simulation</summary>
+// (Input overrides removed: panel interception + touch cursors now live in the Silk handlers at the top of this class.)
 		private void SetupSimulation()
 		{
 			if (Loading.Cancel)
 			{
-				Close();
+				window.Close();
 			}
 
 			lock (BaseRenderer.GdiPlusLock)
@@ -718,7 +1193,7 @@ namespace OpenBve
 					string currentError = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "errors", "critical_loading" });
 					currentError = currentError.Replace("[error]", logMessage.Text);
 					MessageBox.Show(currentError, Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "program", "title" }), MessageBoxButtons.OK, MessageBoxIcon.Hand);
-					Close();
+					window.Close();
 				}
 			}
 			Program.Renderer.Lighting.Initialize();
@@ -1235,8 +1710,10 @@ namespace OpenBve
 			while (!Loading.Complete && !Loading.Cancel && !simulationSetup)
 			{
 				CPreciseTimer.GetElapsedTime();
-				ProcessEvents();
-				if (IsExiting)
+				// Nested pump (this loop runs inside OnLoad): GLFW poll reentry, same
+				// documented pattern as RouteViewer's loading loop.
+				window.DoEvents();
+				if (window.IsClosing)
 				{
 					Loading.Cancel = true;
 				}
@@ -1269,7 +1746,7 @@ namespace OpenBve
 
 				Program.Renderer.Loading.SetLoadingBkg(Program.CurrentRoute.Information.LoadingScreenBackground);
 				Program.Renderer.Loading.DrawLoadingScreen(Program.Renderer.Fonts.SmallFont, routeProgress, finalTrainProgress);
-				SwapBuffers();
+				Program.SwapBuffers();
 				
 				if (Program.Renderer.RenderThreadJobWaiting)
 				{
@@ -1279,7 +1756,7 @@ namespace OpenBve
 						currentJob();
 						lock (currentJob)
 						{
-							Monitor.Pulse(currentJob);
+							System.Threading.Monitor.Pulse(currentJob);
 						}
 						
 					}
@@ -1292,7 +1769,7 @@ namespace OpenBve
 			}
 			if(Loading.Cancel)
 			{
-				Exit();
+				window.Close();
 				return;
 			}
 			Program.Renderer.PopMatrix(MatrixMode.Modelview);
@@ -1301,3 +1778,12 @@ namespace OpenBve
 		}
 	}
 }
+
+
+
+
+
+
+
+
+

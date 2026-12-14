@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
+using LibRender2.SilkNet;
 using OpenBveApi.Graphics;
-using OpenTK;
-using OpenTK.Graphics.OpenGL;
 
 namespace LibRender2.PostProcessing.Passes
 {
@@ -57,15 +56,16 @@ namespace LibRender2.PostProcessing.Passes
 				return;
 			}
 
-			if (lutTexture == 0)
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl != null && lutTexture == 0)
 			{
-				lutTexture = GL.GenTexture();
-				GL.BindTexture(TextureTarget.Texture3D, lutTexture);
+				lutTexture = (int)gl.GenTexture();
+				gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture3D, (uint)lutTexture);
 				ToneMapLuts.Allocate();
 			}
 			else
 			{
-				GL.BindTexture(TextureTarget.Texture3D, lutTexture);
+				gl?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture3D, (uint)lutTexture);
 			}
 			lutValid = ToneMapLuts.UploadSelection(op, look);
 			TextureBinder.ResetActiveUnit();
@@ -73,14 +73,19 @@ namespace LibRender2.PostProcessing.Passes
 
 		private void BindLut(int unit)
 		{
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			if (TextureBinder.DirectStateAccess)
 			{
-				GL.BindTextureUnit(unit, lutTexture);
+				gl.BindTextureUnit((uint)unit, (uint)lutTexture);
 			}
 			else
 			{
-				GL.ActiveTexture((TextureUnit)((int)TextureUnit.Texture0 + unit));
-				GL.BindTexture(TextureTarget.Texture3D, lutTexture);
+				gl.ActiveTexture((Silk.NET.OpenGL.TextureUnit)((int)Silk.NET.OpenGL.TextureUnit.Texture0 + unit));
+				gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture3D, (uint)lutTexture);
 				TextureBinder.ResetActiveUnit();
 			}
 		}
@@ -112,7 +117,11 @@ namespace LibRender2.PostProcessing.Passes
 			quad = null;
 			if (lutTexture != 0)
 			{
-				GL.DeleteTexture(lutTexture);
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				if (gl != null)
+				{
+					gl.DeleteTexture((uint)lutTexture);
+				}
 				lutTexture = 0;
 			}
 		}
@@ -318,15 +327,27 @@ namespace LibRender2.PostProcessing.Passes
 			}
 			RenderTarget target = compositor.AcquireTarget(new PostTargetDesc("DOF mip source",
 				RenderTargetFormat.Sdr, PostTargetScale.Full, mipmaps: true));
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return null;
+			}
 			int destinationFbo;
-			GL.GetInteger(GetPName.FramebufferBinding, out destinationFbo);
+			// GL_FRAMEBUFFER_BINDING (0x8CA6) - Silk's GetPName has no FramebufferBinding member.
+			gl.GetInteger(Silk.NET.OpenGL.GetPName.DrawFramebufferBinding, out destinationFbo);
 			int[] viewport = new int[4];
-			GL.GetInteger(GetPName.Viewport, viewport);
+			unsafe
+			{
+				fixed (int* pin = viewport)
+				{
+					gl.GetInteger(Silk.NET.OpenGL.GetPName.Viewport, pin);
+				}
+			}
 			target.Bind();
 			copyMaterial.Activate(source.ColorTexture, 0.0f);
 			quad.Draw();
-			GL.BindFramebuffer(FramebufferTarget.Framebuffer, destinationFbo);
-			GL.Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+			gl.BindFramebuffer(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, (uint)destinationFbo);
+			gl.Viewport(viewport[0], viewport[1], (uint)viewport[2], (uint)viewport[3]);
 			compositor.GenerateMipmaps(target);
 			return target;
 		}
@@ -383,10 +404,21 @@ namespace LibRender2.PostProcessing.Passes
 
 			// The compositor already bound this pass's destination. Remember it, and its
 			// viewport, so the composite writes back to exactly the same place.
-			int destinationFbo;
-			GL.GetInteger(GetPName.FramebufferBinding, out destinationFbo);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			int destinationFbo = 0;
 			int[] viewport = new int[4];
-			GL.GetInteger(GetPName.Viewport, viewport);
+			if (gl != null)
+			{
+				// GL_FRAMEBUFFER_BINDING (0x8CA6) - Silk's GetPName has no FramebufferBinding member.
+				gl.GetInteger(Silk.NET.OpenGL.GetPName.DrawFramebufferBinding, out destinationFbo);
+				unsafe
+				{
+					fixed (int* pin = viewport)
+					{
+						gl.GetInteger(Silk.NET.OpenGL.GetPName.Viewport, pin);
+					}
+				}
+			}
 
 			// 1) Half-resolution bokeh gather. Texel size stays full-resolution so CoC
 			//    radii are still measured in screen pixels; alpha carries coverage.
@@ -399,8 +431,8 @@ namespace LibRender2.PostProcessing.Passes
 			quad.Draw();
 
 			// 2) Upsample + composite at the destination's full resolution.
-			GL.BindFramebuffer(FramebufferTarget.Framebuffer, destinationFbo);
-			GL.Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+			gl?.BindFramebuffer(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, (uint)destinationFbo);
+			gl?.Viewport(viewport[0], viewport[1], (uint)viewport[2], (uint)viewport[3]);
 			compositeMaterial.Activate(source.ColorTexture, Strength);
 			TextureBinder.Bind(1, halfTarget.ColorTexture);
 			compositeMaterial.SetInt("uBlur", 1);
@@ -484,7 +516,7 @@ namespace LibRender2.PostProcessing.Passes
 			{
 				return;
 			}
-			material.SetVec2("uTexel", new Vector2(1.0f / Math.Max(1, source.Width), 1.0f / Math.Max(1, source.Height)));
+			material.SetVec2("uTexel", new Silk.NET.Maths.Vector2D<float>(1.0f / Math.Max(1, source.Width), 1.0f / Math.Max(1, source.Height)));
 			material.SetFloat("uEdgeThreshold", EdgeThreshold);
 			material.SetFloat("uEdgeThresholdMin", EdgeThresholdMin);
 			material.Activate(source.ColorTexture, Strength);
@@ -623,7 +655,7 @@ namespace LibRender2.PostProcessing.Passes
 			{
 				return;
 			}
-			material.SetVec2("uTexel", new Vector2(1.0f / Math.Max(1, source.Width), 1.0f / Math.Max(1, source.Height)));
+			material.SetVec2("uTexel", new Silk.NET.Maths.Vector2D<float>(1.0f / Math.Max(1, source.Width), 1.0f / Math.Max(1, source.Height)));
 			material.SetFloat("uThreshold", Threshold);
 			material.Activate(source.ColorTexture, Strength);
 			quad.Draw();
@@ -873,7 +905,7 @@ namespace LibRender2.PostProcessing.Passes
 			{
 				return;
 			}
-			material.SetVec2("uTexel", new Vector2(1.0f / Math.Max(1, source.Width), 1.0f / Math.Max(1, source.Height)));
+			material.SetVec2("uTexel", new Silk.NET.Maths.Vector2D<float>(1.0f / Math.Max(1, source.Width), 1.0f / Math.Max(1, source.Height)));
 			material.SetFloat("uThreshold", Threshold);
 			material.SetFloat("uRadius", Radius);
 			material.Activate(source.ColorTexture, Strength);
@@ -996,7 +1028,7 @@ namespace LibRender2.PostProcessing.Passes
 			{
 				return;
 			}
-			material.SetVec2("uTexel", new Vector2(1.0f / Math.Max(1, source.Width), 1.0f / Math.Max(1, source.Height)));
+			material.SetVec2("uTexel", new Silk.NET.Maths.Vector2D<float>(1.0f / Math.Max(1, source.Width), 1.0f / Math.Max(1, source.Height)));
 			material.SetFloat("uRadius", Radius);
 			material.Activate(source.ColorTexture, Strength);
 			quad.Draw();
@@ -1050,7 +1082,7 @@ namespace LibRender2.PostProcessing.Passes
 			{
 				return;
 			}
-			material.SetVec2("uResolution", new Vector2(source.Width, source.Height));
+			material.SetVec2("uResolution", new Silk.NET.Maths.Vector2D<float>(source.Width, source.Height));
 			material.Activate(source.ColorTexture, BlockSize);
 			quad.Draw();
 		}

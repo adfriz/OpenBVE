@@ -1,20 +1,20 @@
 using System;
 using LibRender2.Menu;
 using LibRender2.Screens;
-using OpenTK.Input;
 using OpenBveApi.Interface;
 
 namespace OpenBve
 {
 	internal static partial class MainLoop
 	{
-		/// <summary>Called when a KeyDown event is generated</summary>
-		internal static void KeyDownEvent(object sender, KeyboardKeyEventArgs e)
+		/// <summary>Called when a KeyDown event is generated (Silk key already translated
+		/// to the plugin-facing OpenBveApi key by the window host; modifiers polled there).</summary>
+		internal static void KeyDownEvent(OpenBveApi.Input.Key key, bool shift, bool control, bool alt)
 		{
 			if (Program.Renderer.CurrentInterface != InterfaceType.Normal)
 			{
-				Game.Menu.ProcessKeyDown((OpenTK.Input.Key)e.Key);
-				if (e.Key != Key.Up && e.Key != Key.Down && e.Key != Key.Enter && e.Key != Key.Escape && e.Key != Key.Left && e.Key != Key.Right)
+				Game.Menu.ProcessKeyDown(key);
+				if (key != OpenBveApi.Input.Key.Up && key != OpenBveApi.Input.Key.Down && key != OpenBveApi.Input.Key.Enter && key != OpenBveApi.Input.Key.Escape && key != OpenBveApi.Input.Key.Left && key != OpenBveApi.Input.Key.Right)
 				{
 					if (Game.Menu.IsCustomizingControl())
 					{
@@ -32,7 +32,7 @@ namespace OpenBve
 				kioskModeTimer = 0;
 				TrainManager.PlayerTrain.AI = null;
 			}
-			if (Loading.Complete && e.Key == Key.F4 && e.Alt)
+			if (Loading.Complete && key == OpenBveApi.Input.Key.F4 && alt)
 			{
 				// Catch standard ALT + F4 quit and push confirmation prompt
 				Game.Menu.PushMenu(MenuType.Quit);
@@ -41,17 +41,17 @@ namespace OpenBve
 
 			if (TrainManager.PlayerTrain?.Plugin != null)
 			{
-				TrainManager.PlayerTrain.Plugin.RawKeyDown((OpenBveApi.Input.Key)e.Key);
+				TrainManager.PlayerTrain.Plugin.RawKeyDown(key);
 			}
 
 			BlockKeyRepeat = true;
 			//Check for modifiers
-			if (e.Shift) CurrentKeyboardModifier |= KeyboardModifier.Shift;
-			if (e.Control) CurrentKeyboardModifier |= KeyboardModifier.Ctrl;
-			if (e.Alt) CurrentKeyboardModifier |= KeyboardModifier.Alt;
+			if (shift) CurrentKeyboardModifier |= KeyboardModifier.Shift;
+			if (control) CurrentKeyboardModifier |= KeyboardModifier.Ctrl;
+			if (alt) CurrentKeyboardModifier |= KeyboardModifier.Alt;
 			if (Program.Renderer.CurrentInterface >= InterfaceType.Menu && Game.Menu.IsCustomizingControl())
 			{
-				Game.Menu.SetControlKbdCustomData((OpenBveApi.Input.Key)e.Key, CurrentKeyboardModifier);
+				Game.Menu.SetControlKbdCustomData(key, CurrentKeyboardModifier);
 				return;
 			}
 			//Traverse the controls array
@@ -62,7 +62,7 @@ namespace OpenBve
 				//Compare the current and previous keyboard states
 				//Only process if they are different
 				if (!Enum.IsDefined(typeof(OpenBveApi.Input.Key), Interface.CurrentControls[i].Key)) continue;
-				if ((OpenBveApi.Input.Key)e.Key == Interface.CurrentControls[i].Key && Interface.CurrentControls[i].Modifier == CurrentKeyboardModifier)
+				if (key == Interface.CurrentControls[i].Key && Interface.CurrentControls[i].Modifier == CurrentKeyboardModifier)
 				{
 
 					Interface.CurrentControls[i].AnalogState = 1.0;
@@ -98,7 +98,7 @@ namespace OpenBve
 		}
 
 		/// <summary>Called when a KeyUp event is generated</summary>
-		internal static void KeyUpEvent(object sender, KeyboardKeyEventArgs e)
+		internal static void KeyUpEvent(OpenBveApi.Input.Key key)
 		{
 			if (Interface.CurrentOptions.KioskMode && Program.Renderer.CurrentInterface != InterfaceType.GLMainMenu)
 			{
@@ -116,7 +116,7 @@ namespace OpenBve
 
 			if (TrainManager.PlayerTrain?.Plugin != null)
 			{
-				TrainManager.PlayerTrain.Plugin.RawKeyUp((OpenBveApi.Input.Key)e.Key);
+				TrainManager.PlayerTrain.Plugin.RawKeyUp(key);
 			}
 			//We don't need to check for modifiers on key up
 			BlockKeyRepeat = true;
@@ -129,7 +129,7 @@ namespace OpenBve
 					//Compare the current and previous keyboard states
 					//Only process if they are different
 					if (!Enum.IsDefined(typeof(OpenBveApi.Input.Key), Interface.CurrentControls[i].Key)) continue;
-					if ((OpenBveApi.Input.Key)e.Key == Interface.CurrentControls[i].Key && Interface.CurrentControls[i].AnalogState == 1.0 && Interface.CurrentControls[i].DigitalState > DigitalControlState.Released)
+					if (key == Interface.CurrentControls[i].Key && Interface.CurrentControls[i].AnalogState == 1.0 && Interface.CurrentControls[i].DigitalState > DigitalControlState.Released)
 					{
 						Interface.CurrentControls[i].AnalogState = 0.0;
 						Interface.CurrentControls[i].DigitalState = DigitalControlState.Released;

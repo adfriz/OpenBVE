@@ -290,9 +290,7 @@ namespace OpenBve
 										//Launch the game!
 										Loading.Complete = false;
 										Loading.LoadAsynchronously(currentFile, Encoding.UTF8, Interface.CurrentOptions.TrainFolder, Encoding.UTF8, -1);
-										OpenBVEGame g = Program.Renderer.GameWindow as OpenBVEGame;
-										// ReSharper disable once PossibleNullReferenceException
-										g.LoadingScreenLoop();
+										Program.MainWindow.LoadingScreenLoop();
 										break;
 									case MenuType.ControlReset:
 										Interface.CurrentControls = null;
@@ -416,3 +414,4 @@ namespace OpenBve
 		}
 	}
 }
+

@@ -6,8 +6,6 @@ using System.Xml;
 using OpenBveApi.Hosts;
 using OpenBveApi.Math;
 using OpenBveApi.Interface;
-using OpenTK.Input;
-using ButtonState = OpenTK.Input.ButtonState;
 
 namespace OpenBve.Input
 {
@@ -196,7 +194,7 @@ namespace OpenBve.Input
 
 		internal override JoystickHatState GetHat(int Hat)
 		{
-			throw new NotImplementedException();
+			return default(JoystickHatState);
 		}
 
 		internal override int AxisCount()

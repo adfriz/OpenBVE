@@ -1,5 +1,6 @@
 using System;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
+using Silk.NET.OpenGL;
 
 namespace LibRender2.ShadowMapping
 {
@@ -25,6 +26,10 @@ namespace LibRender2.ShadowMapping
 	/// depth texture; each cascade is rendered into its own tile via glViewport, and the shader
 	/// remaps light-space UVs into that tile. This replaces the old one-FBO-per-cascade layout.
 	/// </summary>
+	/// <remarks>
+	/// Migrated to Silk.NET.OpenGL (Phase 1, Option B): format/bind signatures speak Silk
+	/// enums and calls go through <see cref="SilkGl.Context"/> (no-op when unavailable).
+	/// </remarks>
 	public class CascadedShadowMap : IDisposable
 	{
 		/// <summary>Number of cascades (shadow splits).</summary>
@@ -57,7 +62,7 @@ namespace LibRender2.ShadowMapping
 		/// <summary>Whether the compute filter textures have been allocated.</summary>
 		public bool FilteringEnabled { get; private set; }
 
-		private PixelInternalFormat depthFormat;
+		private InternalFormat depthFormat;
 		private bool autoResolution;
 		private int previousFramebuffer;
 
@@ -69,7 +74,7 @@ namespace LibRender2.ShadowMapping
 		/// <param name="autoResolution">Whether farther cascades use progressively lower resolutions.</param>
 		/// <param name="format">Depth texture precision; DepthComponent16 by default.</param>
 		public CascadedShadowMap(int cascadeCount = 3, int resolution = 2048, bool autoResolution = true,
-			PixelInternalFormat format = PixelInternalFormat.DepthComponent16)
+			InternalFormat format = InternalFormat.DepthComponent16)
 		{
 			Initialize(cascadeCount, resolution, autoResolution, format);
 		}
@@ -77,14 +82,14 @@ namespace LibRender2.ShadowMapping
 		/// <summary>
 		/// Recreates the atlas with new settings. Call this when the user changes shadow settings.
 		/// </summary>
-		public void Resize(int newCascadeCount, int newResolution, bool newAutoResolution, PixelInternalFormat format)
+		public void Resize(int newCascadeCount, int newResolution, bool newAutoResolution, InternalFormat format)
 		{
 			Dispose();
 			Initialize(newCascadeCount, newResolution, newAutoResolution, format);
 			Console.WriteLine($"[CSM] Resized to {newCascadeCount} cascades, atlas {AtlasWidth}x{AtlasHeight} ({format})");
 		}
 
-		private void Initialize(int cascadeCount, int resolution, bool useAutoResolution, PixelInternalFormat format)
+		private void Initialize(int cascadeCount, int resolution, bool useAutoResolution, InternalFormat format)
 		{
 			CascadeCount = Math.Max(1, Math.Min(4, cascadeCount));
 			Resolution = Math.Max(512, resolution);
@@ -94,39 +99,53 @@ namespace LibRender2.ShadowMapping
 			Tiles = new ShadowTile[CascadeCount];
 			BuildTiles();
 
-			AtlasTexture = GL.GenTexture();
-			GL.BindTexture(TextureTarget.Texture2D, AtlasTexture);
-			PixelType uploadType = depthFormat == PixelInternalFormat.DepthComponent16
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			AtlasTexture = (int)gl.GenTexture();
+			gl.BindTexture(TextureTarget.Texture2D, (uint)AtlasTexture);
+			PixelType uploadType = depthFormat == InternalFormat.DepthComponent16
 				? PixelType.UnsignedShort
 				: PixelType.UnsignedInt;
-			GL.TexImage2D(TextureTarget.Texture2D, 0, depthFormat, AtlasWidth, AtlasHeight, 0,
-				PixelFormat.DepthComponent, uploadType, IntPtr.Zero);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToBorder);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToBorder);
+			unsafe
+			{
+				gl.TexImage2D(TextureTarget.Texture2D, 0, depthFormat, (uint)AtlasWidth, (uint)AtlasHeight, 0,
+					PixelFormat.DepthComponent, uploadType, (void*)IntPtr.Zero);
+			}
+			gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
+			gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+			gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToBorder);
+			gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToBorder);
 			// Anything outside the atlas reads as "fully lit".
 			float[] borderColor = { 1.0f, 1.0f, 1.0f, 1.0f };
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureBorderColor, borderColor);
+			unsafe
+			{
+				fixed (float* pin = borderColor)
+				{
+					gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureBorderColor, pin);
+				}
+			}
 			// Enable hardware PCF (compare mode) on the whole atlas.
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareMode,
+			gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareMode,
 				(int)TextureCompareMode.CompareRefToTexture);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareFunc, (int)All.Lequal);
-			GL.BindTexture(TextureTarget.Texture2D, 0);
+			gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareFunc, (int)GLEnum.Lequal);
+			gl.BindTexture(TextureTarget.Texture2D, 0);
 
-			FBO = GL.GenFramebuffer();
-			GL.BindFramebuffer(FramebufferTarget.Framebuffer, FBO);
-			GL.FramebufferTexture2D(FramebufferTarget.Framebuffer,
-				FramebufferAttachment.DepthAttachment, TextureTarget.Texture2D, AtlasTexture, 0);
-			GL.DrawBuffer(DrawBufferMode.None);
-			GL.ReadBuffer(ReadBufferMode.None);
+			FBO = (int)gl.GenFramebuffer();
+			gl.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)FBO);
+			gl.FramebufferTexture2D(FramebufferTarget.Framebuffer,
+				FramebufferAttachment.DepthAttachment, TextureTarget.Texture2D, (uint)AtlasTexture, 0);
+			gl.DrawBuffer(DrawBufferMode.None);
+			gl.ReadBuffer(ReadBufferMode.None);
 
-			var status = GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
-			if (status != FramebufferErrorCode.FramebufferComplete)
+			GLEnum status = gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
+			if ((int)status != 0x8CD5)
 			{
 				Console.Error.WriteLine($"[CSM] Shadow atlas FBO incomplete: {status}");
 			}
-			GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+			gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
 		}
 
 		/// <summary>
@@ -138,7 +157,15 @@ namespace LibRender2.ShadowMapping
 		private void BuildTiles()
 		{
 			int maxSize;
-			GL.GetInteger(GetPName.MaxTextureSize, out maxSize);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.GetInteger(GetPName.MaxTextureSize, out maxSize);
+			}
+			else
+			{
+				maxSize = 0;
+			}
 			if (maxSize <= 0) maxSize = 4096;
 
 			while (true)
@@ -189,22 +216,28 @@ namespace LibRender2.ShadowMapping
 		/// <summary>Binds the atlas FBO and resets the viewport to the full atlas for clearing.</summary>
 		public void BindAtlasForWriting()
 		{
-			GL.GetInteger(GetPName.FramebufferBinding, out previousFramebuffer);
-			GL.BindFramebuffer(FramebufferTarget.Framebuffer, FBO);
-			GL.Viewport(0, 0, AtlasWidth, AtlasHeight);
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			// GL_FRAMEBUFFER_BINDING (0x8CA6) - Silk's GetPName has no FramebufferBinding member.
+			gl.GetInteger(GetPName.DrawFramebufferBinding, out previousFramebuffer);
+			gl.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)FBO);
+			gl.Viewport(0, 0, (uint)AtlasWidth, (uint)AtlasHeight);
 		}
 
 		/// <summary>Points subsequent draws at one cascade's tile inside the atlas.</summary>
 		public void SetCascadeViewport(int cascadeIndex)
 		{
 			ShadowTile tile = Tiles[cascadeIndex];
-			GL.Viewport(tile.X, tile.Y, tile.Size, tile.Size);
+			SilkGl.Context?.Viewport(tile.X, tile.Y, (uint)tile.Size, (uint)tile.Size);
 		}
 
 		/// <summary>Restores the framebuffer that was bound before the shadow pass.</summary>
 		public void Unbind()
 		{
-			GL.BindFramebuffer(FramebufferTarget.Framebuffer, previousFramebuffer);
+			SilkGl.Context?.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)previousFramebuffer);
 		}
 
 		/// <summary>Binds the single atlas to the shadow sampler unit.</summary>
@@ -240,7 +273,7 @@ namespace LibRender2.ShadowMapping
 			TextureBinder.SetCompareMode(AtlasTexture, enabled);
 			if (!TextureBinder.DirectStateAccess)
 			{
-				GL.BindTexture(TextureTarget.Texture2D, 0);
+				SilkGl.Context?.BindTexture(TextureTarget.Texture2D, 0);
 			}
 			TextureBinder.ResetActiveUnit();
 		}
@@ -253,18 +286,26 @@ namespace LibRender2.ShadowMapping
 				return;
 			}
 			FilteredTextures = new int[CascadeCount];
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			for (int i = 0; i < CascadeCount; i++)
 			{
-				FilteredTextures[i] = GL.GenTexture();
-				GL.BindTexture(TextureTarget.Texture2D, FilteredTextures[i]);
-				GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.R32f,
-					Resolutions[i], Resolutions[i], 0, PixelFormat.Red, PixelType.Float, IntPtr.Zero);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+				FilteredTextures[i] = (int)gl.GenTexture();
+				gl.BindTexture(TextureTarget.Texture2D, (uint)FilteredTextures[i]);
+				unsafe
+				{
+					gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.R32f,
+						(uint)Resolutions[i], (uint)Resolutions[i], 0, PixelFormat.Red, PixelType.Float, (void*)IntPtr.Zero);
+				}
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
 			}
-			GL.BindTexture(TextureTarget.Texture2D, 0);
+			gl.BindTexture(TextureTarget.Texture2D, 0);
 			FilteringEnabled = true;
 		}
 
@@ -275,11 +316,12 @@ namespace LibRender2.ShadowMapping
 			{
 				return;
 			}
+			GL gl = SilkGl.Context;
 			for (int i = 0; i < FilteredTextures.Length; i++)
 			{
 				if (FilteredTextures[i] != 0)
 				{
-					GL.DeleteTexture(FilteredTextures[i]);
+					gl?.DeleteTexture((uint)FilteredTextures[i]);
 					FilteredTextures[i] = 0;
 				}
 			}
@@ -290,8 +332,8 @@ namespace LibRender2.ShadowMapping
 		/// <summary>Binds one blurred-depth texture as the compute shader's output image.</summary>
 		public void BindFilteredForWriting(int cascadeIndex, int imageUnit)
 		{
-			GL.BindImageTexture(imageUnit, FilteredTextures[cascadeIndex], 0, false, 0,
-				TextureAccess.WriteOnly, SizedInternalFormat.R32f);
+			SilkGl.Context?.BindImageTexture((uint)imageUnit, (uint)FilteredTextures[cascadeIndex], 0, false, 0,
+				BufferAccessARB.WriteOnly, InternalFormat.R32f);
 		}
 
 		/// <summary>Binds all blurred-depth textures sequentially from the given texture unit.</summary>
@@ -303,15 +345,19 @@ namespace LibRender2.ShadowMapping
 		public void Dispose()
 		{
 			DisableFiltering();
-			if (FBO != 0)
+			GL gl = SilkGl.Context;
+			if (gl != null)
 			{
-				GL.DeleteFramebuffer(FBO);
-				FBO = 0;
-			}
-			if (AtlasTexture != 0)
-			{
-				GL.DeleteTexture(AtlasTexture);
-				AtlasTexture = 0;
+				if (FBO != 0)
+				{
+					gl.DeleteFramebuffer((uint)FBO);
+					FBO = 0;
+				}
+				if (AtlasTexture != 0)
+				{
+					gl.DeleteTexture((uint)AtlasTexture);
+					AtlasTexture = 0;
+				}
 			}
 		}
 	}

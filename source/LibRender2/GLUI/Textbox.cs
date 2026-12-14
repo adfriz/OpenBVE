@@ -164,13 +164,14 @@ namespace LibRender2.Primitives
 			if (x > GlobalLocation.X && x < GlobalLocation.X + Size.X && y > GlobalLocation.Y && y < GlobalLocation.Y + Size.Y)
 			{
 				CurrentlySelected = true;
-				Renderer.SetCursor(CanScroll ? AvailableCursors.ScrollCursor : OpenTK.MouseCursor.Default); 
+				Renderer.SetCursor(CanScroll ? AvailableCursors.ScrollCursor : CursorImage.Default); 
 			}
 			else
 			{
-				Renderer.SetCursor(OpenTK.MouseCursor.Default);
+				Renderer.SetCursor(CursorImage.Default);
 				CurrentlySelected = false;
 			}
 		}
 	}
 }
+

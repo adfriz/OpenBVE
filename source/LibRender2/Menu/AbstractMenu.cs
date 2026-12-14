@@ -206,7 +206,7 @@ namespace LibRender2.Menu
 
 		/// <summary>Handles keyboard navigation of the options panel</summary>
 		/// <returns>True if the key was consumed by the options panel</returns>
-		private bool ProcessOptionsKey(OpenTK.Input.Key key)
+		private bool ProcessOptionsKey(OpenBveApi.Input.Key key)
 		{
 			if (OptionsTabContainer == null || !OptionsTabContainer.IsVisible)
 			{
@@ -214,7 +214,7 @@ namespace LibRender2.Menu
 			}
 			switch (key)
 			{
-				case OpenTK.Input.Key.Up:
+				case OpenBveApi.Input.Key.Up:
 					if (FocusedOptionsControl() is GLDropdown upDropdown && upDropdown.Expanded)
 					{
 						upDropdown.OnAdjust(-1);
@@ -222,7 +222,7 @@ namespace LibRender2.Menu
 					}
 					MoveOptionsFocus(-1);
 					return true;
-				case OpenTK.Input.Key.Down:
+				case OpenBveApi.Input.Key.Down:
 					if (FocusedOptionsControl() is GLDropdown downDropdown && downDropdown.Expanded)
 					{
 						downDropdown.OnAdjust(1);
@@ -230,20 +230,20 @@ namespace LibRender2.Menu
 					}
 					MoveOptionsFocus(1);
 					return true;
-				case OpenTK.Input.Key.Left:
+				case OpenBveApi.Input.Key.Left:
 					FocusedOptionsControl()?.OnAdjust(-1);
 					UpdateOptionsFocus();
 					return true;
-				case OpenTK.Input.Key.Right:
+				case OpenBveApi.Input.Key.Right:
 					FocusedOptionsControl()?.OnAdjust(1);
 					UpdateOptionsFocus();
 					return true;
-				case OpenTK.Input.Key.Enter:
-				case OpenTK.Input.Key.Space:
+				case OpenBveApi.Input.Key.Enter:
+				case OpenBveApi.Input.Key.Space:
 					FocusedOptionsControl()?.OnActivate();
 					UpdateOptionsFocus();
 					return true;
-				case OpenTK.Input.Key.Tab:
+				case OpenBveApi.Input.Key.Tab:
 					if (OptionsTabContainer.TabTitles.Count > 0)
 					{
 						OptionsTabContainer.SelectTab((OptionsTabContainer.SelectedTab + 1) % OptionsTabContainer.TabTitles.Count);
@@ -331,21 +331,21 @@ namespace LibRender2.Menu
 				CurrentOptions.FullscreenMode = fsToggle.Checked;
 				if (!CurrentOptions.FullscreenMode)
 				{
-					Renderer.SetWindowState(OpenTK.WindowState.Normal);
-					OpenTK.DisplayDevice.Default.RestoreResolution();
+					Renderer.SetWindowState(Silk.NET.Windowing.WindowState.Normal);
+					Renderer.RestoreDisplayResolution();
 				}
 				else
 				{
-					var resolutions = OpenTK.DisplayDevice.Default.AvailableResolutions;
+					var resolutions = Renderer.Screen.AvailableResolutions;
 					foreach (var res in resolutions)
 					{
 						if (res.Width == Renderer.Screen.Width / Renderer.ScaleFactor.X && res.Height == Renderer.Screen.Height / Renderer.ScaleFactor.Y)
 						{
 							try
 							{
-								OpenTK.DisplayDevice.Default.RestoreResolution();
-								OpenTK.DisplayDevice.Default.ChangeResolution(res);
-								Renderer.SetWindowState(OpenTK.WindowState.Fullscreen);
+								Renderer.RestoreDisplayResolution();
+								Renderer.TryChangeDisplayResolution(res.Width, res.Height);
+								Renderer.SetWindowState(Silk.NET.Windowing.WindowState.Fullscreen);
 								Renderer.SetWindowSize((int)(res.Width * Renderer.ScaleFactor.X), (int)(res.Height * Renderer.ScaleFactor.Y));
 								break;
 							}
@@ -370,16 +370,21 @@ namespace LibRender2.Menu
 				vsyncToggle.ValueChanged += (s, e) =>
 				{
 					CurrentOptions.VerticalSynchronization = vsyncToggle.Checked;
-					Renderer.GameWindow.VSync = vsyncToggle.Checked ? OpenTK.VSyncMode.On : OpenTK.VSyncMode.Off;
-					// OpenTK's timer must not fight the swap interval. The options dialog
-					// already does this; the live menu used to leave the old FPS cap in place.
-					Renderer.GameWindow.TargetRenderFrequency = vsyncToggle.Checked || FPSLimitValue <= 0 ? 0 : FPSLimitValue;
+					if (Renderer.SilkWindow != null)
+					{
+						Renderer.SilkWindow.VSync = vsyncToggle.Checked;
+						// FPS cap must not fight the swap interval (as the options dialog does).
+						Renderer.SilkWindow.FramesPerSecond = vsyncToggle.Checked || FPSLimitValue <= 0 ? 0 : FPSLimitValue;
+					}
 					fpsDropdown.Enabled = !vsyncToggle.Checked;
 				};
 				fpsDropdown.SelectionChanged += (s, e) =>
 				{
 					FPSLimitValue = fpsDropdown.Value;
-					Renderer.GameWindow.TargetRenderFrequency = FPSLimitValue > 0 ? FPSLimitValue : 0;
+					if (Renderer.SilkWindow != null)
+					{
+						Renderer.SilkWindow.FramesPerSecond = FPSLimitValue > 0 ? FPSLimitValue : 0;
+					}
 				};
 				vsyncRow.Children.Add(vsyncToggle);
 				displayTab.Children.Add(vsyncRow);
@@ -1604,7 +1609,7 @@ namespace LibRender2.Menu
 		{
 			if (onEdge == sidebarResizeCursorActive) return;
 			sidebarResizeCursorActive = onEdge;
-			Renderer.SetCursor(onEdge ? AvailableCursors.GetResizeCursor() : OpenTK.MouseCursor.Default);
+			Renderer.SetCursor(onEdge ? AvailableCursors.GetResizeCursor() : CursorImage.Default);
 		}
 
 		/// <summary>The screen X co-ordinate of the sidebar's right edge, or -1 if not currently shown</summary>
@@ -1931,7 +1936,7 @@ namespace LibRender2.Menu
 		}
 
 		/// <summary>Processes a file drop event</summary>
-		public virtual void DragFile(object sender, OpenTK.Input.FileDropEventArgs e)
+		public virtual void DragFile(object sender, string[] files)
 		{
 
 		}
@@ -2114,7 +2119,7 @@ namespace LibRender2.Menu
 
 		/// <summary>Processes raw key down events for numeric option entry</summary>
 		/// <param name="key">The keyboard key pressed</param>
-		public virtual void ProcessKeyDown(OpenTK.Input.Key key)
+		public virtual void ProcessKeyDown(OpenBveApi.Input.Key key)
 		{
 			if (GLControl.FocusedControl != null && GLControl.FocusedControl.IsVisible)
 			{
@@ -2143,3 +2148,6 @@ namespace LibRender2.Menu
 		public abstract void Draw(double RealTimeElapsed);
 	}
 }
+
+
+

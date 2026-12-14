@@ -4,8 +4,9 @@ using ObjectViewer.Trains;
 using OpenBveApi;
 using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
-using OpenTK;
-using OpenTK.Graphics;
+using Silk.NET.Input;
+using Silk.NET.Maths;
+using Silk.NET.Windowing;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -14,61 +15,154 @@ using Vector3 = OpenBveApi.Math.Vector3;
 
 namespace ObjectViewer
 {
-    internal class ObjectViewer : GameWindow
+    /// <summary>Silk.NET (GLFW) window host (Phase 3; formerly the OpenTK GameWindow subclass).
+    /// Same pattern as the GLSceneEditor pilot: the renderer keeps its null OpenTK
+    /// GameWindow field, GL goes through SilkGl bound over this window's context, and
+    /// Silk keys are translated to OpenBveApi.Input.Key by member name + alias table at this boundary
+    /// until the GLUI signature retypes to OpenBveApi.Key. The .ico window icon is
+    /// dropped for now (it was best-effort try/catch before; Silk needs RawImage).</summary>
+    internal class ObjectViewer
     {
-        //Deliberately specify the default constructor with various overrides
-        public ObjectViewer(int width, int height, GraphicsMode currentGraphicsMode, string windowTitle,
-            GameWindowFlags @default) : base(width, height, currentGraphicsMode, windowTitle, @default)
+        private readonly IWindow window;
+        private IInputContext inputContext;
+
+        private ObjectViewer(IWindow window)
         {
-            Init();
+            this.window = window;
+            window.Load += OnLoad;
+            window.Render += OnRender;
+            window.Update += OnUpdate;
+            window.Resize += OnResize;
+            window.Closing += OnClosing;
+            window.FileDrop += OnFileDrop;
         }
 
-        public ObjectViewer(int width, int height, GraphicsMode currentGraphicsMode, string windowTitle,
-            GameWindowFlags @default, GraphicsContextFlags flags) : this(width, height, currentGraphicsMode, windowTitle, @default, 3, 3, flags)
+        /// <summary>The Silk window (for title/visibility/Run by the host).</summary>
+        internal IWindow Window
         {
-        }
-
-        public ObjectViewer(int width, int height, GraphicsMode currentGraphicsMode, string windowTitle,
-            GameWindowFlags @default, int major, int minor, GraphicsContextFlags flags) : base(width, height, currentGraphicsMode, windowTitle, @default, DisplayDevice.Default, major, minor, flags)
-        {
-            if (IsApple64)
-            {
-	            Interface.CurrentOptions.ForceForwardsCompatibleContext = true;
-            }
-            Init();
+            get { return window; }
         }
 
         private static bool IsApple64 => Program.CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4;
 
-        private void Init()
+        // OS-X needs an explicit GL3 forward-compatible context, otherwise it falls back to GL 2.1 and the 410 shaders fail
+        public static ObjectViewer Create(int width, int height, string title)
         {
-            try
+            bool forwardCompatible = IsApple64 || Interface.CurrentOptions.ForceForwardsCompatibleContext;
+            if (IsApple64)
             {
-                Icon = new System.Drawing.Icon("data\\icon.ico");
+                Interface.CurrentOptions.ForceForwardsCompatibleContext = true;
             }
-            catch
+            bool capAt41 = Program.CurrentHost.Platform == HostPlatform.AppleOSX;
+            ObjectViewer host = null;
+            GlCapabilities.CreateSilkWindow((major, minor) =>
             {
-	            //Ignored
+                WindowOptions windowOptions = WindowOptions.Default;
+                windowOptions.IsVisible = false;
+                windowOptions.Size = new Vector2D<int>(width, height);
+                windowOptions.Title = title;
+                windowOptions.VSync = Interface.CurrentOptions.VerticalSynchronization;
+                windowOptions.FramesPerSecond = Interface.CurrentOptions.VerticalSynchronization ? 0 : Interface.CurrentOptions.FPSLimit;
+                windowOptions.UpdatesPerSecond = 0;
+                windowOptions.API = new GraphicsAPI(ContextAPI.OpenGL, ContextProfile.Core,
+                    forwardCompatible ? ContextFlags.ForwardCompatible : (ContextFlags)0,
+                    new APIVersion(major, minor));
+                windowOptions.PreferredBitDepth = new Vector4D<int>(8, 8, 8, 8);
+                windowOptions.PreferredDepthBufferBits = 24;
+                windowOptions.PreferredStencilBufferBits = 8;
+                windowOptions.Samples = Interface.CurrentOptions.AntiAliasingLevel;
+                IWindow created = Silk.NET.Windowing.Window.Create(windowOptions);
+                host = new ObjectViewer(created);
+                return created;
+            }, out GlCapabilities capabilities, message => Program.FileSystem.AppendToLogFile(message), capAt41: capAt41);
+            return host;
+        }
+
+        private void AttachInput()
+        {
+            inputContext = window.CreateInput();
+            if (inputContext.Keyboards.Count > 0)
+            {
+                IKeyboard keyboard = inputContext.Keyboards[0];
+                LibRender2.SilkNet.SilkInputState.SetKeyboard(keyboard);
+                keyboard.KeyDown += OnSilkKeyDown;
+                keyboard.KeyUp += OnSilkKeyUp;
+            }
+            if (inputContext.Mice.Count > 0)
+            {
+                IMouse mouse = inputContext.Mice[0];
+                Program.SilkMouse = mouse;
+                LibRender2.SilkNet.SilkInputState.SetMouse(mouse);
+                mouse.MouseDown += OnSilkMouseDown;
+                mouse.MouseUp += OnSilkMouseUp;
+                mouse.MouseMove += OnSilkMouseMove;
+                mouse.Scroll += OnSilkMouseScroll;
             }
         }
 
-        // OS-X needs an explicit GL3 forward-compatible context, otherwise it falls back to GL 2.1 and the 410 shaders fail
-        public static ObjectViewer Create(int width, int height, GraphicsMode mode, string title)
+private void OnSilkKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scancode)
         {
-            bool forwardCompatible = IsApple64 || Interface.CurrentOptions.ForceForwardsCompatibleContext;
-            bool capAt41 = Program.CurrentHost.Platform == HostPlatform.AppleOSX;
-            GlCapabilities capabilities;
-            return (ObjectViewer)GlCapabilities.CreateWindow((major, minor) =>
+            OpenBveApi.Input.Key translated;
+            if (LibRender2.SilkNet.SilkKeyMap.TryTranslate(key, out translated))
             {
-                if (major == 0)
-                {
-                    return forwardCompatible
-                        ? new ObjectViewer(width, height, mode, title, GameWindowFlags.Default, GraphicsContextFlags.ForwardCompatible)
-                        : new ObjectViewer(width, height, mode, title, GameWindowFlags.Default);
-                }
-                return new ObjectViewer(width, height, mode, title, GameWindowFlags.Default,
-                    major, minor, forwardCompatible ? GraphicsContextFlags.ForwardCompatible : GraphicsContextFlags.Default);
-            }, out capabilities, message => Program.FileSystem.AppendToLogFile(message), capAt41: capAt41);
+                Program.KeyDown(translated);
+            }
+        }
+
+        private void OnSilkKeyUp(IKeyboard keyboard, Silk.NET.Input.Key key, int scancode)
+        {
+            OpenBveApi.Input.Key translated;
+            if (LibRender2.SilkNet.SilkKeyMap.TryTranslate(key, out translated))
+            {
+                Program.KeyUp(translated);
+            }
+        }
+
+        private void OnSilkMouseDown(IMouse mouse, Silk.NET.Input.MouseButton button)
+        {
+            TrackButton(button, true);
+            Program.MouseEvent((int)mouse.Position.X, (int)mouse.Position.Y, true, button);
+        }
+
+        private void OnSilkMouseUp(IMouse mouse, Silk.NET.Input.MouseButton button)
+        {
+            TrackButton(button, false);
+            Program.MouseEvent((int)mouse.Position.X, (int)mouse.Position.Y, false, button);
+        }
+
+        private void OnSilkMouseMove(IMouse mouse, System.Numerics.Vector2 position)
+        {
+            Program.CurrentMouseX = (int)position.X;
+            Program.CurrentMouseY = (int)position.Y;
+            Program.MouseMoveEvent(Program.CurrentMouseX, Program.CurrentMouseY);
+        }
+
+        private void OnSilkMouseScroll(IMouse mouse, ScrollWheel wheel)
+        {
+            // Silk reports scroll in lines (float); GLUI/host expect OpenTK-style int ticks.
+            Program.MouseWheelEvent((int)wheel.Y);
+        }
+
+        private static void TrackButton(Silk.NET.Input.MouseButton button, bool pressed)
+        {
+            switch (button)
+            {
+                case Silk.NET.Input.MouseButton.Left:
+                    Program.MouseLeftDown = pressed;
+                    LibRender2.SilkNet.SilkInputState.SetLeftButton(pressed);
+                    break;
+                case Silk.NET.Input.MouseButton.Right:
+                    Program.MouseRightDown = pressed;
+                    break;
+                case Silk.NET.Input.MouseButton.Middle:
+                    Program.MouseMiddleDown = pressed;
+                    break;
+            }
+        }
+
+        private void OnFileDrop(string[] files)
+        {
+            Program.DragFile(files);
         }
 
 		private double RenderRealTimeElapsed;
@@ -82,8 +176,9 @@ namespace ObjectViewer
         private static double MoveYSpeed = 0.0;
         private static double MoveZSpeed = 0.0;
 
-        protected override void OnRenderFrame(FrameEventArgs e)
+        private void OnRender(double delta)
         {
+	        Program.ApplyPendingTitle(window);
 	        if (Program.Renderer.RenderThreadJobWaiting)
 	        {
 		        while (!Program.Renderer.RenderThreadJobs.IsEmpty)
@@ -92,7 +187,7 @@ namespace ObjectViewer
 			        currentJob();
 			        lock (currentJob)
 			        {
-				        Monitor.Pulse(currentJob);
+				        System.Threading.Monitor.Pulse(currentJob);
 			        }
 		        }
 	        Program.Renderer.RenderThreadJobWaiting = false;
@@ -107,12 +202,11 @@ namespace ObjectViewer
 		}
 		double timeElapsed = RenderRealTimeElapsed;
 
-			// Average a short window: OpenTK's RenderFrequency is the reciprocal of the
-			// last frame time and jitters around the vsync interval.
-			if (e.Time > 0.0 && e.Time < 0.25)
+			// Average a short window of recent frame times (delta = seconds since last render).
+			if (delta > 0.0 && delta < 0.25)
 			{
-				frameTimes.Enqueue(e.Time);
-				frameTimeSum += e.Time;
+				frameTimes.Enqueue(delta);
+				frameTimeSum += delta;
 				if (frameTimes.Count > 30)
 				{
 					frameTimeSum -= frameTimes.Dequeue();
@@ -323,12 +417,12 @@ namespace ObjectViewer
             Program.Renderer.BeginFrame();
             // RenderScene presents the post-processed scene itself before drawing overlays.
             Program.Renderer.RenderScene(timeElapsed);
-            SwapBuffers();
+            // ShouldSwapAutomatically (WindowOptions.Default) swaps after Render.
 
 			RenderRealTimeElapsed = 0.0;
         }
 
-		protected override void OnUpdateFrame(FrameEventArgs e)
+		private void OnUpdate(double delta)
 		{
 			double RealTimeElapsed = CPreciseTimer.GetElapsedTime();
 			DateTime time = DateTime.Now;
@@ -363,25 +457,19 @@ namespace ObjectViewer
 			}
 		}
 
-        protected override void OnResize(EventArgs e)
+        private void OnResize(Vector2D<int> size)
         {
-	        Program.Renderer.Screen.Width = Width;
-	        Program.Renderer.Screen.Height = Height;
+	        Program.Renderer.Screen.Width = size.X;
+	        Program.Renderer.Screen.Height = size.Y;
             Program.Renderer.UpdateViewport(ViewportChangeMode.NoChange);
 			Game.Menu.ComputePosition();
 			Program.Renderer.Rectangle.Update();
 			Program.Renderer.OpenGlString.Update();
         }
 
-        protected override void OnLoad(EventArgs e)
+        private void OnLoad()
         {
-            KeyDown += Program.KeyDown;
-            KeyUp += Program.KeyUp;
-            MouseDown += Program.MouseEvent;
-            MouseUp += Program.MouseEvent;
-			MouseWheel += Program.MouseWheelEvent;
-			MouseMove += Program.MouseMoveEvent;
-	        FileDrop += Program.DragFile;
+            AttachInput();
 	        Program.Renderer.Camera.Reset(new Vector3(-5.0, 2.5, -25.0));
             Program.Renderer.Initialize();
             Program.Renderer.DetermineMaxAFLevel();
@@ -390,26 +478,39 @@ namespace ObjectViewer
 			Program.Renderer.UpdateVisibility(true);
             ObjectManager.UpdateAnimatedWorldObjects(0.01, true);
 			Program.RefreshObjectsAsync();
-			if (Width == DisplayDevice.Default.Width && Height == DisplayDevice.Default.Height)
+			try
 			{
-				WindowState = WindowState.Maximized;
+				Silk.NET.Windowing.VideoMode mode = window.Monitor.VideoMode;
+				if (mode.Resolution.HasValue && window.Size.X == mode.Resolution.Value.X && window.Size.Y == mode.Resolution.Value.Y)
+				{
+					window.WindowState = Silk.NET.Windowing.WindowState.Maximized;
+				}
+			}
+			catch
+			{
+				// No monitor info (headless/odd driver): windowed size stands.
 			}
 		}
 
-        protected override void OnClosing(CancelEventArgs e)
+        private void OnClosing()
         {
 	        Interface.CurrentOptions.Save(Path.CombineFile(Program.FileSystem.SettingsFolder, "1.5.0/options_ov.cfg"));
 			Program.Renderer.VisibilityThreadShouldRun = false;
 			Program.Renderer.DeInitialize();
+			OnUnload(); // Silk has no separate Unload event; Closing is the last callback.
 			if (Program.CurrentHost.MonoRuntime)
 			{
 				Environment.Exit(0);
 			}
         }
 
-        protected override void OnUnload(EventArgs e)
+        private void OnUnload()
 		{
 			GLTrainSettingsWindow.Instance?.CloseUI_Async();
 		}
     }
 }
+
+
+
+

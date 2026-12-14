@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -19,7 +19,7 @@ using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Routes;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+
 using RouteManager2;
 using Path = OpenBveApi.Path;
 using Vector2 = OpenBveApi.Math.Vector2;
@@ -1354,3 +1354,4 @@ namespace OpenBve {
 		}
 	}
 }
+

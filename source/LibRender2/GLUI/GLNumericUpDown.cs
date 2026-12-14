@@ -102,7 +102,7 @@ namespace LibRender2.Primitives
                 {
                         if (!Enabled) return false;
                         CommitEdit();
-                        Value = OpenTK.MathHelper.Clamp(Value + direction * Increment, Minimum, Maximum);
+                        Value = ClampHelper.Clamp(Value + direction * Increment, Minimum, Maximum);
                         ValueChanged?.Invoke(this, EventArgs.Empty);
                         return true;
                 }
@@ -172,7 +172,7 @@ namespace LibRender2.Primitives
                             float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out parsed))
                         {
                                 if (IntegerOnly) parsed = (float)System.Math.Round(parsed);
-                                Value = OpenTK.MathHelper.Clamp(parsed, Minimum, Maximum);
+                                Value = ClampHelper.Clamp(parsed, Minimum, Maximum);
                                 ValueChanged?.Invoke(this, EventArgs.Empty);
                                 OnClick?.Invoke(this, EventArgs.Empty);
                         }
@@ -183,24 +183,24 @@ namespace LibRender2.Primitives
                         }
                 }
 
-                public override void KeyDown(OpenTK.Input.Key key)
+                public override void KeyDown(OpenBveApi.Input.Key key)
                 {
                         if (!IsEditing) return;
 
-                        if (key == OpenTK.Input.Key.Escape)
+                        if (key == OpenBveApi.Input.Key.Escape)
                         {
                                 IsEditing = false;
                                 if (FocusedControl == this) FocusedControl = null;
                                 return;
                         }
 
-                        if (key == OpenTK.Input.Key.Enter || key == OpenTK.Input.Key.KeypadEnter)
+                        if (key == OpenBveApi.Input.Key.Enter || key == OpenBveApi.Input.Key.KeypadEnter)
                         {
                                 CommitEdit();
                                 return;
                         }
 
-                        if (key == OpenTK.Input.Key.BackSpace)
+                        if (key == OpenBveApi.Input.Key.BackSpace)
                         {
                                 if (currentInputString.Length > 0)
                                 {
@@ -210,19 +210,19 @@ namespace LibRender2.Primitives
                         }
 
                         string charToAdd = "";
-                        if (key >= OpenTK.Input.Key.Number0 && key <= OpenTK.Input.Key.Number9)
+                        if (key >= OpenBveApi.Input.Key.Number0 && key <= OpenBveApi.Input.Key.Number9)
                         {
-                                charToAdd = ((int)(key - OpenTK.Input.Key.Number0)).ToString();
+                                charToAdd = ((int)(key - OpenBveApi.Input.Key.Number0)).ToString();
                         }
-                        else if (key >= OpenTK.Input.Key.Keypad0 && key <= OpenTK.Input.Key.Keypad9)
+                        else if (key >= OpenBveApi.Input.Key.Keypad0 && key <= OpenBveApi.Input.Key.Keypad9)
                         {
-                                charToAdd = ((int)(key - OpenTK.Input.Key.Keypad0)).ToString();
+                                charToAdd = ((int)(key - OpenBveApi.Input.Key.Keypad0)).ToString();
                         }
-                        else if (key == OpenTK.Input.Key.Period || key == OpenTK.Input.Key.KeypadPeriod || key == OpenTK.Input.Key.Comma)
+                        else if (key == OpenBveApi.Input.Key.Period || key == OpenBveApi.Input.Key.KeypadPeriod || key == OpenBveApi.Input.Key.Comma)
                         {
                                 charToAdd = System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
                         }
-                        else if (key == OpenTK.Input.Key.Minus || key == OpenTK.Input.Key.KeypadMinus)
+                        else if (key == OpenBveApi.Input.Key.Minus || key == OpenBveApi.Input.Key.KeypadMinus)
                         {
                                 charToAdd = "-";
                         }
@@ -233,3 +233,4 @@ namespace LibRender2.Primitives
                 }
         }
 }
+

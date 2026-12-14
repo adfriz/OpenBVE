@@ -1,7 +1,7 @@
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
 
 namespace LibRender2.Primitives
 {
@@ -25,7 +25,7 @@ namespace LibRender2.Primitives
 				return;
 			}
 			
-			GL.DepthMask(true);
+			SilkGl.Context?.DepthMask(true);
 			Vector2 newSize;
 			switch (SizeMode)
 			{

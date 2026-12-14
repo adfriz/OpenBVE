@@ -3,7 +3,7 @@ using LibRender2.Text;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
-using OpenTK.Input;
+using Key = OpenBveApi.Input.Key;
 
 namespace LibRender2.Primitives
 {
@@ -134,7 +134,7 @@ namespace LibRender2.Primitives
 			if (!IsVisible || !Enabled) return;
 			FocusedControl = this;
 			int target = CaretAt(x);
-			if (Keyboard.GetState().IsKeyDown(Key.LShift) || Keyboard.GetState().IsKeyDown(Key.RShift))
+			if (SilkNet.SilkInputState.IsShiftPressed())
 			{
 				if (selectionAnchor < 0) selectionAnchor = caret;
 				caret = target;
@@ -146,12 +146,11 @@ namespace LibRender2.Primitives
 			}
 		}
 
-		public override void KeyDown(Key key)
+		public override void KeyDown(OpenBveApi.Input.Key key)
 		{
 			if (!IsVisible || !Enabled) return;
-			KeyboardState keys = Keyboard.GetState();
-			bool shift = keys.IsKeyDown(Key.LShift) || keys.IsKeyDown(Key.RShift);
-			bool control = keys.IsKeyDown(Key.LControl) || keys.IsKeyDown(Key.RControl);
+			bool shift = SilkNet.SilkInputState.IsShiftPressed();
+			bool control = SilkNet.SilkInputState.IsControlPressed();
 
 			if (control && key == Key.A)
 			{
@@ -167,7 +166,7 @@ namespace LibRender2.Primitives
 				}
 				else
 				{
-					caret = OpenTK.MathHelper.Clamp(caret + (key == Key.Left ? -1 : 1), 0, text.Length);
+					caret = ClampHelper.Clamp(caret + (key == Key.Left ? -1 : 1), 0, text.Length);
 				}
 				UpdateScroll();
 				return;
@@ -214,7 +213,7 @@ namespace LibRender2.Primitives
 			UpdateScroll();
 		}
 
-		internal static string KeyToCharacter(Key key, bool shift)
+		internal static string KeyToCharacter(OpenBveApi.Input.Key key, bool shift)
 		{
 			if (key >= Key.A && key <= Key.Z)
 			{
@@ -248,3 +247,4 @@ namespace LibRender2.Primitives
 		}
 	}
 }
+

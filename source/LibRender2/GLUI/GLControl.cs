@@ -210,7 +210,7 @@ namespace LibRender2.Primitives
                 internal static bool TrySet(ref double current, double next, double minimum, double maximum,
                         EventHandler changed, object sender)
                 {
-                        double clamped = OpenTK.MathHelper.Clamp(next, minimum, maximum);
+                        double clamped = ClampHelper.Clamp(next, minimum, maximum);
                         if (System.Math.Abs(clamped - current) < 0.000001) return false;
                         current = clamped;
                         changed?.Invoke(sender, EventArgs.Empty);
@@ -3178,7 +3178,7 @@ namespace LibRender2.Primitives
                 public abstract void Draw();
 
                 /// <summary>Passes a keyboard key down event to the control</summary>
-                public virtual void KeyDown(OpenTK.Input.Key key)
+                public virtual void KeyDown(OpenBveApi.Input.Key key)
                 {
                 }
 
@@ -3215,7 +3215,11 @@ namespace LibRender2.Primitives
                 /// </summary>
                 public virtual void SyncPointer()
                 {
-                        if (IsPressed && !OpenTK.Input.Mouse.GetState().IsButtonDown(OpenTK.Input.MouseButton.Left))
+                        // Silk hosts report button state via SilkInputState (OpenTK's global
+                        // Mouse.GetState sees nothing on a Silk-owned window); OpenTK hosts
+                        // never report and keep the poll below.
+                        bool leftDown = SilkNet.SilkInputState.IsLeftButtonPressed();
+                        if (IsPressed && !leftDown)
                         {
                                 IsPressed = false;
                         }
@@ -3290,3 +3294,4 @@ namespace LibRender2.Primitives
                 }
         }
 }
+

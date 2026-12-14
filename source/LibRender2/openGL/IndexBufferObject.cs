@@ -1,25 +1,33 @@
 using System;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
+using Silk.NET.OpenGL;
 
 namespace LibRender2
 {
 	/// <summary>
 	/// Class representing the abstract IBO
 	/// </summary>
+	/// <remarks>
+	/// Migrated to Silk.NET.OpenGL (Phase 1, Option B): signatures speak Silk enums and
+	/// calls go through <see cref="SilkGl.Context"/> (no-op when unavailable). The handle
+	/// stays <c>int</c> storage (cast at the GL boundary) so the deferred-delete lists in
+	/// BaseRenderer remain untouched.
+	/// </remarks>
 	public abstract class IndexBufferObject : IDisposable
 	{
 		/// <summary>The openGL buffer name</summary>
 		private readonly int handle;
-		protected readonly BufferUsageHint drawType;
+		protected readonly BufferUsageARB drawType;
 		private bool disposed;
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="DrawType">The hint representing how the object is to be used and therefore guides OpenGL's optimization of the object</param>
-		protected IndexBufferObject(BufferUsageHint DrawType)
+		protected IndexBufferObject(BufferUsageARB DrawType)
 		{
-			GL.GenBuffers(1, out handle);
+			GL gl = SilkGl.Context;
+			handle = gl != null ? (int)gl.GenBuffer() : 0;
 			drawType = DrawType;
 		}
 
@@ -28,7 +36,11 @@ namespace LibRender2
 		/// </summary>
 		internal void Bind()
 		{
-			GL.BindBuffer(BufferTarget.ElementArrayBuffer, handle);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, (uint)handle);
+			}
 		}
 
 		/// <summary>Copies the Indices into the IBO/EBO</summary>
@@ -68,7 +80,11 @@ namespace LibRender2
 				return;
 			}
 
-			GL.DeleteBuffer(handle);
+			GL gl = SilkGl.Context;
+			if (gl != null && handle != 0)
+			{
+				gl.DeleteBuffer((uint)handle);
+			}
 			GC.SuppressFinalize(this);
 			disposed = true;
 		}
@@ -96,7 +112,7 @@ namespace LibRender2
 		/// </summary>
 		/// <param name="IndexData">An int array of vertex indices that make the object</param>
 		/// <param name="DrawType">The hint representing how the object is to be used and therefore guides OpenGL's optimization of the object</param>
-		protected IndexBufferObject(T[] IndexData, BufferUsageHint DrawType) : base(DrawType)
+		protected IndexBufferObject(T[] IndexData, BufferUsageARB DrawType) : base(DrawType)
 		{
 			indexData = IndexData;
 		}
@@ -104,55 +120,119 @@ namespace LibRender2
 
 	public class IndexBufferObjectUS : IndexBufferObject<ushort>
 	{
-		public IndexBufferObjectUS(ushort[] IndexData, BufferUsageHint DrawType) : base(IndexData, DrawType)
+		public IndexBufferObjectUS(ushort[] IndexData, BufferUsageARB DrawType) : base(IndexData, DrawType)
 		{
 		}
 
 		internal override void BufferData()
 		{
-			GL.BufferData(BufferTarget.ElementArrayBuffer, indexData.Length * sizeof(ushort), indexData, drawType);
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			unsafe
+			{
+				fixed (ushort* pin = indexData)
+				{
+					gl.BufferData(BufferTargetARB.ElementArrayBuffer, (UIntPtr)(indexData.Length * sizeof(ushort)), pin, drawType);
+				}
+			}
 		}
 
 		internal override void Draw(PrimitiveType DrawMode)
 		{
-			GL.DrawElements(DrawMode, indexData.Length, DrawElementsType.UnsignedShort, 0);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				unsafe
+				{
+					gl.DrawElements(DrawMode, (uint)indexData.Length, DrawElementsType.UnsignedShort, (void*)IntPtr.Zero);
+				}
+			}
 		}
 
 		internal override void Draw(PrimitiveType DrawMode, int Start, int Count)
 		{
-			GL.DrawElements(DrawMode, Count, DrawElementsType.UnsignedShort, Start * sizeof(ushort));
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				unsafe
+				{
+					gl.DrawElements(DrawMode, (uint)Count, DrawElementsType.UnsignedShort, (void*)(IntPtr)(Start * sizeof(ushort)));
+				}
+			}
 		}
 
 		internal override void DrawInstanced(PrimitiveType DrawMode, int Start, int Count, int InstanceCount)
 		{
-			GL.DrawElementsInstanced(DrawMode, Count, DrawElementsType.UnsignedShort, new IntPtr(Start * sizeof(ushort)), InstanceCount);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				unsafe
+				{
+					gl.DrawElementsInstanced(DrawMode, (uint)Count, DrawElementsType.UnsignedShort, (void*)(IntPtr)(Start * sizeof(ushort)), (uint)InstanceCount);
+				}
+			}
 		}
 	}
 
 	public class IndexBufferObjectUI : IndexBufferObject<uint>
 	{
-		public IndexBufferObjectUI(uint[] IndexData, BufferUsageHint DrawType) : base(IndexData, DrawType)
+		public IndexBufferObjectUI(uint[] IndexData, BufferUsageARB DrawType) : base(IndexData, DrawType)
 		{
 		}
 
 		internal override void BufferData()
 		{
-			GL.BufferData(BufferTarget.ElementArrayBuffer, indexData.Length * sizeof(uint), indexData, drawType);
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			unsafe
+			{
+				fixed (uint* pin = indexData)
+				{
+					gl.BufferData(BufferTargetARB.ElementArrayBuffer, (UIntPtr)(indexData.Length * sizeof(uint)), pin, drawType);
+				}
+			}
 		}
 
 		internal override void Draw(PrimitiveType DrawMode)
 		{
-			GL.DrawElements(DrawMode, indexData.Length, DrawElementsType.UnsignedInt, 0);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				unsafe
+				{
+					gl.DrawElements(DrawMode, (uint)indexData.Length, DrawElementsType.UnsignedInt, (void*)IntPtr.Zero);
+				}
+			}
 		}
 
 		internal override void Draw(PrimitiveType DrawMode, int Start, int Count)
 		{
-			GL.DrawElements(DrawMode, Count, DrawElementsType.UnsignedInt, Start * sizeof(uint));
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				unsafe
+				{
+					gl.DrawElements(DrawMode, (uint)Count, DrawElementsType.UnsignedInt, (void*)(IntPtr)(Start * sizeof(uint)));
+				}
+			}
 		}
 
 		internal override void DrawInstanced(PrimitiveType DrawMode, int Start, int Count, int InstanceCount)
 		{
-			GL.DrawElementsInstanced(DrawMode, Count, DrawElementsType.UnsignedInt, new IntPtr(Start * sizeof(uint)), InstanceCount);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				unsafe
+				{
+					gl.DrawElementsInstanced(DrawMode, (uint)Count, DrawElementsType.UnsignedInt, (void*)(IntPtr)(Start * sizeof(uint)), (uint)InstanceCount);
+				}
+			}
 		}
 	}
 }

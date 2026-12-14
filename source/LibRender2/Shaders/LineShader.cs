@@ -22,10 +22,12 @@
 //(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 //SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+using System;
+using System.Runtime.InteropServices;
+using LibRender2.SilkNet;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
-using OpenTK;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.Maths;
 
 namespace LibRender2.Shaders
 {
@@ -40,12 +42,13 @@ namespace LibRender2.Shaders
 
 		public LineShader(BaseRenderer renderer) : base(renderer, "line", "line", true, true)
 		{
-			uCurrentProjectionMatrix = GL.GetUniformLocation(Handle, "uCurrentProjectionMatrix");
-			uCurrentModelViewMatrix = GL.GetUniformLocation(Handle, "uCurrentModelViewMatrix");
-			uColor = GL.GetUniformLocation(Handle, "uColor");
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			uCurrentProjectionMatrix = gl != null ? gl.GetUniformLocation((uint)Handle, "uCurrentProjectionMatrix") : -1;
+			uCurrentModelViewMatrix = gl != null ? gl.GetUniformLocation((uint)Handle, "uCurrentModelViewMatrix") : -1;
+			uColor = gl != null ? gl.GetUniformLocation((uint)Handle, "uColor") : -1;
 			VertexLayout = new VertexLayout
 			{
-				Position = (short)GL.GetAttribLocation(Handle, "iPosition")
+				Position = (short)(gl != null ? gl.GetAttribLocation((uint)Handle, "iPosition") : -1)
 			};
 		}
 
@@ -61,18 +64,30 @@ namespace LibRender2.Shaders
 
 		public void SetColor(Color128 color)
 		{
-			GL.ProgramUniform4(Handle, uColor, color.R, color.G, color.B, color.A);
+			SilkGl.Context?.ProgramUniform4((uint)Handle, uColor, color.R, color.G, color.B, color.A);
 		}
 
 		private void SetMatrix(int location, Matrix4D mat)
 		{
-			Matrix4 matrix = new Matrix4(
-				(float)mat.Row0.X, (float)mat.Row0.Y, (float)mat.Row0.Z, (float)mat.Row0.W,
-				(float)mat.Row1.X, (float)mat.Row1.Y, (float)mat.Row1.Z, (float)mat.Row1.W,
-				(float)mat.Row2.X, (float)mat.Row2.Y, (float)mat.Row2.Z, (float)mat.Row2.W,
-				(float)mat.Row3.X, (float)mat.Row3.Y, (float)mat.Row3.Z, (float)mat.Row3.W
-			);
-			GL.ProgramUniformMatrix4(Handle, location, false, ref matrix);
+			Matrix4X4<float> matrix = SilkMathConversions.ToSilk(mat);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				// GCHandle pin: C# 7.3 rejects pointers to constructed unmanaged types.
+				GCHandle pin = GCHandle.Alloc(matrix, GCHandleType.Pinned);
+				try
+				{
+					unsafe
+					{
+						gl.ProgramUniformMatrix4((uint)Handle, location, false,
+							new Span<float>((void*)pin.AddrOfPinnedObject().ToPointer(), 16));
+					}
+				}
+				finally
+				{
+					pin.Free();
+				}
+			}
 		}
 	}
 }

@@ -24,7 +24,7 @@
 
 using System;
 using System.Collections.Generic;
-using OpenTK.Input;
+using OpenBveApi.Interface;
 
 namespace DenshaDeGoInput
 {
@@ -143,20 +143,20 @@ namespace DenshaDeGoInput
 			}
 
 			// Buttons
-			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Select] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.Select]) != 0 ? ButtonState.Pressed : ButtonState.Released;
-			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Start] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.Start]) != 0 ? ButtonState.Pressed : ButtonState.Released;
-			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.A] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.A]) != 0 ? ButtonState.Pressed : ButtonState.Released;
-			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.B] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.B]) != 0 ? ButtonState.Pressed : ButtonState.Released;
-			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.C] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.C]) != 0 ? ButtonState.Pressed : ButtonState.Released;
-			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.D] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.D]) != 0 ? ButtonState.Pressed : ButtonState.Released;
-			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.ATS] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.ATS]) != 0 ? ButtonState.Pressed : ButtonState.Released;
-			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.A2] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.A2]) != 0 ? ButtonState.Pressed : ButtonState.Released;
+			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Select] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.Select]) != 0 ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Start] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.Start]) != 0 ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.A] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.A]) != 0 ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.B] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.B]) != 0 ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.C] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.C]) != 0 ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.D] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.D]) != 0 ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.ATS] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.ATS]) != 0 ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.A2] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.A2]) != 0 ? JoystickButtonState.Pressed : JoystickButtonState.Released;
 
 			// D-pad
-			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Up] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.Up]) != 0 ? ButtonState.Pressed : ButtonState.Released;
-			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Down] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.Down]) != 0 ? ButtonState.Pressed : ButtonState.Released;
-			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Left] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.Left]) != 0 ? ButtonState.Pressed : ButtonState.Released;
-			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Right] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.Right]) != 0 ? ButtonState.Pressed : ButtonState.Released;
+			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Up] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.Up]) != 0 ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Down] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.Down]) != 0 ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Left] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.Left]) != 0 ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+			InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Right] = (buttonData & buttonMask[(int)InputTranslator.ControllerButton.Right]) != 0 ? JoystickButtonState.Pressed : JoystickButtonState.Released;
 		}
 
 		/// <summary>

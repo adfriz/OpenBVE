@@ -6,8 +6,8 @@ using LibRender2.Shaders;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Objects;
+using LibRender2.SilkNet;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
 
 namespace LibRender2.ShadowMapping
 {
@@ -117,9 +117,9 @@ namespace LibRender2.ShadowMapping
 			int resolution = Math.Max(1, (int)opts.ShadowResolution);
 			int cascadeCount = (int)opts.ShadowCascades;
 			bool autoResolution = opts.ShadowAutoCascadeResolution;
-			PixelInternalFormat depthFormat = opts.ShadowHighPrecision
-				? PixelInternalFormat.DepthComponent24
-				: PixelInternalFormat.DepthComponent16;
+			Silk.NET.OpenGL.InternalFormat depthFormat = opts.ShadowHighPrecision
+				? Silk.NET.OpenGL.InternalFormat.DepthComponent24
+				: Silk.NET.OpenGL.InternalFormat.DepthComponent16;
 			double shadowDistance = opts.ShadowDrawDistance == ShadowDistance.ViewingDistance ? opts.ViewingDistance : (double)(int)opts.ShadowDrawDistance;
 			shadowDistance = Math.Max(1.0, shadowDistance);
 			Strength = (float)opts.ShadowStrength;
@@ -193,7 +193,7 @@ namespace LibRender2.ShadowMapping
 			{
 				renderer.fileSystem.AppendToLogFile($"[CSM] Init failed: {ex.Message}");
 				Enabled = false;
-				GL.GetError();
+				SilkGl.Context?.GetError();
 			}
 		}
 
@@ -207,26 +207,34 @@ namespace LibRender2.ShadowMapping
 			try
 			{
 				ComputeShader shader = new ComputeShader("shadow_filter");
-				int canary = GL.GenTexture();
-				GL.ActiveTexture(TextureUnit.Texture0);
-				GL.BindTexture(TextureTarget.Texture2D, canary);
-				GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.R32f, 1, 1, 0,
-					OpenTK.Graphics.OpenGL.PixelFormat.Red, PixelType.Float, IntPtr.Zero);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
-				GL.BindImageTexture(FilterImageUnit, canary, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.R32f);
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				if (gl == null)
+				{
+					throw new InvalidOperationException("Silk.NET.OpenGL unavailable");
+				}
+				int canary = (int)gl.GenTexture();
+				gl.ActiveTexture(Silk.NET.OpenGL.TextureUnit.Texture0);
+				gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)canary);
+				unsafe
+				{
+					gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.R32f, 1, 1, 0,
+						Silk.NET.OpenGL.PixelFormat.Red, Silk.NET.OpenGL.PixelType.Float, (void*)IntPtr.Zero);
+				}
+				gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.Nearest);
+				gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Nearest);
+				gl.BindImageTexture(FilterImageUnit, (uint)canary, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, Silk.NET.OpenGL.InternalFormat.R32f);
 
 				shader.Activate();
 				shader.SetInt("uRadius", FilterRadius);
 				shader.Dispatch(1, 1, 1);
-				GL.MemoryBarrier(MemoryBarrierFlags.ShaderImageAccessBarrierBit | MemoryBarrierFlags.TextureFetchBarrierBit);
+				gl.MemoryBarrier(Silk.NET.OpenGL.MemoryBarrierMask.ShaderImageAccessBarrierBit | Silk.NET.OpenGL.MemoryBarrierMask.TextureFetchBarrierBit);
 				ComputeShader.Deactivate();
 
-				GL.BindImageTexture(FilterImageUnit, 0, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.R32f);
-				GL.BindTexture(TextureTarget.Texture2D, 0);
-				ErrorCode error = GL.GetError();
-				GL.DeleteTexture(canary);
-				if (error != ErrorCode.NoError)
+				gl.BindImageTexture(FilterImageUnit, 0, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, Silk.NET.OpenGL.InternalFormat.R32f);
+				gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, 0);
+				Silk.NET.OpenGL.GLEnum error = gl.GetError();
+				gl.DeleteTexture((uint)canary);
+				if ((int)error != 0)
 				{
 					shader.Dispose();
 					renderer.fileSystem.AppendToLogFile("[CSM] Compute canary failed with GL error: " + error);
@@ -237,7 +245,7 @@ namespace LibRender2.ShadowMapping
 			}
 			catch (Exception ex)
 			{
-				GL.GetError();
+				SilkGl.Context?.GetError();
 				renderer.fileSystem.AppendToLogFile("[CSM] Compute canary unavailable: " + ex.Message);
 				return false;
 			}
@@ -264,12 +272,16 @@ namespace LibRender2.ShadowMapping
 					Map.BindFilteredForWriting(i, FilterImageUnit);
 					filterShader.Dispatch(groups, groups, 1);
 				}
-				GL.MemoryBarrier(MemoryBarrierFlags.ShaderImageAccessBarrierBit | MemoryBarrierFlags.TextureFetchBarrierBit);
-				GL.BindImageTexture(FilterImageUnit, 0, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.R32f);
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				if (gl != null)
+				{
+					gl.MemoryBarrier(Silk.NET.OpenGL.MemoryBarrierMask.ShaderImageAccessBarrierBit | Silk.NET.OpenGL.MemoryBarrierMask.TextureFetchBarrierBit);
+					gl.BindImageTexture(FilterImageUnit, 0, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, Silk.NET.OpenGL.InternalFormat.R32f);
+				}
 				ComputeShader.Deactivate();
 
-				ErrorCode error = GL.GetError();
-				if (error != ErrorCode.NoError)
+				Silk.NET.OpenGL.GLEnum error = gl != null ? gl.GetError() : (Silk.NET.OpenGL.GLEnum)0;
+				if ((int)error != 0)
 				{
 					throw new InvalidOperationException("Compute filter reported GL error " + error);
 				}
@@ -376,30 +388,30 @@ namespace LibRender2.ShadowMapping
 
 			renderer.CurrentShader?.Deactivate();
 			DepthShader.Activate();
-			GL.Enable(EnableCap.DepthTest);
-			GL.DepthFunc(DepthFunction.Less);
+			SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.DepthTest);
+			SilkGl.Context?.DepthFunc(Silk.NET.OpenGL.DepthFunction.Less);
 			if (renderer.OptionBackFaceCulling)
 			{
-				GL.Enable(EnableCap.CullFace);
-				GL.CullFace(CullFaceMode.Front);
+				SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.CullFace);
+				SilkGl.Context?.CullFace(Silk.NET.OpenGL.TriangleFace.Front);
 			}
 			else
 			{
-				GL.Disable(EnableCap.CullFace);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
 			}
-			GL.DepthMask(true);
+			SilkGl.Context?.DepthMask(true);
 			DepthShader.SetTexture(0);
 
 			// Pancake off-screen casters instead of clipping them away. This is essential
 			// for long shadows from buildings that are outside the camera view.
-			bool depthClampWasEnabled = GL.IsEnabled(EnableCap.DepthClamp);
-			GL.Enable(EnableCap.DepthClamp);
+			bool depthClampWasEnabled = SilkGl.Context != null && SilkGl.Context.IsEnabled(Silk.NET.OpenGL.EnableCap.DepthClamp);
+			SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.DepthClamp);
 
 			Map.BindAtlasForWriting();
 			// glClearBuffer ignores the scissor test, so the per-tile clear below must go
 			// through GL.Clear. That means setting the clear value explicitly first.
-			GL.ClearDepth(1.0);
-			GL.Enable(EnableCap.ScissorTest);
+			SilkGl.Context?.ClearDepth(1.0);
+			SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.ScissorTest);
 			for (int i = 0; i < Caster.CascadeCount; i++)
 			{
 				if (!cascadeEnabled[i] || !cascadeNeedsRender[i])
@@ -407,9 +419,9 @@ namespace LibRender2.ShadowMapping
 					continue;
 				}
 				ShadowTile tile = Map.Tiles[i];
-				GL.Scissor(tile.X, tile.Y, tile.Size, tile.Size);
+				SilkGl.Context?.Scissor(tile.X, tile.Y, (uint)tile.Size, (uint)tile.Size);
 				// Only this cascade's tile is cleared; cached tiles must survive.
-				GL.Clear(ClearBufferMask.DepthBufferBit);
+				SilkGl.Context?.Clear(Silk.NET.OpenGL.ClearBufferMask.DepthBufferBit);
 				Map.SetCascadeViewport(i);
 				DepthShader.SetLightSpaceMatrix(committedMatrices[i]);
 				int lastVAO = -1;
@@ -417,12 +429,12 @@ namespace LibRender2.ShadowMapping
 				renderer.RenderShadowFaces(DepthShader, cascadeFaces[i], double.MaxValue, ref lastVAO);
 				anyRendered = true;
 			}
-			GL.Disable(EnableCap.ScissorTest);
+			SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.ScissorTest);
 			Map.Unbind();
 
 			if (depthClampWasEnabled == false)
 			{
-				GL.Disable(EnableCap.DepthClamp);
+				SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthClamp);
 			}
 
 			if (anyRendered && computeAvailable && Map.FilteringEnabled && filterShader != null)
@@ -430,8 +442,8 @@ namespace LibRender2.ShadowMapping
 				RunComputeFilter();
 			}
 
-			GL.DepthFunc(DepthFunction.Lequal);
-			GL.CullFace(CullFaceMode.Front);
+			SilkGl.Context?.DepthFunc(Silk.NET.OpenGL.DepthFunction.Lequal);
+			SilkGl.Context?.CullFace(Silk.NET.OpenGL.TriangleFace.Front);
 			renderer.UpdateGlViewport();
 			renderer.LastBoundTexture = null;
 		}
@@ -684,14 +696,14 @@ namespace LibRender2.ShadowMapping
 					if ((face.Face.Flags & FaceFlags.Face2Mask) != 0)
 					{
 						// Double-sided faces (Face2) must not be culled to ensure they cast shadows from both sides
-						GL.Disable(EnableCap.CullFace);
+						SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
 					}
 					else
 					{
-						GL.Enable(EnableCap.CullFace);
+						SilkGl.Context?.Enable(Silk.NET.OpenGL.EnableCap.CullFace);
 					}
 				}
-				PrimitiveType drawMode = renderer.GetPrimitiveType(face.Face.Flags);
+				Silk.NET.OpenGL.PrimitiveType drawMode = renderer.GetPrimitiveType(face.Face.Flags);
 				vao.Draw(drawMode, face.Face.IboStartIndex, face.Face.Vertices.Length);
 			}
 		}
@@ -757,11 +769,11 @@ namespace LibRender2.ShadowMapping
 				}
 				TextureBinder.ResetActiveUnit();
 				shader.SetShadowFiltered(true);
-				Map.BindFilteredForReading(TextureUnit.Texture8);
+				Map.BindFilteredForReading(Silk.NET.OpenGL.TextureUnit.Texture8);
 			}
 			else
 			{
-				Map.BindAtlasForReading(TextureUnit.Texture4);
+				Map.BindAtlasForReading(Silk.NET.OpenGL.TextureUnit.Texture4);
 				shader.SetShadowFiltered(false);
 				for (int i = 0; i < 4; i++)
 				{

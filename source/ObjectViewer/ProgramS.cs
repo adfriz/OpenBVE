@@ -19,12 +19,12 @@ using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Objects;
 using OpenBveApi.Trains;
-using OpenTK;
-using OpenTK.Graphics;
-using OpenTK.Input;
+
+
+
 using RouteManager2;
 using TrainManager.Trains;
-using ButtonState = OpenTK.Input.ButtonState;
+using Key = OpenBveApi.Input.Key;
 using Control = OpenBveApi.Interface.Control;
 using Vector3 = OpenBveApi.Math.Vector3;
 
@@ -67,6 +67,47 @@ namespace ObjectViewer {
 
 		internal static NewRenderer Renderer;
 
+		/// <summary>The Silk window host (Phase 3); null until created in Main.</summary>
+		internal static ObjectViewer MainWindow;
+
+		/// <summary>The Silk mouse, for cursor visibility (GLUI cursors route through it later).</summary>
+		internal static Silk.NET.Input.IMouse SilkMouse;
+
+		/// <summary>Title requested from any thread; applied on the render thread (GLFW titles are main-thread only).</summary>
+		private static volatile string pendingWindowTitle;
+
+		internal static void SetWindowTitle(string title)
+		{
+			pendingWindowTitle = title;
+		}
+
+		internal static void ApplyPendingTitle(Silk.NET.Windowing.IWindow window)
+		{
+			string title = pendingWindowTitle;
+			if (title != null)
+			{
+				window.Title = title;
+				pendingWindowTitle = null;
+			}
+		}
+
+		internal static void SetCursorVisible(bool visible)
+		{
+			if (SilkMouse != null)
+			{
+				SilkMouse.Cursor.CursorMode = visible ? Silk.NET.Input.CursorMode.Normal : Silk.NET.Input.CursorMode.Hidden;
+			}
+		}
+
+		/// <summary>Presents the back buffer now (loading-screen paths; the Render callback also auto-swaps).</summary>
+		internal static void SwapBuffers()
+		{
+			if (MainWindow != null)
+			{
+				MainWindow.Window.GLContext.SwapBuffers();
+			}
+		}
+
 		internal static CurrentRoute CurrentRoute;
 
 		internal static TrainManager TrainManager;
@@ -105,20 +146,11 @@ namespace ObjectViewer {
 	        
 	        CurrentRoute = new CurrentRoute(CurrentHost, Renderer);
 	        Options.LoadOptions();
-			// n.b. Init the toolkit before the renderer
-	        ToolkitOptions options = new ToolkitOptions
-	        {
-		        Backend = PlatformBackend.PreferX11
-	        };
-
 	        if (CurrentHost.Platform == HostPlatform.MicrosoftWindows)
 	        {
 		        // We're managing our own DPI
-		        options.EnableHighResolution = false;
 		        SetProcessDPIAware();
 	        }
-
-	        Toolkit.Init(options);
 
 			Renderer = new NewRenderer(CurrentHost, Interface.CurrentOptions, FileSystem);
 			// Apply persistent sun direction
@@ -212,26 +244,19 @@ namespace ObjectViewer {
 	        LibRender2.AvailableCursors.LoadCursorImages(Renderer, folder);
 			GameMenu.Instance = new GameMenu();
 			// initialize camera
-			Renderer.GraphicsMode = new GraphicsMode(new ColorFormat(8, 8, 8, 8), 24, 8,Interface.CurrentOptions.AntiAliasingLevel);
-	        Renderer.GameWindow = ObjectViewer.Create(Renderer.Screen.Width, Renderer.Screen.Height, Renderer.GraphicsMode, "Object Viewer");
-	        Renderer.GameWindow.Visible = true;
-	        Renderer.GameWindow.TargetUpdateFrequency = 0;
-	        Renderer.GameWindow.TargetRenderFrequency = 0;
-	        Renderer.GameWindow.Title = "Object Viewer";
-	        Renderer.GameWindow.VSync = Interface.CurrentOptions.VerticalSynchronization ? VSyncMode.On : VSyncMode.Off;
-	        // FPS Limit is disabled when VSync is ON (monitor refresh rate is used instead)
-	        if (!Interface.CurrentOptions.VerticalSynchronization && Interface.CurrentOptions.FPSLimit > 0)
-	        {
-		        Renderer.GameWindow.TargetRenderFrequency = Interface.CurrentOptions.FPSLimit;
-	        }
+			// Silk host: Renderer.GameWindow (OpenTK) stays null; window options
+			// (bit depth, vsync, FPS limit, MSAA samples) are set in ObjectViewer.Create.
+	        MainWindow = ObjectViewer.Create(Renderer.Screen.Width, Renderer.Screen.Height, "Object Viewer");
+	        LibRender2.SilkNet.SilkGl.BindToWindow(MainWindow.Window);
+	        MainWindow.Window.IsVisible = true;
 	        try
 	        {
-		        Renderer.GameWindow.Run();
+		        Silk.NET.Windowing.WindowExtensions.Run(MainWindow.Window);
 	        }
 	        catch (ObjectDisposedException)
 	        {
-		        // OpenTK 3.x dispatches one more ProcessEvents() after the close message has
-		        // already disposed the native window. At that point shutdown is complete.
+		        // A close racing the event loop can dispose the native window mid-dispatch.
+		        // At that point shutdown is complete.
 	        }
 	        finally
 	        {
@@ -244,84 +269,86 @@ namespace ObjectViewer {
 	    // reset camera
 	    
 
-		internal static void MouseWheelEvent(object sender, MouseWheelEventArgs e)
+		internal static void MouseWheelEvent(int delta)
 		{
 			var trainSettings = GLTrainSettingsWindow.Instance;
 			if (trainSettings != null && trainSettings.IsVisible && (trainSettings.IsPointerInside || trainSettings.IsDragging))
 			{
-				trainSettings.MouseWheel(e.Delta);
+				trainSettings.MouseWheel(delta);
 				return;
 			}
 			// The message log takes the wheel when the pointer is over it, otherwise the camera zooms.
 			if (MessageLog != null && MessageLog.IsVisible && (MessageLog.IsPointerInside || MessageLog.HasModalOverlay))
 			{
-				MessageLog.MouseWheel(e.Delta);
+				MessageLog.MouseWheel(delta);
 				return;
 			}
 			switch (Renderer.CurrentInterface)
 			{
 				case InterfaceType.Menu:
 				case InterfaceType.GLMainMenu:
-					Game.Menu.ProcessMouseScroll(e.Delta);
+					Game.Menu.ProcessMouseScroll(delta);
 					break;
 				default:
-					if (e.Delta != 0)
+					if (delta != 0)
 					{
-						double dx = -0.025 * e.Delta;
+						double dx = -0.025 * delta;
 						Renderer.Camera.AbsolutePosition += dx * Renderer.Camera.AbsoluteDirection;
 					}
 					break;
 			}
 		}
 
-		internal static void MouseMoveEvent(object sender, MouseMoveEventArgs e)
+		internal static void MouseMoveEvent(int x, int y)
 		{
 			var trainSettings = GLTrainSettingsWindow.Instance;
 			if (trainSettings != null && trainSettings.IsVisible)
 			{
-				trainSettings.MouseMove(e.X, e.Y);
-				if (trainSettings.HitTest(e.X, e.Y) || trainSettings.IsDragging) return;
+				trainSettings.MouseMove(x, y);
+				if (trainSettings.HitTest(x, y) || trainSettings.IsDragging) return;
 			}
 			if (MessageLog != null && MessageLog.IsVisible)
 			{
-				MessageLog.MouseMove(e.X, e.Y);
-				if (MessageLog.HitTest(e.X, e.Y) || MessageLog.IsDragging || MessageLog.HasModalOverlay) return;
+				MessageLog.MouseMove(x, y);
+				if (MessageLog.HitTest(x, y) || MessageLog.IsDragging || MessageLog.HasModalOverlay) return;
 			}
 			switch (Renderer.CurrentInterface)
 			{
 				case InterfaceType.Menu:
 				case InterfaceType.GLMainMenu:
-					Game.Menu.ProcessMouseMove(e.X, e.Y);
+					Game.Menu.ProcessMouseMove(x, y);
 					break;
 			}
 		}
 
-		internal static void MouseEvent(object sender, MouseButtonEventArgs e)
+		internal static void MouseEvent(int x, int y, bool pressed, Silk.NET.Input.MouseButton button)
 	    {
+			CurrentMouseX = x;
+			CurrentMouseY = y;
 			var trainSettings = GLTrainSettingsWindow.Instance;
-			if (trainSettings != null && trainSettings.IsVisible && e.IsPressed) trainSettings.SyncPointer();
-			if (trainSettings != null && trainSettings.IsVisible && (trainSettings.HitTest(e.X, e.Y) || trainSettings.IsDragging))
+			if (trainSettings != null && trainSettings.IsVisible && pressed) trainSettings.SyncPointer();
+			if (trainSettings != null && trainSettings.IsVisible && (trainSettings.HitTest(x, y) || trainSettings.IsDragging))
 			{
-				if (e.IsPressed) trainSettings.MouseDown(e.X, e.Y);
-				else trainSettings.MouseUp(e.X, e.Y);
+				if (pressed) trainSettings.MouseDown(x, y);
+				else trainSettings.MouseUp(x, y);
 				return;
 			}
-			if (MessageLog != null && MessageLog.IsVisible && e.IsPressed) MessageLog.SyncPointer();
+			if (MessageLog != null && MessageLog.IsVisible && pressed) MessageLog.SyncPointer();
 			// Clicks outside the log cannot reach it, so let it drop any stale keyboard focus
-			if (MessageLog != null && MessageLog.IsVisible && e.IsPressed) MessageLog.ClearFocusOutside(e.X, e.Y);
+			if (MessageLog != null && MessageLog.IsVisible && pressed) MessageLog.ClearFocusOutside(x, y);
 			// The log is an overlay: clicks on it (or a drag already in progress) never reach the menu or camera.
-			if (MessageLog != null && MessageLog.IsVisible && (MessageLog.HitTest(e.X, e.Y) || MessageLog.IsDragging || MessageLog.HasModalOverlay))
+			if (MessageLog != null && MessageLog.IsVisible && (MessageLog.HitTest(x, y) || MessageLog.IsDragging || MessageLog.HasModalOverlay))
 			{
-				if (e.IsPressed) MessageLog.MouseDown(e.X, e.Y);
-				else MessageLog.MouseUp(e.X, e.Y);
+				if (pressed) MessageLog.MouseDown(x, y);
+				else MessageLog.MouseUp(x, y);
 				return;
 			}
-			if (e.IsPressed && Game.Menu != null && Game.Menu.IsSidebarMode)
+			if (pressed && Game.Menu != null && Game.Menu.IsSidebarMode)
 			{
 				OpenBveApi.Math.Vector4 rect = Game.Menu.GetToggleButtonRect();
-				if (e.X >= rect.X && e.X <= rect.X + rect.Z && e.Y >= rect.Y && e.Y <= rect.Y + rect.W)
+				if (x >= rect.X && x <= rect.X + rect.Z && y >= rect.Y && y <= rect.Y + rect.W)
 				{
-					Game.Menu.ProcessMouseDown(e.X, e.Y);
+					Game.Menu.ProcessMouseDown(x, y);
 					return;
 				}
 			}
@@ -329,14 +356,14 @@ namespace ObjectViewer {
 		    {
 				case InterfaceType.Menu:
 				case InterfaceType.GLMainMenu:
-					if (e.IsPressed)
+					if (pressed)
 					{
 						// viewer hooks up and down to same event
-						Game.Menu.ProcessMouseDown(e.X, e.Y);
+						Game.Menu.ProcessMouseDown(x, y);
 					}
 					else
 					{
-						Game.Menu.ProcessMouseUp(e.X, e.Y);
+						Game.Menu.ProcessMouseUp(x, y);
 					}
 					break;
 				default:
@@ -344,32 +371,39 @@ namespace ObjectViewer {
 					MouseCameraDirection = Renderer.Camera.AbsoluteDirection;
 					MouseCameraUp = Renderer.Camera.AbsoluteUp;
 					MouseCameraSide = Renderer.Camera.AbsoluteSide;
-					if (e.Button == OpenTK.Input.MouseButton.Left)
+					// Note: the OpenTK version read e.Mouse.RightButton for the middle
+					// button too; the event button's own pressed state is used here.
+					if (button == Silk.NET.Input.MouseButton.Left)
 					{
-						MouseButton = e.Mouse.LeftButton == ButtonState.Pressed ? 1 : 0;
+						MouseButton = pressed ? 1 : 0;
 					}
-					if (e.Button == OpenTK.Input.MouseButton.Right)
+					if (button == Silk.NET.Input.MouseButton.Right)
 					{
-						MouseButton = e.Mouse.RightButton == ButtonState.Pressed ? 2 : 0;
+						MouseButton = pressed ? 2 : 0;
 					}
-					if (e.Button == OpenTK.Input.MouseButton.Middle)
+					if (button == Silk.NET.Input.MouseButton.Middle)
 					{
-						MouseButton = e.Mouse.RightButton == ButtonState.Pressed ? 3 : 0;
+						MouseButton = pressed ? 3 : 0;
 					}
-					PreviousMouseState = Mouse.GetState();
+					PreviousMouseX = x;
+					PreviousMouseY = y;
 					break;
 		    }
             
 	    }
 
-		internal static void DragFile(object sender, FileDropEventArgs e)
+		internal static void DragFile(string[] files)
 		{
+			if (files == null || files.Length == 0 || string.IsNullOrEmpty(files[0]))
+			{
+				return;
+			}
 			if (IsLoading)
 			{
 				Interface.AddMessage(MessageType.Information, false, "Still loading objects, ignoring dropped file until the current load finishes.");
 				return;
 			}
-			string fullPath = System.IO.Path.GetFullPath(e.FileName);
+			string fullPath = System.IO.Path.GetFullPath(files[0]);
 			if (ContainsFile(fullPath))
 			{
 				return;
@@ -378,50 +412,54 @@ namespace ObjectViewer {
 			RefreshObjectsAsync();
 		}
 
-		internal static MouseState CurrentMouseState;
-	    internal static MouseState PreviousMouseState;
+		// Silk-tracked mouse state (set from IMouse events in the window host;
+		// replaces the OpenTK Mouse.GetState() polling).
+		internal static int CurrentMouseX;
+		internal static int CurrentMouseY;
+		internal static int PreviousMouseX;
+		internal static int PreviousMouseY;
+		internal static bool MouseLeftDown;
+		internal static bool MouseRightDown;
+		internal static bool MouseMiddleDown;
 
 	    internal static void MouseMovement()
 	    {
 	        if (MouseButton == 0 || Renderer.CurrentInterface != InterfaceType.Normal) return;
-	        CurrentMouseState = Mouse.GetState();
 	        // A mouse-up can be consumed by the log overlay, leaving the cached camera button set.
-	        if (!CurrentMouseState.IsButtonDown(OpenTK.Input.MouseButton.Left) &&
-	            !CurrentMouseState.IsButtonDown(OpenTK.Input.MouseButton.Right) &&
-	            !CurrentMouseState.IsButtonDown(OpenTK.Input.MouseButton.Middle))
+	        if (!MouseLeftDown && !MouseRightDown && !MouseMiddleDown)
 	        {
 	            MouseButton = 0;
 	            return;
 	        }
-	        if (CurrentMouseState != PreviousMouseState)
+	        if (CurrentMouseX != PreviousMouseX || CurrentMouseY != PreviousMouseY)
 	        {
 	            if (MouseButton == 1)
 	            {
 		            Renderer.Camera.AbsoluteDirection = MouseCameraDirection;
 		            Renderer.Camera.AbsoluteUp = MouseCameraUp;
 		            Renderer.Camera.AbsoluteSide = MouseCameraSide;
-					double dx = 0.0025 * (PreviousMouseState.X - CurrentMouseState.X);
+					double dx = 0.0025 * (PreviousMouseX - CurrentMouseX);
 					Renderer.Camera.AbsoluteDirection.Rotate(Vector3.Down, dx);
 					Renderer.Camera.AbsoluteUp.Rotate(Vector3.Down, dx);
 					Renderer.Camera.AbsoluteSide.Rotate(Vector3.Down, dx);
-					double dy = 0.0025 * (PreviousMouseState.Y - CurrentMouseState.Y);
+					double dy = 0.0025 * (PreviousMouseY - CurrentMouseY);
 					Renderer.Camera.AbsoluteDirection.Rotate(Renderer.Camera.AbsoluteSide, dy);
 					Renderer.Camera.AbsoluteUp.Rotate(Renderer.Camera.AbsoluteSide, dy);
 				}
 	            else if(MouseButton == 2)
 	            {
 		            Renderer.Camera.AbsolutePosition = MouseCameraPosition;
-                    double dx = -0.025 * (CurrentMouseState.X - PreviousMouseState.X);
+                    double dx = -0.025 * (CurrentMouseX - PreviousMouseX);
                     Renderer.Camera.AbsolutePosition += dx * Renderer.Camera.AbsoluteSide;
-                    double dy = 0.025 * (CurrentMouseState.Y - PreviousMouseState.Y);
+                    double dy = 0.025 * (CurrentMouseY - PreviousMouseY);
                     Renderer.Camera.AbsolutePosition += dy * Renderer.Camera.AbsoluteUp;
 	            }
 	            else
 	            {
 		            Renderer.Camera.AbsolutePosition = MouseCameraPosition;
-                    double dx = -0.025 * (CurrentMouseState.X - PreviousMouseState.X);
+                    double dx = -0.025 * (CurrentMouseX - PreviousMouseX);
                     Renderer.Camera.AbsolutePosition += dx * Renderer.Camera.AbsoluteSide;
-                    double dz = -0.025 * (CurrentMouseState.Y - PreviousMouseState.Y);
+                    double dz = -0.025 * (CurrentMouseY - PreviousMouseY);
                     Renderer.Camera.AbsolutePosition += dz * Renderer.Camera.AbsoluteDirection;
 	            }
 	        }
@@ -611,11 +649,11 @@ namespace ObjectViewer {
 
 		    if (filesToRefresh.Count == 1)
 		    {
-			    Renderer.GameWindow.Title = "Object Viewer - " + Path.GetFileName(filesToRefresh[0]);
+			    SetWindowTitle("Object Viewer - " + Path.GetFileName(filesToRefresh[0]));
 		    }
 		    else
 		    {
-			    Renderer.GameWindow.Title = "Object Viewer";
+			    SetWindowTitle("Object Viewer");
 		    }
 	    LastReloadTime = DateTime.UtcNow;
 		UpdateWatchers();
@@ -761,7 +799,7 @@ namespace ObjectViewer {
 			}
 		LoadDone = false;
 		IsLoading = true;
-		Renderer.GameWindow.Title = "Object Viewer - " + (trainLoad ? "Loading train objects... 0/" : "Loading objects... 0/") + loadTotal;
+		SetWindowTitle("Object Viewer - " + (trainLoad ? "Loading train objects... 0/" : "Loading objects... 0/") + loadTotal);
 		Task.Run(() => DecodeLoop());
     }
 
@@ -961,9 +999,19 @@ namespace ObjectViewer {
 			try
 			{
 				Renderer.RenderScene(0.0);
-				Renderer.GameWindow.SwapBuffers();
+				SwapBuffers();
 				textureBytes = new byte[Renderer.Screen.Width * Renderer.Screen.Height * 4];
-				OpenTK.Graphics.OpenGL.GL.ReadPixels(0, 0, Renderer.Screen.Width, Renderer.Screen.Height, OpenTK.Graphics.OpenGL.PixelFormat.Rgba, OpenTK.Graphics.OpenGL.PixelType.UnsignedByte, textureBytes);
+				Silk.NET.OpenGL.GL gl = LibRender2.SilkNet.SilkGl.Context;
+				if (gl != null)
+				{
+					unsafe
+					{
+						fixed (byte* pin = textureBytes)
+						{
+							gl.ReadPixels(0, 0, (uint)Renderer.Screen.Width, (uint)Renderer.Screen.Height, (Silk.NET.OpenGL.GLEnum)(int)Silk.NET.OpenGL.PixelFormat.Rgba, (Silk.NET.OpenGL.GLEnum)(int)Silk.NET.OpenGL.PixelType.UnsignedByte, pin);
+						}
+					}
+				}
 				// GL.ReadPixels is bottom-up; flip rows for texture use.
 				byte[] tmp = new byte[Renderer.Screen.Width * 4];
 				int currentLine = 0;
@@ -1007,7 +1055,7 @@ namespace ObjectViewer {
 		internal static void DrawLoaderScreen()
 		{
 			Renderer.Loading.DrawLoadingScreen(Renderer.Fonts.SmallFont, LoadProgress);
-			Renderer.GameWindow.SwapBuffers();
+			SwapBuffers();
 		}
 
 		/// <summary>Worker count for parallel decode (mirrors the route plugin formula).</summary>
@@ -1093,7 +1141,7 @@ namespace ObjectViewer {
 			}
 		if (!LoadDone)
 		{
-			Renderer.GameWindow.Title = "Object Viewer - " + (loadIsTrain ? "Loading train objects... " : "Loading objects... ") + Interlocked.Read(ref loadDoneCount) + "/" + loadTotal;
+			SetWindowTitle("Object Viewer - " + (loadIsTrain ? "Loading train objects... " : "Loading objects... ") + Interlocked.Read(ref loadDoneCount) + "/" + loadTotal);
 			return;
 		}
 		if (loadIsTrain)
@@ -1129,7 +1177,7 @@ namespace ObjectViewer {
 					loadTimer.Stop();
 					Interface.AddMessage(MessageType.Critical, false, "Object load failed after " + loadTimer.ElapsedMilliseconds + " ms (" + loadFatalError + ").");
 					GLTrainSettingsWindow.Instance?.EnableUI();
-					Renderer.GameWindow.Title = "Object Viewer";
+					SetWindowTitle("Object Viewer");
 				}
 				else
 				{
@@ -1144,7 +1192,7 @@ namespace ObjectViewer {
 						// skip LastReloadTime so the next check retries in 0.5s.
 						// (Matches the sync path, which also leaves the UI disabled here.)
 						AutoReloadFailureCounter++;
-						Renderer.GameWindow.Title = "Object Viewer";
+						SetWindowTitle("Object Viewer");
 					}
 					else
 					{
@@ -1185,7 +1233,7 @@ namespace ObjectViewer {
 								else
 								{
 									AutoReloadFailureCounter++;
-									Renderer.GameWindow.Title = "Object Viewer";
+									SetWindowTitle("Object Viewer");
 									return;
 								}
 							}
@@ -1204,11 +1252,11 @@ namespace ObjectViewer {
 
 						if (loadFiles.Count == 1)
 						{
-							Renderer.GameWindow.Title = "Object Viewer - " + System.IO.Path.GetFileName(loadFiles[0]);
+							SetWindowTitle("Object Viewer - " + System.IO.Path.GetFileName(loadFiles[0]));
 						}
 						else
 						{
-							Renderer.GameWindow.Title = "Object Viewer";
+							SetWindowTitle("Object Viewer");
 						}
 				LastReloadTime = DateTime.UtcNow;
 				UpdateWatchers();
@@ -1251,7 +1299,7 @@ namespace ObjectViewer {
 					loadTimer.Stop();
 					Interface.AddMessage(MessageType.Critical, false, "Object load failed after " + loadTimer.ElapsedMilliseconds + " ms (" + loadFatalError + ").");
 					GLTrainSettingsWindow.Instance?.EnableUI();
-					Renderer.GameWindow.Title = "Object Viewer";
+					SetWindowTitle("Object Viewer");
 				}
 				else
 				{
@@ -1391,11 +1439,11 @@ namespace ObjectViewer {
 		}
 
 	    // process events
-	    internal static void KeyDown(object sender, KeyboardKeyEventArgs e)
+	    internal static void KeyDown(OpenBveApi.Input.Key key)
 	    {
 			// F8 toggles the GL options sidebar whether the menu is open or not.
 			// This must precede the menu-input guard below, which would swallow F8.
-			if (e.Key == Key.F8)
+			if (key == Key.F8)
 			{
 				if (Game.Menu != null && Game.Menu.IsSidebarMode)
 				{
@@ -1404,7 +1452,7 @@ namespace ObjectViewer {
 				return;
 			}
 			// F9 opens / closes the cross-platform message log in every interface.
-			if (e.Key == Key.F9)
+			if (key == Key.F9)
 			{
 				ToggleMessageLog();
 				return;
@@ -1412,30 +1460,30 @@ namespace ObjectViewer {
 			// While train settings are up, keys go to the GLUI window (Escape closes it).
 			if (GLTrainSettingsWindow.Instance != null && GLTrainSettingsWindow.Instance.IsVisible)
 			{
-				GLTrainSettingsWindow.Instance.KeyDown(e.Key);
+				GLTrainSettingsWindow.Instance.KeyDown(key);
 				return;
 			}
 			// While the log is up, navigation keys scroll it and Escape closes it.
 			if (MessageLog != null && MessageLog.IsVisible)
 			{
-				MessageLog.KeyDown(e.Key);
+				MessageLog.KeyDown(key);
 				if (MessageLog.HasModalOverlay) return;
-				if (e.Key == Key.Escape || e.Key == Key.Up || e.Key == Key.Down || e.Key == Key.Left || e.Key == Key.Right ||
-				    e.Key == Key.PageUp || e.Key == Key.PageDown || e.Key == Key.Home || e.Key == Key.End ||
-				    e.Key == Key.Tab || e.Key == Key.Enter || e.Key == Key.KeypadEnter || e.Key == Key.Space)
+				if (key == Key.Escape || key == Key.Up || key == Key.Down || key == Key.Left || key == Key.Right ||
+				    key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End ||
+				    key == Key.Tab || key == Key.Enter || key == Key.KeypadEnter || key == Key.Space)
 				{
 					return;
 				}
 			}
 			if (Renderer.CurrentInterface != InterfaceType.Normal)
 			{
-				Game.Menu.ProcessKeyDown(e.Key);
-				if (e.Key != Key.Up && e.Key != Key.Down && e.Key != Key.Enter && e.Key != Key.Escape && e.Key != Key.Left && e.Key != Key.Right)
+				Game.Menu.ProcessKeyDown(key);
+				if (key != Key.Up && key != Key.Down && key != Key.Enter && key != Key.Escape && key != Key.Left && key != Key.Right)
 				{
 					return;
 				}
 			}
-	        switch (e.Key)
+	        switch (key)
 	        {
 	            case Key.LShift:
 	            case Key.RShift:
@@ -1682,9 +1730,9 @@ namespace ObjectViewer {
 	        }
 	    }
 
-	    internal static void KeyUp(object sender, KeyboardKeyEventArgs e)
+	    internal static void KeyUp(OpenBveApi.Input.Key key)
 	    {
-	        switch (e.Key)
+	        switch (key)
 	        {
 	            case Key.LShift:
 	            case Key.RShift:
@@ -1717,3 +1765,5 @@ namespace ObjectViewer {
 	    }
 	}
 }
+
+

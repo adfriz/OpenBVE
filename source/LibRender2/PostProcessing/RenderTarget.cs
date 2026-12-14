@@ -1,5 +1,6 @@
 using System;
-using OpenTK.Graphics.OpenGL;
+using LibRender2.SilkNet;
+using Silk.NET.OpenGL;
 
 namespace LibRender2.PostProcessing
 {
@@ -20,6 +21,12 @@ namespace LibRender2.PostProcessing
 	/// An offscreen colour target with an optional depth buffer, used as an input/output of
 	/// post-processing passes. Exposes the raw texture handle so passes can bind it as a sampler.
 	/// </summary>
+	/// <remarks>
+	/// Migrated to Silk.NET.OpenGL (Phase 1). When the binding is unavailable allocation
+	/// is skipped (handles stay 0, <see cref="IsComplete"/> is false) - the same
+	/// degradation as the other migrated leaves; handle fields stay <c>int</c> storage
+	/// so existing callers/tests comparing against 0 are unchanged.
+	/// </remarks>
 	public sealed class RenderTarget : IDisposable
 	{
 		public int Framebuffer { get; private set; }
@@ -90,98 +97,112 @@ namespace LibRender2.PostProcessing
 
 		private void Allocate()
 		{
-			PixelInternalFormat internalFormat;
-			OpenTK.Graphics.OpenGL.PixelFormat pixelFormat;
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			InternalFormat internalFormat;
+			PixelFormat pixelFormat;
 			PixelType pixelType;
 			switch (Format)
 			{
 				case RenderTargetFormat.Hdr:
 				case RenderTargetFormat.Rgba16f:
-					internalFormat = PixelInternalFormat.Rgba16f;
-					pixelFormat = OpenTK.Graphics.OpenGL.PixelFormat.Rgba;
+					internalFormat = InternalFormat.Rgba16f;
+					pixelFormat = PixelFormat.Rgba;
 					pixelType = PixelType.Float;
 					break;
 				case RenderTargetFormat.Rg16f:
-					internalFormat = PixelInternalFormat.Rg16f;
-					pixelFormat = OpenTK.Graphics.OpenGL.PixelFormat.Rg;
+					internalFormat = InternalFormat.RG16f;
+					pixelFormat = PixelFormat.RG;
 					pixelType = PixelType.Float;
 					break;
 				default:
-					internalFormat = PixelInternalFormat.Rgba8;
-					pixelFormat = OpenTK.Graphics.OpenGL.PixelFormat.Rgba;
+					internalFormat = InternalFormat.Rgba8;
+					pixelFormat = PixelFormat.Rgba;
 					pixelType = PixelType.UnsignedByte;
 					break;
 			}
 
-			Framebuffer = GL.GenFramebuffer();
-			GL.BindFramebuffer(FramebufferTarget.Framebuffer, Framebuffer);
+			Framebuffer = (int)gl.GenFramebuffer();
+			gl.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)Framebuffer);
 			// Be explicit: a draw buffer of NONE left over from a shadow FBO would make every
 			// full-screen pass a no-op and present an empty (black) target.
-			GL.DrawBuffer(DrawBufferMode.ColorAttachment0);
-			GL.ReadBuffer(ReadBufferMode.ColorAttachment0);
+			gl.DrawBuffer(DrawBufferMode.ColorAttachment0);
+			gl.ReadBuffer(ReadBufferMode.ColorAttachment0);
 
-			ColorTexture = GL.GenTexture();
-			GL.BindTexture(TextureTarget.Texture2D, ColorTexture);
-			GL.TexImage2D(TextureTarget.Texture2D, 0, internalFormat, Width, Height, 0, pixelFormat, pixelType, IntPtr.Zero);
+			ColorTexture = (int)gl.GenTexture();
+			gl.BindTexture(TextureTarget.Texture2D, (uint)ColorTexture);
+			unsafe
+			{
+				gl.TexImage2D(TextureTarget.Texture2D, 0, internalFormat, (uint)Width, (uint)Height, 0, pixelFormat, pixelType, (void*)IntPtr.Zero);
+			}
 			// Allocate every mip level up front. glGenerateMipmap used to do this implicitly,
 			// but the compute downsampler writes levels with imageStore and needs real storage.
 			if (Mipmaps)
 			{
-				AllocateMipStorage(internalFormat, pixelFormat, pixelType);
+				AllocateMipStorage(gl, internalFormat, pixelFormat, pixelType);
 			}
 			int minFilter = Mipmaps
 				? (nearest ? (int)TextureMinFilter.NearestMipmapLinear : (int)TextureMinFilter.LinearMipmapLinear)
 				: (nearest ? (int)TextureMinFilter.Nearest : (int)TextureMinFilter.Linear);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, minFilter);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)(nearest ? TextureMagFilter.Nearest : TextureMagFilter.Linear));
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-			GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
-				TextureTarget.Texture2D, ColorTexture, 0);
+			gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, minFilter);
+			gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)(nearest ? TextureMagFilter.Nearest : TextureMagFilter.Linear));
+			gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+			gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+			gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
+				TextureTarget.Texture2D, (uint)ColorTexture, 0);
 
 			if (AttachmentCount == 2)
 			{
-				ColorTexture2 = GL.GenTexture();
-				GL.BindTexture(TextureTarget.Texture2D, ColorTexture2);
-				GL.TexImage2D(TextureTarget.Texture2D, 0, internalFormat, Width, Height, 0, pixelFormat, pixelType, IntPtr.Zero);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, minFilter);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)(nearest ? TextureMagFilter.Nearest : TextureMagFilter.Linear));
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-				GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment1,
-					TextureTarget.Texture2D, ColorTexture2, 0);
-				GL.DrawBuffers(2, new[] { DrawBuffersEnum.ColorAttachment0, DrawBuffersEnum.ColorAttachment1 });
+				ColorTexture2 = (int)gl.GenTexture();
+				gl.BindTexture(TextureTarget.Texture2D, (uint)ColorTexture2);
+				unsafe
+				{
+					gl.TexImage2D(TextureTarget.Texture2D, 0, internalFormat, (uint)Width, (uint)Height, 0, pixelFormat, pixelType, (void*)IntPtr.Zero);
+				}
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, minFilter);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)(nearest ? TextureMagFilter.Nearest : TextureMagFilter.Linear));
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+				gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment1,
+					TextureTarget.Texture2D, (uint)ColorTexture2, 0);
+				gl.DrawBuffers(new[] { DrawBufferMode.ColorAttachment0, DrawBufferMode.ColorAttachment1 }.AsSpan());
 			}
 			else
 			{
-				GL.DrawBuffers(1, new[] { DrawBuffersEnum.ColorAttachment0 });
+				gl.DrawBuffers(new[] { DrawBufferMode.ColorAttachment0 }.AsSpan());
 			}
 
 			if (HasDepth)
 			{
 				// A depth *texture* (rather than a renderbuffer) lets post effects read scene depth.
-				DepthTexture = GL.GenTexture();
-				GL.BindTexture(TextureTarget.Texture2D, DepthTexture);
+				DepthTexture = (int)gl.GenTexture();
+				gl.BindTexture(TextureTarget.Texture2D, (uint)DepthTexture);
 				// Linear depth sampling smooths the CoC ramp and removes per-pixel popping
 				// when the camera moves. It is still compared as a plain float (no shadow compare).
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-				GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareMode, (int)TextureCompareMode.None);
-				GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.DepthComponent24, Width, Height, 0,
-					OpenTK.Graphics.OpenGL.PixelFormat.DepthComponent, PixelType.UnsignedInt, IntPtr.Zero);
-				GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment,
-					TextureTarget.Texture2D, DepthTexture, 0);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+				gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareMode, (int)TextureCompareMode.None);
+				unsafe
+				{
+					gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.DepthComponent24, (uint)Width, (uint)Height, 0,
+						PixelFormat.DepthComponent, PixelType.UnsignedInt, (void*)IntPtr.Zero);
+				}
+				gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment,
+					TextureTarget.Texture2D, (uint)DepthTexture, 0);
 			}
 
-			GL.BindTexture(TextureTarget.Texture2D, 0);
-			GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+			gl.BindTexture(TextureTarget.Texture2D, 0);
+			gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
 		}
 
 		/// <summary>Allocates mip storage level by level; works on the GL 4.1 baseline too.</summary>
-		private void AllocateMipStorage(PixelInternalFormat internalFormat,
-			OpenTK.Graphics.OpenGL.PixelFormat pixelFormat, PixelType pixelType)
+		private void AllocateMipStorage(GL gl, InternalFormat internalFormat,
+			PixelFormat pixelFormat, PixelType pixelType)
 		{
 			int width = Width;
 			int height = Height;
@@ -190,25 +211,38 @@ namespace LibRender2.PostProcessing
 			{
 				width = Math.Max(1, width / 2);
 				height = Math.Max(1, height / 2);
-				GL.TexImage2D(TextureTarget.Texture2D, level, internalFormat, width, height, 0,
-					pixelFormat, pixelType, IntPtr.Zero);
+				unsafe
+				{
+					gl.TexImage2D(TextureTarget.Texture2D, level, internalFormat, (uint)width, (uint)height, 0,
+						pixelFormat, pixelType, (void*)IntPtr.Zero);
+				}
 				level++;
 			}
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMaxLevel, level - 1);
+			gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMaxLevel, level - 1);
 		}
 
 		public bool IsComplete()
 		{
-			GL.BindFramebuffer(FramebufferTarget.Framebuffer, Framebuffer);
-			bool complete = GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer) == FramebufferErrorCode.FramebufferComplete;
-			GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+			GL gl = SilkGl.Context;
+			if (gl == null || Framebuffer == 0)
+			{
+				return false;
+			}
+			gl.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)Framebuffer);
+			// GL_FRAMEBUFFER_COMPLETE (0x8CD5).
+			bool complete = (int)gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer) == 0x8CD5;
+			gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
 			return complete;
 		}
 
 		public void Bind()
 		{
-			GL.BindFramebuffer(FramebufferTarget.Framebuffer, Framebuffer);
-			GL.Viewport(0, 0, Width, Height);
+			GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)Framebuffer);
+				gl.Viewport(0, 0, (uint)Width, (uint)Height);
+			}
 		}
 
 		/// <summary>Rebuilds the mip chain after the target has been rendered into.</summary>
@@ -218,14 +252,15 @@ namespace LibRender2.PostProcessing
 			{
 				return;
 			}
+			GL gl = SilkGl.Context;
 			if (!TextureBinder.DirectStateAccess)
 			{
-				GL.BindTexture(TextureTarget.Texture2D, ColorTexture);
+				gl?.BindTexture(TextureTarget.Texture2D, (uint)ColorTexture);
 			}
 			TextureBinder.GenerateMipmap(ColorTexture);
 			if (!TextureBinder.DirectStateAccess)
 			{
-				GL.BindTexture(TextureTarget.Texture2D, 0);
+				gl?.BindTexture(TextureTarget.Texture2D, 0);
 			}
 		}
 
@@ -254,24 +289,33 @@ namespace LibRender2.PostProcessing
 				Framebuffer = 0;
 				return;
 			}
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				ColorTexture = 0;
+				ColorTexture2 = 0;
+				DepthTexture = 0;
+				Framebuffer = 0;
+				return;
+			}
 			if (ColorTexture != 0)
 			{
-				GL.DeleteTexture(ColorTexture);
+				gl.DeleteTexture((uint)ColorTexture);
 				ColorTexture = 0;
 			}
 			if (ColorTexture2 != 0)
 			{
-				GL.DeleteTexture(ColorTexture2);
+				gl.DeleteTexture((uint)ColorTexture2);
 				ColorTexture2 = 0;
 			}
 			if (DepthTexture != 0)
 			{
-				GL.DeleteTexture(DepthTexture);
+				gl.DeleteTexture((uint)DepthTexture);
 				DepthTexture = 0;
 			}
 			if (Framebuffer != 0)
 			{
-				GL.DeleteFramebuffer(Framebuffer);
+				gl.DeleteFramebuffer((uint)Framebuffer);
 				Framebuffer = 0;
 			}
 		}

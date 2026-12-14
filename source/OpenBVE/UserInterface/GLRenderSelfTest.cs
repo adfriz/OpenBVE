@@ -5,7 +5,7 @@ using System.IO;
 using LibRender2;
 using LibRender2.Primitives;
 using OpenBveApi.Colors;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.Windowing;
 using Vector2 = OpenBveApi.Math.Vector2;
 
 namespace OpenBve
@@ -67,10 +67,10 @@ namespace OpenBve
 				WriteResults();
 			}
 
-			OpenTK.GameWindow window = GLPageHost.CreateLauncherWindow(800, 600);
+			IWindow window = GLPageHost.CreateLauncherWindow(800, 600);
 			try
 			{
-				window.Visible = true;
+				window.IsVisible = true;
 				window.MakeCurrent();
 				GLPageHost.SuppressFailureDialog = true;
 				GLPageHost.InitializeShared();
@@ -91,13 +91,13 @@ namespace OpenBve
 				// Full-window layout for the test (the launcher Screen reserves the sidebar strip).
 				Vector2 scale = renderer.ScaleFactor;
 				float sx = Math.Max(0.1f, (float)scale.X);
-				int fbW = Math.Max(1, window.ClientSize.Width);
-				int fbH = Math.Max(1, window.ClientSize.Height);
+				int fbW = Math.Max(1, window.Size.X);
+				int fbH = Math.Max(1, window.Size.Y);
 				renderer.Screen.Width = (int)(fbW * sx);
 				renderer.Screen.Height = (int)(fbH * sx);
 				renderer.Rectangle.Update();
 				renderer.OpenGlString.Update();
-				GL.Viewport(0, 0, fbW, fbH);
+				LibRender2.SilkNet.SilkGl.Context?.Viewport(0, 0, (uint)fbW, (uint)fbH);
 
 				double W = renderer.Screen.Width;
 				double H = renderer.Screen.Height;
@@ -151,17 +151,23 @@ namespace OpenBve
 
 				for (int frame = 0; frame < 5; frame++)
 				{
-					window.ProcessEvents();
-					GL.ClearColor(0f, 0f, 0f, 1f);
-					GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+					window.DoEvents();
+					LibRender2.SilkNet.SilkGl.Context?.ClearColor(0f, 0f, 0f, 1f);
+					LibRender2.SilkNet.SilkGl.Context?.Clear(Silk.NET.OpenGL.ClearBufferMask.ColorBufferBit | Silk.NET.OpenGL.ClearBufferMask.DepthBufferBit);
 					root.PerformLayout();
 					root.Draw();
-					window.SwapBuffers();
+					window.GLContext.SwapBuffers();
 				}
 
 				Check(true, "frames rendered (5x Draw+SwapBuffers)");
 				byte[] pixels = new byte[checked(fbW * fbH * 4)];
-				GL.ReadPixels(0, 0, fbW, fbH, PixelFormat.Rgba, PixelType.UnsignedByte, pixels);
+				unsafe
+				{
+					fixed (byte* pin = pixels)
+					{
+						LibRender2.SilkNet.SilkGl.Context?.ReadPixels(0, 0, (uint)fbW, (uint)fbH, (Silk.NET.OpenGL.GLEnum)(int)Silk.NET.OpenGL.PixelFormat.Rgba, (Silk.NET.OpenGL.GLEnum)(int)Silk.NET.OpenGL.PixelType.UnsignedByte, pin);
+					}
+				}
 
 				// Layout units -> framebuffer pixels (y flips: framebuffer origin is bottom-left).
 				int[] Sample(double layoutX, double layoutY)
@@ -228,13 +234,13 @@ namespace OpenBve
 			}
 			finally
 			{
-				try { window.Dispose(); } catch { }
+				try { ((System.IDisposable)window)?.Dispose(); } catch { }
 			}
 
 			results.Add(failures == 0 ? "RESULT PASS" : "RESULT FAIL (" + failures + " failures)");
 			WriteResults();
 			foreach (string line in results) Console.WriteLine(line);
-			// Force exit: OpenTK input/window threads can outlive Main's return after Dispose.
+			// Force exit: Silk input/window threads can outlive Main's return after Dispose.
 			Environment.Exit(failures == 0 ? 0 : 1);
 		}
 	}

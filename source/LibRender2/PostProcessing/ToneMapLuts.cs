@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using LibRender2.SilkNet;
 using OpenBveApi.Graphics;
-using OpenTK.Graphics.OpenGL;
+using SilkPixelFormat = Silk.NET.OpenGL.PixelFormat;
+using SilkPixelType = Silk.NET.OpenGL.PixelType;
+using SilkTextureTarget = Silk.NET.OpenGL.TextureTarget;
 
 namespace LibRender2.PostProcessing
 {
@@ -132,15 +135,28 @@ namespace LibRender2.PostProcessing
 		}
 
 		/// <summary>Allocates the storage for one cube. The texture must already be bound.</summary>
+		/// <remarks>
+		/// Fully migrated to Silk.NET.OpenGL (Phase 1): no OpenTK fallback remains. When the
+		/// Silk binding is unavailable this is a no-op and <see cref="Upload"/> returns false,
+		/// which callers already handle by using the analytic tonemap operators.
+		/// </remarks>
 		public static void Allocate()
 		{
-			GL.TexImage3D(TextureTarget.Texture3D, 0, PixelInternalFormat.Rgb16,
-				Size, Size, Size, 0, PixelFormat.Rgb, PixelType.UnsignedShort, IntPtr.Zero);
-			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
-			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-			GL.TexParameter(TextureTarget.Texture3D, TextureParameterName.TextureWrapR, (int)TextureWrapMode.ClampToEdge);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			unsafe
+			{
+				gl.TexImage3D(SilkTextureTarget.Texture3D, 0, Silk.NET.OpenGL.InternalFormat.Rgb16,
+					Size, Size, Size, 0, SilkPixelFormat.Rgb, SilkPixelType.UnsignedShort, (void*)IntPtr.Zero);
+			}
+			gl.TexParameter(SilkTextureTarget.Texture3D, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.Linear);
+			gl.TexParameter(SilkTextureTarget.Texture3D, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Linear);
+			gl.TexParameter(SilkTextureTarget.Texture3D, Silk.NET.OpenGL.TextureParameterName.TextureWrapS, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+			gl.TexParameter(SilkTextureTarget.Texture3D, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+			gl.TexParameter(SilkTextureTarget.Texture3D, Silk.NET.OpenGL.TextureParameterName.TextureWrapR, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
 		}
 
 		/// <summary>
@@ -158,6 +174,11 @@ namespace LibRender2.PostProcessing
 			{
 				return false;
 			}
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return false;
+			}
 			// The blob is a managed array, so it has to be pinned for the duration of the
 			// upload; GL reads straight out of it rather than copying first.
 			System.Runtime.InteropServices.GCHandle handle =
@@ -166,16 +187,25 @@ namespace LibRender2.PostProcessing
 			// 4-byte unpack alignment. GL would then round the row stride up to 200 and read
 			// two bytes further into the cube on every row, rotating the channels as it went:
 			// that is what turned the sky into a rainbow. Alignment 1 means "rows are packed".
-			GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
 			try
 			{
 				IntPtr pointer = new IntPtr(handle.AddrOfPinnedObject().ToInt64() + offset);
-				GL.TexSubImage3D(TextureTarget.Texture3D, 0, 0, 0, 0,
-					Size, Size, Size, PixelFormat.Rgb, PixelType.UnsignedShort, pointer);
+				gl.PixelStore(Silk.NET.OpenGL.PixelStoreParameter.UnpackAlignment, 1);
+				try
+				{
+					unsafe
+					{
+						gl.TexSubImage3D(SilkTextureTarget.Texture3D, 0, 0, 0, 0,
+							Size, Size, Size, SilkPixelFormat.Rgb, SilkPixelType.UnsignedShort, (void*)pointer);
+					}
+				}
+				finally
+				{
+					gl.PixelStore(Silk.NET.OpenGL.PixelStoreParameter.UnpackAlignment, 4);
+				}
 			}
 			finally
 			{
-				GL.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
 				handle.Free();
 			}
 			return true;

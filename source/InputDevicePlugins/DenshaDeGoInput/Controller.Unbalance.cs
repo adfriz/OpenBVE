@@ -24,7 +24,7 @@
 
 using System;
 using System.Collections.Generic;
-using OpenTK.Input;
+using OpenBveApi.Interface;
 
 namespace DenshaDeGoInput
 {
@@ -36,7 +36,7 @@ namespace DenshaDeGoInput
 		/// <summary>A cached list of supported connected controllers.</summary>
 		private static readonly Dictionary<Guid, Controller> cachedControllers = new Dictionary<Guid, Controller>();
 
-		/// <summary>The OpenTK joystick index for this controller.</summary>
+		/// <summary>The host joystick snapshot index for this controller.</summary>
 		private int joystickIndex;
 
 		/// <summary>Whether the controller has a hat switch.</summary>
@@ -72,7 +72,13 @@ namespace DenshaDeGoInput
 		/// </summary>
 		internal override void ReadInput()
 		{
-			JoystickState joystick = Joystick.GetState(joystickIndex);
+			JoystickDeviceSnapshot joystick = JoystickState.GetByIndex(joystickIndex);
+			if (joystick == null)
+			{
+				// Disconnected (snapshot absent): leave state untouched here;
+				// InputTranslator.Update releases all buttons for inactive controllers.
+				return;
+			}
 			double brakeAxis = Math.Round(joystick.GetAxis(0),4);
 			double powerAxis = Math.Round(joystick.GetAxis(1),4);
 			for (int i = 0; i < brakeBytes.Length; i+=2)
@@ -115,29 +121,29 @@ namespace DenshaDeGoInput
 			if (hasHat)
 			{
 				// Read the first hat
-				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Up] = (ButtonState)(joystick.GetHat(JoystickHat.Hat0).IsUp ? 1 : 0);
-				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Down] = (ButtonState)(joystick.GetHat(JoystickHat.Hat0).IsDown ? 1 : 0);
-				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Left] = (ButtonState)(joystick.GetHat(JoystickHat.Hat0).IsLeft ? 1 : 0);
-				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Right] = (ButtonState)(joystick.GetHat(JoystickHat.Hat0).IsRight ? 1 : 0);
+				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Up] = joystick.IsHatUp(0) ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Down] = joystick.IsHatDown(0) ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Left] = joystick.IsHatLeft(0) ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Right] = joystick.IsHatRight(0) ? JoystickButtonState.Pressed : JoystickButtonState.Released;
 			}
 			else
 			{
 				// Check for Select+A/B/C/D combo
-				bool dPadUp = Convert.ToBoolean(joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.Select])) && Convert.ToBoolean(joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.D]));
-				bool dPadDown = Convert.ToBoolean(joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.Select])) && Convert.ToBoolean(joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.B]));
-				bool dPadLeft = Convert.ToBoolean(joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.Select])) && Convert.ToBoolean(joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.A]));
-				bool dPadRight = Convert.ToBoolean(joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.Select])) && Convert.ToBoolean(joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.C]));
+				bool dPadUp = joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.Select]) == JoystickButtonState.Pressed && joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.D]) == JoystickButtonState.Pressed;
+				bool dPadDown = joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.Select]) == JoystickButtonState.Pressed && joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.B]) == JoystickButtonState.Pressed;
+				bool dPadLeft = joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.Select]) == JoystickButtonState.Pressed && joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.A]) == JoystickButtonState.Pressed;
+				bool dPadRight = joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.Select]) == JoystickButtonState.Pressed && joystick.GetButton(buttonIndex[(int)InputTranslator.ControllerButton.C]) == JoystickButtonState.Pressed;
 				bool dPadAny = dPadUp || dPadDown || dPadLeft || dPadRight;
-				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Up] = (ButtonState)(dPadUp ? 1 : 0);
-				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Down] = (ButtonState)(dPadDown ? 1 : 0);
-				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Left] = (ButtonState)(dPadLeft ? 1 : 0);
-				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Right] = (ButtonState)(dPadRight ? 1 : 0);
+				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Up] = dPadUp ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Down] = dPadDown ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Left] = dPadLeft ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Right] = dPadRight ? JoystickButtonState.Pressed : JoystickButtonState.Released;
 				// Disable original buttons if necessary
-				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Select] ^= (ButtonState)(dPadAny ? 1 : 0);
-				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.A] ^= (ButtonState)(dPadLeft ? 1 : 0);
-				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.B] ^= (ButtonState)(dPadDown ? 1 : 0);
-				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.C] ^= (ButtonState)(dPadRight ? 1 : 0);
-				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.D] ^= (ButtonState)(dPadUp ? 1 : 0);
+				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.Select] ^= dPadAny ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.A] ^= dPadLeft ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.B] ^= dPadDown ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.C] ^= dPadRight ? JoystickButtonState.Pressed : JoystickButtonState.Released;
+				InputTranslator.ControllerButtons[(int)InputTranslator.ControllerButton.D] ^= dPadUp ? JoystickButtonState.Pressed : JoystickButtonState.Released;
 			}
 		}
 
@@ -147,35 +153,58 @@ namespace DenshaDeGoInput
 		/// <returns>The list of controllers handled by this class.</returns>
 		internal static Dictionary<Guid, Controller> GetControllers()
 		{
-			for (int i = 0; i < 10; i++)
+			// Matching heuristic: host snapshots carry no vendor/product ID (previously
+			// Taito 0x0AE4:0x0003 = PCTwoHandle, 0x0AE4:0x0008 = PCRyojouhen), so match by
+			// the driver-reported name plus the original capability gates. An Unbalance
+			// device is recognised by a Densha de GO!/Unbalance/Taito-flavoured name
+			// ("densha", "unbalance", "taito", or a model token such as
+			// "dgoc"/"dgc-255"/"44u"/"two handle" for the Two-Handle, or
+			// "ryojouhen"/"drc"/"dyc" for the Ryojouhen). Within that set, the Ryojouhen
+			// uses its name tokens or, failing those, its larger button count (>= 7,
+			// vs >= 6 for the Two-Handle); an explicit two-handle name wins over the
+			// button-count fallback. Devices with entirely generic names cannot be
+			// told apart from other gamepads without a VID/PID and are left to
+			// ClassicController's capability gate.
+			HashSet<Guid> seenThisPass = new HashSet<Guid>();
+			foreach (JoystickDeviceSnapshot device in JoystickState.GetAll())
 			{
-				Guid guid = Joystick.GetGuid(i);
-				ControllerID id = new ControllerID(guid);
-				string name = Joystick.GetName(i);
-				bool hasHat = Joystick.GetCapabilities(i).HatCount > 0;
+				Guid guid;
+				if (!Guid.TryParse(device.Guid, out guid))
+				{
+					continue;
+				}
+				string name = device.Name ?? string.Empty;
+				bool hasHat = device.HatCount > 0;
+				bool isUnbalance = name.IndexOf("densha", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("unbalance", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("taito", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("dgoc", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("dgc-255", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("dgc255", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("44u", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("two handle", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("two-handle", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("ryojouhen", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("drc", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("dyc", StringComparison.InvariantCultureIgnoreCase) >= 0;
+				bool isRyojouhenName = name.IndexOf("ryojouhen", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("drc", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("dyc", StringComparison.InvariantCultureIgnoreCase) >= 0;
+				bool isTwoHandleName = name.IndexOf("two handle", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("two-handle", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("dgoc", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("dgc-255", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("dgc255", StringComparison.InvariantCultureIgnoreCase) >= 0
+					|| name.IndexOf("44u", StringComparison.InvariantCultureIgnoreCase) >= 0;
 
 				if (!cachedControllers.ContainsKey(guid))
 				{
-					JoystickCapabilities capabilities = Joystick.GetCapabilities(i);
-					// DGC-255/DGOC-44U/P&P
-					if (id.Type == ControllerType.PCTwoHandle && capabilities.ButtonCount >= 6 && capabilities.AxisCount >= 2)
+					if (!isUnbalance)
 					{
-						ControllerButtons buttons = ControllerButtons.Select | ControllerButtons.Start | ControllerButtons.A | ControllerButtons.B | ControllerButtons.C | ControllerButtons.D | ControllerButtons.DPad;
-						int[] buttonIndices = { 4, 5, 1, 0, 2, 3, -1, -1 };
-						byte[] brakeBytes = { 0x78, 0x7A, 0x89, 0x8B, 0x93, 0x95, 0x99, 0x9B, 0xA1, 0xA3, 0xA7, 0xA9, 0xAE, 0xB0, 0xB1, 0xB3, 0xB4, 0xB6, 0xB8, 0xBA };
-						byte[] powerBytes = { 0x80, 0x82, 0x6C, 0x6E, 0x53, 0x55, 0x3E, 0x40, 0x20, 0x22, 0x0, 0x2 };
-						UnbalanceController newcontroller = new UnbalanceController(buttons, buttonIndices, hasHat, brakeBytes, powerBytes)
-						{
-							Guid = guid,
-							Id = id,
-							joystickIndex = i,
-							ControllerName = name,
-							IsConnected = true
-						};
-						cachedControllers.Add(guid, newcontroller);
+						continue;
 					}
-					// DRC-184/DYC-288
-					if (id.Type == ControllerType.PCRyojouhen && capabilities.ButtonCount >= 7 && capabilities.AxisCount >= 2)
+					// DRC-184/DYC-288 (Ryojouhen for PC)
+					if ((isRyojouhenName || (!isTwoHandleName && device.ButtonCount >= 7)) && device.ButtonCount >= 7 && device.AxisCount >= 2)
 					{
 						ControllerButtons buttons = ControllerButtons.Select | ControllerButtons.Start | ControllerButtons.A | ControllerButtons.B | ControllerButtons.C | ControllerButtons.D | ControllerButtons.LDoor | ControllerButtons.RDoor | ControllerButtons.DPad;
 						int[] buttonIndices = { 5, 6, 2, 1, 0, -1, 4, 3 };
@@ -184,10 +213,25 @@ namespace DenshaDeGoInput
 						UnbalanceController newcontroller = new UnbalanceController(buttons, buttonIndices, hasHat, brakeBytes, powerBytes)
 						{
 							Guid = guid,
-							Id = id,
-							joystickIndex = i,
+							joystickIndex = device.Index,
 							ControllerName = name,
-							IsConnected = true
+							IsConnected = device.IsConnected
+						};
+						cachedControllers.Add(guid, newcontroller);
+					}
+					// DGC-255/DGOC-44U/P&P (PC Two-Handle)
+					else if (device.ButtonCount >= 6 && device.AxisCount >= 2)
+					{
+						ControllerButtons buttons = ControllerButtons.Select | ControllerButtons.Start | ControllerButtons.A | ControllerButtons.B | ControllerButtons.C | ControllerButtons.D | ControllerButtons.DPad;
+						int[] buttonIndices = { 4, 5, 1, 0, 2, 3, -1, -1 };
+						byte[] brakeBytes = { 0x78, 0x7A, 0x89, 0x8B, 0x93, 0x95, 0x99, 0x9B, 0xA1, 0xA3, 0xA7, 0xA9, 0xAE, 0xB0, 0xB1, 0xB3, 0xB4, 0xB6, 0xB8, 0xBA };
+						byte[] powerBytes = { 0x80, 0x82, 0x6C, 0x6E, 0x53, 0x55, 0x3E, 0x40, 0x20, 0x22, 0x0, 0x2 };
+						UnbalanceController newcontroller = new UnbalanceController(buttons, buttonIndices, hasHat, brakeBytes, powerBytes)
+						{
+							Guid = guid,
+							joystickIndex = device.Index,
+							ControllerName = name,
+							IsConnected = device.IsConnected
 						};
 						cachedControllers.Add(guid, newcontroller);
 					}
@@ -195,9 +239,21 @@ namespace DenshaDeGoInput
 				else
 				{
 					// Cached controller, update it
-					((UnbalanceController)cachedControllers[guid]).joystickIndex = i;
-					// HACK: IsConnected is broken, we check the capabilities instead to know if the controller is connected or not
-					cachedControllers[guid].IsConnected = Joystick.GetCapabilities(i).ButtonCount > 0;
+					((UnbalanceController)cachedControllers[guid]).joystickIndex = device.Index;
+					cachedControllers[guid].IsConnected = device.IsConnected && device.ButtonCount > 0;
+				}
+				if (cachedControllers.ContainsKey(guid))
+				{
+					seenThisPass.Add(guid);
+				}
+			}
+			// Cached controllers absent from this pass have been disconnected
+			// (the snapshot list no longer contains them).
+			foreach (KeyValuePair<Guid, Controller> cached in cachedControllers)
+			{
+				if (!seenThisPass.Contains(cached.Key))
+				{
+					cached.Value.IsConnected = false;
 				}
 			}
 

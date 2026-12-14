@@ -1,8 +1,15 @@
-﻿using System;
-using OpenTK.Graphics.OpenGL;
+using System;
+using LibRender2.SilkNet;
+using Silk.NET.OpenGL;
 
 namespace LibRender2.MotionBlurs
 {
+	/// <remarks>
+	/// Migrated to Silk.NET (Phase 1): texture allocation via the core binding, the
+	/// fullscreen immediate-mode quad via Silk.NET.OpenGL.Legacy (the core binding has
+	/// no glColor/glBegin/glMatrixMode entry points). When a binding is unavailable the
+	/// affected step is skipped, matching the other migrated leaves' degradation.
+	/// </remarks>
 	public class MotionBlur
 	{
 		private readonly BaseRenderer renderer;
@@ -26,22 +33,32 @@ namespace LibRender2.MotionBlurs
 				return;
 			}
 			renderer.LastBoundTexture = null;
+			GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
 			if (PixelBufferOpenGlTextureIndex != 0)
 			{
-				GL.DeleteTextures(1, new[] { PixelBufferOpenGlTextureIndex });
+				gl.DeleteTexture((uint)PixelBufferOpenGlTextureIndex);
 				PixelBufferOpenGlTextureIndex = 0;
 			}
 
 			// With the upscaler active, the history buffer lives at the scene resolution
 			RenderDimensions(out int width, out int height);
 			PixelBuffer = new byte[4 * width * height];
-			int[] a = new int[1];
 
-			GL.GenTextures(1, a);
-			GL.BindTexture(TextureTarget.Texture2D, a[0]);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMagFilter.Linear);
-			GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgb, width, height, 0, PixelFormat.Rgb, PixelType.UnsignedByte, PixelBuffer);
-			PixelBufferOpenGlTextureIndex = a[0];
+			uint texture = gl.GenTexture();
+			gl.BindTexture(TextureTarget.Texture2D, texture);
+			gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMagFilter.Linear);
+			unsafe
+			{
+				fixed (byte* pin = PixelBuffer)
+				{
+					gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgb, (uint)width, (uint)height, 0, PixelFormat.Rgb, PixelType.UnsignedByte, pin);
+				}
+			}
+			PixelBufferOpenGlTextureIndex = (int)texture;
 			if (renderer.Screen.Minimized || renderer.Screen.Width <= 0 || renderer.Screen.Height <= 0)
 			{
 				return;
@@ -50,7 +67,7 @@ namespace LibRender2.MotionBlurs
 			// as the history texture (inside the low-res scene pass this is executed per frame instead)
 			if (width <= renderer.Screen.Width && height <= renderer.Screen.Height)
 			{
-				GL.CopyTexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgb, 0, 0, width, height, 0);
+				gl.CopyTexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgb, 0, 0, (uint)width, (uint)height, 0);
 			}
 		}
 
@@ -85,8 +102,13 @@ namespace LibRender2.MotionBlurs
 		         */
 				return;
 			}
+			Silk.NET.OpenGL.Legacy.GL gl = SilkGl.LegacyContext;
+			if (gl == null)
+			{
+				return;
+			}
 			renderer.LastBoundTexture = null;
-			GL.Enable(EnableCap.Texture2D);
+			gl.Enable(Silk.NET.OpenGL.Legacy.EnableCap.Texture2D);
 
 			// render
 			if (PixelBufferOpenGlTextureIndex >= 0)
@@ -114,45 +136,46 @@ namespace LibRender2.MotionBlurs
 				}
 
 				// initialize
-				renderer.SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+				renderer.SetBlendFunc(Silk.NET.OpenGL.BlendingFactor.SrcAlpha, Silk.NET.OpenGL.BlendingFactor.OneMinusSrcAlpha);
 
-				GL.MatrixMode(MatrixMode.Projection);
-				GL.PushMatrix();
-				GL.LoadIdentity();
-				GL.Ortho(0.0f, renderer.Screen.Width, 0.0f, renderer.Screen.Height, -1.0f, 1.0f);
+				gl.MatrixMode(Silk.NET.OpenGL.Legacy.MatrixMode.Projection);
+				gl.PushMatrix();
+				gl.LoadIdentity();
+				gl.Ortho(0.0f, renderer.Screen.Width, 0.0f, renderer.Screen.Height, -1.0f, 1.0f);
 
-				GL.MatrixMode(MatrixMode.Modelview);
-				GL.PushMatrix();
-				GL.LoadIdentity();
+				gl.MatrixMode(Silk.NET.OpenGL.Legacy.MatrixMode.Modelview);
+				gl.PushMatrix();
+				gl.LoadIdentity();
 
 				// render
-				GL.BindTexture(TextureTarget.Texture2D, PixelBufferOpenGlTextureIndex);
-				GL.Color4(1.0f, 1.0f, 1.0f, factor);
-				GL.Begin(PrimitiveType.Polygon);
-				GL.TexCoord2(0.0f, 0.0f);
-				GL.Vertex2(0.0f, 0.0f);
-				GL.TexCoord2(0.0f, 1.0f);
-				GL.Vertex2(0.0f, renderer.Screen.Height);
-				GL.TexCoord2(1.0f, 1.0f);
-				GL.Vertex2(renderer.Screen.Width, renderer.Screen.Height);
-				GL.TexCoord2(1.0f, 0.0f);
-				GL.Vertex2(renderer.Screen.Width, 0.0f);
-				GL.End();
+				gl.BindTexture(Silk.NET.OpenGL.Legacy.TextureTarget.Texture2D, (uint)PixelBufferOpenGlTextureIndex);
+				gl.Color4(1.0f, 1.0f, 1.0f, factor);
+				gl.Begin(Silk.NET.OpenGL.Legacy.PrimitiveType.Polygon);
+				gl.TexCoord2(0.0f, 0.0f);
+				gl.Vertex2(0.0f, 0.0f);
+				gl.TexCoord2(0.0f, 1.0f);
+				gl.Vertex2(0.0f, renderer.Screen.Height);
+				gl.TexCoord2(1.0f, 1.0f);
+				gl.Vertex2(renderer.Screen.Width, renderer.Screen.Height);
+				gl.TexCoord2(1.0f, 0.0f);
+				gl.Vertex2(renderer.Screen.Width, 0.0f);
+				gl.End();
 
 				// finalize
-				GL.PopMatrix();
+				gl.PopMatrix();
 
-				GL.MatrixMode(MatrixMode.Projection);
-				GL.PopMatrix();
+				gl.MatrixMode(Silk.NET.OpenGL.Legacy.MatrixMode.Projection);
+				gl.PopMatrix();
 			}
 
 			// retrieve buffer
 			{
 				RenderDimensions(out int width, out int height);
-				GL.BindTexture(TextureTarget.Texture2D, PixelBufferOpenGlTextureIndex);
-				GL.CopyTexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgb8, 0, 0, width, height, 0);
+				gl.BindTexture(Silk.NET.OpenGL.Legacy.TextureTarget.Texture2D, (uint)PixelBufferOpenGlTextureIndex);
+				gl.CopyTexImage2D((Silk.NET.OpenGL.Legacy.GLEnum)(int)Silk.NET.OpenGL.Legacy.TextureTarget.Texture2D, 0, (Silk.NET.OpenGL.Legacy.GLEnum)(int)InternalFormat.Rgb8, 0, 0, (uint)width, (uint)height, 0);
 			}
-			GL.Disable(EnableCap.Texture2D);
+			gl.Disable(Silk.NET.OpenGL.Legacy.EnableCap.Texture2D);
 		}
 	}
 }
+

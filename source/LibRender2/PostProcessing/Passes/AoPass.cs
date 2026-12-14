@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using LibRender2.Shaders;
+using LibRender2.SilkNet;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
-using OpenTK;
-using OpenTK.Graphics.OpenGL;
+
 
 namespace LibRender2.PostProcessing.Passes
 {
@@ -48,7 +48,7 @@ namespace LibRender2.PostProcessing.Passes
 		private int depthMipsTexture;
 		private int depthMipsWidth;
 		private int depthMipsHeight;
-		private SizedInternalFormat depthMipsFormat;
+		private Silk.NET.OpenGL.SizedInternalFormat depthMipsFormat;
 		private int normalTexture;
 		private int edgesTexture;
 		private int aoTexture;
@@ -66,12 +66,12 @@ namespace LibRender2.PostProcessing.Passes
 		private int pingHeight;
 		private int denoisedWidth;
 		private int denoisedHeight;
-		private SizedInternalFormat linearFormat;
-		private SizedInternalFormat normalFormat;
-		private SizedInternalFormat edgesFormat;
-		private SizedInternalFormat aoFormat;
-		private SizedInternalFormat pingFormat;
-		private SizedInternalFormat denoisedFormat;
+		private Silk.NET.OpenGL.SizedInternalFormat linearFormat;
+		private Silk.NET.OpenGL.SizedInternalFormat normalFormat;
+		private Silk.NET.OpenGL.SizedInternalFormat edgesFormat;
+		private Silk.NET.OpenGL.SizedInternalFormat aoFormat;
+		private Silk.NET.OpenGL.SizedInternalFormat pingFormat;
+		private Silk.NET.OpenGL.SizedInternalFormat denoisedFormat;
 
 		private bool initialized;
 		private bool failed;
@@ -208,7 +208,7 @@ namespace LibRender2.PostProcessing.Passes
 				EnsureTextures(state);
 				bool write = NeedUniforms(state);
 
-				GL.MemoryBarrier(MemoryBarrierFlags.TextureFetchBarrierBit);
+				SilkGl.Context?.MemoryBarrier(Silk.NET.OpenGL.MemoryBarrierMask.TextureFetchBarrierBit);
 				DispatchDepth(depthTexture, state, write);
 				DispatchDepthMips(state, write);
 				DispatchOcclusion(state, write);
@@ -262,7 +262,7 @@ namespace LibRender2.PostProcessing.Passes
 				AoUniformState state = BuildState(host, windowWidth, windowHeight, true, windowWidth, windowHeight);
 				EnsureTextures(state);
 				bool write = NeedUniforms(state);
-				GL.MemoryBarrier(MemoryBarrierFlags.TextureFetchBarrierBit);
+				SilkGl.Context?.MemoryBarrier(Silk.NET.OpenGL.MemoryBarrierMask.TextureFetchBarrierBit);
 				DispatchDepth(depthTexture, state, write);
 				DispatchDepthMips(state, write);
 				DispatchOcclusion(state, write);
@@ -302,21 +302,36 @@ namespace LibRender2.PostProcessing.Passes
 					compositeTarget?.Dispose();
 					compositeTarget = new RenderTarget(width, height, false, RenderTargetFormat.Sdr, false, true);
 				}
-				GL.GetInteger(GetPName.FramebufferBinding, out int savedFbo);
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				int savedFbo = 0;
 				int[] savedViewport = new int[4];
-				GL.GetInteger(GetPName.Viewport, savedViewport);
-				bool depthTest = GL.IsEnabled(EnableCap.DepthTest);
-				bool cullFace = GL.IsEnabled(EnableCap.CullFace);
-				bool blend = GL.IsEnabled(EnableCap.Blend);
+				bool depthTest = false;
+				bool cullFace = false;
+				bool blend = false;
+				if (gl != null)
+				{
+					// GL_FRAMEBUFFER_BINDING (0x8CA6) - Silk's GetPName has no FramebufferBinding member.
+					gl.GetInteger(Silk.NET.OpenGL.GetPName.DrawFramebufferBinding, out savedFbo);
+					unsafe
+					{
+						fixed (int* pin = savedViewport)
+						{
+							gl.GetInteger(Silk.NET.OpenGL.GetPName.Viewport, pin);
+						}
+					}
+					depthTest = gl.IsEnabled(Silk.NET.OpenGL.EnableCap.DepthTest);
+					cullFace = gl.IsEnabled(Silk.NET.OpenGL.EnableCap.CullFace);
+					blend = gl.IsEnabled(Silk.NET.OpenGL.EnableCap.Blend);
+				}
 				try
 				{
-					GL.Disable(EnableCap.DepthTest);
-					GL.Disable(EnableCap.CullFace);
-					GL.Disable(EnableCap.Blend);
+					gl?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+					gl?.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
+					gl?.Disable(Silk.NET.OpenGL.EnableCap.Blend);
 					if (presentToScreen)
 					{
-						GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
-						GL.Viewport(0, 0, width, height);
+						gl?.BindFramebuffer(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, 0);
+						gl?.Viewport(0, 0, (uint)width, (uint)height);
 					}
 					else
 					{
@@ -330,11 +345,11 @@ namespace LibRender2.PostProcessing.Passes
 				}
 				finally
 				{
-					GL.BindFramebuffer(FramebufferTarget.Framebuffer, savedFbo);
-					GL.Viewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
-					if (depthTest) GL.Enable(EnableCap.DepthTest); else GL.Disable(EnableCap.DepthTest);
-					if (cullFace) GL.Enable(EnableCap.CullFace); else GL.Disable(EnableCap.CullFace);
-					if (blend) GL.Enable(EnableCap.Blend); else GL.Disable(EnableCap.Blend);
+					gl?.BindFramebuffer(Silk.NET.OpenGL.FramebufferTarget.Framebuffer, (uint)savedFbo);
+					gl?.Viewport(savedViewport[0], savedViewport[1], (uint)savedViewport[2], (uint)savedViewport[3]);
+					if (depthTest) gl?.Enable(Silk.NET.OpenGL.EnableCap.DepthTest); else gl?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
+					if (cullFace) gl?.Enable(Silk.NET.OpenGL.EnableCap.CullFace); else gl?.Disable(Silk.NET.OpenGL.EnableCap.CullFace);
+					if (blend) gl?.Enable(Silk.NET.OpenGL.EnableCap.Blend); else gl?.Disable(Silk.NET.OpenGL.EnableCap.Blend);
 				}
 				loggedFailure = false;
 				return presentToScreen ? 0 : compositeTarget.ColorTexture;
@@ -399,7 +414,7 @@ namespace LibRender2.PostProcessing.Passes
 			catch (Exception ex)
 			{
 				ReleaseKernels();
-				GL.GetError();
+				SilkGl.Context?.GetError();
 				Log("[AO] Compute setup failed, using passthrough: " + ex.Message);
 			}
 		}
@@ -411,28 +426,39 @@ namespace LibRender2.PostProcessing.Passes
 			int dst = 0;
 			try
 			{
-				GL.GetError();
-				src = GL.GenTexture();
-				GL.BindTexture(TextureTarget.Texture2D, src);
-				SetTextureParameters(TextureMinFilter.Nearest, TextureMagFilter.Nearest);
+				Silk.NET.OpenGL.GL gl = SilkGl.Context;
+				if (gl == null)
+				{
+					throw new InvalidOperationException("Silk.NET.OpenGL unavailable");
+				}
+				gl.GetError();
+				src = (int)gl.GenTexture();
+				gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)src);
+				SetTextureParameters(Silk.NET.OpenGL.TextureMinFilter.Nearest, Silk.NET.OpenGL.TextureMagFilter.Nearest);
 				byte[] white = new byte[size * size * 4];
 				for (int i = 0; i < white.Length; i++) white[i] = 255;
-				GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, size, size, 0,
-					OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, white);
-				dst = GL.GenTexture();
-				GL.BindTexture(TextureTarget.Texture2D, dst);
-				SetTextureParameters(TextureMinFilter.Nearest, TextureMagFilter.Nearest);
-				GL.TexStorage2D(TextureTarget2d.Texture2D, 1, SizedInternalFormat.R16f, size, size);
-				GL.BindTexture(TextureTarget.Texture2D, 0);
+				unsafe
+				{
+					fixed (byte* pin = white)
+					{
+						gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.Rgba8, (uint)size, (uint)size, 0,
+							Silk.NET.OpenGL.PixelFormat.Rgba, Silk.NET.OpenGL.PixelType.UnsignedByte, pin);
+					}
+				}
+				dst = (int)gl.GenTexture();
+				gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)dst);
+				SetTextureParameters(Silk.NET.OpenGL.TextureMinFilter.Nearest, Silk.NET.OpenGL.TextureMagFilter.Nearest);
+				gl.TexStorage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 1, Silk.NET.OpenGL.SizedInternalFormat.R16f, (uint)size, (uint)size);
+				gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, 0);
 
-				GL.BindImageTexture(0, src, 0, false, 0, TextureAccess.ReadOnly, SizedInternalFormat.Rgba8);
-				GL.BindImageTexture(AoImageUnit, dst, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.R16f);
+				gl.BindImageTexture(0, (uint)src, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.ReadOnly, Silk.NET.OpenGL.InternalFormat.Rgba8);
+				gl.BindImageTexture(AoImageUnit, (uint)dst, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, Silk.NET.OpenGL.InternalFormat.R16f);
 				smokeShader.Activate();
 				smokeShader.Dispatch(1, 1, 1);
-				GL.MemoryBarrier(MemoryBarrierFlags.ShaderImageAccessBarrierBit | MemoryBarrierFlags.TextureFetchBarrierBit);
+				SilkGl.Context?.MemoryBarrier(Silk.NET.OpenGL.MemoryBarrierMask.ShaderImageAccessBarrierBit | Silk.NET.OpenGL.MemoryBarrierMask.TextureFetchBarrierBit);
 				ComputeShader.Deactivate();
 				UnbindImages();
-				return GL.GetError() == ErrorCode.NoError;
+				return (int)gl.GetError() == 0;
 			}
 			catch (Exception ex)
 			{
@@ -443,17 +469,22 @@ namespace LibRender2.PostProcessing.Passes
 			{
 				ComputeShader.Deactivate();
 				UnbindImages();
-				if (src != 0) GL.DeleteTexture(src);
-				if (dst != 0) GL.DeleteTexture(dst);
+				if (src != 0) SilkGl.Context?.DeleteTexture((uint)src);
+				if (dst != 0) SilkGl.Context?.DeleteTexture((uint)dst);
 			}
 		}
 
-		private static void SetTextureParameters(TextureMinFilter min, TextureMagFilter mag)
+		private static void SetTextureParameters(Silk.NET.OpenGL.TextureMinFilter min, Silk.NET.OpenGL.TextureMagFilter mag)
 		{
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)min);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)mag);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)min);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)mag);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapS, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
 		}
 
 		private AoUniformState BuildState(BaseRenderer host, RenderTarget source)
@@ -511,7 +542,7 @@ namespace LibRender2.PostProcessing.Passes
 			state.DebugView = host.currentOptions.AoDebugView ? 1 : 0;
 			// World-up in view space, taken from the camera basis.
 			Matrix4D view = host.CurrentViewMatrix;
-			state.BentLightDir = new OpenTK.Vector3(
+			state.BentLightDir = new Vector3(
 				(float)view.Row0.Y, (float)view.Row1.Y, (float)view.Row2.Y);
 			state.FadeNear = state.Far * FadeNearFactor;
 			state.FadeFar = state.Far * FadeFarFactor;
@@ -547,44 +578,44 @@ namespace LibRender2.PostProcessing.Passes
 				ref depthMipsFormat, state.HalfWidth, state.HalfHeight);
 			// Bent normals pack XYZ + visibility into RGBA16F; without them the
 			// single-channel R16F path keeps its lower bandwidth.
-			SizedInternalFormat rawFormat = state.UseBentNormals == 1
-				? SizedInternalFormat.Rgba16f : SizedInternalFormat.R16f;
+			Silk.NET.OpenGL.SizedInternalFormat rawFormat = state.UseBentNormals == 1
+				? Silk.NET.OpenGL.SizedInternalFormat.Rgba16f : Silk.NET.OpenGL.SizedInternalFormat.R16f;
 			EnsureTexture(ref linearDepthTexture, ref linearWidth, ref linearHeight, ref linearFormat,
-				state.HalfWidth, state.HalfHeight, SizedInternalFormat.R16f, SizedInternalFormat.R32f,
-				TextureMinFilter.Nearest, TextureMagFilter.Nearest);
+				state.HalfWidth, state.HalfHeight, Silk.NET.OpenGL.SizedInternalFormat.R16f, Silk.NET.OpenGL.SizedInternalFormat.R32f,
+				Silk.NET.OpenGL.TextureMinFilter.Nearest, Silk.NET.OpenGL.TextureMagFilter.Nearest);
 			EnsureTexture(ref normalTexture, ref normalWidth, ref normalHeight, ref normalFormat,
-				state.HalfWidth, state.HalfHeight, SizedInternalFormat.Rgba16f, SizedInternalFormat.Rgba8,
-				TextureMinFilter.Nearest, TextureMagFilter.Nearest);
+				state.HalfWidth, state.HalfHeight, Silk.NET.OpenGL.SizedInternalFormat.Rgba16f, Silk.NET.OpenGL.SizedInternalFormat.Rgba8,
+				Silk.NET.OpenGL.TextureMinFilter.Nearest, Silk.NET.OpenGL.TextureMagFilter.Nearest);
 			EnsureTexture(ref edgesTexture, ref edgesWidth, ref edgesHeight, ref edgesFormat,
-				state.HalfWidth, state.HalfHeight, SizedInternalFormat.R8, SizedInternalFormat.R8,
-				TextureMinFilter.Nearest, TextureMagFilter.Nearest);
+				state.HalfWidth, state.HalfHeight, Silk.NET.OpenGL.SizedInternalFormat.R8, Silk.NET.OpenGL.SizedInternalFormat.R8,
+				Silk.NET.OpenGL.TextureMinFilter.Nearest, Silk.NET.OpenGL.TextureMagFilter.Nearest);
 			// Linear filtering gives each tap a 2x2 footprint at no extra fetch cost.
 			EnsureTexture(ref aoTexture, ref aoWidth, ref aoHeight, ref aoFormat,
-				state.HalfWidth, state.HalfHeight, rawFormat, SizedInternalFormat.R8,
-				TextureMinFilter.Linear, TextureMagFilter.Linear);
+				state.HalfWidth, state.HalfHeight, rawFormat, Silk.NET.OpenGL.SizedInternalFormat.R8,
+				Silk.NET.OpenGL.TextureMinFilter.Linear, Silk.NET.OpenGL.TextureMagFilter.Linear);
 			EnsureTexture(ref aoPingTexture, ref pingWidth, ref pingHeight, ref pingFormat,
-				state.HalfWidth, state.HalfHeight, rawFormat, SizedInternalFormat.R8,
-				TextureMinFilter.Linear, TextureMagFilter.Linear);
+				state.HalfWidth, state.HalfHeight, rawFormat, Silk.NET.OpenGL.SizedInternalFormat.R8,
+				Silk.NET.OpenGL.TextureMinFilter.Linear, Silk.NET.OpenGL.TextureMagFilter.Linear);
 			EnsureTexture(ref aoDenoisedTexture, ref denoisedWidth, ref denoisedHeight, ref denoisedFormat,
-				state.FullWidth, state.FullHeight, rawFormat, SizedInternalFormat.R8,
-				TextureMinFilter.Linear, TextureMagFilter.Linear);
+				state.FullWidth, state.FullHeight, rawFormat, Silk.NET.OpenGL.SizedInternalFormat.R8,
+				Silk.NET.OpenGL.TextureMinFilter.Linear, Silk.NET.OpenGL.TextureMagFilter.Linear);
 			if (linearDepthTexture == 0 || normalTexture == 0 || edgesTexture == 0 || aoTexture == 0
 				|| aoPingTexture == 0 || aoDenoisedTexture == 0)
 			{
 				throw new InvalidOperationException("AO target allocation failed");
 			}
 			// Compute image layouts require the exact formats declared in the kernels.
-			if (linearFormat != SizedInternalFormat.R16f || normalFormat != SizedInternalFormat.Rgba16f
-				|| edgesFormat != SizedInternalFormat.R8 || depthMipsFormat != SizedInternalFormat.R16f
-				|| (aoFormat != SizedInternalFormat.R16f && aoFormat != SizedInternalFormat.Rgba16f))
+			if (linearFormat != Silk.NET.OpenGL.SizedInternalFormat.R16f || normalFormat != Silk.NET.OpenGL.SizedInternalFormat.Rgba16f
+				|| edgesFormat != Silk.NET.OpenGL.SizedInternalFormat.R8 || depthMipsFormat != Silk.NET.OpenGL.SizedInternalFormat.R16f
+				|| (aoFormat != Silk.NET.OpenGL.SizedInternalFormat.R16f && aoFormat != Silk.NET.OpenGL.SizedInternalFormat.Rgba16f))
 			{
 				throw new InvalidOperationException("float image formats unsupported by this driver");
 			}
 		}
 
-		private static void EnsureTexture(ref int handle, ref int width, ref int height, ref SizedInternalFormat format,
-			int wantedWidth, int wantedHeight, SizedInternalFormat preferred, SizedInternalFormat fallback,
-			TextureMinFilter min, TextureMagFilter mag)
+		private static void EnsureTexture(ref int handle, ref int width, ref int height, ref Silk.NET.OpenGL.SizedInternalFormat format,
+			int wantedWidth, int wantedHeight, Silk.NET.OpenGL.SizedInternalFormat preferred, Silk.NET.OpenGL.SizedInternalFormat fallback,
+			Silk.NET.OpenGL.TextureMinFilter min, Silk.NET.OpenGL.TextureMagFilter mag)
 		{
 			// Format is part of the target identity: bent normals switch R16F to RGBA16F.
 			if (handle != 0 && width == wantedWidth && height == wantedHeight && format == preferred)
@@ -593,32 +624,40 @@ namespace LibRender2.PostProcessing.Passes
 			}
 			if (handle != 0)
 			{
-				GL.DeleteTexture(handle);
+				SilkGl.Context?.DeleteTexture((uint)handle);
 				handle = 0;
 			}
 			width = 0;
 			height = 0;
-			GL.GetError();
-			int texture = GL.GenTexture();
-			GL.BindTexture(TextureTarget.Texture2D, texture);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			gl.GetError();
+			int texture = (int)gl.GenTexture();
+			gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)texture);
 			SetTextureParameters(min, mag);
-			SizedInternalFormat actual = preferred;
+			Silk.NET.OpenGL.SizedInternalFormat actual = preferred;
 			try
 			{
-				GL.TexStorage2D(TextureTarget2d.Texture2D, 1, preferred, wantedWidth, wantedHeight);
+				gl.TexStorage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 1, preferred, (uint)wantedWidth, (uint)wantedHeight);
 			}
 			catch
 			{
-				GL.GetError();
+				gl.GetError();
 				actual = fallback;
-				GL.TexImage2D(TextureTarget.Texture2D, 0, (PixelInternalFormat)(int)fallback,
-					wantedWidth, wantedHeight, 0, OpenTK.Graphics.OpenGL.PixelFormat.Rgba,
-					PixelType.UnsignedByte, IntPtr.Zero);
+				unsafe
+				{
+					gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, (Silk.NET.OpenGL.InternalFormat)(int)fallback,
+						(uint)wantedWidth, (uint)wantedHeight, 0, Silk.NET.OpenGL.PixelFormat.Rgba,
+						Silk.NET.OpenGL.PixelType.UnsignedByte, (void*)IntPtr.Zero);
+				}
 			}
-			GL.BindTexture(TextureTarget.Texture2D, 0);
-			if (GL.GetError() != ErrorCode.NoError)
+			gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, 0);
+			if ((int)gl.GetError() != 0)
 			{
-				GL.DeleteTexture(texture);
+				gl.DeleteTexture((uint)texture);
 				return;
 			}
 			handle = texture;
@@ -629,7 +668,7 @@ namespace LibRender2.PostProcessing.Passes
 
 		/// <summary>Allocates an immutable R16F texture with five mip levels.</summary>
 		private static void EnsureMipTexture(ref int handle, ref int width, ref int height,
-			ref SizedInternalFormat format, int wantedWidth, int wantedHeight)
+			ref Silk.NET.OpenGL.SizedInternalFormat format, int wantedWidth, int wantedHeight)
 		{
 			if (handle != 0 && width == wantedWidth && height == wantedHeight)
 			{
@@ -637,26 +676,31 @@ namespace LibRender2.PostProcessing.Passes
 			}
 			if (handle != 0)
 			{
-				GL.DeleteTexture(handle);
+				SilkGl.Context?.DeleteTexture((uint)handle);
 				handle = 0;
 			}
 			width = 0;
 			height = 0;
-			GL.GetError();
-			int texture = GL.GenTexture();
-			GL.BindTexture(TextureTarget.Texture2D, texture);
-			SetTextureParameters(TextureMinFilter.NearestMipmapLinear, TextureMagFilter.Nearest);
-			GL.TexStorage2D(TextureTarget2d.Texture2D, 5, SizedInternalFormat.R16f, wantedWidth, wantedHeight);
-			GL.BindTexture(TextureTarget.Texture2D, 0);
-			if (GL.GetError() != ErrorCode.NoError)
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
 			{
-				GL.DeleteTexture(texture);
+				return;
+			}
+			gl.GetError();
+			int texture = (int)gl.GenTexture();
+			gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)texture);
+			SetTextureParameters(Silk.NET.OpenGL.TextureMinFilter.NearestMipmapLinear, Silk.NET.OpenGL.TextureMagFilter.Nearest);
+			gl.TexStorage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 5, Silk.NET.OpenGL.SizedInternalFormat.R16f, (uint)wantedWidth, (uint)wantedHeight);
+			gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, 0);
+			if ((int)gl.GetError() != 0)
+			{
+				gl.DeleteTexture((uint)texture);
 				return;
 			}
 			handle = texture;
 			width = wantedWidth;
 			height = wantedHeight;
-			format = SizedInternalFormat.R16f;
+			format = Silk.NET.OpenGL.SizedInternalFormat.R16f;
 		}
 
 		private bool NeedUniforms(AoUniformState state)
@@ -675,9 +719,9 @@ namespace LibRender2.PostProcessing.Passes
 			try
 			{
 				BindSampler(depthShader, "uDepthTex", depthTexture, DepthUnit);
-				GL.BindImageTexture(AoImageUnit, linearDepthTexture, 0, false, 0, TextureAccess.WriteOnly, linearFormat);
-				GL.BindImageTexture(NormalImageUnit, normalTexture, 0, false, 0, TextureAccess.WriteOnly, normalFormat);
-				GL.BindImageTexture(EdgesUnit, edgesTexture, 0, false, 0, TextureAccess.WriteOnly, edgesFormat);
+				SilkGl.Context?.BindImageTexture((uint)AoImageUnit, (uint)linearDepthTexture, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, (Silk.NET.OpenGL.InternalFormat)(int)linearFormat);
+				SilkGl.Context?.BindImageTexture((uint)NormalImageUnit, (uint)normalTexture, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, (Silk.NET.OpenGL.InternalFormat)(int)normalFormat);
+				SilkGl.Context?.BindImageTexture((uint)EdgesUnit, (uint)edgesTexture, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, (Silk.NET.OpenGL.InternalFormat)(int)edgesFormat);
 				if (write)
 				{
 					depthShader.SetFloat("uNear", state.Near);
@@ -701,11 +745,11 @@ namespace LibRender2.PostProcessing.Passes
 			{
 				BindSampler(depthMipsShader, "uLinearDepthTex", linearDepthTexture, LinearSamplerUnit);
 				// Five levels of the same R16F texture bound to distinct image units.
-				GL.BindImageTexture(2, depthMipsTexture, 0, false, 0, TextureAccess.WriteOnly, depthMipsFormat);
-				GL.BindImageTexture(3, depthMipsTexture, 1, false, 0, TextureAccess.WriteOnly, depthMipsFormat);
-				GL.BindImageTexture(6, depthMipsTexture, 2, false, 0, TextureAccess.WriteOnly, depthMipsFormat);
-				GL.BindImageTexture(7, depthMipsTexture, 3, false, 0, TextureAccess.WriteOnly, depthMipsFormat);
-				GL.BindImageTexture(8, depthMipsTexture, 4, false, 0, TextureAccess.WriteOnly, depthMipsFormat);
+				SilkGl.Context?.BindImageTexture(2, (uint)depthMipsTexture, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, (Silk.NET.OpenGL.InternalFormat)(int)depthMipsFormat);
+				SilkGl.Context?.BindImageTexture(3, (uint)depthMipsTexture, 1, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, (Silk.NET.OpenGL.InternalFormat)(int)depthMipsFormat);
+				SilkGl.Context?.BindImageTexture(6, (uint)depthMipsTexture, 2, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, (Silk.NET.OpenGL.InternalFormat)(int)depthMipsFormat);
+				SilkGl.Context?.BindImageTexture(7, (uint)depthMipsTexture, 3, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, (Silk.NET.OpenGL.InternalFormat)(int)depthMipsFormat);
+				SilkGl.Context?.BindImageTexture(8, (uint)depthMipsTexture, 4, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, (Silk.NET.OpenGL.InternalFormat)(int)depthMipsFormat);
 				if (write)
 				{
 					depthMipsShader.SetVector2("uResolution", state.HalfWidth, state.HalfHeight);
@@ -762,15 +806,26 @@ namespace LibRender2.PostProcessing.Passes
 					values[y * size + x] = HilbertIndex(x, y);
 				}
 			}
-			GL.GenTextures(1, out hilbertTexture);
-			GL.BindTexture(TextureTarget.Texture2D, hilbertTexture);
-			GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.R32f, size, size, 0,
-				OpenTK.Graphics.OpenGL.PixelFormat.Red, PixelType.Float, values);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-			GL.BindTexture(TextureTarget.Texture2D, 0);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl == null)
+			{
+				return;
+			}
+			hilbertTexture = (int)gl.GenTexture();
+			gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)hilbertTexture);
+			unsafe
+			{
+				fixed (float* pin = values)
+				{
+					gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.R32f, (uint)size, (uint)size, 0,
+						Silk.NET.OpenGL.PixelFormat.Red, Silk.NET.OpenGL.PixelType.Float, pin);
+				}
+			}
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.Nearest);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Nearest);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapS, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+			gl.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
+			gl.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, 0);
 		}
 
 		private void DispatchOcclusion(AoUniformState state, bool write)
@@ -792,7 +847,7 @@ namespace LibRender2.PostProcessing.Passes
 				BindSampler(shader, "uNormalTex", normalTexture, NormalSamplerUnit);
 				EnsureHilbertLut();
 				BindSampler(shader, "uHilbertLut", hilbertTexture, hilbertUnit);
-				GL.BindImageTexture(AoImageUnit, aoTexture, 0, false, 0, TextureAccess.WriteOnly, aoFormat);
+				SilkGl.Context?.BindImageTexture((uint)AoImageUnit, (uint)aoTexture, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, (Silk.NET.OpenGL.InternalFormat)(int)aoFormat);
 				if (write)
 				{
 					shader.SetFloat("uNear", state.Near);
@@ -824,7 +879,7 @@ namespace LibRender2.PostProcessing.Passes
 			{
 				int input = level == 0 ? aoTexture : aoPingTexture;
 				int output = level == 0 ? aoPingTexture : aoTexture;
-				SizedInternalFormat format = level == 0 ? pingFormat : aoFormat;
+				Silk.NET.OpenGL.SizedInternalFormat format = level == 0 ? pingFormat : aoFormat;
 				ComputeShader shader = state.UseBentNormals == 1 ? atrousBentShader : atrousShader;
 				if (shader == null)
 				{
@@ -835,7 +890,7 @@ namespace LibRender2.PostProcessing.Passes
 				{
 					BindSampler(shader, "uValueTex", input, AoSamplerUnit);
 					BindSampler(shader, "uEdgesTex", edgesTexture, EdgesUnit);
-					GL.BindImageTexture(AoImageUnit, output, 0, false, 0, TextureAccess.WriteOnly, format);
+					SilkGl.Context?.BindImageTexture((uint)AoImageUnit, (uint)output, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, (Silk.NET.OpenGL.InternalFormat)(int)format);
 					shader.SetVector2("uResolution", state.HalfWidth, state.HalfHeight);
 					shader.SetInt("uStep", level == 0 ? 1 : 2);
 					RunKernel(shader, state.HalfWidth, state.HalfHeight);
@@ -852,7 +907,7 @@ namespace LibRender2.PostProcessing.Passes
 		{
 			int input = aoTexture;
 			int output = aoDenoisedTexture;
-			SizedInternalFormat format = denoisedFormat;
+			Silk.NET.OpenGL.SizedInternalFormat format = denoisedFormat;
 			int width = state.FullWidth;
 			int height = state.FullHeight;
 			ComputeShader shader = state.UseBentNormals == 1 ? bilateralBentShader : bilateralShader;
@@ -861,7 +916,7 @@ namespace LibRender2.PostProcessing.Passes
 			{
 				BindSampler(shader, "uValueTex", input, AoSamplerUnit);
 				BindSampler(shader, "uEdgesTex", edgesTexture, EdgesUnit);
-				GL.BindImageTexture(AoImageUnit, output, 0, false, 0, TextureAccess.WriteOnly, format);
+				SilkGl.Context?.BindImageTexture((uint)AoImageUnit, (uint)output, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, (Silk.NET.OpenGL.InternalFormat)(int)format);
 				shader.SetVector2("uResolution", width, height);
 				shader.SetInt("uDirection", 1);
 				int blurRadius = state.BlurRadius;
@@ -889,7 +944,7 @@ namespace LibRender2.PostProcessing.Passes
 			int groupsX = Math.Max(1, (width + LocalSize - 1) / LocalSize);
 			int groupsY = Math.Max(1, (height + LocalSize - 1) / LocalSize);
 			shader.Dispatch(groupsX, groupsY, 1);
-			GL.MemoryBarrier(MemoryBarrierFlags.ShaderImageAccessBarrierBit | MemoryBarrierFlags.TextureFetchBarrierBit);
+			SilkGl.Context?.MemoryBarrier(Silk.NET.OpenGL.MemoryBarrierMask.ShaderImageAccessBarrierBit | Silk.NET.OpenGL.MemoryBarrierMask.TextureFetchBarrierBit);
 		}
 
 		private static void EndDispatch()
@@ -910,11 +965,11 @@ namespace LibRender2.PostProcessing.Passes
 
 		private static void UnbindImages()
 		{
-			GL.BindImageTexture(AoImageUnit, 0, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.R16f);
-			GL.BindImageTexture(NormalImageUnit, 0, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.Rgba16f);
-			GL.BindImageTexture(EdgesUnit, 0, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.R8);
-			GL.BindImageTexture(6, 0, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.R16f);
-			GL.BindImageTexture(8, 0, 0, false, 0, TextureAccess.WriteOnly, SizedInternalFormat.R16f);
+			SilkGl.Context?.BindImageTexture((uint)AoImageUnit, 0, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, Silk.NET.OpenGL.InternalFormat.R16f);
+			SilkGl.Context?.BindImageTexture((uint)NormalImageUnit, 0, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, Silk.NET.OpenGL.InternalFormat.Rgba16f);
+			SilkGl.Context?.BindImageTexture((uint)EdgesUnit, 0, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, Silk.NET.OpenGL.InternalFormat.R8);
+			SilkGl.Context?.BindImageTexture(6, 0, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, Silk.NET.OpenGL.InternalFormat.R16f);
+			SilkGl.Context?.BindImageTexture(8, 0, 0, false, 0, Silk.NET.OpenGL.BufferAccessARB.WriteOnly, Silk.NET.OpenGL.InternalFormat.R16f);
 		}
 
 		private void SetCompositeUniforms(AoUniformState state, int depthWidth, int depthHeight)
@@ -929,10 +984,10 @@ namespace LibRender2.PostProcessing.Passes
 			material.SetFloat("uNear", state.Near);
 			material.SetFloat("uFar", state.Far);
 			// The guard samples uDepth, so its step must match the depth texel size.
-			material.SetVec2("uResolution", new OpenTK.Vector2(depthWidth, depthHeight));
+			material.SetVec2("uResolution", new Silk.NET.Maths.Vector2D<float>(depthWidth, depthHeight));
 			material.SetInt("uDebugView", state.DebugView);
 			material.SetInt("uBentNormals", state.UseBentNormals);
-			material.SetVec3("uBentLightDir", state.BentLightDir);
+			material.SetVec3("uBentLightDir", SilkMathConversions.ToSilk(state.BentLightDir));
 		}
 
 		private void Passthrough(RenderTarget source)
@@ -1029,14 +1084,18 @@ namespace LibRender2.PostProcessing.Passes
 			copyMaterial = null;
 			quad = null;
 			compositeTarget = null;
-			GL.DeleteTexture(linearDepthTexture);
-			GL.DeleteTexture(depthMipsTexture);
-			GL.DeleteTexture(normalTexture);
-			GL.DeleteTexture(edgesTexture);
-			GL.DeleteTexture(aoTexture);
-			GL.DeleteTexture(aoPingTexture);
-			GL.DeleteTexture(aoDenoisedTexture);
-			GL.DeleteTexture(hilbertTexture);
+			Silk.NET.OpenGL.GL gl = SilkGl.Context;
+			if (gl != null)
+			{
+				gl.DeleteTexture((uint)linearDepthTexture);
+				gl.DeleteTexture((uint)depthMipsTexture);
+				gl.DeleteTexture((uint)normalTexture);
+				gl.DeleteTexture((uint)edgesTexture);
+				gl.DeleteTexture((uint)aoTexture);
+				gl.DeleteTexture((uint)aoPingTexture);
+				gl.DeleteTexture((uint)aoDenoisedTexture);
+				gl.DeleteTexture((uint)hilbertTexture);
+			}
 			linearDepthTexture = depthMipsTexture = normalTexture = edgesTexture = aoTexture = aoPingTexture = aoDenoisedTexture = 0;
 			hilbertTexture = 0;
 			GC.SuppressFinalize(this);
@@ -1064,7 +1123,7 @@ namespace LibRender2.PostProcessing.Passes
 			public float MipOffset;
 			public int FastMath;
 			public int UseBentNormals;
-			public OpenTK.Vector3 BentLightDir;
+			public Vector3 BentLightDir;
 			public int BlurRadius;
 			public int DebugView;
 			public float FadeNear;
@@ -1097,3 +1156,4 @@ namespace LibRender2.PostProcessing.Passes
 		}
 	}
 }
+

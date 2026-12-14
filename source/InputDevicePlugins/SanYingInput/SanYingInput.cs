@@ -215,7 +215,7 @@ namespace SanYingInput
 			{
 				if (currentButtonState[i] != JoystickApi.lastButtonState[i])
 				{
-					if (currentButtonState[i] == OpenTK.Input.ButtonState.Pressed)
+					if (currentButtonState[i] == JoystickButtonState.Pressed)
 					{
 						int keyIdx = GetKeyIdx(i);
 						if (keyIdx != -1)
@@ -223,7 +223,7 @@ namespace SanYingInput
 							OnKeyDown(new InputEventArgs(Controls[keyIdx]));
 						}
 					}
-					else if (currentButtonState[i] == OpenTK.Input.ButtonState.Released)
+					else if (currentButtonState[i] == JoystickButtonState.Released)
 					{
 						int keyIdx = GetKeyIdx(i);
 						if (keyIdx != -1)

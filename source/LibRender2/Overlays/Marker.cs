@@ -1,6 +1,6 @@
-﻿using OpenBveApi.Math;
+﻿using LibRender2.SilkNet;
+using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
 using System.Collections.Generic;
 
 namespace LibRender2.Overlays
@@ -49,7 +49,12 @@ namespace LibRender2.Overlays
 					double h = MarkerTextures[i].Size.Y == 0 ? MarkerTextures[i].Texture.Height : MarkerTextures[i].Size.Y;
 					if (!Renderer.currentOptions.ForceForwardsCompatibleContext)
 					{
-						GL.Color4(1.0, 1.0, 1.0, 1.0);
+						// glColor4 is legacy immediate mode: only in Silk.NET.OpenGL.Legacy.
+						Silk.NET.OpenGL.Legacy.GL gl = SilkGl.LegacyContext;
+						if (gl != null)
+						{
+							gl.Color4(1.0, 1.0, 1.0, 1.0);
+						}
 					}
 					Renderer.Rectangle.Draw(MarkerTextures[i].Texture, new Vector2(Renderer.Screen.Width - w - 8, yCoordinate), new Vector2(w, h));
 					yCoordinate += (int)h + 8;
