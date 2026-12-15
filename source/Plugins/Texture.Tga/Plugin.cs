@@ -72,10 +72,7 @@ namespace Texture.Tga
 
 		private void Dispose(bool currentlyDisposing)
 		{
-			if(currentlyDisposing)
-			{
-				bitmap.Dispose();
-			}
+			// No native bitmap resources remain (decode buffers are GC-managed); kept for the IDisposable pattern.
 		}
 
 	}

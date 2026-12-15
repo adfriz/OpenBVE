@@ -84,8 +84,6 @@ namespace Texture.Tga
 		private readonly List<Color> ColorCorrectionTable = new List<Color>();
 
 		//Other
-		private GCHandle ByteArrayHandle;
-		private Bitmap bitmap;
 
 		private enum ImageTypes : byte
 		{
@@ -551,16 +549,11 @@ namespace Texture.Tga
 										}
 										break;
 								}
-								//Create a pinned GC handle to our new byte array
-								ByteArrayHandle = GCHandle.Alloc(ImageData, GCHandleType.Pinned);
-								bitmap = new Bitmap(ImageWidth, ImageHeight, Stride, CurrentPixelFormat, ByteArrayHandle.AddrOfPinnedObject());
-								//Free it again
-								ByteArrayHandle.Free();
-								//Load color map
-								if (ColorMap.Count > 0)
+								// Convert the decoded pixel buffer directly to 32bpp BGRA (formerly via a GDI Bitmap wrap + DrawImage conversion).
+								byte[] raw = new byte[ImageWidth * ImageHeight * 4];
+								switch (CurrentPixelFormat)
 								{
-									ColorPalette currentPalette = bitmap.Palette;
-									for (int i = 0; i < ColorMap.Count; i++)
+									case PixelFormat.Format8bppIndexed:
 									{
 										bool forceopaque = false;
 										if (NewTGA && ExtensionAreaOffset > 0)
@@ -574,97 +567,139 @@ namespace Texture.Tga
 										{
 											forceopaque = true;
 										}
-										if (forceopaque)
+										bool greyscale = ColorMap.Count == 0 && PixelDepth == 8 && (ImageType == ImageTypes.UncompressedGreyscale || ImageType == ImageTypes.CompressedGreyscale);
+										for (int y = 0; y < ImageHeight; y++)
 										{
-											// use 255 for alpha ( 255 = opaque/visible ) so we can see the image
-											currentPalette.Entries[i] = Color.FromArgb(255, ColorMap[i].R, ColorMap[i].G, ColorMap[i].B);
+											for (int x = 0; x < ImageWidth; x++)
+											{
+												int idx = ImageData[y * Stride + x];
+												int o = (y * ImageWidth + x) * 4;
+												if (greyscale)
+												{
+													raw[o] = raw[o + 1] = raw[o + 2] = (byte)idx;
+													raw[o + 3] = 255;
+												}
+												else if (idx < ColorMap.Count)
+												{
+													Color c = ColorMap[idx];
+													raw[o] = c.B;
+													raw[o + 1] = c.G;
+													raw[o + 2] = c.R;
+													raw[o + 3] = forceopaque ? (byte)255 : c.A;
+												}
+												else
+												{
+													raw[o + 3] = 255;
+												}
+												}
 										}
-										else
-										{
-											// use whatever value is there
-											currentPalette.Entries[i] = ColorMap[i];
-										}
+										break;
 									}
-
-									// set the new palette back to the Bitmap object
-									bitmap.Palette = currentPalette;
-								}
-								else
-								{
-									if (PixelDepth == 8 && (ImageType == ImageTypes.UncompressedGreyscale || ImageType == ImageTypes.CompressedGreyscale))
+									case PixelFormat.Format16bppRgb555:
+									case PixelFormat.Format16bppArgb1555:
 									{
-										// get the current palette
-										ColorPalette currentPalette = bitmap.Palette;
-
-										// create the Greyscale palette
-										for (int i = 0; i < 256; i++)
+										bool hasAlphaBit = CurrentPixelFormat == PixelFormat.Format16bppArgb1555;
+										for (int y = 0; y < ImageHeight; y++)
 										{
-											currentPalette.Entries[i] = Color.FromArgb(i, i, i);
+											for (int x = 0; x < ImageWidth; x++)
+											{
+												int v = ImageData[y * Stride + x * 2] | (ImageData[y * Stride + x * 2 + 1] << 8);
+												int o = (y * ImageWidth + x) * 4;
+												int b5 = v & 31;
+												int g5 = (v >> 5) & 31;
+												int r5 = (v >> 10) & 31;
+												raw[o] = (byte)((b5 << 3) | (b5 >> 2));
+												raw[o + 1] = (byte)((g5 << 3) | (g5 >> 2));
+												raw[o + 2] = (byte)((r5 << 3) | (r5 >> 2));
+												raw[o + 3] = hasAlphaBit && (v & 0x8000) == 0 ? (byte)0 : (byte)255;
+												}
 										}
-
-										// set the new palette back to the Bitmap object
-										bitmap.Palette = currentPalette;
+										break;
 									}
+									case PixelFormat.Format24bppRgb:
+									{
+										for (int y = 0; y < ImageHeight; y++)
+										{
+											for (int x = 0; x < ImageWidth; x++)
+											{
+												int s = y * Stride + x * 3;
+												int o = (y * ImageWidth + x) * 4;
+												raw[o] = ImageData[s];
+												raw[o + 1] = ImageData[s + 1];
+												raw[o + 2] = ImageData[s + 2];
+												raw[o + 3] = 255;
+												}
+										}
+										break;
+									}
+									case PixelFormat.Format32bppRgb:
+									{
+										for (int y = 0; y < ImageHeight; y++)
+										{
+											for (int x = 0; x < ImageWidth; x++)
+											{
+												int s = y * Stride + x * 4;
+												int o = (y * ImageWidth + x) * 4;
+												raw[o] = ImageData[s];
+												raw[o + 1] = ImageData[s + 1];
+												raw[o + 2] = ImageData[s + 2];
+												raw[o + 3] = 255;
+												}
+										}
+										break;
+									}
+									case PixelFormat.Format32bppArgb:
+									{
+										for (int y = 0; y < ImageHeight; y++)
+										{
+											Buffer.BlockCopy(ImageData, y * Stride, raw, y * ImageWidth * 4, ImageWidth * 4);
+										}
+										break;
+									}
+									case PixelFormat.Format32bppPArgb:
+									{
+										for (int y = 0; y < ImageHeight; y++)
+										{
+											for (int x = 0; x < ImageWidth; x++)
+											{
+												int s = y * Stride + x * 4;
+												int o = (y * ImageWidth + x) * 4;
+												byte a = ImageData[s + 3];
+												if (a == 0)
+												{
+												}
+												else if (a == 255)
+												{
+													raw[o] = ImageData[s];
+													raw[o + 1] = ImageData[s + 1];
+												raw[o + 2] = ImageData[s + 2];
+												}
+												else
+												{
+													raw[o] = (byte)Math.Min(255, ImageData[s] * 255 / a);
+													raw[o + 1] = (byte)Math.Min(255, ImageData[s + 1] * 255 / a);
+													raw[o + 2] = (byte)Math.Min(255, ImageData[s + 2] * 255 / a);
+												}
+												raw[o + 3] = a;
+												}
+										}
+										break;
+									}
+									default:
+										CurrentHost.ReportProblem(ProblemType.InvalidOperation, "Invalid stride encountered.");
+										texture = null;
+										return false;
+								}
+								texture = new OpenBveApi.Textures.Texture(ImageWidth, ImageHeight, OpenBveApi.Textures.PixelFormat.RGBAlpha, raw, (OpenBveApi.Colors.Color24[])null);
+								return true;
+		}
 								}
 							}
-
-
 						}
-					}
 				}
+			texture = null;
+			return false;
 			}
-
-
-			/*
-			 * Read the bitmap. This will be a bitmap of just
-			 * any format, not necessarily the one that allows
-			 * us to extract the bitmap data easily.
-			 * */
-			Rectangle rect = new Rectangle(0, 0, bitmap.Width, bitmap.Height);
-			/* 
-			 * If the bitmap format is not already 32-bit BGRA,
-			 * then convert it to 32-bit BGRA.
-			 * */
-			if (bitmap.PixelFormat != PixelFormat.Format32bppArgb)
-			{
-				Bitmap compatibleBitmap = new Bitmap(bitmap.Width, bitmap.Height, PixelFormat.Format32bppArgb);
-				Graphics graphics = Graphics.FromImage(compatibleBitmap);
-				graphics.DrawImage(bitmap, rect, rect, GraphicsUnit.Pixel);
-				graphics.Dispose();
-				bitmap.Dispose();
-				bitmap = compatibleBitmap;
-			}
-			/*
-			 * Extract the raw bitmap data.
-			 * */
-			BitmapData data = bitmap.LockBits(rect, ImageLockMode.ReadOnly, bitmap.PixelFormat);
-			if (data.Stride == 4 * data.Width)
-			{
-				byte[] raw = new byte[data.Stride * data.Height];
-				Marshal.Copy(data.Scan0, raw, 0, data.Stride * data.Height);
-				bitmap.UnlockBits(data);
-				int width = bitmap.Width;
-				int height = bitmap.Height;
-				bitmap.Dispose();
-				texture = new OpenBveApi.Textures.Texture(width, height, OpenBveApi.Textures.PixelFormat.RGBAlpha, raw, (OpenBveApi.Colors.Color24[])null);
-				return true;
-			}
-			else
-			{
-				/*
-				 * The stride is invalid. This indicates that the
-				 * CLI either does not implement the conversion to
-				 * 32-bit BGRA correctly, or that the CLI has
-				 * applied additional padding that we do not
-				 * support.
-				 * */
-				bitmap.UnlockBits(data);
-				bitmap.Dispose();
-				CurrentHost.ReportProblem(ProblemType.InvalidOperation, "Invalid stride encountered.");
-				texture = null;
-				return false;
-			}
-		}
 		internal static Color GetColorFrom2Bytes(byte one, byte two)
 		{
 			// get the 5 bits used for the RED value from the first byte
