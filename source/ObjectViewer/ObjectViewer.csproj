@@ -143,7 +143,10 @@
       <AssetFiles Include="$(SolutionDir)assets\**\*.*" />
     </ItemGroup>
     <Copy SkipUnchangedFiles="true" SourceFiles="@(AssetFiles)" DestinationFiles="@(AssetFiles->'$(TargetDir)Data\%(RecursiveDir)%(Filename)%(Extension)')" />
-    <!-- The host links this assembly directly, so keep the root copy in sync with Data/Formats. -->
+    <!-- The host links this assembly directly, so keep the root copy in sync with Data/Formats.
+         The SDK-style Formats.OpenBve project outputs its net48 build to net48\ (the historical
+         Data\Formats\ location only existed as a stale pre-conversion leftover). -->
+    <Copy SkipUnchangedFiles="false" SourceFiles="$(TargetDir)net48\Formats.OpenBve.dll" DestinationFiles="$(TargetDir)Data\Formats\Formats.OpenBve.dll" />
     <Copy SkipUnchangedFiles="false" SourceFiles="$(TargetDir)Data\Formats\Formats.OpenBve.dll" DestinationFiles="$(TargetDir)Formats.OpenBve.dll" />
     <Copy SkipUnchangedFiles="false" SourceFiles="$(MSBuildThisFileDirectory)..\..\assets\Environments\moon-2025-2k.jpg" DestinationFiles="$(TargetDir)Data\Environments\moon-2025-2k.jpg" />
   </Target>
