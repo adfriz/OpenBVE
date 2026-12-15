@@ -184,7 +184,8 @@ namespace LibRender2.Primitives
 				button.Size = new Vector2(80, 24);
 				GLUI.ExpandHorizontal(button);
 				button.MinSize = new Vector2(0, 24);
-				button.StretchRatio = Math.Max(1f, (float)Renderer.Fonts.NormalFont.MeasureString(labels[i]).X);
+				// Equal shares for all detail tabs (see GLRouteDetailsPanel.SetTabs).
+				button.StretchRatio = 1f;
 				TabRow.AddChild(button);
 				tabButtons.Add(button);
 			}
