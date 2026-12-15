@@ -1,5 +1,5 @@
 ﻿using System;
-using System.Drawing;
+using SkiaSharp;
 using LibRender2;
 using LibRender2.Primitives;
 using LibRender2.Text;
@@ -25,7 +25,7 @@ namespace OpenBve {
 	/// </summary>
 	internal sealed class GLRaildriverCalibrationView : GLModalDialog {
 		private readonly BaseRenderer renderer;
-		private readonly Func<Image, Texture> textureProvider;
+		private readonly Func<SKBitmap, Texture> textureProvider;
 		private readonly GLAspectRatioContainer imageArea;
 		private readonly GLTextureRect imageRect;
 		private readonly GLLabel instructionLabel;
@@ -33,8 +33,8 @@ namespace OpenBve {
 		private readonly GLButton nextButton;
 		private readonly GLButton closeButton;
 
-		private readonly Bitmap main;
-		private Bitmap modified;
+		private readonly SKBitmap main;
+		private SKBitmap modified;
 		private int calibrationStage;
 
 		protected override float ModalMaxWidth => 880f;
@@ -45,10 +45,10 @@ namespace OpenBve {
 		protected override float ModalInset => 60f;
 		protected override float ModalMarginTop => 16f;
 
-		public GLRaildriverCalibrationView(BaseRenderer renderer, Func<Image, Texture> textureProvider) : base(renderer) {
+		public GLRaildriverCalibrationView(BaseRenderer renderer, Func<SKBitmap, Texture> textureProvider) : base(renderer) {
 			this.renderer = renderer;
 			this.textureProvider = textureProvider;
-			main = (Bitmap)ImageExtensions.FromFile(Path.CombineFile(Program.FileSystem.DataFolder, "Menu\\raildriver.png"));
+			main = ImageExtensions.FromFileSkia(Path.CombineFile(Program.FileSystem.DataFolder, "Menu\\raildriver.png"));
 
 			imageArea = new GLAspectRatioContainer(renderer) { Mode = GLAspectMode.Fill, Name = "ImageArea" };
 			imageArea.SizeFlagsHorizontal = GLSizeFlags.Fill;
@@ -184,7 +184,7 @@ namespace OpenBve {
 			}
 		}
 
-		private void SetStageImage(Bitmap bitmap, string instruction) {
+		private void SetStageImage(SKBitmap bitmap, string instruction) {
 			if (!ReferenceEquals(bitmap, main)) {
 				modified?.Dispose();
 				modified = bitmap;
@@ -198,12 +198,17 @@ namespace OpenBve {
 			QueueSort();
 		}
 
-		private Bitmap Annotated(int x, int y, int w, int h, string arrowFile, int arrowX, int arrowY) {
-			Bitmap annotated = new Bitmap(main);
-			using (System.Drawing.Graphics graphics = System.Drawing.Graphics.FromImage(annotated)) {
-				graphics.DrawRectangle(new Pen(Color.Blue, 3.0f), new System.Drawing.Rectangle(x, y, w, h));
+		private SKBitmap Annotated(int x, int y, int w, int h, string arrowFile, int arrowX, int arrowY) {
+			SKBitmap annotated = new SKBitmap(main.Width, main.Height, main.ColorType, main.AlphaType);
+			using (SKCanvas canvas = new SKCanvas(annotated)) {
+				canvas.DrawBitmap(main, 0, 0, SKSamplingOptions.Default);
+				using (SKPaint paint = new SKPaint { Color = SKColors.Blue, Style = SKPaintStyle.Stroke, StrokeWidth = 3.0f, IsAntialias = true }) {
+					canvas.DrawRect(new SKRect(x, y, x + w, y + h), paint);
+				}
 				if (arrowFile != null) {
-					graphics.DrawImage(ImageExtensions.FromFile(Path.CombineFile(Program.FileSystem.DataFolder, arrowFile)), arrowX, arrowY);
+					using (SKBitmap arrow = ImageExtensions.FromFileSkia(Path.CombineFile(Program.FileSystem.DataFolder, arrowFile))) {
+						canvas.DrawBitmap(arrow, arrowX, arrowY, SKSamplingOptions.Default);
+					}
 				}
 			}
 			return annotated;

@@ -24,6 +24,7 @@ using OpenBveApi.Textures;
 
 using Path = OpenBveApi.Path;
 using Vector2 = OpenBveApi.Math.Vector2;
+using SkiaSharp;
 
 namespace OpenBve {
 	internal partial class formMain {
@@ -283,13 +284,14 @@ namespace OpenBve {
 		private void UpdateGLLanguageFlag() {
 			string flagFolder = Program.FileSystem.GetDataFolder("Flags");
 			string path = Translations.GetLanguageFlagPath(flagFolder, Translations.CurrentLanguageCode);
-			Image image = null;
+			SKBitmap image = null;
 			try {
-				if (System.IO.File.Exists(path)) image = ImageExtensions.FromFile(path);
+				if (System.IO.File.Exists(path)) image = ImageExtensions.FromFileSkia(path);
 			} catch {
 				image = null;
 			}
 			glOptionsPanel.LanguageFlag.Texture = glOptionsHost.GetTexture(image);
+			image?.Dispose();
 			glOptionsHost?.Invalidate();
 		}
 

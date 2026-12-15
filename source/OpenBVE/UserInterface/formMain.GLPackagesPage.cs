@@ -99,7 +99,7 @@ namespace OpenBve {
 						return;
 					}
 					try {
-						rect.Texture = glPackagesHost.GetTexture(ImageExtensions.FromFile(imageFile));
+						rect.Texture = glPackagesHost.GetTexture(ImageExtensions.FromFileSkia(imageFile));
 						return;
 					} catch {
 						rect.Texture = null;
@@ -557,7 +557,7 @@ namespace OpenBve {
 			ShowGLOpenFilePicker(null, null, "*.png;*.jpg;*.jpeg;*.bmp;*.gif", false, fileName => {
 				ImageFile = fileName;
 				try {
-					glPackagesPanel.PackageImage.Texture = glPackagesHost.GetTexture(ImageExtensions.FromFile(ImageFile));
+					glPackagesPanel.PackageImage.Texture = glPackagesHost.GetTexture(ImageExtensions.FromFileSkia(ImageFile));
 				} catch {
 					ImageFile = null;
 				}
@@ -1355,6 +1355,7 @@ namespace OpenBve {
 			workerThread = new BackgroundWorker();
 			glPackagesHost?.Invalidate();
 		}
-	}
+
+	}
 }
 
