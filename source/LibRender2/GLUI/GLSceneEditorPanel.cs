@@ -305,6 +305,15 @@ namespace LibRender2.Primitives
 			var rootSize = new Vector2(
 				Math.Max(Math.Max(previewRootAuthoredSize.X, min.X), previewRootSizeManual || previewRootAuthoredSize.X > 0 ? 0.0 : 560.0),
 				Math.Max(Math.Max(previewRootAuthoredSize.Y, min.Y), previewRootSizeManual || previewRootAuthoredSize.Y > 0 ? 0.0 : 360.0));
+			// A root with no authored size (and no manual resize) fills the canvas pane:
+			// no empty margin area around it. Authored/manual sizes keep their own rect.
+			if (!previewRootSizeManual && previewRootAuthoredSize.X <= 0 && previewRootAuthoredSize.Y <= 0 && previewScroll != null)
+			{
+				double fillW = previewScroll.Size.X - previewScroll.Padding * 2.0 - previewScroll.ScrollbarWidth;
+				double fillH = previewScroll.Size.Y - previewScroll.Padding * 2.0;
+				if (fillW > 0) rootSize.X = Math.Max(rootSize.X, fillW);
+				if (fillH > 0) rootSize.Y = Math.Max(rootSize.Y, fillH);
+			}
 			Vector2 size = rootSize;
 			if (previewScroll != null)
 			{
