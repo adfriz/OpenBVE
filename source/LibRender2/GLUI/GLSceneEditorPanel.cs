@@ -938,6 +938,37 @@ namespace LibRender2.Primitives
 					Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, label, new Vector2(labelX, sy + 2f), OpenBveApi.Graphics.TextAlignment.TopLeft, tickColor);
 				}
 			}
+			// Extend the canvas surface into the right/bottom padding strips (outside the
+			// viewport rect but inside the scroll pane), so no light panel-coloured margin
+			// shows around the grid. The scrollbar track at the right edge is left alone.
+			float viewRight = originX + (float)previewViewport.Size.X;
+			float viewBottom = originY + (float)previewViewport.Size.Y;
+			float innerRight = tlx + w - (previewScroll.MaxScroll > 0 ? previewScroll.ScrollbarWidth : 0f);
+			float innerBottom = tly + h;
+			Color128 gridMinor = GLTheme.WithAlpha(GLTheme.Text, 0.07f);
+			Color128 gridMajor = GLTheme.WithAlpha(GLTheme.Text, 0.15f);
+			if (viewRight < innerRight && viewBottom > originY)
+			{
+				Renderer.Rectangle.Draw(null, new Vector2(viewRight, originY), new Vector2(innerRight - viewRight, viewBottom - originY), CanvasColor());
+				int firstX = Math.Max(1, (int)Math.Floor((viewRight - originX) / 20.0));
+				for (int step = firstX; ; step++)
+				{
+					float gx = originX + step * 20f;
+					if (gx >= innerRight - 1f) break;
+					Renderer.Rectangle.Draw(null, new Vector2(gx, originY + 1f), new Vector2(1f, viewBottom - originY - 2f), step % 5 == 0 ? gridMajor : gridMinor);
+				}
+			}
+			if (viewBottom < innerBottom && innerRight > originX)
+			{
+				Renderer.Rectangle.Draw(null, new Vector2(originX, viewBottom), new Vector2(innerRight - originX, innerBottom - viewBottom), CanvasColor());
+				int firstY = Math.Max(1, (int)Math.Floor((viewBottom - originY) / 20.0));
+				for (int step = firstY; ; step++)
+				{
+					float gy = originY + step * 20f;
+					if (gy >= innerBottom - 1f) break;
+					Renderer.Rectangle.Draw(null, new Vector2(originX + 1f, gy), new Vector2(innerRight - originX - 2f, 1f), step % 5 == 0 ? gridMajor : gridMinor);
+				}
+			}
 		}
 
 		private void SetPreviewRoot(GLControl loaded)
