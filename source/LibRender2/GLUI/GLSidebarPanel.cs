@@ -209,39 +209,34 @@ namespace LibRender2.Primitives
 			base.Padding = 0f;
 			Size = new Vector2(330, 720);
 
-			margin = new GLMarginContainer(renderer)
-			{
-				MarginLeft = paddingValue, MarginTop = paddingValue, MarginRight = paddingValue, MarginBottom = paddingValue, Name = "Margin"
-			};
+			// Content tree lives in editable XML (GLUI/Scenes/SidebarPanel.xml); this class
+			// binds behaviour (HideClicked forwarding, TabChanged) onto the named nodes and
+			// reads its initial metrics back from them, so XML values are the defaults
+			// until a host applies GLSidebarPanelOptions.
+			GLControl premade = GLScene.InstantiatePremade("SidebarPanel", renderer);
+			margin = (GLMarginContainer)premade;
 			AddChild(margin);
 
-			content = GLUI.Column(renderer, (float)System.Math.Max(0.0, tabRowTop - 22.0));
-			content.Name = "Content";
-			margin.AddChild(content);
+			content = (GLVBoxContainer)margin.GetNode("%Content");
+			topRow = (GLHBoxContainer)margin.GetNode("%TopRow");
 
-			topRow = GLUI.Row(renderer, 3f);
-			topRow.CustomMinimumSize = new Vector2(0.0, 22.0);
-			topRow.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			content.AddChild(topRow);
+			hideButton = (GLButton)margin.GetNode("%HideButton");
+			hideButton.OnClick += (sender, e) => HideClicked?.Invoke(this, EventArgs.Empty);
+			hideButtonText = hideButton.Text ?? hideButtonText;
 
-			hideButton = GLUI.Button(renderer, hideButtonText, (sender, e) => HideClicked?.Invoke(this, EventArgs.Empty));
-			hideButton.CornerRadius = 4f;
-			hideButton.BackgroundAlpha = buttonBackgroundAlpha;
-			hideButton.Size = new Vector2(52f, 22f);
-			topRow.AddChild(hideButton);
-
-			tabBar = new GLTabBar(renderer);
-			tabBar.Size = new Vector2(0f, tabHeight);
-			tabBar.CustomMinimumSize = new Vector2(0.0, tabHeight);
-			tabBar.SizeFlagsHorizontal = GLSizeFlags.Fill;
-			tabBar.ArrowWidth = arrowWidth;
-			tabBar.Spacing = tabStripSpacing;
-			tabBar.TabMinWidth = tabMinWidth;
-			tabBar.TabPreferredWidth = tabPreferredWidth;
-			tabBar.ButtonBackgroundAlpha = buttonBackgroundAlpha;
-			tabBar.TabBackgroundAlpha = tabBackgroundAlpha;
+			tabBar = (GLTabBar)margin.GetNode("%TabBar");
 			tabBar.TabChanged += (sender, index) => TabChanged?.Invoke(this, index);
-			content.AddChild(tabBar);
+
+			// Sync backing fields with the XML-authored metrics (the setters only run on change).
+			paddingValue = margin.MarginLeft;
+			arrowWidth = tabBar.ArrowWidth;
+			tabStripSpacing = tabBar.Spacing;
+			tabMinWidth = tabBar.TabMinWidth;
+			tabPreferredWidth = tabBar.TabPreferredWidth;
+			buttonBackgroundAlpha = hideButton.BackgroundAlpha;
+			tabBackgroundAlpha = tabBar.TabBackgroundAlpha;
+			if (tabBar.CustomMinimumSize.Y > 0f) tabHeight = (float)tabBar.CustomMinimumSize.Y;
+			else if (tabBar.Size.Y > 0f) tabHeight = (float)tabBar.Size.Y;
 		}
 
 		/// <summary>Applies a complete style in one call.</summary>
