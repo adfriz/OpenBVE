@@ -235,6 +235,7 @@ namespace LibRender2.Textures
 			}
 		}
 
+#if NETFRAMEWORK || WINDOWS
 		/// <summary>Registers a texture and returns a handle to the texture.</summary>
 		/// <param name="bitmap">The bitmap that contains the texture.</param>
 		/// <param name="parameters">The parameters that specify how to process the texture.</param>
@@ -254,7 +255,9 @@ namespace LibRender2.Textures
 				return RegisteredTextures[idx];
 			}
 		}
+#endif
 
+#if NETFRAMEWORK || WINDOWS
 		/// <summary>Registers a texture and returns a handle to the texture.</summary>
 		/// <param name="bitmap">The bitmap that contains the texture.</param>
 		/// <returns>The handle to the texture.</returns>
@@ -273,6 +276,7 @@ namespace LibRender2.Textures
 				return RegisteredTextures[idx];
 			}
 		}
+#endif
 
 
 		// --- load texture ---

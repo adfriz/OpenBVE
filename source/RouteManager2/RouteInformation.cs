@@ -1,5 +1,4 @@
-﻿using System.Drawing;
-using LibRender2;
+﻿using LibRender2;
 using OpenBveApi.Textures;
 using SkiaSharp;
 

@@ -7,7 +7,7 @@
     Same conventions as OpenBveApi.csproj / LibRender2.csproj.
   -->
   <PropertyGroup>
-    <TargetFrameworks>net48;net10.0-windows</TargetFrameworks>
+    <TargetFrameworks>net48;net10.0;net10.0-windows</TargetFrameworks>
     <OutputType>Library</OutputType>
     <RootNamespace>TrainManager</RootNamespace>
     <AssemblyName>TrainManager</AssemblyName>

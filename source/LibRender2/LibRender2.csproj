@@ -5,12 +5,13 @@
     documentation/SilkNetMigration.md). LibRender2 multi-targets:
       net48           - fallback for the still-net48 tools (ObjectViewer, RouteViewer, ...)
       net10.0-windows - the build the .NET 10 main game uses
+      net10.0         - cross-platform build (Bitmap compat overloads/shims compiled out)
     Silk.NET (OpenGL + Vulkan + Maths + Core) is referenced from both targets - only the
     "some, not all" subset for now: Windowing/Input (GLFW backend) added for the
     Phase 3 pilot (GLSceneEditor) and used by all hosts since. No Silk.NET.OpenAL here.
   -->
   <PropertyGroup>
-    <TargetFrameworks>net48;net10.0-windows</TargetFrameworks>
+    <TargetFrameworks>net48;net10.0;net10.0-windows</TargetFrameworks>
     <OutputType>Library</OutputType>
     <RootNamespace>LibRender2</RootNamespace>
     <AssemblyName>LibRender2</AssemblyName>

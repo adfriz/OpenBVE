@@ -47,6 +47,7 @@ namespace LibRender2
 			}
 		}
 
+#if NETFRAMEWORK || WINDOWS
 		/// <summary>Compatibility shim for callers still decoding with GDI: converts via PNG round-trip to Skia.</summary>
 		public static SKBitmap BitmapToSKBitmap(Bitmap bitmap)
 		{
@@ -57,7 +58,9 @@ namespace LibRender2
 				return SKBitmap.Decode(stream);
 			}
 		}
+#endif
 
+#if NETFRAMEWORK || WINDOWS
 		/// <summary>Copies a GDI bitmap into straight RGBA rows (compatibility shim; prefer <see cref="FromSKBitmap"/>).</summary>
 		internal static CursorImage FromBitmap(Bitmap bitmap, int hotspotX, int hotspotY)
 		{
@@ -66,6 +69,7 @@ namespace LibRender2
 				return FromSKBitmap(skBitmap, hotspotX, hotspotY);
 			}
 		}
+#endif
 	}
 
 	public class MouseCursor
@@ -75,7 +79,10 @@ namespace LibRender2
 		public readonly CursorImage MyCursor;
 		public readonly CursorImage MyCursorPlus;
 		public readonly CursorImage MyCursorMinus;
+#if NETFRAMEWORK || WINDOWS
+		/// <summary>The source GDI image (only set by the Bitmap compatibility ctor).</summary>
 		public readonly Image Image;
+#endif
 
 		internal MouseCursor(BaseRenderer renderer, string fileName, SKBitmap image)
 		{
@@ -103,12 +110,14 @@ namespace LibRender2
 			MyCursor = CursorImage.FromSKBitmap(image, 5, 0);
 		}
 
+#if NETFRAMEWORK || WINDOWS
 		/// <summary>Compatibility ctor for callers still decoding cursor images with GDI.</summary>
 		public MouseCursor(BaseRenderer renderer, string fileName, Bitmap image)
 			: this(renderer, fileName, CursorImage.BitmapToSKBitmap(image))
 		{
 			Image = image;
 		}
+#endif
 
 		/// <summary>Draws the cursor image over a + / - symbol bitmap (symbol size wins, image stretched to it).</summary>
 		private static CursorImage OverlaySymbol(SKBitmap image, SKBitmap symbol)
