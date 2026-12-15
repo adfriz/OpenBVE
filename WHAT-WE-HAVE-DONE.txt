@@ -79,10 +79,14 @@ PHASE 6 — REMOVING OpenTK (mostly done)
   OGL first"): motor-preview immediate mode via SilkGl.LegacyContext +
   core SilkGl.Context over the GLControl-owned context, local Box2d struct,
   Silk references via packages.config (2.23.0). Build clean.
-- STILL REFERENCING OpenTK: only TrainEditor2's embedded GLControl host
-  itself (MakeCurrent/SwapBuffers/Designer control) plus Toolkit.Init in
-  its Program.cs (decision 2026-12-14 was keep GLControl; Silk GLFW has no
-  WinForms-embedded equivalent - replacing the host is the last TE2 step).
+- TrainEditor2's embedded OpenTK GLControl host replaced by a separate Silk
+  GLFW preview window (LibRender2.SilkNet.SilkPreviewWindow, own STA thread,
+  polls input + marshals to UI thread); Toolkit.Init removed; OpenTK +
+  OpenTK.GLControl references/packages removed. NO OpenTK references remain
+  anywhere in the tree (comments/history only). Runtime-verified by user:
+  "TrainEditor looks ok". Net48 trap found: IMouse.Position/MouseMove JIT
+  tokens fail in net48 hosts (Vector2 unified to framework System.Numerics
+  4.0.0.0 vs Silk Vectors 4.1.3.0) - preview reads position reflectively.
 
 PHASE 5 — VULKAN (parallel slices, GL fallback intact)
 ------------------------------------------------------
@@ -187,8 +191,9 @@ REMAINING / NEXT
   Next: extract NewRenderer.PrepareSceneState shared by GL RenderScene and
   the Vulkan branch, drive the real camera (UpdateAbsoluteCamera) and feed
   renderer matrices to the backend; GL fallback untouched.
-- TrainEditor2 GLControl decision revisited -> then drop LibRender2's
-  OpenTK reference and the SilkInputState fallbacks (Phase 6 exit).
+- (Done) TrainEditor2 GLControl replaced by Silk preview window; LibRender2
+  OpenTK reference + SilkInputState fallbacks dropped (Phase 6 exit criteria
+  met for references; only comments/history still mention OpenTK).
 - Scene-test harness still file-decodes textures (placeholder fallback for
   the pole shadow there); route/game paths use processed textures.
 

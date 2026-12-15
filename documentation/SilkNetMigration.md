@@ -717,10 +717,21 @@ Progress so far:
   Clear) over the GLControl-owned context via the wgl resolver; its
   `NewRenderer` cull disable and the Paint clear branch likewise. Local
   `Box2d` struct replaces OpenTK.Box2d. Silk references added in the project's
-  existing packages.config style (HintPath, 2.23.0 lockstep). Remaining in
-  TrainEditor2: the OpenTK.GLControl *host* itself (MakeCurrent/SwapBuffers/
-  Designer control) and `Toolkit.Init` in Program.cs — replacing the embedded
-  host (e.g. separate Silk GLFW preview window) is the last TrainEditor2 step.
+  existing packages.config style (HintPath, 2.23.0 lockstep).
+- TrainEditor2 preview host migrated (2026-12-15): the embedded OpenTK
+  GLControl is replaced by `LibRender2.SilkNet.SilkPreviewWindow`, a separate
+  Silk GLFW window on its own STA thread (binds SilkGl over its context, runs
+  `Renderer.Initialize` once, draws via the existing `DrawGlControl` command,
+  polls mouse/keyboard per frame and marshals input to the UI thread).
+  `Toolkit.Init` removed from Program.cs; OpenTK + OpenTK.GLControl references
+  and packages.config entries removed — **no OpenTK references remain anywhere
+  in the tree** (`rg -l OpenTK --glob '*.csproj'` is empty; remaining mentions
+  are comments/history). Runtime-verified: form loads, preview thread runs,
+  user confirmed "TrainEditor looks ok". Notable net48 trap found en route:
+  IMouse.Position/MouseMove tokens fail JIT resolution in net48 hosts because
+  Roslyn unifies Numerics.Vector2 to framework System.Numerics (4.0.0.0) while
+  Silk's netstandard asset returns the Vectors-package Vector2 (4.1.3.0) —
+  the preview reads position reflectively and polls instead of subscribing.
 - InputDevicePlugins: **decision (2026-12-14): host snapshot API.** New
   `OpenBveApi.Interface.JoystickState` registry + `JoystickDeviceSnapshot`
   (index/name/guid/connected/axes/buttons/hat-direction-flags); the host
@@ -732,10 +743,9 @@ Progress so far:
   retype; LibUsb PS2 paths untouched) and SanYingInput (wrapper facade
   preserved over snapshots; `ConfigForm` unchanged) followed — all four
   plugins now have zero OpenTK mentions and no OpenTK csproj reference.
-  Remaining OpenTK csproj references: TrainEditor2 only (OpenTK core for
-  `Toolkit.Init` + OpenTK.GLControl for the embedded preview host, above).
-  LibRender2's reference is removed; `rg -l OpenTK source --glob '*.csproj'`
-  now lists only TrainEditor2 (plus comment/config mentions).
+  Remaining OpenTK csproj references: none — LibRender2's reference was removed
+  with the fallback polls, and TrainEditor2's (core + GLControl) went with the
+  Silk preview-window host migration above.
 
 ## Building
 

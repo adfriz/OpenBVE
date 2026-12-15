@@ -56,12 +56,6 @@
     <GenerateResourceUsePreserializedResources>true</GenerateResourceUsePreserializedResources>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="OpenTK, Version=3.3.3.0, Culture=neutral, PublicKeyToken=bad199fe84eb3df4, processorArchitecture=MSIL">
-      <HintPath>..\..\packages\OpenTK-OpenBVE.1.0.7\lib\net20\OpenTK.dll</HintPath>
-    </Reference>
-    <Reference Include="OpenTK.GLControl, Version=3.1.0.0, Culture=neutral, PublicKeyToken=bad199fe84eb3df4, processorArchitecture=MSIL">
-      <HintPath>..\..\packages\OpenTK.GLControl-OpenBVE.1.0.1\lib\net20\OpenTK.GLControl.dll</HintPath>
-    </Reference>
     <Reference Include="Silk.NET.Core">
       <HintPath>..\..\packages\Silk.NET.Core.2.23.0\lib\netstandard2.0\Silk.NET.Core.dll</HintPath>
     </Reference>
@@ -76,6 +70,21 @@
     </Reference>
     <Reference Include="Silk.NET.OpenGL.Legacy">
       <HintPath>..\..\packages\Silk.NET.OpenGL.Legacy.2.23.0\lib\netstandard2.0\Silk.NET.OpenGL.Legacy.dll</HintPath>
+    </Reference>
+    <Reference Include="Silk.NET.GLFW">
+      <HintPath>..\..\packages\Silk.NET.GLFW.2.23.0\lib\netstandard2.0\Silk.NET.GLFW.dll</HintPath>
+    </Reference>
+    <Reference Include="Silk.NET.Input.Common">
+      <HintPath>..\..\packages\Silk.NET.Input.Common.2.23.0\lib\netstandard2.0\Silk.NET.Input.Common.dll</HintPath>
+    </Reference>
+    <Reference Include="Silk.NET.Input.Glfw">
+      <HintPath>..\..\packages\Silk.NET.Input.Glfw.2.23.0\lib\netstandard2.0\Silk.NET.Input.Glfw.dll</HintPath>
+    </Reference>
+    <Reference Include="Silk.NET.Windowing.Common">
+      <HintPath>..\..\packages\Silk.NET.Windowing.Common.2.23.0\lib\netstandard2.0\Silk.NET.Windowing.Common.dll</HintPath>
+    </Reference>
+    <Reference Include="Silk.NET.Windowing.Glfw">
+      <HintPath>..\..\packages\Silk.NET.Windowing.Glfw.2.23.0\lib\netstandard2.0\Silk.NET.Windowing.Glfw.dll</HintPath>
     </Reference>
     <Reference Include="PresentationCore" />
     <Reference Include="ReactiveProperty, Version=9.7.0.0, Culture=neutral, PublicKeyToken=910d1732782c71cb, processorArchitecture=MSIL">
@@ -434,6 +443,12 @@
     </ItemGroup>
     <Copy SkipUnchangedFiles="true" SourceFiles="@(AssetFiles)" DestinationFiles="@(AssetFiles->'$(TargetDir)Data\%(RecursiveDir)%(Filename)%(Extension)')" />
   </Target>
+  <ItemGroup>
+    <Content Include="..\..\packages\UlTZ.Native.GLFW.3.4.0\runtimes\win-x64\native\glfw3.dll">
+      <Link>glfw3.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
   <Import Project="..\..\packages\Microsoft.NETFramework.ReferenceAssemblies.net48.1.0.3\build\Microsoft.NETFramework.ReferenceAssemblies.net48.targets" Condition="Exists('..\..\packages\Microsoft.NETFramework.ReferenceAssemblies.net48.1.0.3\build\Microsoft.NETFramework.ReferenceAssemblies.net48.targets')" />
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
     <PropertyGroup>
