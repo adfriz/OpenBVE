@@ -125,22 +125,28 @@ private void OnSilkKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scanc
             }
         }
 
+        // GLUI layout coordinates are client pixels * ScaleFactor (see GLPageHost); Silk mouse
+        // positions are raw client pixels, so scale before forwarding or every hit test is
+        // offset by (scale-1)*position on high-DPI displays (tabs feel unresponsive).
+        private static int ScaleX(int x) => (int)(x * (float)Program.Renderer.ScaleFactor.X);
+        private static int ScaleY(int y) => (int)(y * (float)Program.Renderer.ScaleFactor.Y);
+
         private void OnSilkMouseDown(IMouse mouse, Silk.NET.Input.MouseButton button)
         {
             TrackButton(button, true);
-            Program.MouseEvent((int)mouse.Position.X, (int)mouse.Position.Y, true, button);
+            Program.MouseEvent(ScaleX((int)mouse.Position.X), ScaleY((int)mouse.Position.Y), true, button);
         }
 
         private void OnSilkMouseUp(IMouse mouse, Silk.NET.Input.MouseButton button)
         {
             TrackButton(button, false);
-            Program.MouseEvent((int)mouse.Position.X, (int)mouse.Position.Y, false, button);
+            Program.MouseEvent(ScaleX((int)mouse.Position.X), ScaleY((int)mouse.Position.Y), false, button);
         }
 
         private void OnSilkMouseMove(IMouse mouse, System.Numerics.Vector2 position)
         {
-            Program.CurrentMouseX = (int)position.X;
-            Program.CurrentMouseY = (int)position.Y;
+            Program.CurrentMouseX = ScaleX((int)position.X);
+            Program.CurrentMouseY = ScaleY((int)position.Y);
             Program.MouseMoveEvent(Program.CurrentMouseX, Program.CurrentMouseY);
         }
 

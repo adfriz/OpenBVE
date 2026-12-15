@@ -145,9 +145,11 @@ namespace LibRender2.Primitives
 
 					// A child only needs to intersect the viewport. Tall children such as expanded
 					// sections are clipped by Draw() below instead of vanishing as soon as one edge
-					// crosses the boundary.
-					double top = ViewportTop;
-					double bottom = ViewportTop + ViewportHeight;
+					// crosses the boundary. Child locations are container-local here, so the
+					// viewport window must be local too (ViewportTop is parent-space and culled
+					// the wrong children once the container sat below other controls).
+					double top = Padding;
+					double bottom = Padding + ViewportHeight;
 					for (int i = 0; i < Children.Count; i++)
 					{
 						GLControl child = Children[i];
