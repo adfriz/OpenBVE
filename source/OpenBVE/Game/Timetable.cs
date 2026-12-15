@@ -7,8 +7,10 @@ using OpenBveApi.Runtime;
 using OpenBveApi.Textures;
 using OpenBveApi.Interface;
 using OpenBveApi.Objects;
+using OpenBveApi.Math;
 using OpenBveApi.Routes;
 using RouteManager2.Events;
+using SkiaSharp;
 
 namespace OpenBve {
 	internal static class Timetable {
@@ -212,6 +214,38 @@ namespace OpenBve {
 				}
 			}
 
+			private struct TextSize
+			{
+				internal float Width;
+				internal float Height;
+			}
+
+			/// <summary>Measures text the way the GDI path did: advance width + font line height.</summary>
+			private static TextSize MeasureTextSize(string text, SKFont font)
+			{
+				SKFontMetrics m = font.Metrics;
+				return new TextSize { Width = font.MeasureText(text), Height = m.Descent - m.Ascent + m.Leading };
+			}
+
+			/// <summary>Draws text with its layout-box top-left at (x, y), matching GDI DrawString placement.</summary>
+			private static void DrawTextTopLeft(SKCanvas canvas, string text, SKFont font, SKPaint paint, float x, float y)
+			{
+				canvas.DrawText(text, x, y - font.Metrics.Ascent, font, paint);
+			}
+
+			/// <summary>Encodes a Skia bitmap to a GDI Bitmap via PNG (transport for TextureManager.RegisterTexture).</summary>
+			private static Bitmap SKBitmapToBitmap(SKBitmap bitmap)
+			{
+				using (SKImage image = SKImage.FromBitmap(bitmap))
+				using (SKData data = image.Encode(SKEncodedImageFormat.Png, 100))
+				using (System.IO.MemoryStream stream = new System.IO.MemoryStream())
+				{
+				data.SaveTo(stream);
+				stream.Position = 0;
+				return new Bitmap(stream);
+				}
+			}
+
 			/// <summary>Renders the timetable data</summary>
 			/// <param name="timetableTexture">The texture to create</param>
 			internal void RenderData(ref Texture timetableTexture)
@@ -229,16 +263,18 @@ namespace OpenBve {
 				float stationNameWidth = 16;
 				for (int k = 0; k < 2; k++)
 				{
-					Bitmap b = new Bitmap(w, h);
-					System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(b);
-					g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-					g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-					g.Clear(Color.Transparent);
-					g.FillRectangle(Brushes.White, new RectangleF(xOffset, 0, w, actualHeight));
-					FontFamily fontFamily = new FontFamily(Program.Renderer.Fonts.NormalFont.FontFamilyName);
-					Font f = new Font(fontFamily, 13.0f, GraphicsUnit.Pixel);
-					Font fs = new Font(fontFamily, 11.0f, GraphicsUnit.Pixel);
-					Font fss = new Font(fontFamily, 9.0f, GraphicsUnit.Pixel);
+					SKBitmap b = new SKBitmap(w, h, SKColorType.Bgra8888, SKAlphaType.Premul);
+					SKCanvas g = new SKCanvas(b);
+					g.Clear(SKColors.Transparent);
+					SKPaint whiteFill = new SKPaint { Color = SKColors.White, Style = SKPaintStyle.Fill, IsAntialias = true };
+					g.DrawRect(new SKRect(xOffset, 0, xOffset + w, actualHeight), whiteFill);
+					SKTypeface typeface = Program.Renderer.Fonts.NormalFont.Font.Typeface;
+					SKFont f = new SKFont(typeface, 13.0f) { Edging = SKFontEdging.Antialias };
+					SKFont fs = new SKFont(typeface, 11.0f) { Edging = SKFontEdging.Antialias };
+					SKFont fss = new SKFont(typeface, 9.0f) { Edging = SKFontEdging.Antialias };
+					SKPaint blackText = new SKPaint { Color = SKColors.Black, Style = SKPaintStyle.Fill, IsAntialias = true };
+					SKPaint LightGrayPen = new SKPaint { Color = SKColors.LightGray, Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
+					SKPaint BlackPen = new SKPaint { Color = SKColors.Black, Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
 					// draw timetable
 					string t;
 					// description
@@ -247,31 +283,31 @@ namespace OpenBve {
 					if (k == 1)
 					{
 						t = Program.CurrentRoute.Information.DefaultTimetableDescription;
-						g.DrawString(t, f, Brushes.Black, new RectangleF(x0, 6, descriptionWidth, descriptionHeight + 8));
+						DrawTextTopLeft(g, t, f, blackText, x0, 6);
 						y0 += descriptionHeight + 2;
 					}
 
 					// highest speed
 					t = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"timetable","highestspeed"});
-					SizeF s = g.MeasureString(t, fs);
-					g.DrawString(t, fs, Brushes.Black, x0, y0);
+					TextSize s = MeasureTextSize(t, fs);
+					DrawTextTopLeft(g, t, fs, blackText, x0, y0);
 					float y0a = y0 + s.Height + 2;
 					float x1 = x0 + s.Width + 4;
 					for (int i = 0; i < Tracks.Length; i++)
 					{
 						float y = y0a + 18 * i;
 						t = Tracks[i].Speed;
-						g.DrawString(t, f, Brushes.Black, x0, y);
-						s = g.MeasureString(t, f);
+						DrawTextTopLeft(g, t, f, blackText, x0, y);
+						s = MeasureTextSize(t, f);
 						float x = x0 + s.Width + 4;
 						if (x > x1) x1 = x;
 					}
 
-					g.DrawLine(Pens.LightGray, new PointF(x1 - 2, 4 + descriptionHeight), new PointF(x1 - 2, y0a + 18 * Tracks.Length - 1));
+					g.DrawLine(x1 - 2, 4 + descriptionHeight, x1 - 2, y0a + 18 * Tracks.Length - 1, LightGrayPen);
 					// driving time
 					t = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"timetable","drivingtime"});
-					s = g.MeasureString(t, fs);
-					g.DrawString(t, fs, Brushes.Black, x1, y0);
+					s = MeasureTextSize(t, fs);
+					DrawTextTopLeft(g, t, fs, blackText, x1, y0);
 					float x2 = x1 + s.Width + 4;
 					for (int i = 0; i < Tracks.Length; i++)
 					{
@@ -279,30 +315,30 @@ namespace OpenBve {
 						if (Tracks[i].Time.Hour.Length != 0)
 						{
 							t = Tracks[i].Time.Hour;
-							g.DrawString(t, fss, Brushes.Black, x1, y + 2);
+							DrawTextTopLeft(g, t, fss, blackText, x1, y + 2);
 						}
 						else
 						{
 							t = "0";
 						}
 
-						s = g.MeasureString(t, fss, 9999, StringFormat.GenericTypographic);
+						s = MeasureTextSize(t, fss);
 						float x = x1 + s.Width - 1;
 						if (Tracks[i].Time.Minute.Length != 0)
 						{
 							t = Tracks[i].Time.Minute;
-							g.DrawString(t, fs, Brushes.Black, x, y + 2);
+							DrawTextTopLeft(g, t, fs, blackText, x, y + 2);
 						}
 						else
 						{
 							t = "00:";
 						}
 
-						s = g.MeasureString(t, fs, 9999, StringFormat.GenericTypographic);
+						s = MeasureTextSize(t, fs);
 						x += s.Width + 1;
 						t = Tracks[i].Time.Second;
-						g.DrawString(t, fss, Brushes.Black, x, y + 2);
-						s = g.MeasureString(t, fss, 9999, StringFormat.GenericTypographic);
+						DrawTextTopLeft(g, t, fss, blackText, x, y + 2);
+						s = MeasureTextSize(t, fss);
 						x += s.Width + 8;
 						if (x > x2) x2 = x;
 					}
@@ -310,20 +346,20 @@ namespace OpenBve {
 					for (int i = 0; i < Tracks.Length; i++)
 					{
 						float y = y0a + 18 * i;
-						g.DrawLine(Pens.LightGray, new PointF(xOffset + 4, y - 1), new PointF(x2 - 2, y - 1));
+						g.DrawLine(xOffset + 4, y - 1, x2 - 2, y - 1, LightGrayPen);
 					}
 
-					g.DrawLine(Pens.LightGray, new PointF(x2 - 2, 4 + descriptionHeight), new PointF(x2 - 2, y0a + 18 * Tracks.Length - 1));
+					g.DrawLine(x2 - 2, 4 + descriptionHeight, x2 - 2, y0a + 18 * Tracks.Length - 1, LightGrayPen);
 					// station name
 					float y2 = y0;
 					t = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"timetable","stationname"});
-					s = g.MeasureString(t, f);
-					g.DrawString(t, f, Brushes.Black, x2, y2);
+					s = MeasureTextSize(t, f);
+					DrawTextTopLeft(g, t, f, blackText, x2, y2);
 					float x3 = x2 + s.Width + 4;
 					for (int i = 0; i < Stations.Count; i++)
 					{
 						float y = y0 + 18 * (i + 1) + 2;
-						g.DrawLine(Pens.LightGray, new PointF(x2 - 2, y - 1), new PointF(w - 4, y - 1));
+						g.DrawLine(x2 - 2, y - 1, w - 4, y - 1, LightGrayPen);
 						t = Stations[i].Name;
 						if (Stations[i].NameJapanese && Stations[i].Name.Length > 1)
 						{
@@ -331,7 +367,7 @@ namespace OpenBve {
 							float totalsize = 0.0f;
 							for (int j = 0; j < t.Length; j++)
 							{
-								sizes[j] = g.MeasureString(new string(t[j], 1), f, 9999, StringFormat.GenericTypographic).Width;
+								sizes[j] = MeasureTextSize(new string(t[j], 1), f).Width;
 								totalsize += sizes[j];
 							}
 
@@ -339,23 +375,23 @@ namespace OpenBve {
 							float x = 0.0f;
 							for (int j = 0; j < t.Length; j++)
 							{
-								g.DrawString(new string(t[j], 1), f, Brushes.Black, x2 + x, y);
+								DrawTextTopLeft(g, new string(t[j], 1), f, blackText, x2 + x, y);
 								x += sizes[j] + space;
 							}
 						}
 						else
 						{
-							g.DrawString(t, f, Brushes.Black, x2, y);
+							DrawTextTopLeft(g, t, f, blackText, x2, y);
 						}
 
-						s = g.MeasureString(t, f);
+						s = MeasureTextSize(t, f);
 						{
 							float x = x2 + s.Width + 4;
 							if (x > x3) x3 = x;
 						}
 					}
 
-					g.DrawLine(Pens.LightGray, new PointF(x3 - 2, 4 + descriptionHeight), new PointF(x3 - 2, y0 + 18 * (Stations.Count + 1)));
+					g.DrawLine(x3 - 2, 4 + descriptionHeight, x3 - 2, y0 + 18 * (Stations.Count + 1), LightGrayPen);
 					if (k == 0)
 					{
 						stationNameWidth = x3 - x2 - 6;
@@ -363,8 +399,8 @@ namespace OpenBve {
 
 					// arrival time
 					t = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"timetable","arrivaltime"});
-					s = g.MeasureString(t, f);
-					g.DrawString(t, f, Brushes.Black, x3, y2);
+					s = MeasureTextSize(t, f);
+					DrawTextTopLeft(g, t, f, blackText, x3, y2);
 					float x4 = x3 + s.Width + 4;
 					for (int i = 0; i < Stations.Count; i++)
 					{
@@ -372,11 +408,11 @@ namespace OpenBve {
 						if (Stations[i].Pass)
 						{
 							t = "00";
-							s = g.MeasureString(t, fs);
+							s = MeasureTextSize(t, fs);
 							float x = x3 + s.Width;
 							t = "   ↓";
-							g.DrawString(t, f, Brushes.Black, x, y);
-							s = g.MeasureString(t, f);
+							DrawTextTopLeft(g, t, f, blackText, x, y);
+							s = MeasureTextSize(t, f);
 							x += +s.Width + 4;
 							if (x > x4) x4 = x;
 						}
@@ -385,14 +421,14 @@ namespace OpenBve {
 							if (Stations[i].Arrival.Hour.Length != 0)
 							{
 								t = Stations[i].Arrival.Hour;
-								g.DrawString(t, fs, Brushes.Black, x3, y);
+								DrawTextTopLeft(g, t, fs, blackText, x3, y);
 							}
 							else
 							{
 								t = "00";
 							}
 
-							s = g.MeasureString(t, fs);
+							s = MeasureTextSize(t, fs);
 							float x = x3 + s.Width;
 							if (Stations[i].Arrival.Minute.Length != 0 && Stations[i].Arrival.Second.Length != 0)
 							{
@@ -400,18 +436,18 @@ namespace OpenBve {
 							}
 							else t = "";
 
-							g.DrawString(t, f, Brushes.Black, x, y);
-							s = g.MeasureString(t, f);
+							DrawTextTopLeft(g, t, f, blackText, x, y);
+							s = MeasureTextSize(t, f);
 							x += s.Width + 4;
 							if (x > x4) x4 = x;
 						}
 					}
 
-					g.DrawLine(Pens.LightGray, new PointF(x4 - 2, 4 + descriptionHeight), new PointF(x4 - 2, y0 + 18 * (Stations.Count + 1)));
+					g.DrawLine(x4 - 2, 4 + descriptionHeight, x4 - 2, y0 + 18 * (Stations.Count + 1), LightGrayPen);
 					// departure time
 					t = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"timetable","departuretime"});
-					s = g.MeasureString(t, f);
-					g.DrawString(t, f, Brushes.Black, x4, y2);
+					s = MeasureTextSize(t, f);
+					DrawTextTopLeft(g, t, f, blackText, x4, y2);
 					float x5 = x4 + s.Width + 4;
 					for (int i = 0; i < Stations.Count; i++)
 					{
@@ -419,12 +455,12 @@ namespace OpenBve {
 						if (Stations[i].Terminal)
 						{
 							t = "00";
-							s = g.MeasureString(t, fs);
+							s = MeasureTextSize(t, fs);
 							float x = x4 + s.Width;
 							const float c0 = 4;
 							const float c1 = 32;
-							g.DrawLine(Pens.Black, new PointF(x + c0, y + 6), new PointF(x + c1, y + 6));
-							g.DrawLine(Pens.Black, new PointF(x + c0, y + 10), new PointF(x + c1, y + 10));
+							g.DrawLine(x + c0, y + 6, x + c1, y + 6, BlackPen);
+							g.DrawLine(x + c0, y + 10, x + c1, y + 10, BlackPen);
 							x += c1 + 4;
 							if (x > x5) x5 = x;
 						}
@@ -434,9 +470,9 @@ namespace OpenBve {
 							if (Stations[i].Departure.Hour.Length != 0)
 							{
 								t = Stations[i].Departure.Hour;
-								g.DrawString(t, fs, Brushes.Black, x4, y);
+								DrawTextTopLeft(g, t, fs, blackText, x4, y);
 							}
-							s = g.MeasureString(t, fs);
+							s = MeasureTextSize(t, fs);
 							float x = x4 + s.Width;
 
 							t = "";
@@ -445,8 +481,8 @@ namespace OpenBve {
 								t = Stations[i].Departure.Minute + ":" + Stations[i].Departure.Second;
 							}
 
-							g.DrawString(t, f, Brushes.Black, x, y);
-							s = g.MeasureString(t, f);
+							DrawTextTopLeft(g, t, f, blackText, x, y);
+							s = MeasureTextSize(t, f);
 							x += s.Width + 4;
 							if (x > x5) x5 = x;
 						}
@@ -455,19 +491,19 @@ namespace OpenBve {
 					for (int i = 0; i < Stations.Count; i++)
 					{
 						float y = y0 + 18 * (i + 1) + 2;
-						g.DrawLine(Pens.LightGray, new PointF(x2 - 2, y - 1), new PointF(w - 4, y - 1));
+						g.DrawLine(x2 - 2, y - 1, w - 4, y - 1, LightGrayPen);
 					}
 
 					// border
 					if (k == 1)
 					{
-						g.DrawLine(Pens.Black, new PointF(xOffset + 4, 4), new PointF(xOffset + 4, y0a + 18 * Tracks.Length - 1));
-						g.DrawLine(Pens.Black, new PointF(xOffset + 4, y0a + 18 * Tracks.Length - 1), new PointF(x2 - 2, y0a + 18 * Tracks.Length - 1));
-						g.DrawLine(Pens.Black, new PointF(xOffset + 4, 4), new PointF(w - 4, 4));
-						g.DrawLine(Pens.Black, new PointF(xOffset + 4, 4 + descriptionHeight), new PointF(w - 4, 4 + descriptionHeight));
-						g.DrawLine(Pens.Black, new PointF(x2 - 2, y0 + 18 * (Stations.Count + 1)), new PointF(w - 4, y0 + 18 * (Stations.Count + 1)));
-						g.DrawLine(Pens.Black, new PointF(w - 4, 4), new PointF(w - 4, y0 + 18 * (Stations.Count + 1)));
-						g.DrawLine(Pens.Black, new PointF(x2 - 2, y0a + 18 * Tracks.Length - 1), new PointF(x2 - 2, y0 + 18 * (Stations.Count + 1)));
+						g.DrawLine(xOffset + 4, 4, xOffset + 4, y0a + 18 * Tracks.Length - 1, BlackPen);
+						g.DrawLine(xOffset + 4, y0a + 18 * Tracks.Length - 1, x2 - 2, y0a + 18 * Tracks.Length - 1, BlackPen);
+						g.DrawLine(xOffset + 4, 4, w - 4, 4, BlackPen);
+						g.DrawLine(xOffset + 4, 4 + descriptionHeight, w - 4, 4 + descriptionHeight, BlackPen);
+						g.DrawLine(x2 - 2, y0 + 18 * (Stations.Count + 1), w - 4, y0 + 18 * (Stations.Count + 1), BlackPen);
+						g.DrawLine(w - 4, 4, w - 4, y0 + 18 * (Stations.Count + 1), BlackPen);
+						g.DrawLine(x2 - 2, y0a + 18 * Tracks.Length - 1, x2 - 2, y0 + 18 * (Stations.Count + 1), BlackPen);
 					}
 
 					// measure
@@ -477,7 +513,7 @@ namespace OpenBve {
 					if (k == 0)
 					{
 						t = Program.CurrentRoute.Information.DefaultTimetableDescription;
-						s = g.MeasureString(t, f, w - 16);
+						s = MeasureTextSize(t, f);
 						descriptionWidth = s.Width;
 						descriptionHeight = s.Height + 2;
 						h += (int) Math.Ceiling(s.Height) + 4;
@@ -485,6 +521,10 @@ namespace OpenBve {
 					f.Dispose();
 					fs.Dispose();
 					fss.Dispose();
+					whiteFill.Dispose();
+					blackText.Dispose();
+					LightGrayPen.Dispose();
+					BlackPen.Dispose();
 					// finish
 					if (k == 0)
 					{
@@ -499,8 +539,9 @@ namespace OpenBve {
 					{
 						// create texture
 						g.Dispose();
-						timetableTexture = Program.Renderer.TextureManager.RegisterTexture(b);
+						timetableTexture = Program.Renderer.TextureManager.RegisterTexture(SKBitmapToBitmap(b));
 					}
+					b.Dispose();
 				}
 			}
 		}
