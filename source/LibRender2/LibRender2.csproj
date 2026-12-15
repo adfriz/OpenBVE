@@ -7,8 +7,7 @@
       net10.0-windows - the build the .NET 10 main game uses
     Silk.NET (OpenGL + Vulkan + Maths + Core) is referenced from both targets - only the
     "some, not all" subset for now: Windowing/Input (GLFW backend) added for the
-    Phase 3 pilot (GLSceneEditor); OpenTK still owns the window/input of the
-    remaining hosts until their own migration leaves. No Silk.NET.OpenAL yet.
+    Phase 3 pilot (GLSceneEditor) and used by all hosts since. No Silk.NET.OpenAL here.
   -->
   <PropertyGroup>
     <TargetFrameworks>net48;net10.0-windows</TargetFrameworks>
@@ -63,10 +62,8 @@
     <!-- Phase 3 windowing/input pilot (GLFW backend, explicitly prioritised over SDL). -->
     <PackageReference Include="Silk.NET.Windowing.Glfw" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Input.Glfw" Version="2.23.0" />
-    <!-- OpenTK reference removed: LibRender2 is Silk-only for GL/windowing/input
-         (the last fallback polls in SilkInputState are gone). TrainEditor2 (a
-         consumer) still references OpenTK/OpenTK.GLControl directly for its
-         embedded motor-preview host; see documentation/SilkNetMigration.md. -->
+    <!-- No OpenTK reference: LibRender2 is Silk-only for GL/windowing/input
+         (fallback polls in SilkInputState removed). See documentation/SilkNetMigration.md. -->
   </ItemGroup>
 
   <ItemGroup>

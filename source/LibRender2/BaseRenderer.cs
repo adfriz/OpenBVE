@@ -531,7 +531,7 @@ namespace LibRender2
 				Capabilities.MaxComputeWorkGroupInvocations + " compute invocations/group, " +
 				Capabilities.MaxDrawBuffers + " draw buffers");
 			// Silk.NET migration (documentation/SilkNetMigration.md): bind Silk.NET.OpenGL over
-			// the current context (still owned by OpenTK for now) and probe Vulkan, so both
+			// the host's context and probe Vulkan, so both
 			// backends' availability is visible in the log from day one. Neither may fail startup.
 			SilkNet.SilkGl.Ensure();
 			fileSystem?.AppendToLogFile(SilkNet.SilkGl.Available

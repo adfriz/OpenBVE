@@ -6,7 +6,7 @@
       net10.0-windows, AnyCPU (64-bit in practice) - no more 32-bit main game,
       so PIEHid32Net / JoystickManager32 / RailDriver32 are gone.
     Shared libraries still multi-target net48 for the fallback plugins and tools.
-    OpenTK is no longer referenced directly; it arrives transitively via LibRender2 until the last fallback poll goes.
+    OpenTK is not referenced; LibRender2 (Silk.NET.OpenGL) is the only GL binding.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
@@ -78,9 +78,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="OpenTK.dll.config">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
   </ItemGroup>
 
   <!-- AssemblyInfo.cs is generated from Properties\AssemblyInfo.tt (legacy text template).

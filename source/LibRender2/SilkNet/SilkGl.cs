@@ -5,29 +5,19 @@ using Silk.NET.Core.Contexts;
 namespace LibRender2.SilkNet
 {
 	/// <summary>
-	/// Lazily created Silk.NET.OpenGL binding over the GL context that is already current
-	/// (today that context is still owned by the OpenTK <c>GameWindow</c>). Both bindings
-	/// resolve to the same native entry points, so migrated code can drive the live context
-	/// through Silk.NET while the rest of the renderer keeps using OpenTK - that coexistence
-	/// is the whole point of migrating incrementally, one leaf at a time.
+	/// Lazily created Silk.NET.OpenGL binding over the host's GL context. All hosts
+	/// are Silk.NET windowing windows now and bind via <see cref="BindToWindow"/> over
+	/// <c>window.GLContext</c>; <see cref="ResolveProcAddress"/> remains as a fallback
+	/// resolver over whatever context is current (used when no window source is bound).
 	/// </summary>
 	/// <remarks>
 	/// Creation is attempted once, on whichever thread first asks (the render thread in
 	/// practice, since every GL caller runs there). Failure is sticky: <see cref="Context"/>
-	/// stays null and callers must keep their OpenTK path as a fallback until the windowing
-	/// phase makes Silk.NET the only way a context is created. See
-	/// <c>documentation/SilkNetMigration.md</c>.
-	/// </remarks>
-	/// <remarks>
-	/// The upstream pattern this approximates is <c>window.CreateOpenGL()</c> from the
-	/// Silk.NET OpenGL tutorial (https://dotnet.github.io/Silk.NET/docs/opengl/c1/1-hello-window),
-	/// which resolves entry points through the windowing backend that owns the context.
-	/// Until Phase 3 (Silk.NET windowing) the current context is OpenTK's, so
-	/// <see cref="ResolveProcAddress"/> plays that loader role itself. Note Silk's enum
-	/// names differ from OpenTK's in places (<c>MemoryBarrierMask</c>,
-	/// <c>BufferTargetARB</c>, <c>BufferAccessARB</c>, <c>SizedInternalFormat</c> only where
-	/// the overload asks for <c>InternalFormat</c>); check the 1:1 signature neighbours in
-	/// the API docs before assuming an OpenTK enum name carries over.
+	/// stays null and callers degrade (null-guarded) — there is no second GL binding anymore.
+	/// See <c>documentation/SilkNetMigration.md</c>. Silk's enum names differ from the old
+	/// OpenTK ones in places (<c>MemoryBarrierMask</c>, <c>BufferTargetARB</c>,
+	/// <c>BufferAccessARB</c>, <c>InternalFormat</c>); check the 1:1 signature neighbours
+	/// in the API docs before assuming a name carries over.
 	/// </remarks>
 	public static class SilkGl
 	{

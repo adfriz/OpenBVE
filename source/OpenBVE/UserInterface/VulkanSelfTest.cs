@@ -23,6 +23,7 @@ namespace OpenBve
 	{
 		// Orbit camera state shared by the scene/route/consist harnesses (drag to orbit, wheel to zoom).
 		// Env overrides (OPENBVE_VK_AZIMUTH / _ELEVATION / _DISTSCALE) allow scripted framing for screenshots.
+		private static readonly bool rendererCameraMode = Environment.GetEnvironmentVariable("OPENBVE_VK_RENDERERCAM") == "1";
 		private static double camAzimuth = EnvDouble("OPENBVE_VK_AZIMUTH", 0.6);
 		private static double camElevation = EnvDouble("OPENBVE_VK_ELEVATION", 0.32);
 		private static double camDistScale = EnvDouble("OPENBVE_VK_DISTSCALE", 0.6);
@@ -1161,16 +1162,62 @@ namespace OpenBve
 				(float)(target.X + Math.Sin(camAzimuth) * dist * 0.85),
 				(float)(target.Y + dist * camElevation),
 				(float)(target.Z - Math.Cos(camAzimuth) * dist * 0.85));
-			Silk.NET.Maths.Matrix4X4<float> proj = Silk.NET.Maths.Matrix4X4.CreatePerspectiveFieldOfView((float)(45.0 * Math.PI / 180.0), 800f / 600f, 0.05f, (float)(radius * 20.0 + 100.0));
-			Silk.NET.Maths.Matrix4X4<float> view = Silk.NET.Maths.Matrix4X4.CreateLookAt(eye, target, new Silk.NET.Maths.Vector3D<float>(0.0f, 1.0f, 0.0f));
-			Silk.NET.Maths.Matrix4X4<float> m = Silk.NET.Maths.Matrix4X4.Multiply(view, proj);
-			float[] rowMajor =
+			float[] rowMajor;
+			if (rendererCameraMode)
 			{
-				m.M11, m.M12, m.M13, m.M14,
-				m.M21, m.M22, m.M23, m.M24,
-				m.M31, m.M32, m.M33, m.M34,
-				m.M41, m.M42, m.M43, m.M44
-			};
+				// Debug branch (OPENBVE_VK_RENDERERCAM=1): pose the real renderer camera
+				// at the orbit viewpoint (world space: Z negated from renderer space),
+				// run PrepareSceneState, and drive the backend from renderer matrices —
+				// must produce the same frame as the orbit branch at the same pose.
+				try
+				{
+					LibRender2.Cameras.CameraProperties cam = Program.Renderer.Camera;
+					cam.AbsolutePosition = new OpenBveApi.Math.Vector3(eye.X, eye.Y, -eye.Z);
+					OpenBveApi.Math.Vector3 dir = new OpenBveApi.Math.Vector3(target.X - eye.X, target.Y - eye.Y, -(target.Z - eye.Z));
+					dir.Normalize();
+					cam.AbsoluteDirection = dir;
+					cam.AbsoluteUp = new OpenBveApi.Math.Vector3(0.0, 1.0, 0.0);
+					Program.Renderer.Screen.Width = 800;
+					Program.Renderer.Screen.Height = 600;
+					if (cam.VerticalViewingAngle <= 0.0 || cam.VerticalViewingAngle >= Math.PI)
+					{
+						cam.VerticalViewingAngle = 45.0 * Math.PI / 180.0;
+						cam.HorizontalViewingAngle = 2.0 * Math.Atan(Math.Tan(0.5 * cam.VerticalViewingAngle) * (800.0 / 600.0));
+					}
+					Program.Renderer.PrepareSceneState();
+					OpenBveApi.Math.Matrix4D mvp = cam.TranslationMatrix * Program.Renderer.CurrentViewMatrix * Program.Renderer.CurrentProjectionMatrix;
+					var silk = LibRender2.SilkNet.SilkMathConversions.ToSilk(mvp);
+					rowMajor = new float[]
+					{
+						silk.M11, silk.M12, silk.M13, silk.M14,
+						silk.M21, silk.M22, silk.M23, silk.M24,
+						silk.M31, silk.M32, silk.M33, silk.M34,
+						silk.M41, silk.M42, silk.M43, silk.M44
+					};
+				}
+				catch (Exception ex)
+				{
+					Console.WriteLine("[renderercam] failed, falling back to orbit matrices: " + ex.GetType().Name + ": " + ex.Message);
+					rowMajor = null;
+				}
+			}
+			else
+			{
+				rowMajor = null;
+			}
+			if (rowMajor == null)
+			{
+				Silk.NET.Maths.Matrix4X4<float> proj = Silk.NET.Maths.Matrix4X4.CreatePerspectiveFieldOfView((float)(45.0 * Math.PI / 180.0), 800f / 600f, 0.05f, (float)(radius * 20.0 + 100.0));
+				Silk.NET.Maths.Matrix4X4<float> view = Silk.NET.Maths.Matrix4X4.CreateLookAt(eye, target, new Silk.NET.Maths.Vector3D<float>(0.0f, 1.0f, 0.0f));
+				Silk.NET.Maths.Matrix4X4<float> m = Silk.NET.Maths.Matrix4X4.Multiply(view, proj);
+				rowMajor = new float[]
+				{
+					m.M11, m.M12, m.M13, m.M14,
+					m.M21, m.M22, m.M23, m.M24,
+					m.M31, m.M32, m.M33, m.M34,
+					m.M41, m.M42, m.M43, m.M44
+				};
+			}
 			// Silk.NET.Maths matrix storage is already in the layout GLSL push constants
 			// expect (verified numerically: center lands at NDC 0,0 untransposed) — upload as-is.
 			float[] columnMajor = rowMajor;
