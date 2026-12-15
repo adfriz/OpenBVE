@@ -502,6 +502,18 @@ namespace LibRender2
 			{
 				DynamicObjectStates = new System.Collections.Generic.List<ObjectState>();
 			}
+			// CPU-side visibility tracking for headless (Vulkan) hosts: Show/HideObject
+			// calls from animated/train updates are recorded here instead of being
+			// dropped by the Host null-guards, so the Vulkan dynamic soup can filter
+			// to currently-visible states (inactive state variants must not draw).
+			if (VisibleObjects == null)
+			{
+				VisibleObjects = new VisibleObjectLibrary(this);
+			}
+			if (Fog == null)
+			{
+				Fog = new Fogs.Fog(this);
+			}
 		}
 
 		/// <summary>Call this once to initialise the renderer</summary>
@@ -1063,6 +1075,39 @@ namespace LibRender2
 			else
 			{
 				double p = CameraTrackFollower.TrackPosition + Camera.Alignment.Position.Z;
+				foreach (ObjectState state in StaticObjectStates.Where(recipe => recipe.StartingDistance <= p + Camera.ForwardViewingDistance && recipe.EndingDistance >= p - Camera.BackwardViewingDistance))
+				{
+					VisibleObjects.ShowObject(state, ObjectType.Static);
+				}
+			}
+		}
+
+		/// <summary>CPU-only half of <see cref="InitializeVisibility"/> for headless
+		/// (Vulkan) hosts: sorts static states by track distance and performs the
+		/// initial visibility pass, without creating any VAOs (no GL context).</summary>
+		public void InitializeVisibilityCpuOnly()
+		{
+			if (VisibleObjects == null || StaticObjectStates == null)
+			{
+				return;
+			}
+			ObjectsSortedByStart = StaticObjectStates.Select((x, i) => new { Index = i, Distance = x.StartingDistance }).OrderBy(x => x.Distance).Select(x => x.Index).ToArray();
+			ObjectsSortedByEnd = StaticObjectStates.Select((x, i) => new { Index = i, Distance = x.EndingDistance }).OrderBy(x => x.Distance).Select(x => x.Index).ToArray();
+			ObjectsSortedByStartPointer = 0;
+			ObjectsSortedByEndPointer = 0;
+
+			if (currentOptions.ObjectDisposalMode == ObjectDisposalMode.QuadTree)
+			{
+				foreach (ObjectState state in StaticObjectStates)
+				{
+					VisibleObjects.quadTree.Add(state, Orientation3.Default);
+				}
+				VisibleObjects.quadTree.Initialize(currentOptions.QuadTreeLeafSize);
+				UpdateQuadTreeVisibility();
+			}
+			else
+			{
+				double p = (CameraTrackFollower != null ? CameraTrackFollower.TrackPosition : 0.0) + Camera.Alignment.Position.Z;
 				foreach (ObjectState state in StaticObjectStates.Where(recipe => recipe.StartingDistance <= p + Camera.ForwardViewingDistance && recipe.EndingDistance >= p - Camera.BackwardViewingDistance))
 				{
 					VisibleObjects.ShowObject(state, ObjectType.Static);

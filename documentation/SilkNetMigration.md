@@ -577,15 +577,74 @@ Depth + textures + transforms (third slice, verified live):
   use `ignoreW: false` (full point transform); normals use `ignoreW: true`.
   Per-state centroid diagnostics confirm smooth 25 m stepping along track.
   (2) Vulkan NDC Y is down: camera matrices negate the clip-Y row (standard
-  Vulkan Y-flip). (3) Texture rows stay flipped on upload (memory row 0 =
-  image bottom) — with the projection Y-flip in place that combination
-  renders OpenBVE's GL-authored UVs upright (trees/signs verified by
-  capture; removing the row flip inverts textures). Route selection now
+  Vulkan Y-flip). (3) Texture rows are uploaded top-down like the GL plugins
+  (memory row 0 = image top sampled at v=0; an early row flip here made trees
+  upside down and was removed). Route selection now
   includes the whole route (vertex cap still applies), and both harness and
   game Vulkan cameras support drag-orbit + wheel-zoom with closer default
   framing. Note OpenBVE world axes: X right, Y up, Z forward (track
   direction); the GL renderer's Z-negation in translations is part of its
   convention and is already inside `ModelMatrix`.
+- Texture / blend / fog / facing fixes (verified by harness screenshots on
+  DemoRoute1): (1) top-down texture upload matching GL plugins (flip removed;
+  negative-stride GDI copies flip back); (2) soup uploads processed `OpenBveApi`
+  textures (`DecodedTexture`, parameters applied) via
+  `VulkanBackend.AddTextureFromTexture` instead of re-decoding files, so
+  color-key transparency (blue-keyed tree sprites) works — grouping by texture
+  identity + parameters signature; (3) sampler wrap Repeat (GL content tiles
+  with UVs outside [0,1]); (4) full blit-generated mip chains +
+  `LinearMipmapLinear`; (5) alpha-blend pipeline for translucent faces (GL
+  cutout rule inverted), depth-write off — soft pole shadows; (6) exponential
+  fog via push constants (camera pos + fog color/density); (7) pole-facing:
+  cameras built in renderer space with an RH look-at exactly like GL
+  (screen-right = +X), orbit azimuth kept in world terms via negated Z offset
+  (a world-space look-at + un-reflect mirrored left-right: right poles showed
+  on the left); the soup also negates local Z before ModelMatrix, replicating
+  `default.vert` (`pos.z = -pos.z`, normals too) — without it, geometry
+  extending in local +Z (a pole's 20 m shadow plane, `Rotate,0,1,0,7`)
+  extended toward the camera instead of away; (8) instance negotiates API
+  1.3 -> 1.2 -> 1.1 -> 1.0 (this machine grants 1.3.0).
+- Additive (glow) pipeline: per-group `SoupGroupBlendMode` (Opaque/Blend/
+  Additive) in `SceneSoupData.GroupBlendModes` (`GroupBlend` bool still derived).
+  Additive mirrors GL `BlendFunc(SrcAlpha, One)`, depth-write off, no-fog frag
+  (`MeshShaders.FragmentAddSpv`), unshaded vertex color. Fallback additive ->
+  blend -> opaque. Harnesses log `route soup groups by mode: ...`.
+- Real fog + baked lighting (no shader regen): clear/fog color from
+  `CurrentRoute.CurrentFog` (enabled iff Start<End and Start<600 like GL;
+  density midpoint-matched onto the single exp term — linear: ln2/mid, exp:
+  density²·mid; exact shapes are a later shader slice). `SceneSoup.Build`
+  optionally takes light dir (soup space: OptionLightPosition with Z flipped,
+  like GL's TransformedLightPosition), ambient/diffuse, and
+  `OptionLightingResultingAmount` (ambient sum/480): per-channel
+  `ambient + diffuse·max(0,n·L)` × GL day/night brightness (`1-0.7·blendFactor`
+  without a distinct nighttime texture; blendFactor from per-state
+  DaytimeNighttimeBlend). `DynamicLighting` routes call `UpdateLighting` per
+  frame in Vulkan mode, picked up by throttled dynamic rebuilds. Defaults
+  reproduce the previous hardcoded lambert (89/166 grey) exactly.
+- Parser/animated compatibility audit (soup vs GL RenderFace):
+  Handled: FaceFlags topologies; local-Z negation; keyframe matrix chains
+  (`AnimatedVertex.MatrixChain` × `state.Matricies`, before the Z-negation like
+  the shader); `TextureTranslation` UV transform (animated scrolling);
+  `MaterialFlags.DisableLighting` (ambient-only shade); `Emissive` (unshaded
+  stopgap); `GlowAttenuationData` via `Glow.GetDistanceFactor` baked with a
+  camera proxy (last orbit eye for dynamics, focus center for statics);
+  per-state DaytimeNighttimeBlend; animated Translation/Rotation/Scale via
+  ModelMatrix in dynamic rebuilds; dynamic visibility filtering
+  (`VisibleObjects` created headlessly + `InitializeVisibilityCpuOnly`, so
+  Show/Hide variants are excluded instead of ghosting — falls back to all
+  states until anything is shown); fingerprint includes model translation
+  (door slides) and visible count.
+  Approximated: emissive color lighting (unshaded), glow distance (bake-time
+  proxy), material Color.A on blend/additive groups (no vertex alpha channel),
+  static-soup lighting frozen at build.
+  Deferred: nighttime textures + CrossFadeTexture (needs 2nd sampler binding),
+  per-material WrapMode (single Repeat sampler), PBR/lightmap/normal/occlusion/
+  emissive textures (ignored), overlay/cab sections (world space; filter does
+  not distinguish overlay), per-frame visibility thread (initial snapshot only;
+  statics drawn whole-route anyway).
+  Compatible no-ops: `DisableTextureAlpha` (no GL consumer; MSTS setter only),
+  `Specular` (GL OptionSpecularColor is black today), `NoShadow` (no shadow
+  pass), `TransparentColor` (baked into DecodedTexture parameters).
 
 ### Phase 6 — Remove OpenTK (in progress)
 

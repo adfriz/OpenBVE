@@ -22,9 +22,16 @@ namespace OpenBve
 	internal static class VulkanSelfTest
 	{
 		// Orbit camera state shared by the scene/route/consist harnesses (drag to orbit, wheel to zoom).
-		private static double camAzimuth = 0.6;
-		private static double camElevation = 0.32;
-		private static double camDistScale = 0.6;
+		// Env overrides (OPENBVE_VK_AZIMUTH / _ELEVATION / _DISTSCALE) allow scripted framing for screenshots.
+		private static double camAzimuth = EnvDouble("OPENBVE_VK_AZIMUTH", 0.6);
+		private static double camElevation = EnvDouble("OPENBVE_VK_ELEVATION", 0.32);
+		private static double camDistScale = EnvDouble("OPENBVE_VK_DISTSCALE", 0.6);
+
+		private static double EnvDouble(string name, double fallback)
+		{
+			double value;
+			return double.TryParse(Environment.GetEnvironmentVariable(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value) ? value : fallback;
+		}
 		private static bool camDragging;
 		private static bool camUserControl;
 		private static int camLastX;
@@ -466,7 +473,10 @@ namespace OpenBve
 		{
 			VertexTemplate vertex = mesh.Vertices[faceVertex.Index];
 			OpenBveApi.Math.Vector3 p = vertex.Coordinates;
+			// Match GL default.vert (pos.z = -pos.z before modelview). Identity placement here.
+			p.Z = -p.Z;
 			OpenBveApi.Math.Vector3 n = faceVertex.Normal;
+			n.Z = -n.Z;
 			double len2 = n.X * n.X + n.Y * n.Y + n.Z * n.Z;
 			if (len2 < 1e-12)
 			{
@@ -781,11 +791,18 @@ namespace OpenBve
 				double radius;
 				string[] groupTextures;
 				OpenBveApi.Textures.Texture[] groupTextureObjs;
-				bool[] groupBlend;
+				LibRender2.Vulkan.SoupGroupBlendMode[] groupBlend;
 				int[] groupStarts;
 				int[] groupCounts;
 				BuildRouteSoup(firstStationPosition, out soup, out vertexCount, out center, out radius, out groupTextures, out groupStarts, out groupCounts, out groupTextureObjs, out groupBlend);
 				results.Add("route soup vertices: " + vertexCount + ", texture groups: " + groupTextures.Length);
+				int blendGroups = 0, additiveGroups = 0;
+				foreach (LibRender2.Vulkan.SoupGroupBlendMode m in groupBlend)
+				{
+					if (m == LibRender2.Vulkan.SoupGroupBlendMode.Blend) blendGroups++;
+					else if (m == LibRender2.Vulkan.SoupGroupBlendMode.Additive) additiveGroups++;
+				}
+				results.Add("route soup groups by mode: blend=" + blendGroups + ", additive=" + additiveGroups + ", opaque=" + (groupBlend.Length - blendGroups - additiveGroups));
 				if (vertexCount == 0)
 				{
 					throw new InvalidOperationException("route produced no static geometry in window");
@@ -838,7 +855,7 @@ namespace OpenBve
 				{
 					window.DoEvents();
 					SetCameraMvp(backend, center, radius);
-					if (backend.DrawFrame(0.05f, 0.10f, 0.25f, 1.0f))
+					if (backend.DrawFrame(0.6f, 0.7f, 0.85f, 1.0f))
 					{
 						presented++;
 					}
@@ -850,7 +867,7 @@ namespace OpenBve
 				{
 					window.DoEvents();
 					SetCameraMvp(backend, center, radius);
-					backend.DrawFrame(0.05f, 0.10f, 0.25f, 1.0f);
+					backend.DrawFrame(0.6f, 0.7f, 0.85f, 1.0f);
 				}
 			}
 			catch (Exception ex)
@@ -868,23 +885,39 @@ namespace OpenBve
 			Environment.Exit(ok ? 0 : 1);
 		}
 
-		private static void BuildRouteSoup(double firstStationPosition, out float[] data, out int vertexCount, out OpenBveApi.Math.Vector3 center, out double radius, out string[] groupTextures, out int[] groupStarts, out int[] groupCounts, out OpenBveApi.Textures.Texture[] groupTextureObjs, out bool[] groupBlend)
+		private static void BuildRouteSoup(double firstStationPosition, out float[] data, out int vertexCount, out OpenBveApi.Math.Vector3 center, out double radius, out string[] groupTextures, out int[] groupStarts, out int[] groupCounts, out OpenBveApi.Textures.Texture[] groupTextureObjs, out LibRender2.Vulkan.SoupGroupBlendMode[] groupBlend)
 		{
 			var groups = new Dictionary<string, List<float>>();
 			var groupOrder = new List<string>();
 			var groupTextureList = new List<OpenBveApi.Textures.Texture>();
 			var groupPathList = new List<string>();
-			var groupBlendList = new List<bool>();
+			var groupBlendList = new List<LibRender2.Vulkan.SoupGroupBlendMode>();
 			OpenBveApi.Math.Vector3 min = new OpenBveApi.Math.Vector3(double.MaxValue, double.MaxValue, double.MaxValue);
 			OpenBveApi.Math.Vector3 max = new OpenBveApi.Math.Vector3(double.MinValue, double.MinValue, double.MinValue);
+			// Real route lighting when available (mirrors GameWindow.GetVulkanLighting).
 			OpenBveApi.Math.Vector3 lightDir = new OpenBveApi.Math.Vector3(0.35, 0.75, 0.55);
+			OpenBveApi.Colors.Color24 ambientCol = new OpenBveApi.Colors.Color24(89, 89, 89);
+			OpenBveApi.Colors.Color24 diffuseCol = new OpenBveApi.Colors.Color24(166, 166, 166);
+			float lightingAmount = 1.0f;
+			try
+			{
+				LibRender2.Lightings.Lighting lighting = Program.Renderer?.Lighting;
+				if (lighting != null)
+				{
+					lightDir = new OpenBveApi.Math.Vector3(lighting.OptionLightPosition.X, lighting.OptionLightPosition.Y, -lighting.OptionLightPosition.Z);
+					ambientCol = lighting.AmbientColor;
+					diffuseCol = lighting.DiffuseColor;
+					lightingAmount = Math.Min(1.0f, (ambientCol.R + ambientCol.G + ambientCol.B) / 480.0f);
+				}
+			}
+			catch { }
 			lightDir.Normalize();
 			double windowStart = double.MinValue; // whole route (vertex cap still applies)
 			double windowEnd = double.MaxValue;
 			const int vertexCap = 400000;
 			int totalVertices = 0;
 
-			List<float> GroupFor(string key, OpenBveApi.Textures.Texture texture, string path, bool blend)
+			List<float> GroupFor(string key, OpenBveApi.Textures.Texture texture, string path, LibRender2.Vulkan.SoupGroupBlendMode blend)
 			{
 				List<float> list;
 				if (!groups.TryGetValue(key, out list))
@@ -913,6 +946,7 @@ namespace OpenBve
 					foreach (VertexTemplate v in state.Prototype.Mesh.Vertices)
 					{
 						OpenBveApi.Math.Vector3 tp = v.Coordinates;
+						tp.Z = -tp.Z;
 						tp.Transform(state.ModelMatrix, ignoreW: false);
 						cx += tp.X; cy += tp.Y; cz += tp.Z;
 					}
@@ -936,22 +970,51 @@ namespace OpenBve
 					}
 					OpenBveApi.Colors.Color32 color = new OpenBveApi.Colors.Color32(255, 255, 255, 255);
 					OpenBveApi.Textures.Texture faceTexture = null;
-					bool blend = false;
+					LibRender2.Vulkan.SoupGroupBlendMode blend = LibRender2.Vulkan.SoupGroupBlendMode.Opaque;
+					bool unshaded = false;
+					bool disableLighting = false;
+					double brightness = 1.0;
+					double glowFactor = 1.0;
 					if (mesh.Materials != null && face.Material >= 0 && face.Material < mesh.Materials.Length)
 					{
 						MeshMaterial material = mesh.Materials[face.Material];
 						color = material.Color;
 						faceTexture = material.DaytimeTexture;
-						blend = material.BlendMode != OpenBveApi.Objects.MeshMaterialBlendMode.Normal || color.A < 255;
+						if (material.BlendMode == OpenBveApi.Objects.MeshMaterialBlendMode.Additive)
+						{
+							blend = LibRender2.Vulkan.SoupGroupBlendMode.Additive;
+							unshaded = true;
+						}
+						else if (color.A < 255)
+						{
+							blend = LibRender2.Vulkan.SoupGroupBlendMode.Blend;
+						}
+						if (!unshaded && (material.Flags & OpenBveApi.Objects.MaterialFlags.Emissive) != 0)
+						{
+							unshaded = true;
+						}
+						else if (!unshaded && (material.NighttimeTexture == null || material.NighttimeTexture == material.DaytimeTexture))
+						{
+							double bf = state.DaytimeNighttimeBlend / 255.0 + 1.0 - lightingAmount;
+							bf = bf < 0.0 ? 0.0 : bf > 1.0 ? 1.0 : bf;
+							brightness = 1.0 - 0.7 * bf;
+						}
+						disableLighting = (material.Flags & OpenBveApi.Objects.MaterialFlags.DisableLighting) != 0;
+						if (material.GlowAttenuationData != 0)
+						{
+							// Camera proxy = soup origin (route start); harness approximation.
+							MeshFace glowFace = face;
+							glowFactor = OpenBveApi.Objects.Glow.GetDistanceFactor(state.ModelMatrix, mesh.Vertices, ref glowFace, material.GlowAttenuationData);
+						}
 					}
 					string texturePath;
-					string textureKey = LibRender2.Vulkan.SceneSoup.TextureGroupKey(faceTexture, out texturePath) + (blend ? "|blend" : "");
+					string textureKey = LibRender2.Vulkan.SceneSoup.TextureGroupKey(faceTexture, out texturePath) + (blend == LibRender2.Vulkan.SoupGroupBlendMode.Additive ? "|add" : blend == LibRender2.Vulkan.SoupGroupBlendMode.Blend ? "|blend" : "");
 					List<float> soup = GroupFor(textureKey, faceTexture, texturePath, blend);
 					SceneSoup.ExpandFace(face.Flags, face.Vertices.Length, (a, b, c) =>
 					{
-						AppendRouteVertex(mesh, state, face.Vertices[a], color, lightDir, soup, ref min, ref max);
-						AppendRouteVertex(mesh, state, face.Vertices[b], color, lightDir, soup, ref min, ref max);
-						AppendRouteVertex(mesh, state, face.Vertices[c], color, lightDir, soup, ref min, ref max);
+						AppendRouteVertex(mesh, state, face.Vertices[a], color, lightDir, ambientCol, diffuseCol, brightness, glowFactor, disableLighting, soup, ref min, ref max, unshaded);
+						AppendRouteVertex(mesh, state, face.Vertices[b], color, lightDir, ambientCol, diffuseCol, brightness, glowFactor, disableLighting, soup, ref min, ref max, unshaded);
+						AppendRouteVertex(mesh, state, face.Vertices[c], color, lightDir, ambientCol, diffuseCol, brightness, glowFactor, disableLighting, soup, ref min, ref max, unshaded);
 						totalVertices += 3;
 					});
 				}
@@ -1005,12 +1068,25 @@ namespace OpenBve
 		}
 
 
-		private static void AppendRouteVertex(Mesh mesh, ObjectState state, MeshFaceVertex faceVertex, OpenBveApi.Colors.Color32 color, OpenBveApi.Math.Vector3 lightDir, List<float> soup, ref OpenBveApi.Math.Vector3 min, ref OpenBveApi.Math.Vector3 max)
+		private static void AppendRouteVertex(Mesh mesh, ObjectState state, MeshFaceVertex faceVertex, OpenBveApi.Colors.Color32 color, OpenBveApi.Math.Vector3 lightDir, OpenBveApi.Colors.Color24 ambient, OpenBveApi.Colors.Color24 diffuseColor, double brightness, double glowFactor, bool disableLighting, List<float> soup, ref OpenBveApi.Math.Vector3 min, ref OpenBveApi.Math.Vector3 max, bool unshaded = false)
 		{
 			VertexTemplate vertex = mesh.Vertices[faceVertex.Index];
 			OpenBveApi.Math.Vector3 p = vertex.Coordinates;
+			if (vertex is OpenBveApi.Objects.AnimatedVertex animatedVertex && state.Matricies != null && animatedVertex.MatrixChain != null)
+			{
+				foreach (int matrixIndex in animatedVertex.MatrixChain)
+				{
+					if (matrixIndex >= 0 && matrixIndex < state.Matricies.Length)
+					{
+						p.Transform(state.Matricies[matrixIndex], ignoreW: false);
+					}
+				}
+			}
+			// Match GL default.vert (pos.z = -pos.z before modelview; SceneSoup does the same).
+			p.Z = -p.Z;
 			p.Transform(state.ModelMatrix, ignoreW: false);
 			OpenBveApi.Math.Vector3 n = faceVertex.Normal;
+			n.Z = -n.Z;
 			n.Transform(state.ModelMatrix);
 			double len2 = n.X * n.X + n.Y * n.Y + n.Z * n.Z;
 			if (len2 < 1e-12)
@@ -1022,15 +1098,33 @@ namespace OpenBve
 				n = n / Math.Sqrt(len2);
 			}
 			double diffuse = Math.Max(0.0, n.X * lightDir.X + n.Y * lightDir.Y + n.Z * lightDir.Z);
-			double shade = 0.35 + 0.65 * diffuse;
+			double shadeR, shadeG, shadeB;
+			if (disableLighting)
+			{
+				shadeR = color.R / 255.0 * glowFactor;
+				shadeG = color.G / 255.0 * glowFactor;
+				shadeB = color.B / 255.0 * glowFactor;
+			}
+			else if (unshaded)
+			{
+				shadeR = shadeG = shadeB = glowFactor;
+			}
+			else
+			{
+				shadeR = (ambient.R / 255.0 + diffuseColor.R / 255.0 * diffuse) * brightness * glowFactor;
+				shadeG = (ambient.G / 255.0 + diffuseColor.G / 255.0 * diffuse) * brightness * glowFactor;
+				shadeB = (ambient.B / 255.0 + diffuseColor.B / 255.0 * diffuse) * brightness * glowFactor;
+			}
 			soup.Add((float)p.X);
 			soup.Add((float)p.Y);
 			soup.Add((float)p.Z);
-			soup.Add((float)(color.R / 255.0 * shade));
-			soup.Add((float)(color.G / 255.0 * shade));
-			soup.Add((float)(color.B / 255.0 * shade));
-			soup.Add((float)vertex.TextureCoordinates.X);
-			soup.Add((float)vertex.TextureCoordinates.Y);
+			soup.Add((float)(color.R / 255.0 * shadeR));
+			soup.Add((float)(color.G / 255.0 * shadeG));
+			soup.Add((float)(color.B / 255.0 * shadeB));
+			OpenBveApi.Math.Vector3 uv = new OpenBveApi.Math.Vector3(vertex.TextureCoordinates.X, vertex.TextureCoordinates.Y, 1.0);
+			uv.Transform(state.TextureTranslation, ignoreW: false);
+			soup.Add((float)uv.X);
+			soup.Add((float)uv.Y);
 			if (p.X < min.X) min.X = p.X;
 			if (p.Y < min.Y) min.Y = p.Y;
 			if (p.Z < min.Z) min.Z = p.Z;
@@ -1056,11 +1150,17 @@ namespace OpenBve
 			// Silk RH pair (look-at forward -Z matches), then remap GL depth [-w,w] to Vulkan [0,w].
 			// (System.Numerics mixes LH projection with RH look-at, giving negative clip-w.)
 			double dist = radius * 1.35 * camDistScale;
-			var eye = new Silk.NET.Maths.Vector3D<float>(
-				(float)(center.X + Math.Sin(camAzimuth) * dist * 0.85),
-				(float)(center.Y + dist * camElevation),
-				(float)(center.Z + Math.Cos(camAzimuth) * dist * 0.85));
+			// Soup vertices are in OpenBVE renderer space (world Z negated, RH like GL).
+			// Build the camera in renderer space with an RH look-at, exactly like the GL
+			// renderer: screen-right = +X there. A world-space RH look-at along +Z world
+			// puts screen-right at world -X, mirroring the scene left-right (a right-side
+			// pole shows on the left with its arm flipped). The azimuth is kept in world
+			// terms, hence the negated Z offset in renderer space.
 			var target = new Silk.NET.Maths.Vector3D<float>((float)center.X, (float)center.Y, (float)center.Z);
+			var eye = new Silk.NET.Maths.Vector3D<float>(
+				(float)(target.X + Math.Sin(camAzimuth) * dist * 0.85),
+				(float)(target.Y + dist * camElevation),
+				(float)(target.Z - Math.Cos(camAzimuth) * dist * 0.85));
 			Silk.NET.Maths.Matrix4X4<float> proj = Silk.NET.Maths.Matrix4X4.CreatePerspectiveFieldOfView((float)(45.0 * Math.PI / 180.0), 800f / 600f, 0.05f, (float)(radius * 20.0 + 100.0));
 			Silk.NET.Maths.Matrix4X4<float> view = Silk.NET.Maths.Matrix4X4.CreateLookAt(eye, target, new Silk.NET.Maths.Vector3D<float>(0.0f, 1.0f, 0.0f));
 			Silk.NET.Maths.Matrix4X4<float> m = Silk.NET.Maths.Matrix4X4.Multiply(view, proj);
@@ -1085,9 +1185,36 @@ namespace OpenBve
 			columnMajor[9] = -columnMajor[9];
 			columnMajor[13] = -columnMajor[13];
 			backend.SetMvpColumnMajor(columnMajor);
+			// Fog camera position in soup (renderer) space to match the vertex positions.
+			// Real route fog when a route is loaded (mirrors GameWindow.GetVulkanFog);
+			// hardcoded fallback for scene/consist modes.
+			float fogR = 0.6f, fogG = 0.7f, fogB = 0.85f, fogDensity = 0.0002f;
+			try
+			{
+				if (Program.CurrentRoute != null)
+				{
+					RouteManager2.Climate.Fog fog = Program.CurrentRoute.CurrentFog;
+					if (fog.Start < fog.End && fog.Start < 600.0f)
+					{
+						fogR = fog.Color.R / 255.0f;
+						fogG = fog.Color.G / 255.0f;
+						fogB = fog.Color.B / 255.0f;
+						double mid = (fog.Start + fog.End) * 0.5;
+						fogDensity = fog.IsLinear ? (float)(Math.Log(2.0) / mid) : fog.Density * fog.Density * (float)mid;
+					}
+					else
+					{
+						fogDensity = 0.0f;
+					}
+				}
+			}
+			catch { }
+			backend.SetFog(eye.X, eye.Y, eye.Z, fogR, fogG, fogB, fogDensity);
 		}
 	}
 }
+
+
 
 
 

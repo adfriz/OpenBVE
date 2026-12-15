@@ -1,0 +1,194 @@
+WHAT WE HAVE DONE — OpenTK -> Silk.NET migration + Vulkan renderer work
+=========================================================================
+Branch: GLnext-V2 (local commits only, nothing pushed)
+Main commit: 74a42e014 "Migrate OpenTK -> Silk.NET incrementally; Vulkan backend slices"
+Plus one follow-up commit for the fog/mirror/API-1.3 slice described at the end.
+Plan/decisions doc: documentation/SilkNetMigration.md
+
+GOAL
+----
+Slowly move OpenBVE from OpenTK to Silk.NET, taking only some Silk.NET NuGets
+(all 2.23.0: Core, Maths, OpenGL, OpenGL.Legacy, Windowing.Glfw, Input.Glfw,
+OpenAL, Vulkan, Vulkan.Extensions.KHR), so LibRender2 can eventually have two
+backends behind one renderer: Silk.NET.OpenGL and Silk.NET.Vulkan.
+GL remains the default; Vulkan is gated on the probe + OPENBVE_VULKAN=1.
+
+PHASE 0 — FOUNDATIONS
+---------------------
+- Silk.NET subset added to LibRender2 only (not all packages).
+- SilkGl: lazy Silk GL/Legacy bindings over the host-owned GL context.
+- SilkMathConversions, VulkanProbe (headless loader/device enumeration).
+- .NET 10 conversion: shared libs multi-target net48;net10.0-windows;
+  main game net10.0-windows only. 32-bit game support removed
+  (JoystickManager32/RailDriver32 deleted). Net48 plugins still work:
+  they unify onto the host's net10 OpenBveApi (assembly 1.5.5.0 preserved).
+
+PHASE 1 — OPENGL ON SILK (LibRender2)
+-------------------------------------
+- Every GL call site in LibRender2 moved from OpenTK GL to Silk.NET.OpenGL
+  (shaders, buffers, VAOs, textures, post-processing passes, sky, particles,
+  UI primitives, shadows, etc.). Legacy immediate-mode only where needed
+  via Silk.NET.OpenGL.Legacy.
+- Buffer handles stay `int` storage, cast at GL boundaries.
+
+PHASE 3 — WINDOWING + INPUT (GLFW)
+----------------------------------
+- Silk GLFW windows/hosts for: OpenBVE game + launcher (GLPageHost),
+  ObjectViewer, RouteViewer, GLSceneEditor. Explicit swaps at the original
+  present points (auto-swap double-presented black frames — fixed).
+- Keys translate once Silk -> OpenBveApi.Key (SilkKeyMap/SilkKeyTranslation);
+  mouse state from IMouse events; joysticks rewritten on Silk IJoystick
+  behind AbstractJoystick (own ButtonState/HatPosition enums, OpenTK values).
+- Fullscreen = creation-time exclusive VideoMode; borderless at runtime.
+
+PHASE 4 — OPENAL
+----------------
+- SoundManager + all app audio loops on Silk.NET.OpenAL.
+- MicCapture shim via alcCapture* proc addresses (Silk binds no capture API).
+- OpenTK reference removed from SoundManager.
+
+PHASE 6 — REMOVING OpenTK (mostly done)
+---------------------------------------
+- LibRender2 boundary types retyped off OpenTK:
+  * BlendingFactor -> Silk.NET.OpenGL.BlendingFactor
+  * MatrixMode -> own LibRender2.MatrixMode
+  * GLUI/menu key events OpenTK.Input.Key -> OpenBveApi.Input.Key
+    (configs/plugins unaffected: name/value clone enum)
+  * identity-matrix UBO staging: raw floats, no OpenTK.Matrix4
+  * Cursors: OpenTK.MouseCursor -> own CursorImage (RGBA bitmaps / standard
+    kinds), applied via Silk IMouse (SilkInputState.ApplyCursor)
+  * DisplayDevice removed: DPI scale via Win32 GetDpiForSystem, monitor
+    resolutions via Silk Monitor.GetAllVideoModes(), runtime mode switch via
+    small Win32 ChangeDisplaySettingsEx helper (Silk has no equivalent)
+  * OpenTK.MathHelper.Clamp -> own ClampHelper; menu file-drop -> string[];
+    dead OpenTK GlCapabilities.CreateWindow ladder deleted;
+    GameWindow/GraphicsMode renderer fields deleted (SilkWindow instead)
+- OpenBVE (main game) code and csproj: OpenTK-free (Touch retyped to
+  OpenBveApi.Math.Vector2, RuntimeInformation platform checks, etc.).
+  ObjectViewer / RouteViewer / GLSceneEditor csprojs also dropped OpenTK.
+- InputDevicePlugins (Zuiki/Kato/DenshaDeGo/SanYing) migrated to a NEW host
+  joystick snapshot API (OpenBveApi.Interface.JoystickState /
+  JoystickDeviceSnapshot; host registers provider, plugins read snapshots).
+  Device matching is now name-based (snapshots carry no VID/PID) + capability
+  gates. All four plugins: zero OpenTK mentions, builds clean.
+- LibRender2 code touches OpenTK only in 3 SilkInputState fallback polls.
+- STILL REFERENCING OpenTK (by decision, 2026-12-14): TrainEditor2
+  (GLControl motor preview kept for now — GLFW has no embedded-control
+  equivalent) and LibRender2's csproj reference (held by TrainEditor2).
+
+PHASE 5 — VULKAN (parallel slices, GL fallback intact)
+------------------------------------------------------
+- VulkanProbe verified live (loader 1.4.309; AMD Radeon, Vulkan 1.4.315).
+- VulkanBackend: instance/surface/device/swapchain/renderpass/depth,
+  triangle + mesh pipelines (SPIR-V generated offline with the official
+  glslangValidator 16.7.0, checked in as byte arrays).
+- SceneSoup: placed object states -> textured triangle soup honoring
+  FaceFlags topology and full ModelMatrix transforms (the earlier
+  "ignoreW" pinch bug is fixed/documented there).
+- Per-material texture slots (256 descriptor sets), dynamic per-frame
+  re-upload for animated objects/trains (throttled ~5 Hz + fingerprint).
+- Harnesses: --vulkan-test, --vulkan-scene-test, --vulkan-route-test,
+  --vulkan-consist-test (all present frames, clean exit).
+- Game mode behind OPENBVE_VULKAN=1: Vulkan-first window, static soup at
+  load, dynamic updates per frame, orbit/zoom input, GL fallback.
+
+VULKAN TEXTURE FIXES (this session, after user screenshots)
+-----------------------------------------------------------
+1. Trees were upside down: DecodeRgba flipped rows; GL plugins upload
+   top-down (row 0 = image top at v=0). Flip removed -> upright.
+2. Blue card backgrounds: tree PNGs are 24bpp RGB, transparency is by
+   COLOR KEY (pure blue), alpha=255. Fixed by uploading the processed
+   OpenBveApi textures (DecodedTexture: parameters applied — color key
+   to alpha, clip regions) instead of re-decoding files. Identity =
+   path + parameters signature, so differently-processed uses of one
+   file stay separate groups.
+3. Stretched ground/track textures: sampler was ClampToEdge; tiled UVs
+   smeared edge texels. Now Repeat (GL WrapMode.Repeat equivalent).
+4. Hard black pole-shadow wedge: translucent faces (GL rule: Normal with
+   Color.A<255) now go through a second alpha-BLEND pipeline (no alpha
+   discard, depth write off), drawn after opaque. Opaque faces keep
+   alpha-test discard (GL BinaryAlpha equivalent).
+5. Additive glow is no longer approximated with normal blending: a third
+   pipeline mirrors GL exactly - BlendFunc(SrcAlpha, One), depth-write off,
+   no-fog fragment shader (GL SetFog(false) for Additive), full-brightness
+   (unshaded) vertex colors. Groups carry a SoupGroupBlendMode
+   (Opaque/Blend/Additive) instead of a bool; fallback additive->blend->
+   opaque if a pipeline fails to build.
+6. Mipmaps: full blit-generated mip chains + LinearMipmapLinear.
+7. Fog: push constants extended (MVP + fog color/density + camera pos),
+   exponential distance fog in both fragment shaders, clear color matched.
+   Later upgraded to the route's real CurrentFog color/density (midpoint-
+   matched onto the exp term; exact linear/squared shapes are a shader slice).
+8. Pole facing backward: soup vertices are in renderer space (world Z
+   negated). Cameras build in renderer space with an RH look-at like GL
+   (screen-right = +X); the orbit azimuth stays in world terms via a
+   negated Z offset. (An earlier world-space look-at + un-reflect mirrored
+   left-right - right poles showed on the left; fixed, user-confirmed.)
+   The soup also negates local Z before ModelMatrix like GL's default.vert
+   (pos.z=-pos.z): without it a pole's 20 m shadow plane (Rotate,0,1,0,7
+   in pole_1.csv) extended toward the camera instead of away.
+9. Vulkan "core": no core/compat split exists in Vulkan (that is GL-only).
+   Instance now negotiates API 1.3 -> 1.2 -> 1.1 -> 1.0 (this machine
+   grants 1.3.0, logged at startup). Feature use stays 1.0/1.1-level core.
+
+VERIFICATION EVIDENCE
+---------------------
+- Builds (0 errors): LibRender2 (net48 + net10), OpenBveApi, OpenBVE,
+  ObjectViewer, RouteViewer, GLSceneEditor, TrainEditor2, SoundManager,
+  all four InputDevicePlugins.
+- Net10 game --glui-render-test: RESULT PASS (all pixel checks), repeatedly.
+- Vulkan harnesses on DemoRoute1 + Fujikyu 6000: frames present, clean exit;
+  screenshots in %TEMP%\silktests\ (vulkan-route-*.png).
+- Net48 plugin fallback smoke-tested on the net10 host (assembly unification).
+- Known pre-existing failures unrelated to this work: full-solution build
+  fails in old-style CarXMLConvertor/ObjectBender resx (MSB3822/3823),
+  identical on pristine tree.
+
+PARSER / ANIMATED COMPATIBILITY (Vulkan soup vs GL RenderFace)
+-------------------------------------------------------------
+Handled: FaceFlags topologies; local-Z negation (see 8 above); keyframe
+matrix chains (AnimatedVertex.MatrixChain x state.Matricies); animated UV
+scrolling (TextureTranslation); DisableLighting (ambient-only); Emissive
+flag (unshaded stopgap); GlowAttenuationData distance fade (baked with a
+camera proxy); per-state DaytimeNighttimeBlend brightness; real light
+direction/ambient/diffuse baked per channel; real fog color/clear color;
+animated Translation/Rotation/Scale via ModelMatrix in the ~5 Hz dynamic
+rebuild (fingerprint includes model translation, so door slides register);
+dynamic visibility filtering (VisibleObjects created headlessly, CPU-only
+visibility init, inactive state variants excluded instead of ghosting).
+Approximated: emissive lighting (unshaded), glow distance (bake-time
+camera proxy), material Color.A on blend/additive groups (no vertex alpha
+channel - texture alpha only), static-soup lighting frozen at build.
+Deferred: nighttime textures + crossfade (needs 2nd sampler binding),
+per-material WrapMode (single Repeat sampler so far), PBR/lightmap/normal
+textures (ignored), cab/overlay sections in world space, per-frame
+visibility thread (initial snapshot; statics drawn whole-route anyway).
+Compatible no-ops: DisableTextureAlpha (no GL consumer), Specular (GL
+specular color is black today), NoShadow (no shadow pass), TransparentColor
+(baked into DecodedTexture at registration).
+
+REMAINING / NEXT
+----------------
+- Sky background (fog-colored clear now; gradient sky next, then RealisticSky).
+- Exact fog shapes in shader (linear ramp + squared exp) + push-constant layout.
+- Nighttime textures/crossfade, per-material wrap modes, emissive color.
+- BaseRenderer wiring: drive Vulkan from the renderer (camera/states per
+  frame) instead of the current parallel soup path in GameWindow.
+- TrainEditor2 GLControl decision revisited -> then drop LibRender2's
+  OpenTK reference and the SilkInputState fallbacks (Phase 6 exit).
+- Scene-test harness still file-decodes textures (placeholder fallback for
+  the pole shadow there); route/game paths use processed textures.
+
+HOW TO RUN THE TESTS
+--------------------
+  dotnet build source/LibRender2/LibRender2.csproj -c Debug --nologo -v q
+  dotnet build source/OpenBVE/OpenBve.csproj     -c Debug --nologo -v q
+  (working dir bin_debug\net10.0-windows)
+  OpenBve.exe --glui-render-test=<out.png>
+  OpenBve.exe --vulkan-test
+  OpenBve.exe --vulkan-scene-test[=<object file>]
+  OpenBve.exe --vulkan-route-test="<route.csv>"
+  OpenBve.exe --vulkan-consist-test="<train folder>"
+  OPENBVE_VULKAN=1 OpenBve.exe /route=<route.csv> /train=<folder>
+  Harness framing env: OPENBVE_VK_AZIMUTH / OPENBVE_VK_ELEVATION /
+  OPENBVE_VK_DISTSCALE.

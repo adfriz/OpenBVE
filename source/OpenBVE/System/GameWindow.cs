@@ -149,6 +149,8 @@ namespace OpenBve
 
 		private LibRender2.Vulkan.VulkanBackend vulkanBackend;
 		private LibRender2.Vulkan.SceneSoupData vulkanSoup;
+		/// <summary>Last orbit camera position in soup (renderer) space — proxy for glow attenuation distance.</summary>
+		private OpenBveApi.Math.Vector3 vulkanLastEye;
 		private double vulkanAzimuth;
 		private double vulkanElevation = 0.32;
 		private double vulkanDistScale = 0.6;
@@ -800,6 +802,7 @@ namespace OpenBve
 				window.Close();
 				return;
 			}
+			Program.Renderer.InitializeVisibilityCpuOnly();
 			BuildVulkanSoup();
 			loadComplete = true;
 			simulationSetup = true;
@@ -821,6 +824,64 @@ namespace OpenBve
 					}
 				}
 				Program.Renderer.RenderThreadJobWaiting = false;
+			}
+		}
+
+		/// <summary>Real route fog for the Vulkan path: clear/fog color from
+		/// <see cref="RouteManager2.CurrentRoute.CurrentFog"/> (enabled iff Start&lt;End and
+		/// Start&lt;600, mirroring the GL check), mapped onto the backend's single exp density
+		/// by midpoint matching (linear: ln2/mid; exp: density²·mid, since GL's exp fog is
+		/// squared and ours is not — exact shapes are a later shader slice). Falls back to
+		/// the options clear color with no fog when disabled/no route.</summary>
+		private void GetVulkanFog(out float r, out float g, out float b, out float density)
+		{
+			r = 0.6f;
+			g = 0.7f;
+			b = 0.85f;
+			density = 0.0002f;
+			if (Program.CurrentRoute == null)
+			{
+				return;
+			}
+			RouteManager2.Climate.Fog fog = Program.CurrentRoute.CurrentFog;
+			if (fog.Start < fog.End && fog.Start < 600.0f)
+			{
+				r = fog.Color.R / 255.0f;
+				g = fog.Color.G / 255.0f;
+				b = fog.Color.B / 255.0f;
+				double mid = (fog.Start + fog.End) * 0.5;
+				density = fog.IsLinear
+					? (float)(Math.Log(2.0) / mid)
+					: fog.Density * fog.Density * (float)mid;
+			}
+			else
+			{
+				OpenBveApi.Colors.Color24 clear = Interface.CurrentOptions.ClearColor;
+				r = clear.R / 255.0f;
+				g = clear.G / 255.0f;
+				b = clear.B / 255.0f;
+				density = 0.0f;
+			}
+		}
+
+		/// <summary>Lighting parameters for soup baking, mirroring GL: light direction in
+		/// soup space is (OptionLightPosition.X, Y, -Z) (GL's TransformedLightPosition),
+		/// ambient/diffuse from the Lighting getters, amount = ambient sum/480 clamped
+		/// (NewRenderer's per-frame formula).</summary>
+		private void GetVulkanLighting(out OpenBveApi.Math.Vector3 lightDirSoup, out OpenBveApi.Colors.Color24 ambient, out OpenBveApi.Colors.Color24 diffuse, out float lightingAmount)
+		{
+			LibRender2.Lightings.Lighting lighting = Program.Renderer.Lighting;
+			lightDirSoup = new OpenBveApi.Math.Vector3(lighting.OptionLightPosition.X, lighting.OptionLightPosition.Y, -lighting.OptionLightPosition.Z);
+			ambient = lighting.AmbientColor;
+			diffuse = lighting.DiffuseColor;
+			lightingAmount = (ambient.R + ambient.G + ambient.B) / 480.0f;
+			if (lightingAmount > 1.0f)
+			{
+				lightingAmount = 1.0f;
+			}
+			else if (lightingAmount < 0.0f)
+			{
+				lightingAmount = 0.0f;
 			}
 		}
 
@@ -862,7 +923,8 @@ namespace OpenBve
 			}
 			// Dynamic states are NOT baked into the static soup: they are rebuilt
 			// per frame in UpdateVulkanDynamics (animated objects, trains).
-			vulkanSoup = LibRender2.Vulkan.SceneSoup.Build(states, focus, 1e9);
+			GetVulkanLighting(out OpenBveApi.Math.Vector3 lightDirSoup, out OpenBveApi.Colors.Color24 ambient, out OpenBveApi.Colors.Color24 diffuse, out float lightingAmount);
+			vulkanSoup = LibRender2.Vulkan.SceneSoup.Build(states, focus, 1e9, 400000, lightDirSoup, ambient, diffuse, lightingAmount);
 			int[] groupSlots = new int[vulkanSoup.GroupTexturePaths.Length];
 			for (int gi = 0; gi < groupSlots.Length; gi++)
 			{
@@ -883,12 +945,13 @@ namespace OpenBve
 					groupSlots[gi] = slot;
 				}
 			}
-			bool uploaded = vulkanBackend.UploadMeshGroups(vulkanSoup.Vertices, vulkanSoup.VertexCount, vulkanSoup.GroupStarts, vulkanSoup.GroupCounts, groupSlots, vulkanSoup.GroupBlend);
+			bool uploaded = vulkanBackend.UploadMeshGroups(vulkanSoup.Vertices, vulkanSoup.VertexCount, vulkanSoup.GroupStarts, vulkanSoup.GroupCounts, groupSlots, vulkanSoup.GroupBlendModes);
 			Program.FileSystem.AppendToLogFile("[Vulkan] scene soup: " + vulkanSoup.VertexCount + " vertices in " + groupSlots.Length + " texture groups, uploaded=" + uploaded + ".");
 		}
 
 		private readonly System.Collections.Generic.Dictionary<string, int> vulkanTextureSlotCache = new System.Collections.Generic.Dictionary<string, int>();
 		private bool vulkanDynamicLogDone;
+		private bool vulkanVisibilityFilterLogged;
 		private bool vulkanDynamicErrorLogged;
 
 		private int vulkanDynamicLastTick;
@@ -929,15 +992,43 @@ namespace OpenBve
 			{
 				fingerprintD += state.WorldPosition.X * 17.0 + state.WorldPosition.Y * 31.0 + state.WorldPosition.Z * 7.0;
 				fingerprintD += state.Prototype != null ? state.Prototype.GetHashCode() : 0;
+				// Pure translation/rotation animation (door slides, wipers) may not move
+				// WorldPosition or change Prototype: include the model translation.
+				OpenBveApi.Math.Vector3 modelTranslation = state.Translation.ExtractTranslation();
+				fingerprintD += modelTranslation.X * 13.0 + modelTranslation.Y * 29.0 + modelTranslation.Z * 3.0;
 			}
+			// Visibility changes (Show/Hide) must also invalidate the fingerprint.
+			fingerprintD += (Program.Renderer.VisibleObjects?.Objects.Count ?? 0) * 131.0;
 			long fp = (long)(fingerprintD * 1000.0);
 			if (fp == vulkanDynamicFingerprint)
 			{
 				return;
 			}
 			vulkanDynamicFingerprint = fp;
+			// Visibility filter: animated/train updates above call Show/HideObject into
+			// VisibleObjects (now created headlessly); inactive state variants must not
+			// be baked. Fall back to all states if nothing has been shown yet.
+			System.Collections.Generic.List<OpenBveApi.Objects.ObjectState> dynStates = Program.Renderer.DynamicObjectStates;
+			if (Program.Renderer.VisibleObjects != null && Program.Renderer.VisibleObjects.Objects.Count > 0)
+			{
+				var filtered = new System.Collections.Generic.List<OpenBveApi.Objects.ObjectState>();
+				foreach (OpenBveApi.Objects.ObjectState dynState in Program.Renderer.DynamicObjectStates)
+				{
+					if (Program.Renderer.VisibleObjects.Objects.ContainsKey(dynState))
+					{
+						filtered.Add(dynState);
+					}
+				}
+				dynStates = filtered;
+				if (!vulkanVisibilityFilterLogged)
+				{
+					vulkanVisibilityFilterLogged = true;
+					Program.FileSystem.AppendToLogFile("[Vulkan] dynamic visibility filter: " + filtered.Count + " of " + Program.Renderer.DynamicObjectStates.Count + " dynamic states visible.");
+				}
+			}
 			OpenBveApi.Math.Vector3 focus = vulkanSoup != null ? vulkanSoup.Center : OpenBveApi.Math.Vector3.Zero;
-			LibRender2.Vulkan.SceneSoupData dyn = LibRender2.Vulkan.SceneSoup.Build(Program.Renderer.DynamicObjectStates, focus, 1e9);
+			GetVulkanLighting(out OpenBveApi.Math.Vector3 dynLightDir, out OpenBveApi.Colors.Color24 dynAmbient, out OpenBveApi.Colors.Color24 dynDiffuse, out float dynAmount);
+			LibRender2.Vulkan.SceneSoupData dyn = LibRender2.Vulkan.SceneSoup.Build(dynStates, focus, 1e9, 400000, dynLightDir, dynAmbient, dynDiffuse, dynAmount, vulkanLastEye);
 			int[] groupSlots = new int[dyn.GroupTexturePaths.Length];
 			for (int gi = 0; gi < groupSlots.Length; gi++)
 			{
@@ -969,7 +1060,7 @@ namespace OpenBve
 					groupSlots[gi] = slot;
 				}
 			}
-			vulkanBackend.UploadDynamicMeshGroups(dyn.Vertices, dyn.VertexCount, dyn.GroupStarts, dyn.GroupCounts, groupSlots, dyn.GroupBlend);
+			vulkanBackend.UploadDynamicMeshGroups(dyn.Vertices, dyn.VertexCount, dyn.GroupStarts, dyn.GroupCounts, groupSlots, dyn.GroupBlendModes);
 			if (!vulkanDynamicLogDone)
 			{
 				vulkanDynamicLogDone = true;
@@ -984,6 +1075,12 @@ namespace OpenBve
 				window.DoEvents();
 				return;
 			}
+			// Dynamic lighting tracks sim time like the GL path (GameWindow OnRender):
+			// baked soup lighting then follows via the throttled dynamic rebuilds.
+			if (Program.CurrentRoute != null && Program.CurrentRoute.DynamicLighting)
+			{
+				Program.Renderer.Lighting.UpdateLighting(Program.CurrentRoute.SecondsSinceMidnight, Program.CurrentRoute.LightDefinitions);
+			}
 			UpdateVulkanDynamics(delta);
 			if (!vulkanUserControl)
 			{
@@ -993,7 +1090,8 @@ namespace OpenBve
 			{
 				SetVulkanCamera();
 			}
-			vulkanBackend.DrawFrame(0.05f, 0.10f, 0.25f, 1.0f);
+			GetVulkanFog(out float clearR, out float clearG, out float clearB, out float fogDensity);
+			vulkanBackend.DrawFrame(clearR, clearG, clearB, 1.0f);
 		}
 
 		private void SetVulkanCamera()
@@ -1001,11 +1099,16 @@ namespace OpenBve
 			OpenBveApi.Math.Vector3 center = vulkanSoup.Center;
 			double radius = vulkanSoup.Radius;
 			double dist = radius * 1.35 * vulkanDistScale;
-			var eye = new Silk.NET.Maths.Vector3D<float>(
-				(float)(center.X + Math.Sin(vulkanAzimuth) * dist * 0.85),
-				(float)(center.Y + dist * vulkanElevation),
-				(float)(center.Z + Math.Cos(vulkanAzimuth) * dist * 0.85));
+			// Soup vertices are in renderer space (world Z negated, RH like GL). Build the
+			// camera in renderer space (RH look-at, like the GL renderer): screen-right
+			// is +X there. A world-space RH look-at along +Z world mirrors left-right
+			// (right-side poles show on the left, arms flipped). Azimuth stays in world
+			// terms, hence the negated Z offset in renderer space.
 			var target = new Silk.NET.Maths.Vector3D<float>((float)center.X, (float)center.Y, (float)center.Z);
+			var eye = new Silk.NET.Maths.Vector3D<float>(
+				(float)(target.X + Math.Sin(vulkanAzimuth) * dist * 0.85),
+				(float)(target.Y + dist * vulkanElevation),
+				(float)(target.Z - Math.Cos(vulkanAzimuth) * dist * 0.85));
 			Silk.NET.Maths.Matrix4X4<float> proj = Silk.NET.Maths.Matrix4X4.CreatePerspectiveFieldOfView((float)(45.0 * Math.PI / 180.0), 800f / 600f, 0.05f, (float)(radius * 20.0 + 100.0));
 			Silk.NET.Maths.Matrix4X4<float> view = Silk.NET.Maths.Matrix4X4.CreateLookAt(eye, target, new Silk.NET.Maths.Vector3D<float>(0.0f, 1.0f, 0.0f));
 			Silk.NET.Maths.Matrix4X4<float> m = Silk.NET.Maths.Matrix4X4.Multiply(view, proj);
@@ -1026,6 +1129,10 @@ namespace OpenBve
 			columnMajor[9] = -columnMajor[9];
 			columnMajor[13] = -columnMajor[13];
 			vulkanBackend.SetMvpColumnMajor(columnMajor);
+			// Fog camera position in soup (renderer) space to match the vertex positions.
+			vulkanLastEye = new OpenBveApi.Math.Vector3(eye.X, eye.Y, eye.Z);
+			GetVulkanFog(out float fogR, out float fogG, out float fogB, out float fogDensity);
+			vulkanBackend.SetFog(eye.X, eye.Y, eye.Z, fogR, fogG, fogB, fogDensity);
 		}
 
 		private void OnLoad()
@@ -1778,6 +1885,8 @@ namespace OpenBve
 		}
 	}
 }
+
+
 
 
 

@@ -73,12 +73,14 @@ namespace LibRender2.Vulkan
 		private PipelineLayout meshLayout;
 		private Pipeline meshPipeline;
 		private Pipeline meshBlendPipeline;
-		private bool[] meshGroupBlend;
-		private bool[] dynamicGroupBlend;
+		private Pipeline meshAddPipeline;
+		private SoupGroupBlendMode[] meshGroupBlendModes;
+		private SoupGroupBlendMode[] dynamicGroupBlendModes;
 		private Silk.NET.Vulkan.Buffer vertexBuffer;
 		private DeviceMemory vertexMemory;
 		private int meshVertexCount;
 		private readonly float[] mvpColumnMajor = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+		private readonly float[] pushData = new float[24];
 		private CommandPool commandPool;
 		private CommandBuffer commandBuffer;
 		private Semaphore imageAvailableSemaphore;
@@ -115,6 +117,29 @@ namespace LibRender2.Vulkan
 				throw new ArgumentException("MVP must have exactly 16 floats.", nameof(value));
 			}
 			value.CopyTo(mvpColumnMajor);
+		}
+
+		// Fog push-constant state: camera position (soup/renderer space, matching the
+		// world positions in the vertex buffer), fog RGB, and exponential density.
+		private float fogColorR = 0.6f;
+		private float fogColorG = 0.7f;
+		private float fogColorB = 0.85f;
+		private float fogDensity = 0.0002f;
+		private float fogCamX;
+		private float fogCamY;
+		private float fogCamZ;
+
+		/// <summary>Sets fog parameters pushed each frame. Density is exp-fog per meter;
+		/// 0 disables. Camera position must be in the same space as the uploaded vertices.</summary>
+		public void SetFog(float camX, float camY, float camZ, float r, float g, float b, float density)
+		{
+			fogCamX = camX;
+			fogCamY = camY;
+			fogCamZ = camZ;
+			fogColorR = r;
+			fogColorG = g;
+			fogColorB = b;
+			fogDensity = density;
 		}
 
 		private VulkanBackend(IWindow window, Action<string> log)
@@ -178,10 +203,14 @@ namespace LibRender2.Vulkan
 			{
 				throw new InvalidOperationException("Vk.GetApi returned null (no Vulkan loader).");
 			}
+			// Vulkan has no core/compatibility profile split like GL — the spec version
+			// is the analogue. Request the newest core version the driver grants
+			// (1.3 preferred), falling back down; feature use stays at the 1.0/1.1
+			// core level either way, so older drivers keep working.
 			ApplicationInfo appInfo = new ApplicationInfo
 			{
 				SType = StructureType.ApplicationInfo,
-				ApiVersion = Vk.Version11
+				ApiVersion = Vk.Version13
 			};
 			byte** extensionPtr = window.VkSurface.GetRequiredExtensions(out uint extensionCount);
 			string[] extensions = SilkMarshal.PtrToStringArray((nint)extensionPtr, (int)extensionCount);
@@ -194,10 +223,22 @@ namespace LibRender2.Vulkan
 			};
 			try
 			{
-				if (vk.CreateInstance(in createInfo, null, out instance) != Result.Success)
+				uint[] versions = { Vk.Version13, Vk.Version12, Vk.Version11, Vk.Version10 };
+				uint granted = 0;
+				foreach (uint version in versions)
 				{
-					throw new InvalidOperationException("CreateInstance failed.");
+					appInfo.ApiVersion = version;
+					if (vk.CreateInstance(in createInfo, null, out instance) == Result.Success)
+					{
+						granted = version;
+						break;
+					}
 				}
+				if (granted == 0)
+				{
+					throw new InvalidOperationException("CreateInstance failed at every API version (1.3-1.0).");
+				}
+				Log("[Vulkan] instance created at API " + (granted >> 22) + "." + ((granted >> 12) & 0x3ff) + "." + (granted & 0xfff) + ".");
 			}
 			finally
 			{
@@ -475,13 +516,19 @@ namespace LibRender2.Vulkan
 			CreateRenderPass();
 			CreateFramebuffers();
 			TriangleAvailable = TriangleShaders.Available && CreateTrianglePipeline();
-			MeshPipelineAvailable = MeshShaders.Available && CreateMeshPipeline(false, out meshPipeline);
-			if (MeshPipelineAvailable && MeshShaders.FragmentBlendSpv.Length > 0 && !CreateMeshPipeline(true, out meshBlendPipeline))
+			MeshPipelineAvailable = MeshShaders.Available && CreateMeshPipeline(SoupGroupBlendMode.Opaque, out meshPipeline);
+			if (MeshPipelineAvailable && MeshShaders.FragmentBlendSpv.Length > 0 && !CreateMeshPipeline(SoupGroupBlendMode.Blend, out meshBlendPipeline))
 			{
 				Log("[Vulkan] blend mesh pipeline failed (translucent groups fall back to opaque pipeline).");
 				meshBlendPipeline = default(Pipeline);
 			}
-			Log("[Vulkan] pipelines: triangle=" + TriangleAvailable + ", mesh=" + MeshPipelineAvailable + ".");
+			if (MeshPipelineAvailable && MeshShaders.FragmentAddSpv.Length > 0 && !CreateMeshPipeline(SoupGroupBlendMode.Additive, out meshAddPipeline))
+			{
+				Log("[Vulkan] additive mesh pipeline failed (glow groups fall back to blend pipeline).");
+				meshAddPipeline = default(Pipeline);
+			}
+			Log("[Vulkan] pipelines: triangle=" + TriangleAvailable + ", mesh=" + MeshPipelineAvailable +
+				", blend=" + (meshBlendPipeline.Handle != 0) + ", additive=" + (meshAddPipeline.Handle != 0) + ".");
 		}
 
 		private unsafe void CreateImageViews()
@@ -1479,13 +1526,15 @@ namespace LibRender2.Vulkan
 			}
 		}
 
-		private unsafe bool CreateMeshPipeline(bool blend, out Pipeline pipeline)
+		private unsafe bool CreateMeshPipeline(SoupGroupBlendMode mode, out Pipeline pipeline)
 		{
 			pipeline = default(Pipeline);
+			bool blend = mode != SoupGroupBlendMode.Opaque;
 			try
 			{
 				ShaderModule vertModule = CreateShaderModule(MeshShaders.VertexSpv);
-				ShaderModule fragModule = CreateShaderModule(blend ? MeshShaders.FragmentBlendSpv : MeshShaders.FragmentSpv);
+				ShaderModule fragModule = CreateShaderModule(mode == SoupGroupBlendMode.Additive ? MeshShaders.FragmentAddSpv
+					: mode == SoupGroupBlendMode.Blend ? MeshShaders.FragmentBlendSpv : MeshShaders.FragmentSpv);
 				try
 				{
 					PipelineShaderStageCreateInfo vertStage = new PipelineShaderStageCreateInfo
@@ -1576,15 +1625,18 @@ namespace LibRender2.Vulkan
 						RasterizationSamples = SampleCountFlags.Count1Bit,
 						SampleShadingEnable = false
 					};
+					// Blend: SrcAlpha/OneMinusSrcAlpha (GL normal alpha).
+					// Additive: SrcAlpha/One (GL BlendFunc(SrcAlpha, One) for Additive materials).
+					bool additive = mode == SoupGroupBlendMode.Additive;
 					PipelineColorBlendAttachmentState blendAttachment = new PipelineColorBlendAttachmentState
 					{
 						ColorWriteMask = ColorComponentFlags.RBit | ColorComponentFlags.GBit | ColorComponentFlags.BBit | ColorComponentFlags.ABit,
 						BlendEnable = blend,
 						SrcColorBlendFactor = blend ? BlendFactor.SrcAlpha : BlendFactor.One,
-						DstColorBlendFactor = blend ? BlendFactor.OneMinusSrcAlpha : BlendFactor.Zero,
+						DstColorBlendFactor = additive ? BlendFactor.One : blend ? BlendFactor.OneMinusSrcAlpha : BlendFactor.Zero,
 						ColorBlendOp = BlendOp.Add,
-						SrcAlphaBlendFactor = BlendFactor.One,
-						DstAlphaBlendFactor = BlendFactor.Zero,
+						SrcAlphaBlendFactor = additive ? BlendFactor.SrcAlpha : BlendFactor.One,
+						DstAlphaBlendFactor = additive ? BlendFactor.One : BlendFactor.Zero,
 						AlphaBlendOp = BlendOp.Add
 					};
 					PipelineColorBlendStateCreateInfo colorBlend = new PipelineColorBlendStateCreateInfo
@@ -1597,9 +1649,9 @@ namespace LibRender2.Vulkan
 					};
 					PushConstantRange pushRange = new PushConstantRange
 					{
-						StageFlags = ShaderStageFlags.VertexBit,
+						StageFlags = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit,
 						Offset = 0,
-						Size = 64
+						Size = 96
 					};
 					DescriptorSetLayout descriptorLayoutCopy = descriptorLayout;
 					PipelineLayoutCreateInfo layoutInfo = new PipelineLayoutCreateInfo
@@ -1650,7 +1702,7 @@ namespace LibRender2.Vulkan
 			}
 			catch (Exception ex)
 			{
-				Log("[Vulkan] mesh pipeline failed (blend=" + blend + "): " + ex.Message);
+				Log("[Vulkan] mesh pipeline failed (mode=" + mode + "): " + ex.Message);
 				return false;
 			}
 		}
@@ -1709,25 +1761,34 @@ namespace LibRender2.Vulkan
 			meshGroupStarts = new[] { 0 };
 			meshGroupCounts = new[] { vertexCount };
 			meshGroupSlots = new[] { 0 };
-			meshGroupBlend = null;
+			meshGroupBlendModes = null;
 			return true;
 		}
 
 		/// <summary>Uploads one vertex buffer drawn as several consecutive ranges, each bound to a texture slot (slot 0 = white placeholder/single texture).</summary>
 		public unsafe bool UploadMeshGroups(float[] interleavedPosColor, int vertexCount, int[] groupStarts, int[] groupCounts, int[] groupSlots)
 		{
-			return UploadMeshGroups(interleavedPosColor, vertexCount, groupStarts, groupCounts, groupSlots, null);
+			return UploadMeshGroups(interleavedPosColor, vertexCount, groupStarts, groupCounts, groupSlots, (SoupGroupBlendMode[])null);
 		}
 
 		/// <summary>As UploadMeshGroups, with per-group translucency flags: flagged groups draw after the
 		/// opaque groups with the alpha-blend pipeline (soft shadows, glass, ...). Null = all opaque.</summary>
 		public unsafe bool UploadMeshGroups(float[] interleavedPosColor, int vertexCount, int[] groupStarts, int[] groupCounts, int[] groupSlots, bool[] groupBlend)
 		{
+			return UploadMeshGroups(interleavedPosColor, vertexCount, groupStarts, groupCounts, groupSlots,
+				ModesFromBools(groupBlend, groupStarts));
+		}
+
+		/// <summary>As UploadMeshGroups, with per-group blend modes: Blend groups draw after the opaque
+		/// groups with the alpha-blend pipeline, Additive groups last with the SrcAlpha/One glow pipeline
+		/// (no fog, matching GL). Null = all opaque.</summary>
+		public unsafe bool UploadMeshGroups(float[] interleavedPosColor, int vertexCount, int[] groupStarts, int[] groupCounts, int[] groupSlots, SoupGroupBlendMode[] groupBlendModes)
+		{
 			if (groupStarts == null || groupCounts == null || groupSlots == null || groupStarts.Length != groupCounts.Length || groupStarts.Length != groupSlots.Length)
 			{
 				return false;
 			}
-			if (groupBlend != null && groupBlend.Length != groupStarts.Length)
+			if (groupBlendModes != null && groupBlendModes.Length != groupStarts.Length)
 			{
 				return false;
 			}
@@ -1740,18 +1801,39 @@ namespace LibRender2.Vulkan
 			meshGroupStarts = groupStarts;
 			meshGroupCounts = groupCounts;
 			meshGroupSlots = groupSlots;
-			meshGroupBlend = groupBlend;
+			meshGroupBlendModes = groupBlendModes;
 			return true;
+		}
+
+		private static SoupGroupBlendMode[] ModesFromBools(bool[] groupBlend, int[] groupStarts)
+		{
+			if (groupBlend == null)
+			{
+				return null;
+			}
+			SoupGroupBlendMode[] modes = new SoupGroupBlendMode[groupBlend.Length];
+			for (int i = 0; i < groupBlend.Length; i++)
+			{
+				modes[i] = groupBlend[i] ? SoupGroupBlendMode.Blend : SoupGroupBlendMode.Opaque;
+			}
+			return modes;
 		}
 
 		/// <summary>Uploads (replacing) the dynamic vertex buffer drawn after the static mesh each frame — for animated objects/trains rebuilt per frame. Same group/slot layout as UploadMeshGroups.</summary>
 		public unsafe bool UploadDynamicMeshGroups(float[] interleavedPosColor, int vertexCount, int[] groupStarts, int[] groupCounts, int[] groupSlots)
 		{
-			return UploadDynamicMeshGroups(interleavedPosColor, vertexCount, groupStarts, groupCounts, groupSlots, null);
+			return UploadDynamicMeshGroups(interleavedPosColor, vertexCount, groupStarts, groupCounts, groupSlots, (SoupGroupBlendMode[])null);
 		}
 
 		/// <summary>As UploadDynamicMeshGroups, with per-group translucency flags (see UploadMeshGroups).</summary>
 		public unsafe bool UploadDynamicMeshGroups(float[] interleavedPosColor, int vertexCount, int[] groupStarts, int[] groupCounts, int[] groupSlots, bool[] groupBlend)
+		{
+			return UploadDynamicMeshGroups(interleavedPosColor, vertexCount, groupStarts, groupCounts, groupSlots,
+				ModesFromBools(groupBlend, groupStarts));
+		}
+
+		/// <summary>As UploadDynamicMeshGroups, with per-group blend modes (see UploadMeshGroups).</summary>
+		public unsafe bool UploadDynamicMeshGroups(float[] interleavedPosColor, int vertexCount, int[] groupStarts, int[] groupCounts, int[] groupSlots, SoupGroupBlendMode[] groupBlendModes)
 		{
 			DestroyDynamicBuffer();
 			if (vertexCount <= 0)
@@ -1759,14 +1841,14 @@ namespace LibRender2.Vulkan
 				dynamicGroupStarts = null;
 				dynamicGroupCounts = null;
 				dynamicGroupSlots = null;
-				dynamicGroupBlend = null;
+				dynamicGroupBlendModes = null;
 				return true;
 			}
 			if (groupStarts == null || groupCounts == null || groupSlots == null || groupStarts.Length != groupCounts.Length || groupStarts.Length != groupSlots.Length)
 			{
 				return false;
 			}
-			if (groupBlend != null && groupBlend.Length != groupStarts.Length)
+			if (groupBlendModes != null && groupBlendModes.Length != groupStarts.Length)
 			{
 				return false;
 			}
@@ -1778,7 +1860,7 @@ namespace LibRender2.Vulkan
 			dynamicGroupStarts = groupStarts;
 			dynamicGroupCounts = groupCounts;
 			dynamicGroupSlots = groupSlots;
-			dynamicGroupBlend = groupBlend;
+			dynamicGroupBlendModes = groupBlendModes;
 			return true;
 		}
 
@@ -1897,6 +1979,7 @@ namespace LibRender2.Vulkan
 			dynamicGroupStarts = null;
 			dynamicGroupCounts = null;
 			dynamicGroupSlots = null;
+			dynamicGroupBlendModes = null;
 		}
 
 		private unsafe void DestroyVertexBuffer()
@@ -1925,6 +2008,11 @@ namespace LibRender2.Vulkan
 			{
 				vk.DestroyPipeline(device, meshBlendPipeline, null);
 				meshBlendPipeline = default(Pipeline);
+			}
+			if (meshAddPipeline.Handle != 0)
+			{
+				vk.DestroyPipeline(device, meshAddPipeline, null);
+				meshAddPipeline = default(Pipeline);
 			}
 			if (meshLayout.Handle != 0)
 			{
@@ -2074,31 +2162,38 @@ namespace LibRender2.Vulkan
 			vk.CmdDraw(commandBuffer, (uint)groupCounts[gi], 1, (uint)groupStarts[gi], 0);
 		}
 
-		/// <summary>Draws the translucent groups with the blend pipeline (no-op when none are flagged
-		/// or the blend pipeline is unavailable — those groups then simply don't draw in this pass;
-		/// callers flag them blend only when the pipeline exists... except pre-blend-pipeline uploads,
-		/// where flagged groups are skipped here and were already skipped by the opaque pass.
-		/// To avoid losing geometry when the blend pipeline failed to build, fall back to opaque.)</summary>
-		private unsafe void DrawBlendGroups(CommandBuffer commandBuffer, int[] groupSlots, int[] groupCounts, int[] groupStarts, bool[] groupBlend, PipelineLayout layout)
+		/// <summary>Draws the translucent groups after the opaque pass: Blend groups with the
+		/// alpha-blend pipeline, then Additive (glow) groups with the SrcAlpha/One pipeline.
+		/// Fallback chain when a pipeline failed to build: additive -&gt; blend -&gt; opaque, so
+		/// geometry is never lost. No-op when no group is flagged.</summary>
+		private unsafe void DrawTranslucentGroups(CommandBuffer commandBuffer, int[] groupSlots, int[] groupCounts, int[] groupStarts, SoupGroupBlendMode[] groupBlendModes)
 		{
-			if (groupBlend == null)
+			if (groupBlendModes == null)
 			{
 				return;
 			}
+			DrawModeGroups(commandBuffer, groupSlots, groupCounts, groupStarts, groupBlendModes, SoupGroupBlendMode.Blend,
+				meshBlendPipeline.Handle != 0 ? meshBlendPipeline : meshPipeline);
+			Pipeline addPipeline = meshAddPipeline.Handle != 0 ? meshAddPipeline
+				: meshBlendPipeline.Handle != 0 ? meshBlendPipeline : meshPipeline;
+			DrawModeGroups(commandBuffer, groupSlots, groupCounts, groupStarts, groupBlendModes, SoupGroupBlendMode.Additive, addPipeline);
+		}
+
+		private unsafe void DrawModeGroups(CommandBuffer commandBuffer, int[] groupSlots, int[] groupCounts, int[] groupStarts, SoupGroupBlendMode[] groupBlendModes, SoupGroupBlendMode mode, Pipeline pipeline)
+		{
 			bool any = false;
-			for (int gi = 0; gi < groupBlend.Length; gi++)
+			for (int gi = 0; gi < groupBlendModes.Length; gi++)
 			{
-				if (groupBlend[gi]) { any = true; break; }
+				if (groupBlendModes[gi] == mode) { any = true; break; }
 			}
 			if (!any)
 			{
 				return;
 			}
-			Pipeline pipeline = meshBlendPipeline.Handle != 0 ? meshBlendPipeline : meshPipeline;
 			vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, pipeline);
 			for (int gi = 0; gi < groupStarts.Length; gi++)
 			{
-				if (!groupBlend[gi])
+				if (groupBlendModes[gi] != mode)
 				{
 					continue;
 				}
@@ -2141,23 +2236,32 @@ namespace LibRender2.Vulkan
 				ulong offset = 0;
 				vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, meshPipeline);
 				vk.CmdBindVertexBuffers(commandBuffer, 0, 1, &vb, &offset);
-				fixed (float* m = mvpColumnMajor)
+				System.Array.Copy(mvpColumnMajor, pushData, 16);
+				pushData[16] = fogColorR;
+				pushData[17] = fogColorG;
+				pushData[18] = fogColorB;
+				pushData[19] = fogDensity;
+				pushData[20] = fogCamX;
+				pushData[21] = fogCamY;
+				pushData[22] = fogCamZ;
+				pushData[23] = 0f;
+				fixed (float* m = pushData)
 				{
-					vk.CmdPushConstants(commandBuffer, meshLayout, ShaderStageFlags.VertexBit, 0, 64, m);
+					vk.CmdPushConstants(commandBuffer, meshLayout, ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit, 0, 96, m);
 				}
 				if (meshGroupStarts != null && meshGroupStarts.Length > 0)
 				{
-					// Opaque groups first (pipeline already bound), then translucent groups
-					// with the blend pipeline (depth write off, no alpha discard).
+					// Opaque groups first (pipeline already bound), then translucent groups:
+					// normal-alpha blend, then additive glow (both depth-write off, no discard).
 					for (int gi = 0; gi < meshGroupStarts.Length; gi++)
 					{
-						if (meshGroupBlend != null && meshGroupBlend[gi])
+						if (meshGroupBlendModes != null && meshGroupBlendModes[gi] != SoupGroupBlendMode.Opaque)
 						{
 							continue;
 						}
 						DrawMeshGroup(commandBuffer, meshGroupSlots, meshGroupCounts, meshGroupStarts, gi);
 					}
-					DrawBlendGroups(commandBuffer, meshGroupSlots, meshGroupCounts, meshGroupStarts, meshGroupBlend, meshLayout);
+					DrawTranslucentGroups(commandBuffer, meshGroupSlots, meshGroupCounts, meshGroupStarts, meshGroupBlendModes);
 				}
 				else
 				{
@@ -2173,13 +2277,13 @@ namespace LibRender2.Vulkan
 					vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, meshPipeline);
 					for (int gi = 0; gi < dynamicGroupStarts.Length; gi++)
 					{
-						if (dynamicGroupBlend != null && dynamicGroupBlend[gi])
+						if (dynamicGroupBlendModes != null && dynamicGroupBlendModes[gi] != SoupGroupBlendMode.Opaque)
 						{
 							continue;
 						}
 						DrawMeshGroup(commandBuffer, dynamicGroupSlots, dynamicGroupCounts, dynamicGroupStarts, gi);
 					}
-					DrawBlendGroups(commandBuffer, dynamicGroupSlots, dynamicGroupCounts, dynamicGroupStarts, dynamicGroupBlend, meshLayout);
+					DrawTranslucentGroups(commandBuffer, dynamicGroupSlots, dynamicGroupCounts, dynamicGroupStarts, dynamicGroupBlendModes);
 				}
 			}
 			else if (TriangleAvailable)
@@ -2251,6 +2355,7 @@ namespace LibRender2.Vulkan
 		}
 	}
 }
+
 
 
 
