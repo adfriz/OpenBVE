@@ -27,10 +27,10 @@
         </PanelContainer>
       </VSplitContainer>
       <HSplitContainer name="InnerSplit" split_position="0.73">
-        <PanelContainer name="PreviewPanel" unique="true" padding="8" corner_radius="8" border_thickness="1.5" drop_shadow="true">
+        <PanelContainer name="PreviewPanel" padding="8" corner_radius="8" border_thickness="1.5" drop_shadow="true">
           <VBoxContainer spacing="4">
             <SectionHeader text="Canvas" expand_horizontal="true"/>
-            <ScrollContainer name="PreviewScroll" unique="true" padding="36" stretch_children="false" expand_horizontal="true" expand_vertical="true">
+            <ScrollContainer name="PreviewScroll" unique="true" padding="36" expand_horizontal="true" expand_vertical="true">
               <CanvasViewport name="PreviewViewport" unique="true"/>
             </ScrollContainer>
           </VBoxContainer>

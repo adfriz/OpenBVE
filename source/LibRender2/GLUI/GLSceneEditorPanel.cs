@@ -122,9 +122,6 @@ namespace LibRender2.Primitives
 			nodeTree.ItemSelected += (s, e) => OnNodeSelected();
 
 			previewScroll = (GLScrollContainer)root.GetNode("%PreviewScroll");
-			// The pane around a smaller-than-pane root shows the PreviewPanel background;
-			// make it the canvas colour so the surface is continuous (grid inside the root).
-			((GLPanelContainer)root.GetNode("%PreviewPanel")).SetPanelThemeBackground(CanvasColor);
 			previewViewport = (CanvasViewport)root.GetNode("%PreviewViewport");
 			previewViewport.CornerRadius = 4f;
 			previewViewport.BorderThickness = 1.5f;
@@ -296,8 +293,8 @@ namespace LibRender2.Primitives
 
 		/// <summary>
 		/// Sizes the preview: the scene root keeps its own size (XML size / minimum, with a usable
-		/// floor so fill layouts preview properly) and the canvas surface is exactly that size -
-		/// no expanded grid area beyond the root. Oversize roots scroll/pan instead.
+		/// floor so fill layouts preview properly) on a canvas surface that fills the visible
+		/// scroll area when the root is smaller, so the canvas grid stays visible around it.
 		/// </summary>
 		private void FitPreviewViewport()
 		{
@@ -309,6 +306,17 @@ namespace LibRender2.Primitives
 				Math.Max(Math.Max(previewRootAuthoredSize.X, min.X), previewRootSizeManual || previewRootAuthoredSize.X > 0 ? 0.0 : 560.0),
 				Math.Max(Math.Max(previewRootAuthoredSize.Y, min.Y), previewRootSizeManual || previewRootAuthoredSize.Y > 0 ? 0.0 : 360.0));
 			Vector2 size = rootSize;
+			if (previewScroll != null)
+			{
+				// Visible canvas area (inside the ruler-band padding and scrollbar). The scroll
+				// container re-sizes the viewport child to its inner width each layout, so the
+				// desired size must be compared against the cache below, not the live rect:
+				// assigning every layout re-dirtied the whole tree and fought the scroll sort.
+				double availW = previewScroll.Size.X - previewScroll.Padding * 2.0 - previewScroll.ScrollbarWidth;
+				double availH = previewScroll.Size.Y - previewScroll.Padding * 2.0;
+				if (availW > 0) size.X = Math.Max(size.X, availW);
+				if (availH > 0) size.Y = Math.Max(size.Y, availH);
+			}
 			if (fitViewportApplied && size == fitViewportSize && previewRoot.Size == rootSize) return;
 			previewRoot.Size = rootSize;
 			previewViewport.Size = size;
@@ -885,7 +893,7 @@ namespace LibRender2.Primitives
 			float tlx = (float)previewScroll.GlobalLocation.X, tly = (float)previewScroll.GlobalLocation.Y;
 			float w = (float)previewScroll.Size.X, h = (float)previewScroll.Size.Y;
 			if (w <= 0 || h <= 0) return;
-			Color128 bandBg = CanvasColor();
+			Color128 bandBg = GLTheme.PanelBackground;
 			Renderer.Rectangle.Draw(null, new Vector2(tlx, tly), new Vector2(w, band), bandBg);
 			Renderer.Rectangle.Draw(null, new Vector2(tlx, tly + band), new Vector2(band, h - band), bandBg);
 			Color128 tickColor = GLTheme.WithAlpha(GLTheme.Text, 0.55f);
