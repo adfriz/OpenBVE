@@ -216,6 +216,8 @@ namespace GLSceneEditor
 
 		private void OnLoad()
 		{
+			// Context is current during Load: bind before any GL work below.
+			LibRender2.SilkNet.SilkGl.BindToWindow(window);
 			AttachInput();
 			int width = Math.Max(1, window.FramebufferSize.X);
 			int height = Math.Max(1, window.FramebufferSize.Y);

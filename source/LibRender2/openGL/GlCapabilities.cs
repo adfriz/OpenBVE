@@ -335,11 +335,17 @@ namespace LibRender2
 					// Silk refuses GL entry points until the window is initialized
 					// ("just before the Load callback"); Initialize fires Load, which is
 					// where hosts do their renderer setup, and Run() will not re-fire it.
+					// Hosts bind SilkGl at the top of their Load handlers (context is
+					// current there); binding earlier would resolve entry points while
+					// no context is current and poison the binding.
 					if (!window.IsInitialized)
 					{
 						window.Initialize();
 					}
 					window.MakeCurrent();
+					// Bind now that the context is current, before Detect() touches GL
+					// (re-binding the same source the Load handler used is harmless).
+					SilkNet.SilkGl.BindToWindow(window);
 					capabilities = Detect(false);
 					if (log != null)
 					{

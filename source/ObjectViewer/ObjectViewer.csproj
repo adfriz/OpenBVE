@@ -149,6 +149,15 @@
     <Copy SkipUnchangedFiles="false" SourceFiles="$(TargetDir)net48\Formats.OpenBve.dll" DestinationFiles="$(TargetDir)Data\Formats\Formats.OpenBve.dll" />
     <Copy SkipUnchangedFiles="false" SourceFiles="$(TargetDir)Data\Formats\Formats.OpenBve.dll" DestinationFiles="$(TargetDir)Formats.OpenBve.dll" />
     <Copy SkipUnchangedFiles="false" SourceFiles="$(MSBuildThisFileDirectory)..\..\assets\Environments\moon-2025-2k.jpg" DestinationFiles="$(TargetDir)Data\Environments\moon-2025-2k.jpg" />
+    <!-- Native dependencies (OpenAL32.dll etc.): SoundManager points the loader at
+         <exedir>\x64, but OpenBveApi's CopyDependencies lands them in its per-TFM
+         folder (net48\) since the SDK conversion - copy them to the root x64/x86. -->
+    <ItemGroup>
+      <NativeDeps64 Include="$(MSBuildThisFileDirectory)..\..\dependencies\x64\**\*.*" />
+      <NativeDeps32 Include="$(MSBuildThisFileDirectory)..\..\dependencies\x86\**\*.*" />
+    </ItemGroup>
+    <Copy SkipUnchangedFiles="true" SourceFiles="@(NativeDeps64)" DestinationFiles="@(NativeDeps64->'$(TargetDir)x64\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SkipUnchangedFiles="true" SourceFiles="@(NativeDeps32)" DestinationFiles="@(NativeDeps32->'$(TargetDir)x86\%(RecursiveDir)%(Filename)%(Extension)')" />
   </Target>
   <!-- Silk.NET types now appear in LibRender2's public API (e.g. AlphaFunction) and the
        Phase 3 Silk windowing/input host uses Windowing/Input directly. Old-style projects

@@ -475,6 +475,8 @@ private void OnSilkKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scanc
 
         private void OnLoad()
         {
+            // Context is current during Load: bind before any GL work below.
+            LibRender2.SilkNet.SilkGl.BindToWindow(window);
             AttachInput();
 	        Program.Renderer.Camera.Reset(new Vector3(-5.0, 2.5, -25.0));
             Program.Renderer.Initialize();

@@ -1,4 +1,4 @@
-using LibRender2;
+﻿using LibRender2;
 using LibRender2.Viewports;
 using OpenBveApi;
 using OpenBveApi.Hosts;
@@ -183,34 +183,6 @@ private void OnSilkKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scanc
 
         private void OnUpdate(double delta)
         {
-	        // Modeless options dialog pump (cross-platform realtime preview):
-	        // the dialog only writes plain memory. WinForms messages need
-	        // explicit pumping while the window loop owns the thread
-	        // (Mono/X11 has a separate event queue, so a modeless form would
-	        // otherwise freeze), and GPU shadow reallocs run here on the GL
-	        // thread, never inside a WinForms dispatch.
-	        if (Program.OptionsDialog != null && !Program.OptionsDialog.IsDisposed)
-	        {
-		        try
-		        {
-			        System.Windows.Forms.Application.DoEvents();
-		        }
-		        catch
-		        {
-			        // Best-effort; the dialog may be mid-close
-		        }
-	        }
-	        if (Program.PendingOptionsCommit)
-	        {
-		        Program.PendingOptionsCommit = false;
-		        Program.ApplyOptionsCommit();
-	        }
-	        else if (Program.ShadowSettingsDirty && !Program.CurrentlyLoading)
-	        {
-		        Program.ShadowSettingsDirty = false;
-		        Program.Renderer.ReloadShadowSettings();
-		        Program.PreviewDirty = true;
-	        }
 
 	        if (Loading.Complete && currentlyLoading)
 	        {
@@ -311,29 +283,6 @@ private void OnSilkKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scanc
 	            Program.Renderer.RenderThreadJobWaiting = false;
             }
 
-            // Paused (options dialog open): freeze animations, camera, sounds
-            // and route time; present a single frame only when the preview
-            // state changed. Input events are still processed so the window
-            // and dialog stay responsive.
-            if (Program.OptionsPaused)
-            {
-	            // No ProcessEvents: the Silk loop dispatches input itself between frames.
-	            double PausedElapsed = CPreciseTimer.GetElapsedTime();
-	            MessageManager.UpdateMessages(PausedElapsed);
-	            if (Program.ShadowSettingsDirty && !Program.CurrentlyLoading)
-	            {
-		            Program.ShadowSettingsDirty = false;
-		            Program.Renderer.ReloadShadowSettings();
-		            Program.PreviewDirty = true;
-	            }
-	            if (Program.PreviewDirty)
-	            {
-		            Program.PreviewDirty = false;
-		            RenderFrame(PausedElapsed);
-		            TrySwapBuffers();
-	            }
-	            return;
-            }
 
             double TimeElapsed = CPreciseTimer.GetElapsedTime();
 
@@ -387,12 +336,12 @@ private void OnSilkKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scanc
 			Game.Menu.ComputePosition();
 			Program.Renderer.Rectangle.Update();
 			Program.Renderer.OpenGlString.Update();
-			// A resize behind an open dialog must present itself (paused loop renders on-demand only).
-			Program.PreviewDirty = true;
 		}
 
         private void OnLoad()
         {
+            // Context is current during Load: bind before any GL work below.
+            LibRender2.SilkNet.SilkGl.BindToWindow(window);
             AttachInput();
 			Program.Renderer.Camera.Reset(new Vector3(0.0, 2.5, -5.0));
             Program.CurrentRoute.CurrentBackground.BackgroundImageDistance = 600.0;
@@ -406,10 +355,11 @@ private void OnSilkKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scanc
 			{
 				Program.Sounds.Initialize(SoundRange.Low, false);
 			}
-			catch (DllNotFoundException ex)
+			catch (Exception ex) when (ex is DllNotFoundException || ex is System.IO.FileNotFoundException)
 			{
-				// Missing native audio library: report plainly instead of
-				// dying with a stack trace (mirrors OpenBVE/Program.cs).
+				// Missing native audio library (Silk's AL loader throws FileNotFoundException,
+				// not DllNotFoundException): report plainly instead of dying with a stack
+				// trace (mirrors OpenBVE/Program.cs).
 				if (ex.Message == "libopenal.so.1")
 				{
 					System.Windows.Forms.MessageBox.Show(@"openAL was not found on this system." + Environment.NewLine + @"Please install libopenal1 via your distribution's package management system.", @"OpenBVE", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
@@ -525,7 +475,6 @@ private void OnSilkKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scanc
 				Program.Renderer.PopMatrix(MatrixMode.Projection);
 				// Reinitialize shadows after route loading completes
 				Program.Renderer.ReloadShadowSettings();
-				Program.ShadowSettingsDirty = false;
 			}
 			else
 			{

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using Silk.NET.Core.Contexts;
 
@@ -7,8 +7,8 @@ namespace LibRender2.SilkNet
 	/// <summary>
 	/// Lazily created Silk.NET.OpenGL binding over the host's GL context. All hosts
 	/// are Silk.NET windowing windows now and bind via <see cref="BindToWindow"/> over
-	/// <c>window.GLContext</c>; <see cref="ResolveProcAddress"/> remains as a fallback
-	/// resolver over whatever context is current (used when no window source is bound).
+	/// <c>window.GLContext</c>. Without a bound window there is no GL context to bind
+	/// over, and <see cref="Context"/> stays null (callers degrade null-guarded).
 	/// </summary>
 	/// <remarks>
 	/// Creation is attempted once, on whichever thread first asks (the render thread in
@@ -25,19 +25,15 @@ namespace LibRender2.SilkNet
 		private static Silk.NET.OpenGL.Legacy.GL legacyContext;
 		private static bool tried;
 		private static bool triedLegacy;
-		private static DefaultNativeContext platformLibrary;
 		private static string versionString;
 		private static string initError;
 		private static Silk.NET.Core.Contexts.IGLContextSource boundSource;
 
 		/// <summary>
 		/// Binds the Silk.NET GL binding over the given Silk windowing context
-		/// (<c>window.GLContext</c>) instead of the hand-rolled resolver over whatever
-		/// context happens to be current. This is the Phase 3 path: hosts that create
-		/// their window through Silk.NET.Windowing call this once, before first GL use.
-		/// Resets the sticky one-shot state so a previously attempted (or failed)
-		/// resolver-based binding is replaced. OpenTK hosts never call this and keep
-		/// the resolver path until their own windowing migration.
+		/// (<c>window.GLContext</c>). Hosts that create their window through
+		/// Silk.NET.Windowing call this once, before first GL use. Resets the sticky
+		/// one-shot state so a previously attempted (or failed) binding is replaced.
 		/// </summary>
 		public static void BindToWindow(Silk.NET.Core.Contexts.IGLContextSource source)
 		{
@@ -67,7 +63,7 @@ namespace LibRender2.SilkNet
 
 		/// <summary>
 		/// The Silk.NET.OpenGL.Legacy binding (immediate-mode entry points like glColor4 that
-		/// the core binding omits), over the same current context and resolver, or null on
+		/// the core binding omits), over the same bound window context, or null on
 		/// the same sticky-failure terms as <see cref="Context"/>. Only for the few remaining
 		/// legacy-context call sites; new code must use the core binding.
 		/// </summary>
@@ -82,7 +78,7 @@ namespace LibRender2.SilkNet
 					{
 						legacyContext = boundSource != null
 							? Silk.NET.OpenGL.Legacy.GL.GetApi(boundSource)
-							: Silk.NET.OpenGL.Legacy.GL.GetApi(ResolveProcAddress);
+							: null;
 					}
 					catch
 					{
@@ -155,9 +151,12 @@ namespace LibRender2.SilkNet
 			tried = true;
 			try
 			{
-				context = boundSource != null
-					? Silk.NET.OpenGL.GL.GetApi(boundSource)
-					: Silk.NET.OpenGL.GL.GetApi(ResolveProcAddress);
+				if (boundSource == null)
+				{
+					initError = "No Silk window bound (BindToWindow was not called)";
+					return;
+				}
+				context = Silk.NET.OpenGL.GL.GetApi(boundSource);
 				if (context == null)
 				{
 					initError = "GL.GetApi returned null";
@@ -204,120 +203,5 @@ namespace LibRender2.SilkNet
 			}
 		}
 
-		/// <summary>
-		/// Resolves a GL entry point in the current context. The order matters: the loader of
-		/// the backend that actually owns the context (SDL2 when OpenTK is configured for it,
-		/// WGL on Windows, GLX on Linux) must win over the platform library, whose exports
-		/// only cover GL 1.1 core entry points. Every candidate is best-effort - a backend
-		/// that is not in use simply returns zero or throws, and the next one is tried.
-		/// Known gap: a few legacy core entry points (glGetTexImage) are exported by neither
-		/// opengl32 nor wglGetProcAddress - they resolve to zero and Silk.NET leaves those
-		/// delegates null, so migrated code must avoid them (glGetTexSubImage covers reads).
-		/// </summary>
-		private static IntPtr ResolveProcAddress(string name)
-		{
-			IntPtr address = IntPtr.Zero;
-
-			// The context-extension loaders know about the *current* context, whichever
-			// backend created it (WGL directly, GLX/EGL under SDL2 on Linux, ...). OpenTK's
-			// own loader types are internal to OpenTK.dll, hence the standard entry points.
-			if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-			{
-				try
-				{
-					address = wglGetProcAddress(name);
-				}
-				catch
-				{
-					// opengl32 not loadable (should not happen on Windows); fall through.
-				}
-			}
-			else if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-			{
-				try
-				{
-					address = glXGetProcAddress(name);
-				}
-				catch
-				{
-					// No GLX (EGL-only system); fall through to EGL below.
-				}
-				if (address == IntPtr.Zero)
-				{
-					try
-					{
-						address = eglGetProcAddress(name);
-					}
-					catch
-					{
-						// No EGL either; fall through to the platform library.
-					}
-				}
-			}
-
-			if (address == IntPtr.Zero)
-			{
-				try
-				{
-					DefaultNativeContext library = EnsurePlatformLibrary();
-					if (library != null)
-					{
-						address = library.GetProcAddress(name, null);
-					}
-				}
-				catch
-				{
-					// Platform library unavailable; give up and let Silk.NET record a
-					// missing entry point.
-				}
-			}
-
-			return address;
-		}
-
-		/// <summary>
-		/// Loads (once, via Silk.NET.Core's own <see cref="DefaultNativeContext"/> loader) the
-		/// platform GL library for the exported-entry-point fallback.
-		/// </summary>
-		private static DefaultNativeContext EnsurePlatformLibrary()
-		{
-			if (platformLibrary != null)
-			{
-				return platformLibrary;
-			}
-			string[] candidates;
-			if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-			{
-				candidates = new[] { "opengl32.dll" };
-			}
-			else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-			{
-				candidates = new[]
-				{
-					"/System/Library/Frameworks/OpenGL.framework/OpenGL",
-					"/System/Library/Frameworks/OpenGL.framework/Libraries/libGL.dylib"
-				};
-			}
-			else
-			{
-				candidates = new[] { "libGL.so.1", "libOpenGL.so.0", "libGL.so" };
-			}
-			// DefaultNativeContext tries each name with Silk's platform LibraryLoader and
-			// throws if none load; the caller treats that as "no fallback available".
-			platformLibrary = new DefaultNativeContext(candidates);
-			return platformLibrary;
-		}
-
-		// The two context-extension entry points have no managed home in the packages
-		// (Silk.NET.Windowing would provide them once the windowing phase lands), so these
-		// two P/Invokes - and only these - stay.
-		[DllImport("opengl32.dll", EntryPoint = "wglGetProcAddress")]
-		private static extern IntPtr wglGetProcAddress(string name);
-
-		[DllImport("libGL.so.1", EntryPoint = "glXGetProcAddress")]
-		private static extern IntPtr glXGetProcAddress(string name);
-
-		[DllImport("libEGL.so.1", EntryPoint = "eglGetProcAddress")]
-		private static extern IntPtr eglGetProcAddress(string name);
 	}
 }

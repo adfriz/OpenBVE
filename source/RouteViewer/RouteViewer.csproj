@@ -84,12 +84,6 @@
     <Reference Include="System.Windows.Forms" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="formOptions.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="formOptions.Designer.cs">
-      <DependentUpon>formOptions.cs</DependentUpon>
-    </Compile>
     <Compile Include="FunctionScripts.cs" />
     <Compile Include="Game\Menu.cs" />
     <Compile Include="Game\Menu.SingleMenu.cs" />
@@ -106,9 +100,6 @@
     <Compile Include="System\Host.cs" />
     <Compile Include="ProgramR.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
-    <EmbeddedResource Include="formOptions.resx">
-      <DependentUpon>formOptions.cs</DependentUpon>
-    </EmbeddedResource>
     <EmbeddedResource Include="Properties\Resources.resx">
       <Generator>ResXFileCodeGenerator</Generator>
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
@@ -177,6 +168,15 @@
     <Copy SkipUnchangedFiles="false" SourceFiles="$(TargetDir)net48\Formats.OpenBve.dll" DestinationFiles="$(TargetDir)Data\Formats\Formats.OpenBve.dll" />
     <Copy SkipUnchangedFiles="false" SourceFiles="$(TargetDir)Data\Formats\Formats.OpenBve.dll" DestinationFiles="$(TargetDir)Formats.OpenBve.dll" />
     <Copy SkipUnchangedFiles="false" SourceFiles="$(MSBuildThisFileDirectory)..\..\assets\Environments\moon-2025-2k.jpg" DestinationFiles="$(TargetDir)Data\Environments\moon-2025-2k.jpg" />
+    <!-- Native dependencies (OpenAL32.dll etc.): SoundManager points the loader at
+         <exedir>\x64, but OpenBveApi's CopyDependencies lands them in its per-TFM
+         folder (net48\) since the SDK conversion - copy them to the root x64/x86. -->
+    <ItemGroup>
+      <NativeDeps64 Include="$(MSBuildThisFileDirectory)..\..\dependencies\x64\**\*.*" />
+      <NativeDeps32 Include="$(MSBuildThisFileDirectory)..\..\dependencies\x86\**\*.*" />
+    </ItemGroup>
+    <Copy SkipUnchangedFiles="true" SourceFiles="@(NativeDeps64)" DestinationFiles="@(NativeDeps64->'$(TargetDir)x64\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SkipUnchangedFiles="true" SourceFiles="@(NativeDeps32)" DestinationFiles="@(NativeDeps32->'$(TargetDir)x86\%(RecursiveDir)%(Filename)%(Extension)')" />
   </Target>
   <!-- Silk.NET types now appear in LibRender2's public API (e.g. AlphaFunction) and the
        Phase 3 Silk windowing/input host uses Windowing/Input directly. Old-style projects

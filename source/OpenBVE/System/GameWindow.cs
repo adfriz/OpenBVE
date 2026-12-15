@@ -1269,6 +1269,8 @@ namespace OpenBve
 				}
 			}
 			Program.FileSystem.AppendToLogFile("Game window initialised successfully.");
+			// Context is current during Load: bind before any GL work below.
+			LibRender2.SilkNet.SilkGl.BindToWindow(window);
 			//Initialise the loader thread queues
 			Program.Renderer.Initialize();
 			int afMaxBefore = Interface.CurrentOptions.AnisotropicFilteringMaximum;
