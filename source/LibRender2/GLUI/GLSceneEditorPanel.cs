@@ -122,6 +122,9 @@ namespace LibRender2.Primitives
 			nodeTree.ItemSelected += (s, e) => OnNodeSelected();
 
 			previewScroll = (GLScrollContainer)root.GetNode("%PreviewScroll");
+			// The pane around a smaller-than-pane root shows the PreviewPanel background;
+			// make it the canvas colour so the surface is continuous (grid inside the root).
+			((GLPanelContainer)root.GetNode("%PreviewPanel")).SetPanelThemeBackground(CanvasColor);
 			previewViewport = (CanvasViewport)root.GetNode("%PreviewViewport");
 			previewViewport.CornerRadius = 4f;
 			previewViewport.BorderThickness = 1.5f;
@@ -882,7 +885,7 @@ namespace LibRender2.Primitives
 			float tlx = (float)previewScroll.GlobalLocation.X, tly = (float)previewScroll.GlobalLocation.Y;
 			float w = (float)previewScroll.Size.X, h = (float)previewScroll.Size.Y;
 			if (w <= 0 || h <= 0) return;
-			Color128 bandBg = GLTheme.PanelBackground;
+			Color128 bandBg = CanvasColor();
 			Renderer.Rectangle.Draw(null, new Vector2(tlx, tly), new Vector2(w, band), bandBg);
 			Renderer.Rectangle.Draw(null, new Vector2(tlx, tly + band), new Vector2(band, h - band), bandBg);
 			Color128 tickColor = GLTheme.WithAlpha(GLTheme.Text, 0.55f);
