@@ -212,14 +212,22 @@ namespace OpenBve
 
 				using (var bitmap = new SkiaSharp.SKBitmap(fbW, fbH, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Premul))
 				{
-					Span<SkiaSharp.SKColor> dest = bitmap.Pixels;
-					for (int y = 0; y < fbH; y++)
+					// NOTE: SKBitmap.Pixels writes are silently lost in SkiaSharp 4.x; write via the pixmap span.
+					using (SkiaSharp.SKPixmap pixmap = bitmap.PeekPixels())
 					{
-						int row = fbH - 1 - y;
-						for (int x = 0; x < fbW; x++)
+						Span<byte> dest = pixmap.GetPixelSpan();
+						for (int y = 0; y < fbH; y++)
 						{
-							int offset = (row * fbW + x) * 4;
-							dest[y * fbW + x] = new SkiaSharp.SKColor(pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]);
+							int row = fbH - 1 - y;
+							for (int x = 0; x < fbW; x++)
+							{
+								int src = (row * fbW + x) * 4;
+								int dst = (y * fbW + x) * 4;
+								dest[dst] = pixels[src + 2];
+								dest[dst + 1] = pixels[src + 1];
+								dest[dst + 2] = pixels[src];
+								dest[dst + 3] = pixels[src + 3];
+							}
 						}
 					}
 					string directory = Path.GetDirectoryName(Path.GetFullPath(pngPath));

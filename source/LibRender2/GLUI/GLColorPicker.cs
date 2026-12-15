@@ -150,26 +150,34 @@ namespace LibRender2.Primitives
                 int d = (int)WheelD;
                 using (SKBitmap bitmap = new SKBitmap(d, d, SKColorType.Bgra8888, SKAlphaType.Premul))
                 {
-                	Span<SKColor> pixels = bitmap.Pixels;
-                	for (int j = 0; j < d; j++)
+                	// NOTE: SKBitmap.Pixels writes are silently lost in SkiaSharp 4.x; write via the pixmap span (BGRA premultiplied).
+                	using (SKPixmap pixmap = bitmap.PeekPixels())
                 	{
-                		for (int i = 0; i < d; i++)
+                		Span<byte> pixels = pixmap.GetPixelSpan();
+                		for (int j = 0; j < d; j++)
                 		{
-                			double dx = i + 0.5 - d / 2.0, dy = j + 0.5 - d / 2.0;
-                			double r = Math.Sqrt(dx * dx + dy * dy) / (d / 2.0);
-                			int o = j * d + i;
-                			if (r > 1.0)
+                			for (int i = 0; i < d; i++)
                 			{
-                				pixels[o] = SKColors.Transparent;
-                			}
-                			else
-                			{
-                				double h = Math.Atan2(-dy, dx) / (2.0 * Math.PI);
-                				if (h < 0.0) h += 1.0;
-                				Color24 col = HsvToRgb(h, Math.Min(1.0, r), 1.0);
-                				// 1px feathered rim (bitmap rows map top-to-top, no flip)
-                				double rim = (1.0 - r) * (d / 2.0);
-                				pixels[o] = new SKColor(col.R, col.G, col.B, rim >= 1.0 ? (byte)255 : (byte)(rim * 255.0));
+                				double dx = i + 0.5 - d / 2.0, dy = j + 0.5 - d / 2.0;
+                				double r = Math.Sqrt(dx * dx + dy * dy) / (d / 2.0);
+                				int o = (j * d + i) * 4;
+                				if (r > 1.0)
+                				{
+                					pixels[o] = pixels[o + 1] = pixels[o + 2] = pixels[o + 3] = 0;
+                				}
+                				else
+                				{
+                					double h = Math.Atan2(-dy, dx) / (2.0 * Math.PI);
+                					if (h < 0.0) h += 1.0;
+                					Color24 col = HsvToRgb(h, Math.Min(1.0, r), 1.0);
+                					// 1px feathered rim (bitmap rows map top-to-top, no flip)
+                					double rim = (1.0 - r) * (d / 2.0);
+                					byte alpha = rim >= 1.0 ? (byte)255 : (byte)(rim * 255.0);
+                					pixels[o] = (byte)(col.B * alpha / 255);
+                					pixels[o + 1] = (byte)(col.G * alpha / 255);
+                					pixels[o + 2] = (byte)(col.R * alpha / 255);
+                					pixels[o + 3] = alpha;
+                				}
                 			}
                 		}
                 	}
