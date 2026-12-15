@@ -35,7 +35,12 @@ namespace LibRender2.Primitives
 			ClipChildren = true;
 		}
 
-		/// <summary>Godot AspectRatioContainer minimum size: the child minimum plus padding.</summary>
+		/// <summary>Godot AspectRatioContainer minimum size: the child minimum plus padding.
+		/// Uses the child's BOUND minimum, not its effective minimum: the effective
+		/// minimum falls back to the child's current Size when no bound minimum is
+		/// defined, which made this slot's minimum track the last fitted image size —
+		/// selecting a route with a different preview image then resized the whole
+		/// list/details split in the browser section.</summary>
 		public override Vector2 GetMinimumSize()
 		{
 			for (int i = 0; i < Children.Count; i++)
@@ -43,7 +48,7 @@ namespace LibRender2.Primitives
 				GLControl child = Children[i];
 				if (child != null && child.IsVisible)
 				{
-					Vector2 min = child.GetEffectiveMinimumSize();
+					Vector2 min = child.GetBoundMinimumSize();
 					return new Vector2((float)(min.X + Padding * 2.0), (float)(min.Y + Padding * 2.0));
 				}
 			}
