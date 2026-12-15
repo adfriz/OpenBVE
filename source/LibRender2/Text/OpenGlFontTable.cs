@@ -121,7 +121,7 @@ namespace LibRender2.Text
 							// Ink may overhang left of the origin (italics); shift right so it stays inside the cell.
 							float drawX = (float)coordinates[i].X - Math.Min(0f, inkBounds[i].Left);
 							float baselineY = (float)coordinates[i].Y - metrics.Ascent;
-							canvas.DrawText(char.ConvertFromUtf32(offset + i), drawX, baselineY, font, paint);
+							canvas.DrawText(char.ConvertFromUtf32(offset + i), drawX, baselineY, SKTextAlign.Left, font, paint);
 							double x0 = (coordinates[i].X - coordinateBorder) / width;
 							double y0 = (coordinates[i].Y - coordinateBorder) / height;
 							double x1 = (coordinates[i].X + physicalSizes[i].X + coordinateBorder) / width;

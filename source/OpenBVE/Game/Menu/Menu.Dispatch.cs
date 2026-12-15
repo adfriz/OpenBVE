@@ -316,7 +316,7 @@ namespace OpenBve
 								break;
 							case MenuTag.ToggleSwitch:
 								Guid switchToToggle = (Guid)menuItem.Data;
-								if (switchToToggle == null || !Program.CurrentRoute.Switches.ContainsKey(switchToToggle))
+								if (!Program.CurrentRoute.Switches.ContainsKey(switchToToggle))
 								{
 									break;
 								}

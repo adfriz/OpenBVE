@@ -32,7 +32,6 @@ namespace OpenBve
 		
 		private const int SelectionNone = -1;
 
-		private double lastTimeElapsed;
 		private static readonly string currentDatabaseFile = Path.CombineFile(Program.FileSystem.PackageDatabaseFolder, "packages.xml");
 
 		/********************

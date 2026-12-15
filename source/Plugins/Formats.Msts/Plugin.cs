@@ -1199,13 +1199,21 @@ namespace OpenBve.Formats.MsTs
 
 			try
 			{
+#if NETFRAMEWORK
 				object o = Registry.GetValue("HKEY_LOCAL_MACHINE\\Software\\Microsoft Games\\Train Simulator\\1.0", "Path", null);
+#else
+				object o = OperatingSystem.IsWindows() ? Registry.GetValue("HKEY_LOCAL_MACHINE\\Software\\Microsoft Games\\Train Simulator\\1.0", "Path", null) : null;
+#endif
 				if (o is string msts)
 				{
 					MSTSInstallDirectory = msts;
 					
 				}
+#if NETFRAMEWORK
 				o = Registry.GetValue("HKEY_CURRENT_USER\\Software\\OpenRails\\ORTS\\Folders", "Train Simulator", null);
+#else
+				o = OperatingSystem.IsWindows() ? Registry.GetValue("HKEY_CURRENT_USER\\Software\\OpenRails\\ORTS\\Folders", "Train Simulator", null) : null;
+#endif
 				if (o is string orts)
 				{
 					MSTSInstallDirectory = orts;

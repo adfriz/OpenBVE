@@ -62,7 +62,9 @@ namespace OpenBve
 			Vector2	origin = Vector2.Null;
 			if (!Interface.CurrentOptions.ForceForwardsCompatibleContext)
 			{
+#pragma warning disable CS0618 // Legacy binding fixed-function color (compatibility contexts only)
 				LibRender2.SilkNet.SilkGl.LegacyContext?.Color4(1.0f, 1.0f, 1.0f, 1.0f);
+#pragma warning restore CS0618
 			}
 			// draw the relevant image
 			switch (currentState)

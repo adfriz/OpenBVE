@@ -37,7 +37,7 @@ namespace TrainManager.MsTsSounds
 		/// <summary>Whether the sound loops</summary>
 		internal readonly bool SoundLoops;
 		/// <summary>Timer used in derived updates</summary>
-		internal double Timer;
+		internal double Timer = 0;
 		/// <summary>The previously selected buffer index</summary>
 		internal int BufferIndex;
 		/// <summary>Stores whether the trigger is currently active</summary>

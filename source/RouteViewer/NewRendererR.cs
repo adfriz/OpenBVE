@@ -534,7 +534,6 @@ namespace RouteViewer
 				if (d >= da && d <= db)
 				{
 					const double dy = 2.5;
-					const double s = 0.25;
 					TrackFollower f = new TrackFollower(Program.CurrentHost)
 					{
 						TriggerType = EventTriggerType.None,

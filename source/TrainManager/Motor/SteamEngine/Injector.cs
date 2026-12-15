@@ -32,11 +32,11 @@ namespace TrainManager.Motor
 		private readonly double Diameter;
 
 		/// <summary>The minimum boiler pressure at which the injector can operate</summary>
-		private readonly double minimumBoilerPressure;
+		private readonly double minimumBoilerPressure = 0;
 
-		private readonly double minimumBoilerWaterLevel;
+		private readonly double minimumBoilerWaterLevel = 0;
 
-		private readonly double maximumBoilerWaterLevel;
+		private readonly double maximumBoilerWaterLevel = 0;
 
 		public bool Active;
 
@@ -74,11 +74,11 @@ namespace TrainManager.Motor
 		public readonly double Diameter;
 
 		/// <summary>The minimum boiler pressure at which the injector can operate</summary>
-		private readonly double minimumBoilerPressure;
+		private readonly double minimumBoilerPressure = 0;
 
-		private readonly double minimumBoilerWaterLevel;
+		private readonly double minimumBoilerWaterLevel = 0;
 
-		private readonly double maximumBoilerWaterLevel;
+		private readonly double maximumBoilerWaterLevel = 0;
 
 		public bool Active;
 

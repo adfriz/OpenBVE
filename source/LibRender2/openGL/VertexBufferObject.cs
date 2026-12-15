@@ -73,7 +73,7 @@ namespace LibRender2
 					BufferStorageMask.MapWriteBit | BufferStorageMask.MapPersistentBit |
 					BufferStorageMask.MapCoherentBit | BufferStorageMask.DynamicStorageBit);
 				mapped = (IntPtr)gl.MapBufferRange(BufferTargetARB.ArrayBuffer, IntPtr.Zero, (UIntPtr)bytes,
-					MapBufferAccessMask.MapWriteBit | MapBufferAccessMask.MapPersistentBit | MapBufferAccessMask.MapCoherentBit);
+					MapBufferAccessMask.WriteBit | MapBufferAccessMask.PersistentBit | MapBufferAccessMask.CoherentBit);
 				gl.BindBuffer(BufferTargetARB.ArrayBuffer, 0);
 				if (mapped != IntPtr.Zero)
 				{

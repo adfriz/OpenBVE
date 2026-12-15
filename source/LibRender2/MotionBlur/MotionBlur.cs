@@ -1,3 +1,7 @@
+// Silk marks all GL 1.x immediate-mode entry points obsolete (on both bindings);
+// this file deliberately uses them via the Legacy binding on compatibility
+// contexts (see class remarks), so CS0618 is noise here.
+#pragma warning disable CS0618
 using System;
 using LibRender2.SilkNet;
 using Silk.NET.OpenGL;

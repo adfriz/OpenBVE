@@ -219,11 +219,11 @@ namespace LibRender2
 				return;
 			}
 			handle = gl.GenSampler();
-			gl.SamplerParameter(handle, SamplerParameterI.TextureMinFilter, (int)minFilter);
-			gl.SamplerParameter(handle, SamplerParameterI.TextureMagFilter, (int)magFilter);
-			gl.SamplerParameter(handle, SamplerParameterI.TextureWrapS, (int)wrap);
-			gl.SamplerParameter(handle, SamplerParameterI.TextureWrapT, (int)wrap);
-			gl.SamplerParameter(handle, SamplerParameterI.TextureWrapR, (int)wrap);
+			gl.SamplerParameter(handle, SamplerParameterI.MinFilter, (int)minFilter);
+			gl.SamplerParameter(handle, SamplerParameterI.MagFilter, (int)magFilter);
+			gl.SamplerParameter(handle, SamplerParameterI.WrapS, (int)wrap);
+			gl.SamplerParameter(handle, SamplerParameterI.WrapT, (int)wrap);
+			gl.SamplerParameter(handle, SamplerParameterI.WrapR, (int)wrap);
 		}
 
 		public void SetAnisotropy(float value)
@@ -231,7 +231,7 @@ namespace LibRender2
 			GL gl = SilkGl.Context;
 			if (gl != null && handle != 0)
 			{
-				gl.SamplerParameter(handle, SamplerParameterF.TextureMaxAnisotropy, value);
+				gl.SamplerParameter(handle, SamplerParameterF.MaxAnisotropy, value);
 			}
 		}
 
@@ -240,7 +240,7 @@ namespace LibRender2
 			GL gl = SilkGl.Context;
 			if (gl != null && handle != 0)
 			{
-				gl.SamplerParameter(handle, SamplerParameterI.TextureCompareMode,
+				gl.SamplerParameter(handle, SamplerParameterI.CompareMode,
 					(int)(enabled ? TextureCompareMode.CompareRefToTexture : TextureCompareMode.None));
 			}
 		}

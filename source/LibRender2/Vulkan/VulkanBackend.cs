@@ -1172,6 +1172,10 @@ namespace LibRender2.Vulkan
 					// Generate the mip chain by successive linear blits (standard Vulkan tutorial pattern).
 					uint mipW = width;
 					uint mipH = height;
+					Offset3D* srcOffsets = stackalloc Offset3D[2];
+					srcOffsets[0] = new Offset3D { X = 0, Y = 0, Z = 0 };
+					Offset3D* dstOffsets = stackalloc Offset3D[2];
+					dstOffsets[0] = new Offset3D { X = 0, Y = 0, Z = 0 };
 					for (uint level = 1; level < mipLevels; level++)
 					{
 						barrier.SubresourceRange.BaseMipLevel = level - 1;
@@ -1181,11 +1185,7 @@ namespace LibRender2.Vulkan
 						barrier.SrcAccessMask = AccessFlags.TransferWriteBit;
 						barrier.DstAccessMask = AccessFlags.TransferReadBit;
 						vk.CmdPipelineBarrier(cmd, PipelineStageFlags.TransferBit, PipelineStageFlags.TransferBit, 0, 0, null, 0, null, 1, &barrier);
-						Offset3D* srcOffsets = stackalloc Offset3D[2];
-						srcOffsets[0] = new Offset3D { X = 0, Y = 0, Z = 0 };
 						srcOffsets[1] = new Offset3D { X = (int)mipW, Y = (int)mipH, Z = 1 };
-						Offset3D* dstOffsets = stackalloc Offset3D[2];
-						dstOffsets[0] = new Offset3D { X = 0, Y = 0, Z = 0 };
 						dstOffsets[1] = new Offset3D { X = (int)Math.Max(mipW / 2, 1), Y = (int)Math.Max(mipH / 2, 1), Z = 1 };
 						ImageBlit blit = new ImageBlit
 						{

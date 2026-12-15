@@ -467,7 +467,6 @@ namespace LibRender2.Backgrounds
 			paramData[133] = (float)renderer.currentOptions.Cloud2Scale;
 			paramData[134] = (float)renderer.currentOptions.Cloud2Speed;
 			paramData[135] = (float)(renderer.currentOptions.Cloud2Direction * System.Math.PI / 180.0);
-			float Inverse(int extent) => extent > 0 ? 1.0f / extent : 0.0f;
 			// Keep the high deck above the low deck. Raising the low top can swallow the
 			// high slab, so both layers occupy the same height range and no distinct far
 			// clouds can form. Work in track-relative heights, then add the same route

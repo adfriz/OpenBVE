@@ -1528,7 +1528,11 @@ namespace LibRender2.Primitives
 			if (clone == null)
 			{
 				// Unregistered type: allocate without running the constructor and restore the renderer.
+#if NETFRAMEWORK
 				clone = (GLControl)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(source.GetType());
+#else
+				clone = (GLControl)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(source.GetType());
+#endif
 				SetRendererField(clone, source.Renderer);
 			}
 			map[source] = clone;

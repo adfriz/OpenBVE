@@ -48,7 +48,7 @@ namespace ObjectViewer
 		internal Color24 GroundColor;
 
 		/// <summary>Whether the loading screen shows the decode progress bar</summary>
-		internal bool LoadingProgressBar = true;
+		internal new bool LoadingProgressBar = true;
 
 		/// <summary>
 		/// The mode of optimization to be performed on an object

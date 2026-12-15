@@ -34,7 +34,6 @@ namespace OpenBve
 			return double.TryParse(Environment.GetEnvironmentVariable(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value) ? value : fallback;
 		}
 		private static bool camDragging;
-		private static bool camUserControl;
 		private static int camLastX;
 		private static int camLastY;
 		private static Silk.NET.Input.IInputContext orbitInput;
@@ -50,7 +49,6 @@ namespace OpenBve
 			mouse.MouseDown += (m, button) =>
 			{
 				camDragging = button == Silk.NET.Input.MouseButton.Left;
-				camUserControl = true;
 				camLastX = (int)m.Position.X;
 				camLastY = (int)m.Position.Y;
 			};
@@ -69,7 +67,6 @@ namespace OpenBve
 			};
 			mouse.Scroll += (m, wheel) =>
 			{
-				camUserControl = true;
 				camDistScale = Math.Max(0.12, Math.Min(2.5, camDistScale * (wheel.Y > 0 ? 0.9 : 1.11)));
 			};
 		}

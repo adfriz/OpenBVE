@@ -518,7 +518,9 @@ namespace LibRender2
 
 		/// <summary>Call this once to initialise the renderer</summary>
 		/// <remarks>A call to DeInitialize should be made when closing the program to release resources</remarks>
+#if NETFRAMEWORK
 		[HandleProcessCorruptedStateExceptions] //As some graphics cards crash really nastily if we request unsupported features
+#endif
 		public virtual void Initialize()
 		{
 			// The context is current by this point, so this is the single place where the actual

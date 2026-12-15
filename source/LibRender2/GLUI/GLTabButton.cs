@@ -14,7 +14,7 @@ namespace LibRender2.Primitives
 	{
 		public string Text = "";
 		/// <summary>Optional artwork drawn left of the label, tinted with the text colour.</summary>
-		public Texture Texture;
+		public new Texture Texture;
 		/// <summary>Size at which <see cref="Texture"/> is drawn.</summary>
 		public float IconSize = 16f;
 		/// <summary>Label/icon colour while selected; null uses <see cref="TextColor"/> in all states.</summary>

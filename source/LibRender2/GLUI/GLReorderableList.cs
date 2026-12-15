@@ -119,7 +119,7 @@ namespace LibRender2.Primitives
 		}
 
 		/// <summary>Discards any active drag, e.g. when the list is rebuilt or cleared</summary>
-		public void CancelDrag()
+		public new void CancelDrag()
 		{
 			if (dragged != null) dragged.IsPressed = false;
 			dragging = false;

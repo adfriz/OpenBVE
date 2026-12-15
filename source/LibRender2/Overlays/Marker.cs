@@ -3,6 +3,10 @@ using OpenBveApi.Math;
 using OpenBveApi.Textures;
 using System.Collections.Generic;
 
+// Silk marks GL 1.x immediate-mode entry points obsolete (on both bindings);
+// the marker overlay deliberately uses the Legacy binding, so CS0618 is noise here.
+#pragma warning disable CS0618
+
 namespace LibRender2.Overlays
 {
 	public class Marker

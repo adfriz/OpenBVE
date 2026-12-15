@@ -84,7 +84,16 @@ namespace LibRender2.SilkNet
 			}
 			disposeRequested = false;
 			thread = new Thread(StartLoop);
+			// SetApartmentState is Windows-only (throws elsewhere); the preview
+			// loop does not need STA off Windows.
+#if NETFRAMEWORK
 			thread.SetApartmentState(ApartmentState.STA);
+#else
+			if (OperatingSystem.IsWindows())
+			{
+				thread.SetApartmentState(ApartmentState.STA);
+			}
+#endif
 			thread.IsBackground = true;
 			thread.Name = "SilkPreviewWindow";
 			thread.Start();

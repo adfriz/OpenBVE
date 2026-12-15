@@ -157,7 +157,7 @@ namespace Train.MsTs
 			internal KujuTokenID VariableTriggerType;
 			internal double VariableValue;
 			internal SoundBuffer[] SoundBuffers;
-			internal int CurrentBuffer;
+			internal int CurrentBuffer = 0;
 			internal KujuTokenID SelectionMethod;
 			internal CameraViewMode ActivationCameraModes;
 			internal CameraViewMode DeactivationCameraModes;

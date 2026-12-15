@@ -1,4 +1,8 @@
-﻿using System;
+﻿// Silk marks all GL 1.x immediate-mode entry points obsolete (on both bindings);
+// the motor-curve preview deliberately renders through the Legacy binding on
+// compatibility contexts, so CS0618 is noise in this file.
+#pragma warning disable CS0618
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;

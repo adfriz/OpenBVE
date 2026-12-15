@@ -11,6 +11,11 @@ using Shader = LibRender2.Shaders.Shader;
 using Silk.NET.OpenGL;
 using Texture = OpenBveApi.Textures.Texture;
 
+// Silk marks all GL 1.x immediate-mode entry points obsolete (on both bindings);
+// the fallback string rendering below deliberately uses them via the Legacy
+// binding on compatibility contexts, so CS0618 is noise in this file.
+#pragma warning disable CS0618
+
 namespace LibRender2.Text
 {
 	public class OpenGlString

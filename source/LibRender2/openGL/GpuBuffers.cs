@@ -47,8 +47,8 @@ namespace LibRender2
 				BufferStorageMask flags = BufferStorageMask.MapReadBit | BufferStorageMask.MapWriteBit |
 					BufferStorageMask.MapPersistentBit | BufferStorageMask.MapCoherentBit |
 					BufferStorageMask.DynamicStorageBit;
-				MapBufferAccessMask access = MapBufferAccessMask.MapReadBit | MapBufferAccessMask.MapWriteBit |
-					MapBufferAccessMask.MapPersistentBit | MapBufferAccessMask.MapCoherentBit;
+				MapBufferAccessMask access = MapBufferAccessMask.ReadBit | MapBufferAccessMask.WriteBit |
+					MapBufferAccessMask.PersistentBit | MapBufferAccessMask.CoherentBit;
 				unsafe
 				{
 					if (BufferSupport.DirectStateAccess)

@@ -358,7 +358,7 @@ namespace OpenBveApi {
 			}
 			using (FileStream stream = File.OpenRead(file))
 			{
-				using (SHA256Managed sha = new SHA256Managed())
+				using (SHA256 sha = SHA256.Create())
 				{
 					byte[] checksum = sha.ComputeHash(stream);
 					return BitConverter.ToString(checksum).Replace("-", string.Empty);

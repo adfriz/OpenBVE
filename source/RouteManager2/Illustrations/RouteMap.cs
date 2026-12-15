@@ -200,7 +200,7 @@ namespace RouteManager2
 		{
 			using (SKPaint paint = FillPaint(color))
 			{
-				canvas.DrawText(text, x, y - font.Metrics.Ascent, font, paint);
+				canvas.DrawText(text, x, y - font.Metrics.Ascent, SKTextAlign.Left, font, paint);
 			}
 		}
 

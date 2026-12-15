@@ -390,8 +390,12 @@ namespace OpenBveApi.FileSystem {
 #if NET10_0_OR_GREATER
 											// Directory.GetAccessControl(string) is .NET Framework only;
 											// System.IO.FileSystem.AccessControl provides it as an
-											// extension on DirectoryInfo instead.
-											new DirectoryInfo(folder).GetAccessControl();
+											// extension on DirectoryInfo instead. Windows-only API:
+											// on other platforms the write test below is sufficient.
+											if (OperatingSystem.IsWindows())
+											{
+												new DirectoryInfo(folder).GetAccessControl();
+											}
 #else
 											Directory.GetAccessControl(folder);
 #endif

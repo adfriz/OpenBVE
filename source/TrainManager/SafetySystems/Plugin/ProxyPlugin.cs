@@ -53,20 +53,33 @@ namespace TrainManager.SafetySystems {
 			PluginTitle = System.IO.Path.GetFileName(pluginFile);
 			//Load the plugin via the proxy callback
 			IntPtr handle = Process.GetCurrentProcess().MainWindowHandle;
-			try
+#if NETFRAMEWORK
+			bool isWindows = true;
+#else
+			bool isWindows = OperatingSystem.IsWindows();
+#endif
+			if (!isWindows)
 			{
-				Process hostProcess = new Process();
-				hostProcess.StartInfo.FileName = @"Win32PluginProxy.exe";
-				hostProcess.Start();
-				HostInterface.Win32PluginHostReady.WaitOne();
-				pipeProxy = new DuplexChannelFactory<IAtsPluginProxy>(new InstanceContext(this), new NetNamedPipeBinding(), new EndpointAddress(HostInterface.Win32PluginHostEndpointAddress)).CreateChannel();
-				pipeProxy.SetPluginFile(pluginFile, Process.GetCurrentProcess().Id);
-				SetForegroundWindow(handle.ToInt32());
-			}
-			catch
-			{
-				//That didn't work
+				// The 32-bit plugin proxy is Windows-only.
 				externalCrashed = true;
+			}
+			else
+			{
+				try
+				{
+					Process hostProcess = new Process();
+					hostProcess.StartInfo.FileName = @"Win32PluginProxy.exe";
+					hostProcess.Start();
+					HostInterface.Win32PluginHostReady.WaitOne();
+					pipeProxy = new DuplexChannelFactory<IAtsPluginProxy>(new InstanceContext(this), new NetNamedPipeBinding(), new EndpointAddress(HostInterface.Win32PluginHostEndpointAddress)).CreateChannel();
+					pipeProxy.SetPluginFile(pluginFile, Process.GetCurrentProcess().Id);
+					SetForegroundWindow(handle.ToInt32());
+				}
+				catch
+				{
+					//That didn't work
+					externalCrashed = true;
+				}
 			}
 			PluginValid = true;
 			PluginMessage = null;

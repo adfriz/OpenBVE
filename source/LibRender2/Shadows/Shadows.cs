@@ -201,7 +201,9 @@ namespace LibRender2.ShadowMapping
 		/// Compiles and dispatches the compute shader once against a 1x1 texture before it is used
 		/// in production. Drivers that report 4.3 but fail here are silently routed to 4.1.
 		/// </summary>
+#if NETFRAMEWORK
 		[HandleProcessCorruptedStateExceptions]
+#endif
 		private bool ValidateComputePath()
 		{
 			try

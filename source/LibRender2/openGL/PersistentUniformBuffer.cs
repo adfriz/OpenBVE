@@ -59,7 +59,7 @@ namespace LibRender2
 			{
 				BufferStorageMask storageFlags = BufferStorageMask.MapWriteBit | BufferStorageMask.MapPersistentBit |
 					BufferStorageMask.MapCoherentBit | BufferStorageMask.DynamicStorageBit;
-				MapBufferAccessMask access = MapBufferAccessMask.MapWriteBit | MapBufferAccessMask.MapPersistentBit | MapBufferAccessMask.MapCoherentBit;
+				MapBufferAccessMask access = MapBufferAccessMask.WriteBit | MapBufferAccessMask.PersistentBit | MapBufferAccessMask.CoherentBit;
 				for (int i = 0; i < count; i++)
 				{
 					handles[i] = (int)gl.GenBuffer();
@@ -189,7 +189,7 @@ namespace LibRender2
 			{
 				return;
 			}
-			gl.ClientWaitSync(sync, SyncObjectMask.SyncFlushCommandsBit, 1000000);
+			gl.ClientWaitSync(sync, SyncObjectMask.Bit, 1000000);
 		}
 
 		internal unsafe void Upload(Matrix4X4<float>[] matrices)

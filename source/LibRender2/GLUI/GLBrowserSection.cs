@@ -60,7 +60,7 @@ namespace LibRender2.Primitives
 
 		private float? cornerRadius;
 		/// <summary>Section corner rounding from the theme palette unless set explicitly.</summary>
-		public float CornerRadius {
+		public new float CornerRadius {
 			get => cornerRadius ?? GetThemeCornerRadius();
 			set { cornerRadius = value; base.CornerRadius = value; QueueSort(); }
 		}

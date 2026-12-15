@@ -12,6 +12,23 @@ namespace TrainManager.Trains
 {
 	public partial class TrainBase
 	{
+		/// <summary>Checks whether a file is an x86 PE image by reading its header machine type
+		/// (AssemblyName.ProcessorArchitecture is obsolete/unsupported on modern .NET).</summary>
+		private static bool IsX86PeImage(string path)
+		{
+			using (System.IO.FileStream stream = System.IO.File.OpenRead(path))
+			using (System.IO.BinaryReader reader = new System.IO.BinaryReader(stream))
+			{
+				if (stream.Length < 0x40 || reader.ReadUInt16() != 0x5A4D) return false;
+				stream.Seek(0x3C, System.IO.SeekOrigin.Begin);
+				int peOffset = reader.ReadInt32();
+				if (peOffset < 0 || peOffset + 6 > stream.Length) return false;
+				stream.Seek(peOffset, System.IO.SeekOrigin.Begin);
+				if (reader.ReadUInt32() != 0x4550) return false;
+				return reader.ReadUInt16() == 0x014C;
+			}
+		}
+
 		/// <summary>Loads a custom plugin for the specified train.</summary>
 		/// <param name="trainFolder">The absolute path to the train folder.</param>
 		/// <param name="encoding">The encoding to be used.</param>
@@ -186,8 +203,7 @@ namespace TrainManager.Trains
 				assembly = null;
 				try
 				{
-					AssemblyName myAssembly = AssemblyName.GetAssemblyName(pluginFile);
-					if (IntPtr.Size != 4 && myAssembly.ProcessorArchitecture == ProcessorArchitecture.X86)
+					if (IntPtr.Size != 4 && IsX86PeImage(pluginFile))
 					{
 						TrainManagerBase.currentHost.AddMessage(MessageType.Error, false, "The train plugin " + pluginTitle + " can only be used with the 32-bit version of " + Translations.GetInterfaceString(HostApplication.OpenBve, new [] {"program","title"}));
 						return false;

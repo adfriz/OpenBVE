@@ -13,7 +13,7 @@ namespace LibRender2.Primitives
 	public class GLIconButton : GLControl
 	{
 		/// <summary>Primary artwork</summary>
-		public Texture Texture;
+		public new Texture Texture;
 		/// <summary>Optional artwork shown when <see cref="UseAlternate"/> is true</summary>
 		public Texture AlternateTexture;
 		/// <summary>Which artwork to show</summary>

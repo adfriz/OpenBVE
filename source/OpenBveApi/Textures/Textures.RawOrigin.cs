@@ -33,6 +33,18 @@
 			return true;
 		}
 
+		/// <summary>Checks whether this origin equals another object (consistent with == above: never equal).</summary>
+		public override bool Equals(object obj)
+		{
+			return false;
+		}
+
+		/// <summary>Serves as the default hash function (consistent with Equals above).</summary>
+		public override int GetHashCode()
+		{
+			return base.GetHashCode();
+		}
+
 		// --- functions ---
 		/// <summary>Gets the texture from this origin.</summary>
 		/// <param name="texture">Receives the texture.</param>

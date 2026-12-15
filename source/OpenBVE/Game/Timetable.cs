@@ -230,7 +230,7 @@ namespace OpenBve {
 			/// <summary>Draws text with its layout-box top-left at (x, y), matching GDI DrawString placement.</summary>
 			private static void DrawTextTopLeft(SKCanvas canvas, string text, SKFont font, SKPaint paint, float x, float y)
 			{
-				canvas.DrawText(text, x, y - font.Metrics.Ascent, font, paint);
+				canvas.DrawText(text, x, y - font.Metrics.Ascent, SKTextAlign.Left, font, paint);
 			}
 
 			/// <summary>Renders the timetable data</summary>

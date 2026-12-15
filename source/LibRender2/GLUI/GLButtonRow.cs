@@ -23,7 +23,7 @@ namespace LibRender2.Primitives
 		private readonly GLSpacer trailingSpacer;
 		private GLButtonRowAlignment alignment = GLButtonRowAlignment.Right;
 
-		public GLButtonRowAlignment Alignment
+		public new GLButtonRowAlignment Alignment
 		{
 			get => alignment;
 			set

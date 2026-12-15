@@ -38,6 +38,9 @@
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
     <!-- System.Drawing (texture/font paths) lives in the Windows desktop shared framework. -->
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- This asset only ever loads on Windows (the plain net10.0 asset's windows-only
+         calls are guarded individually), so CA1416 reachability warnings are noise. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">

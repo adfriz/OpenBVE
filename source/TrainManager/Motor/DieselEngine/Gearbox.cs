@@ -15,7 +15,7 @@ namespace TrainManager.Motor
 		/// <summary>The sound played when the gear is decreased</summary>
 		public CarSound GearDownSound;
 		/// <summary>The sound played when the gearbox returns to neutral</summary>
-		internal CarSound NeutralSound;
+		internal CarSound NeutralSound = null;
 		/// <summary>The maximum speed attainable in the current gear</summary>
 		public double MaximumGearSpeed
 		{

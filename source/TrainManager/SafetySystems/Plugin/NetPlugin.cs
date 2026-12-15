@@ -341,6 +341,7 @@ namespace TrainManager.SafetySystems
 #endif
 		}
 
+		[Obsolete]
 		public override void TouchEvent(int groupIndex, int commandIndex)
 		{
 #if !DEBUG
