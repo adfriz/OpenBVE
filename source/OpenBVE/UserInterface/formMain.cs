@@ -22,6 +22,7 @@ using OpenBveApi.Objects;
 using ContentAlignment = System.Drawing.ContentAlignment;
 using Control = System.Windows.Forms.Control;
 using Path = OpenBveApi.Path;
+using SkiaSharp;
 
 namespace OpenBve {
 	/// <summary>
@@ -119,11 +120,11 @@ namespace OpenBve {
 		// members
 		private LaunchParameters Result;
 		private int[] EncodingCodepages;
-		private Image JoystickImage;
-		private Image RailDriverImage;
-		private Image GamepadImage;
-		private Image XboxImage;
-		private Image ZukiImage;
+		private SKBitmap JoystickImage;
+		private SKBitmap RailDriverImage;
+		private SKBitmap GamepadImage;
+		private SKBitmap XboxImage;
+		private SKBitmap ZukiImage;
 
 		/// <summary>Sentinel sender passed to buttonClose_Click when starting the game (GLUI Start button).</summary>
 		private static readonly object StartGame = new object();
@@ -188,10 +189,10 @@ namespace OpenBve {
 			}
 			// icons and images
 			string MenuFolder = Program.FileSystem.GetDataFolder("Menu");
-			Image KeyboardIcon = LoadImage(MenuFolder, "icon_keyboard.png");
-			Image MouseIcon = LoadImage(MenuFolder, "icon_mouse.png");
-			Image JoystickIcon = LoadImage(MenuFolder, "icon_joystick.png");
-			Image GamepadIcon = LoadImage(MenuFolder, "icon_gamepad.png");
+			SKBitmap KeyboardIcon = LoadImage(MenuFolder, "icon_keyboard.png");
+			SKBitmap MouseIcon = LoadImage(MenuFolder, "icon_mouse.png");
+			SKBitmap JoystickIcon = LoadImage(MenuFolder, "icon_joystick.png");
+			SKBitmap GamepadIcon = LoadImage(MenuFolder, "icon_gamepad.png");
 			JoystickImage = LoadImage(MenuFolder, "joystick.png");
 			RailDriverImage = LoadImage(MenuFolder, "raildriver2.png");
 			GamepadImage = LoadImage(MenuFolder, "gamepad.png");
@@ -531,7 +532,7 @@ namespace OpenBve {
 		// =========
 
 		/// <summary>Attempts to load an image into memory using the OpenBVE path resolution API</summary>
-		private Image LoadImage(string imageFolder, string fileName)
+		private SKBitmap LoadImage(string imageFolder, string fileName)
 		{
 			try
 			{
@@ -540,7 +541,7 @@ namespace OpenBve {
 				{
 					try
 					{
-						return ImageExtensions.FromFile(fileName);
+						return ImageExtensions.FromFileSkia(fileName);
 					}
 					catch
 					{

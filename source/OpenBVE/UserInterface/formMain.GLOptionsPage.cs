@@ -67,8 +67,11 @@ namespace OpenBve {
 		}
 
 		private Texture LoadGLTabIcon(string fileName) {
-			Image image = LoadImage(Program.FileSystem.GetDataFolder("Menu"), fileName);
-			return image == null ? null : glOptionsHost.GetTexture(image);
+			SKBitmap image = LoadImage(Program.FileSystem.GetDataFolder("Menu"), fileName);
+			if (image == null) return null;
+			Texture tex = glOptionsHost.GetTexture(image);
+			image.Dispose();
+			return tex;
 		}
 
 		private static string GLOptionsTextFallback(string fallback, params string[] keys) {

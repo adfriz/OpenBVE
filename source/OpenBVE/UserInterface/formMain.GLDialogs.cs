@@ -77,9 +77,10 @@ namespace OpenBve {
 				return;
 			}
 			GLAboutPanel panel = new GLAboutPanel(host.Renderer);
-			Image logo = LoadImage(Program.FileSystem.GetDataFolder("Menu"), "logo.png");
+			SKBitmap logo = LoadImage(Program.FileSystem.GetDataFolder("Menu"), "logo.png");
 			if (logo != null) {
 				panel.LogoTexture = host.GetTexture(logo);
+				logo.Dispose();
 			}
 			panel.Closed += (sender, e) => host.HideOverlay(panel);
 			host.ShowOverlay(panel);

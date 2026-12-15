@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using LibRender2;
 using LibRender2.Primitives;
 using LibRender2.Textures;
+using SkiaSharp;
 using OpenBve.Graphics;
 using OpenBveApi;
 using OpenBveApi.Colors;
@@ -25,7 +26,6 @@ namespace OpenBve {
 		private GLPageHost glSidebarHost;
 		private NewRenderer glSidebarRenderer => glSidebarHost?.Renderer;
 		private GLNavigationSidebar glSidebar;
-		private Bitmap glLogoBitmap;
 		private bool glSidebarReady => glSidebarHost != null && glSidebarHost.Ready;
 
 		/// <summary>Current launcher page: 0 Start, 1 Review, 2 Controls, 3 Options, 4 Packages.</summary>
@@ -60,10 +60,10 @@ namespace OpenBve {
 			glSidebar = GLUI.NavigationSidebar(renderer, GlSidebarWidth, logicalHeight);
 			glSidebar.Location = new Vector2(0, 0);
 
-			Image logo = LoadImage(Program.FileSystem.GetDataFolder("Menu"), "logo.png");
+			SKBitmap logo = LoadImage(Program.FileSystem.GetDataFolder("Menu"), "logo.png");
 			if (logo != null) {
-				glLogoBitmap = new Bitmap(logo);
-				Texture logoTexture = renderer.TextureManager.RegisterTexture(glLogoBitmap);
+				Texture logoTexture = renderer.TextureManager.RegisterTextureSkia(logo);
+				logo.Dispose();
 				renderer.TextureManager.LoadTexture(ref logoTexture, OpenGlTextureWrapMode.ClampClamp, 0, Interface.CurrentOptions.Interpolation, Interface.CurrentOptions.AnisotropicFilteringLevel);
 				glSidebar.LogoTexture = logoTexture;
 			}

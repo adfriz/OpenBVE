@@ -74,8 +74,9 @@ namespace OpenBve {
 		private SKBitmap glRouteGradientBitmap;
 		private bool glPendingDrawMap;
 		private bool glPendingDrawGradient;
-		private readonly Dictionary<GLTextureRect, Image> glStartRectImages = new Dictionary<GLTextureRect, Image>();
-		private readonly List<Bitmap> glStartBitmaps = new List<Bitmap>();
+
+		private SKBitmap glRoutePreviewBitmap;
+		private SKBitmap glTrainPreviewBitmap;
 
 		private sealed class GLRoutePreview {
 			internal int Generation;
@@ -91,7 +92,7 @@ namespace OpenBve {
 		private sealed class GLEntry {
 			internal string Text;
 			internal string Tag;
-			internal Image Icon;
+			internal SKBitmap Icon;
 			internal string Badge;
 			internal string[] Lines;
 			internal bool IsFolder => string.IsNullOrEmpty(Tag) || Directory.Exists(Tag);
@@ -142,14 +143,6 @@ namespace OpenBve {
 		}
 
 		/// <summary>Shows the enlarged image viewer for a detail image click.</summary>
-		private void WireGLImageClick(GLTextureRect image, Func<Bitmap> getBitmap) {
-			image.OnClick += (s, e) => {
-				Bitmap bmp = getBitmap();
-				if (bmp != null) {
-					ShowGLImageDialog(bmp);
-				}
-			};
-		}
 
 		/// <summary>Shows the enlarged image viewer for a detail image click (Skia bitmap source).</summary>
 		private void WireGLImageClickSkia(GLTextureRect image, Func<SKBitmap> getBitmap) {
@@ -210,7 +203,7 @@ namespace OpenBve {
 			glRouteDetails.EncodingShortcutClicked += (s, codepage) => ApplyGLRouteEncodingIndex(FindEncodingCodepageIndex(codepage));
 			glRouteDetailTabButtons = glRouteDetails.TabButtons;
 			glRouteDetails.VariantLabel.Text = GLStartText("start", "route_settings_variant");
-			WireGLImageClickSkia(glRouteDetails.DetailImage, () => glRouteDetailTab == 1 ? glRouteMapBitmap : glRouteDetailTab == 2 ? glRouteGradientBitmap : (GetGLRectBitmap(glRouteDetails.DetailImage) is Bitmap descBmp ? CursorImage.BitmapToSKBitmap(descBmp) : null));
+			WireGLImageClickSkia(glRouteDetails.DetailImage, () => glRouteDetailTab == 1 ? glRouteMapBitmap : glRouteDetailTab == 2 ? glRouteGradientBitmap : glRoutePreviewBitmap);
 
 
 
@@ -253,7 +246,7 @@ namespace OpenBve {
 				glTrainDetails.DefaultCheckBox.Checked = true;
 				ShowGLDefaultTrain();
 			};
-			WireGLImageClick(glTrainDetails.DetailImage, () => GetGLRectBitmap(glTrainDetails.DetailImage));
+			WireGLImageClickSkia(glTrainDetails.DetailImage, () => glTrainPreviewBitmap);
 			glTrainDetails.DefaultCheckBox.Text = GLStartText("start", "train_usedefault");
 			glTrainDetails.DefaultCheckBox.OnCheckedChanged += (s, e) => {
 				if (glTrainDetails.DefaultCheckBox.Checked) {
@@ -308,9 +301,6 @@ namespace OpenBve {
 		}
 
 
-		private Bitmap GetGLRectBitmap(GLTextureRect rect) {
-			return glStartRectImages.TryGetValue(rect, out Image img) ? img as Bitmap : null;
-		}
 
 		// ===== native browsing =====
 
@@ -324,10 +314,10 @@ namespace OpenBve {
 			return glPluginsLoaded;
 		}
 
-		private readonly Dictionary<string, Image> glMenuIcons = new Dictionary<string, Image>();
+		private readonly Dictionary<string, SKBitmap> glMenuIcons = new Dictionary<string, SKBitmap>();
 
-		private Image GetGLMenuIcon(string fileName) {
-			if (!glMenuIcons.TryGetValue(fileName, out Image image)) {
+		private SKBitmap GetGLMenuIcon(string fileName) {
+			if (!glMenuIcons.TryGetValue(fileName, out SKBitmap image)) {
 				image = LoadImage(Program.FileSystem.GetDataFolder("Menu"), fileName);
 				glMenuIcons[fileName] = image;
 			}
@@ -372,7 +362,7 @@ namespace OpenBve {
 			}
 		}
 
-		private GLEntry MakeGLEntry(string text, string tag, Image icon, bool isRoute) {
+		private GLEntry MakeGLEntry(string text, string tag, SKBitmap icon, bool isRoute) {
 			GLEntry entry = new GLEntry {Text = text, Tag = tag, Icon = icon};
 			if (entry.IsFolder) {
 				if (text == "..") {
@@ -475,7 +465,7 @@ namespace OpenBve {
 
 		private void PopulateGLRouteList() {
 			glRouteEntries = new List<GLEntry>();
-			void Add(string text, string tag, Image icon) {
+			void Add(string text, string tag, SKBitmap icon) {
 				glRouteEntries.Add(MakeGLEntry(text, tag, icon, isRoute: true));
 			}
 			try {
@@ -486,7 +476,7 @@ namespace OpenBve {
 						string name = Path.GetFileName(full);
 						if (string.IsNullOrEmpty(name)) continue;
 						string ext = System.IO.Path.GetExtension(full).ToLowerInvariant();
-						Image icon = ext == ".rw" ? GetGLMenuIcon("icon_route_outdatedversion.png") : ext == ".txt" ? GetGLMenuIcon("icon_bve5.png") : ext == ".dat" ? GetGLMenuIcon("icon_mechanik.png") : GetGLMenuIcon("icon_route.png");
+						SKBitmap icon = ext == ".rw" ? GetGLMenuIcon("icon_route_outdatedversion.png") : ext == ".txt" ? GetGLMenuIcon("icon_bve5.png") : ext == ".dat" ? GetGLMenuIcon("icon_mechanik.png") : GetGLMenuIcon("icon_route.png");
 						Add(name, full, icon);
 					}
 				} else {
@@ -502,7 +492,7 @@ namespace OpenBve {
 			RefreshGLRoutePathDropdown();
 		}
 
-		private void BuildRouteEntries(string routeFolder, bool packages, Action<string, string, Image> add) {
+		private void BuildRouteEntries(string routeFolder, bool packages, Action<string, string, SKBitmap> add) {
 			if (string.IsNullOrEmpty(routeFolder)) {
 				try {
 					foreach (DriveInfo drive in DriveInfo.GetDrives()) {
@@ -595,7 +585,7 @@ namespace OpenBve {
 
 		private void PopulateGLTrainList() {
 			glTrainEntries = new List<GLEntry>();
-			void Add(string text, string tag, Image icon) {
+			void Add(string text, string tag, SKBitmap icon) {
 				glTrainEntries.Add(MakeGLEntry(text, tag, icon, isRoute: false));
 			}
 			try {
@@ -621,7 +611,7 @@ namespace OpenBve {
 			RefreshGLTrainPathDropdown();
 		}
 
-		private void BuildTrainEntries(string selectedFolder, bool packages, Action<string, string, Image> add) {
+		private void BuildTrainEntries(string selectedFolder, bool packages, Action<string, string, SKBitmap> add) {
 			if (!EnsureGLPlugins()) {
 				return;
 			}
@@ -658,7 +648,7 @@ namespace OpenBve {
 						DirectoryInfo info = new DirectoryInfo(f);
 						string folderName = System.IO.Path.GetFileName(f);
 						if ((info.Attributes & FileAttributes.Hidden) == 0 && !string.IsNullOrEmpty(folderName) && folderName[0] != '.') {
-							Image icon = GetGLMenuIcon("icon_folder.png");
+							SKBitmap icon = GetGLMenuIcon("icon_folder.png");
 							if (!checkDirectories) {
 								string file = Path.CombineFile(f, "train.dat");
 								if (!File.Exists(file)) {
@@ -745,7 +735,6 @@ namespace OpenBve {
 			glRouteGradientBitmap = null;
 			glRouteDetails.DetailImage.Texture = null;
 			SetGLImageTextureSize(glRouteDetails.DetailImage, null);
-			glStartRectImages.Remove(glRouteDetails.DetailImage);
 			glRouteDetails.Description.Text = string.Empty;
 			glRouteDetails.VariantRow.IsVisible = false;
 		}
@@ -871,7 +860,7 @@ namespace OpenBve {
 			glPendingRoute = null;
 			if (pending.Error != null) {
 				glRouteDetails.Description.Text = pending.Error.Message;
-				SetGLRectImage(glRouteDetails.DetailImage, (Image)null);
+				SetGLRectImage(glRouteDetails.DetailImage, (SKBitmap)null);
 				glRouteFile = null;
 				glRouteDetails.VariantRow.IsVisible = false;
 				return;
@@ -879,16 +868,16 @@ namespace OpenBve {
 			string description = pending.Description ?? string.Empty;
 			glRouteDetails.Description.Text = WrapDescriptionText(description.Length != 0 ? description : System.IO.Path.GetFileNameWithoutExtension(pending.RouteFile));
 			glRouteDetails.EncodingPreview.Text = glRouteDetails.Description.Text;
-			Image img = null;
+			SKBitmap img = null;
 			try {
 				if (!string.IsNullOrEmpty(pending.ImagePath) && File.Exists(pending.ImagePath)) {
-					using (FileStream fs = new FileStream(pending.ImagePath, FileMode.Open, FileAccess.Read)) {
-						img = new Bitmap(fs);
-					}
+					img = ImageExtensions.FromFileSkia(pending.ImagePath);
 				}
 			} catch {
 				img = null;
 			}
+			glRoutePreviewBitmap?.Dispose();
+			glRoutePreviewBitmap = img;
 			SetGLRectImage(glRouteDetails.DetailImage, img);
 			// Variants
 			string[] variants = pending.Variants ?? Array.Empty<string>();
@@ -917,33 +906,11 @@ namespace OpenBve {
 			}
 		}
 
-		private void SetGLRectImage(GLTextureRect rect, Image image) {
-			if (image == null) {
-				rect.Texture = null;
-				SetGLImageTextureSize(rect, null);
-				glStartRectImages.Remove(rect);
-				return;
-			}
-			try {
-				Bitmap bmp = image as Bitmap ?? new Bitmap(image);
-				if (!ReferenceEquals(image, bmp)) {
-					glStartBitmaps.Add(bmp);
-				}
-				Texture tex = glStartRenderer.TextureManager.RegisterTexture(bmp);
-				glStartRenderer.TextureManager.LoadTexture(ref tex, OpenGlTextureWrapMode.ClampClamp, 0, Interface.CurrentOptions.Interpolation, Interface.CurrentOptions.AnisotropicFilteringLevel);
-				rect.Texture = tex;
-				SetGLImageTextureSize(rect, new Vector2(Math.Max(1, bmp.Width), Math.Max(1, bmp.Height)));
-				glStartRectImages[rect] = bmp;
-			} catch {
-				rect.Texture = null;
-			}
-		}
 
 		private void SetGLRectImage(GLTextureRect rect, SKBitmap bitmap) {
 			if (bitmap == null) {
 				rect.Texture = null;
 				SetGLImageTextureSize(rect, null);
-				glStartRectImages.Remove(rect);
 				return;
 			}
 			try {
@@ -1064,7 +1031,6 @@ namespace OpenBve {
 			if (glTrainDetails.SelectedLabel != null) glTrainDetails.SelectedLabel.Text = "Selected train:";
 			glTrainDetails.DetailImage.Texture = null;
 			SetGLImageTextureSize(glTrainDetails.DetailImage, null);
-			glStartRectImages.Remove(glTrainDetails.DetailImage);
 			glTrainDetails.Description.Text = string.Empty;
 			glTrainDetails.EncodingPreview.Text = string.Empty;
 		}
@@ -1105,14 +1071,16 @@ namespace OpenBve {
 				glTrainDetails.Description.Text = WrapDescriptionText(plugin.Train.GetDescription(trainFolder, glTrainEncoding));
 				glTrainDetails.EncodingPreview.Text = glTrainDetails.Description.Text;
 				string trainImage = plugin.Train.GetImage(trainFolder);
-				Image img = null;
+				SKBitmap img = null;
 				try {
 					if (!string.IsNullOrEmpty(trainImage) && File.Exists(trainImage)) {
-						img = Image.FromFile(trainImage);
+						img = ImageExtensions.FromFileSkia(trainImage);
 					}
 				} catch {
 					img = null;
 				}
+				glTrainPreviewBitmap?.Dispose();
+				glTrainPreviewBitmap = img;
 				SetGLRectImage(glTrainDetails.DetailImage, img);
 				return;
 			}
@@ -1184,7 +1152,7 @@ namespace OpenBve {
 			}
 			glTrainFile = null;
 			string text;
-			Image image;
+			SKBitmap image;
 			if (!string.IsNullOrEmpty(Interface.CurrentOptions.TrainDownloadLocation)) {
 				text = (Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"start", "train_notfound_download"}) + Interface.CurrentOptions.TrainDownloadLocation).ConvertNewlinesToCrLf();
 				text = text.Replace("[train]", Interface.CurrentOptions.TrainName);
