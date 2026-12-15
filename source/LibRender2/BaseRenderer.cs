@@ -1358,7 +1358,14 @@ namespace LibRender2
 			string[] Extensions;
 			try
 			{
-				Extensions = SilkNet.SilkGl.Context?.GetStringS(Silk.NET.OpenGL.StringName.Extensions).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+				// glGetString(GL_EXTENSIONS) returns null on core/forward-compatible
+				// contexts (and when no context is current); the GL_INVALID_ENUM check
+				// below handles the core case, so fall back to an empty list here
+				// instead of dereferencing the null string.
+				string extensionsString = SilkNet.SilkGl.Context?.GetStringS(Silk.NET.OpenGL.StringName.Extensions);
+				Extensions = extensionsString != null
+					? extensionsString.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
+					: new string[0];
 				Silk.NET.OpenGL.GLEnum error = SilkNet.SilkGl.Context?.GetError() ?? Silk.NET.OpenGL.GLEnum.NoError;
 				if ((int)error == 0x0500) // GL_INVALID_ENUM
 				{
