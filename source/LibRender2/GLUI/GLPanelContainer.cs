@@ -116,7 +116,10 @@ namespace LibRender2.Primitives
 		public override void Draw()
 		{
 			if (!IsVisible) return;
-			// Sorting happens in base.Draw (gated on IsLayoutDirty/newly bound children); the background uses this panel's own rect.
+			// The themed background is deliberately unparented, so it does not inherit a host's
+			// draw-time offsets (canvas pan). Re-sync it to this container's current global rect
+			// right before painting; the no-layout setter keeps this from dirtying the tree.
+			background.SetLocationNoLayout(GlobalLocation);
 			background.DrawBackground();
 			base.Draw();
 		}

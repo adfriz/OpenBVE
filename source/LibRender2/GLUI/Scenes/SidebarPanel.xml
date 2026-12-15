@@ -1,6 +1,6 @@
 <GLScene>
   <!-- GLSidebarPanel chrome (hide-button row + tab bar), loaded by GLSidebarPanel
-       from this premade - edit layout/spacing/sizes here in GLSceneEditor.
+       from this premade - edit layout/spacing/sizes here in GLUI Editor.
        Behaviour stays in GLSidebarPanel code: it binds %HideButton (HideClicked)
        and reads the initial metrics back from these nodes, so the values below
        are the panel defaults until a host applies GLSidebarPanelOptions.

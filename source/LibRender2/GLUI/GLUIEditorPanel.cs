@@ -12,8 +12,8 @@ using OpenBveApi.Textures;
 
 namespace LibRender2.Primitives
 {
-	/// <summary>Arguments for <see cref="GLSceneEditorPanel.LoadFailed"/>.</summary>
-	public sealed class GLSceneEditorLoadFailedEventArgs : EventArgs
+	/// <summary>Arguments for <see cref="GLUIEditorPanel.LoadFailed"/>.</summary>
+	public sealed class GLUIEditorLoadFailedEventArgs : EventArgs
 	{
 		public string Path;
 		public Exception Error;
@@ -26,7 +26,7 @@ namespace LibRender2.Primitives
 	/// <see cref="GLScene.Save"/>. Hosts call <see cref="OpenFile"/>; reloads also poll automatically
 	/// on every Draw (plus <see cref="PollHotReload"/> for non-drawing hosts/tests).
 	/// </summary>
-	public sealed class GLSceneEditorPanel : GLPanelContainer
+	public sealed class GLUIEditorPanel : GLPanelContainer
 	{
 		private readonly GLDropdown fileDropdown;
 		private readonly List<string> fileDropdownPaths = new List<string>();
@@ -67,7 +67,7 @@ namespace LibRender2.Primitives
 		/// <summary>Emitted after a scene (re)loaded successfully into the preview.</summary>
 		public EventHandler SceneLoaded;
 		/// <summary>Emitted when loading/reloading fails; the previous preview (if any) stays on screen.</summary>
-		public EventHandler<GLSceneEditorLoadFailedEventArgs> LoadFailed;
+		public EventHandler<GLUIEditorLoadFailedEventArgs> LoadFailed;
 
 		/// <summary>Optional connection owner for scene to="." connections. When null (default), preview instantiation tolerates missing owners/methods and those connections stay inert; previews are for layout/property editing.</summary>
 		public object SceneOwner;
@@ -84,7 +84,7 @@ namespace LibRender2.Primitives
 		/// <summary>Whether canvas drags/resizes snap to the 10px grid (Gum-style snap-to-grid; canvas grid lines are every 20px).</summary>
 		public bool SnapToGrid = true;
 
-		public GLSceneEditorPanel(BaseRenderer renderer) : base(renderer)
+		public GLUIEditorPanel(BaseRenderer renderer) : base(renderer)
 		{
 			Padding = 8f;
 			// The editor shell is itself a GLScene (GLUI/EditorScene.xml — dogfooding the format):
@@ -219,7 +219,7 @@ namespace LibRender2.Primitives
 				// Remember the failing file's timestamp so Draw polling does not retry every frame.
 				if (File.Exists(filePath)) lastWriteTicks = File.GetLastWriteTimeUtc(filePath).Ticks;
 				SetStatus("Load failed: " + ex.Message, true);
-				LoadFailed?.Invoke(this, new GLSceneEditorLoadFailedEventArgs { Path = filePath, Error = ex });
+				LoadFailed?.Invoke(this, new GLUIEditorLoadFailedEventArgs { Path = filePath, Error = ex });
 				return false;
 			}
 		}

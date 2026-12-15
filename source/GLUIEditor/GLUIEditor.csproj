@@ -11,8 +11,8 @@
     <ProjectGuid>{984719AB-D803-4978-BD81-EEEB7108DEEA}</ProjectGuid>
     <OutputType>WinExe</OutputType>
     <AppDesignerFolder>Properties</AppDesignerFolder>
-    <RootNamespace>GLSceneEditor</RootNamespace>
-    <AssemblyName>GLSceneEditor</AssemblyName>
+    <RootNamespace>GLUIEditor</RootNamespace>
+    <AssemblyName>GLUIEditor</AssemblyName>
     <!-- VS solution restore generates an obj\project.assets.json for this old-style exe
          (walking the SDK-style project references); VS MSBuild then demands a 'win'
          RuntimeIdentifier in it. References here are explicit HintPaths, so skip NuGet

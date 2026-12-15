@@ -16,7 +16,7 @@ using Vector3 = OpenBveApi.Math.Vector3;
 namespace ObjectViewer
 {
     /// <summary>Silk.NET (GLFW) window host (Phase 3; formerly the OpenTK GameWindow subclass).
-    /// Same pattern as the GLSceneEditor pilot: the renderer keeps its null OpenTK
+    /// Same pattern as the GLUI Editor pilot: the renderer keeps its null OpenTK
     /// GameWindow field, GL goes through SilkGl bound over this window's context, and
     /// Silk keys are translated to OpenBveApi.Input.Key by member name + alias table at this boundary
     /// until the GLUI signature retypes to OpenBveApi.Key. The .ico window icon is

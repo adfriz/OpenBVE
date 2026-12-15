@@ -308,7 +308,7 @@ namespace OpenBve {
 				return Silk.NET.Windowing.Window.Create(windowOptions);
 			}, out _, message => Program.FileSystem.AppendToLogFile(message), capAt41: apple);
 			// Bind Silk.NET.OpenGL over this window's context (same pattern as
-			// the ObjectViewer/RouteViewer/GLSceneEditor hosts).
+			// the ObjectViewer/RouteViewer/GLUI Editor hosts).
 			LibRender2.SilkNet.SilkGl.BindToWindow(window);
 			inputContext = window.CreateInput();
 			if (inputContext.Mice.Count > 0) {

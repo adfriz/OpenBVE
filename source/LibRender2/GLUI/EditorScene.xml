@@ -1,5 +1,5 @@
 <GLScene>
-  <!-- GLSceneEditor shell layout. Static structure only: GLSceneEditorPanel wires the named
+  <!-- GLUI Editor shell layout. Static structure only: GLUIEditorPanel wires the named
        nodes in code and builds dynamic content (shelf entries, tree items, property rows).
        unique="true" marks nodes the panel looks up via %Name; rename with care. -->
   <VBoxContainer name="RootColumn" spacing="6">

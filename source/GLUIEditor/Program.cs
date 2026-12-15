@@ -21,7 +21,7 @@ using FileSystem = OpenBveApi.FileSystem.FileSystem;
 using Vector2 = OpenBveApi.Math.Vector2;
 using Vector3 = OpenBveApi.Math.Vector3;
 
-namespace GLSceneEditor
+namespace GLUIEditor
 {
 	/// <summary>Minimal host: no plugins, no trains. Reports itself as the TrainEditor
 	/// so <see cref="BaseRenderer.ScaleFactor"/> is one and GLUI coordinates equal client pixels.</summary>
@@ -151,7 +151,7 @@ namespace GLSceneEditor
 		}
 	}
 
-	/// <summary>Silk.NET (GLFW) window hosting a fullscreen <see cref="GLSceneEditorPanel"/>.
+	/// <summary>Silk.NET (GLFW) window hosting a fullscreen <see cref="GLUIEditorPanel"/>.
 	/// Phase 3 windowing pilot: this host no longer uses OpenTK; the renderer keeps its
 	/// (null) OpenTK <c>GameWindow</c> field, and GL calls go through SilkGl bound over
 	/// this window's context. Keyboard input is translated Silk.Key -> OpenTK.Input.Key
@@ -162,7 +162,7 @@ namespace GLSceneEditor
 		private readonly EditorRenderer renderer;
 		private readonly FileSystem fileSystem;
 		private readonly string initialFile;
-		private GLSceneEditorPanel panel;
+		private GLUIEditorPanel panel;
 		private IInputContext input;
 		private bool deinitialized;
 
@@ -232,7 +232,7 @@ namespace GLSceneEditor
 			renderer.Camera.Reset(new Vector3(-5.0, 2.5, -25.0));
 			renderer.UpdateViewport(ViewportChangeMode.NoChange);
 
-			panel = new GLSceneEditorPanel(renderer);
+			panel = new GLUIEditorPanel(renderer);
 			panel.Location = new Vector2(0, 0);
 			panel.Size = new Vector2(width, height);
 			panel.PerformLayout();
@@ -240,7 +240,7 @@ namespace GLSceneEditor
 			{
 				if (!string.IsNullOrEmpty(panel.FilePath))
 				{
-					window.Title = "GLScene Editor - " + System.IO.Path.GetFileName(panel.FilePath);
+					window.Title = "GLUI Editor - " + System.IO.Path.GetFileName(panel.FilePath);
 				}
 			};
 
@@ -458,7 +458,7 @@ namespace GLSceneEditor
 			string pluginError;
 			if (!host.LoadPlugins(fileSystem, options, out pluginError, null, renderer))
 			{
-				try { fileSystem.AppendToLogFile("GLSceneEditor: plugin load failed: " + pluginError); } catch { }
+				try { fileSystem.AppendToLogFile("GLUIEditor: plugin load failed: " + pluginError); } catch { }
 			}
 
 			string initialFile = null;
@@ -485,7 +485,7 @@ namespace GLSceneEditor
 				WindowOptions windowOptions = WindowOptions.Default;
 				windowOptions.IsVisible = false;
 				windowOptions.Size = new Vector2D<int>(1400, 900);
-				windowOptions.Title = "GLScene Editor";
+				windowOptions.Title = "GLUI Editor";
 				windowOptions.VSync = true;
 				windowOptions.FramesPerSecond = 0;
 				windowOptions.UpdatesPerSecond = 0;
@@ -511,7 +511,7 @@ namespace GLSceneEditor
 			}
 			catch (Exception ex)
 			{
-				try { fileSystem.AppendToLogFile("GLSceneEditor: could not create a Silk.NET GL window: " + ex); } catch { }
+				try { fileSystem.AppendToLogFile("GLUIEditor: could not create a Silk.NET GL window: " + ex); } catch { }
 				return;
 			}
 			// capabilities is only informational here; the renderer redetects on Initialize().
