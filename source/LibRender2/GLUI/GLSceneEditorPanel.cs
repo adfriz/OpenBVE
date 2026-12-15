@@ -293,8 +293,8 @@ namespace LibRender2.Primitives
 
 		/// <summary>
 		/// Sizes the preview: the scene root keeps its own size (XML size / minimum, with a usable
-		/// floor so fill layouts preview properly) on a canvas surface that fills the visible
-		/// scroll area when the root is smaller, so the canvas grid stays visible around it.
+		/// floor so fill layouts preview properly) and the canvas surface is exactly that size -
+		/// no expanded grid area beyond the root. Oversize roots scroll/pan instead.
 		/// </summary>
 		private void FitPreviewViewport()
 		{
@@ -306,17 +306,6 @@ namespace LibRender2.Primitives
 				Math.Max(Math.Max(previewRootAuthoredSize.X, min.X), previewRootSizeManual || previewRootAuthoredSize.X > 0 ? 0.0 : 560.0),
 				Math.Max(Math.Max(previewRootAuthoredSize.Y, min.Y), previewRootSizeManual || previewRootAuthoredSize.Y > 0 ? 0.0 : 360.0));
 			Vector2 size = rootSize;
-			if (previewScroll != null)
-			{
-				// Visible canvas area (inside the ruler-band padding and scrollbar). The scroll
-				// container re-sizes the viewport child to its inner width each layout, so the
-				// desired size must be compared against the cache below, not the live rect:
-				// assigning every layout re-dirtied the whole tree and fought the scroll sort.
-				double availW = previewScroll.Size.X - previewScroll.Padding * 2.0 - previewScroll.ScrollbarWidth;
-				double availH = previewScroll.Size.Y - previewScroll.Padding * 2.0;
-				if (availW > 0) size.X = Math.Max(size.X, availW);
-				if (availH > 0) size.Y = Math.Max(size.Y, availH);
-			}
 			if (fitViewportApplied && size == fitViewportSize && previewRoot.Size == rootSize) return;
 			previewRoot.Size = rootSize;
 			previewViewport.Size = size;
