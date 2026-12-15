@@ -763,6 +763,8 @@ namespace LibRender2.Primitives
 		private Vector2 dragStartPoint;
 		private Vector2 dragStartLocation;
 		private bool draggingPreviewNode;
+		private bool draggingByOffset;
+		private Vector2 dragStartOffset;
 		private GLControl resizingNode;
 		private int resizeHandle;
 		private Vector2 resizeStartPoint;
@@ -809,20 +811,14 @@ namespace LibRender2.Primitives
 				SelectNode(hit);
 				// Tab headers/bars switch pages in the preview instead of starting a drag.
 				if (TryActivatePreviewTab(hit, x, y)) return;
-				if (CanDragOnCanvas(hit))
-				{
-					draggingPreviewNode = true;
-					dragNode = hit;
-					dragStartPoint = new Vector2(x, y);
-					dragStartLocation = hit.Location;
-				}
-				else
-				{
-					// Container-managed nodes cannot be dragged individually: the drag pans the canvas.
-					panningCanvas = true;
-					panStartPoint = new Vector2(x, y);
-					panStartCanvasPan = canvasPan;
-				}
+				// Every child can be moved now. Container-managed nodes use offset_transform
+				// so the parent sort cannot snap them back; the root/empty canvas still pans.
+				draggingPreviewNode = true;
+				dragNode = hit;
+				dragStartPoint = new Vector2(x, y);
+				dragStartLocation = hit.Location;
+				draggingByOffset = IsContainerManaged(hit);
+				dragStartOffset = hit.OffsetTransformPosition;
 				return;
 			}
 			base.MouseDown(x, y);
@@ -855,8 +851,16 @@ namespace LibRender2.Primitives
 					loc = new Vector2(SnapValue(loc.X), SnapValue(loc.Y));
 					size = new Vector2(Math.Max(8.0, SnapValue(size.X)), Math.Max(8.0, SnapValue(size.Y)));
 				}
-				resizingNode.Location = loc;
-				resizingNode.Size = size;
+				if (IsContainerManaged(resizingNode))
+				{
+					// Container owns the rect; its minimum is the one size knob it respects.
+					resizingNode.CustomMinimumSize = new Vector2(Math.Max(8.0, size.X), Math.Max(8.0, size.Y));
+				}
+				else
+				{
+					resizingNode.Location = loc;
+					resizingNode.Size = size;
+				}
 				return;
 			}
 			if (panningCanvas)
@@ -869,11 +873,22 @@ namespace LibRender2.Primitives
 			}
 			if (draggingPreviewNode && dragNode != null)
 			{
-				Vector2 loc = new Vector2(
-					dragStartLocation.X + (x - dragStartPoint.X),
-					dragStartLocation.Y + (y - dragStartPoint.Y));
-				if (SnapToGrid) loc = new Vector2(SnapValue(loc.X), SnapValue(loc.Y));
-				dragNode.Location = loc;
+				float dx = x - (float)dragStartPoint.X;
+				float dy = y - (float)dragStartPoint.Y;
+				if (draggingByOffset)
+				{
+					Vector2 offset = new Vector2(dragStartOffset.X + dx, dragStartOffset.Y + dy);
+					if (SnapToGrid) offset = new Vector2(SnapValue(offset.X), SnapValue(offset.Y));
+					dragNode.OffsetTransformEnabled = true;
+					dragNode.OffsetTransformVisualOnly = false;
+					dragNode.OffsetTransformPosition = offset;
+				}
+				else
+				{
+					Vector2 loc = new Vector2(dragStartLocation.X + dx, dragStartLocation.Y + dy);
+					if (SnapToGrid) loc = new Vector2(SnapValue(loc.X), SnapValue(loc.Y));
+					dragNode.Location = loc;
+				}
 				return;
 			}
 			base.MouseMove(x, y);
@@ -907,6 +922,7 @@ namespace LibRender2.Primitives
 			if (draggingPreviewNode)
 			{
 				draggingPreviewNode = false;
+				draggingByOffset = false;
 				dragNode = null;
 				return;
 			}
@@ -941,12 +957,17 @@ namespace LibRender2.Primitives
 			return node;
 		}
 
+		private static bool IsContainerManaged(GLControl node)
+		{
+			GLContainer parent = node != null ? node.Parent as GLContainer : null;
+			return parent != null && parent.IsSortingContainer;
+		}
+
 		private bool CanDragOnCanvas(GLControl node)
 		{
-			if (node == null || ReferenceEquals(node, previewRoot) || node.Parent == null) return false;
-			GLContainer parent = node.Parent as GLContainer;
-			// Container-managed children get their rect from the parent sort; dragging would fight it.
-			return parent == null || !parent.IsSortingContainer;
+			// Only the scene root is excluded: dragging it is canvas panning. Child nodes move
+			// through Location or offset_transform depending on who owns their rect.
+			return node != null && !ReferenceEquals(node, previewRoot) && node.Parent != null;
 		}
 
 		private void DrawSelectionOutline()
@@ -989,9 +1010,9 @@ namespace LibRender2.Primitives
 		{
 			if (previewRoot == null || Renderer == null || Renderer.Rectangle == null) return;
 			// Gum-style dotted canvas boundary around the scene root, always visible.
-			DrawDottedRect(previewRoot.GetGlobalRect(), GLTheme.WithAlpha(GLTheme.DimmedText, 0.85f));
+			DrawDottedRect(previewRoot.GetDrawRect(), GLTheme.WithAlpha(GLTheme.DimmedText, 0.85f));
 			if (SelectedNode == null) return;
-			GLRect rect = SelectedNode.GetGlobalRect();
+			GLRect rect = SelectedNode.GetDrawRect();
 			Vector2 origin = previewScroll.GlobalLocation;
 			if (rect.Position.X + rect.Size.X < origin.X || rect.Position.X > origin.X + previewScroll.Size.X
 				|| rect.Position.Y + rect.Size.Y < origin.Y || rect.Position.Y > origin.Y + previewScroll.Size.Y) return;
@@ -1031,7 +1052,7 @@ namespace LibRender2.Primitives
 		{
 			handle = 0;
 			if (SelectedNode == null || !CanDragOnCanvas(SelectedNode)) return false;
-			Vector2[] centers = GetHandleCenters(SelectedNode.GetGlobalRect());
+			Vector2[] centers = GetHandleCenters(SelectedNode.GetDrawRect());
 			for (int i = 0; i < centers.Length; i++)
 			{
 				if (Math.Abs(x - centers[i].X) <= 6f && Math.Abs(y - centers[i].Y) <= 6f)
@@ -1517,7 +1538,27 @@ namespace LibRender2.Primitives
 		{
 			try
 			{
+				GLContainer parent = node.Parent as GLContainer;
+				bool containerManaged = parent != null && parent.IsSortingContainer;
+				// Containers own their children's rects: setting Location directly would be
+				// overwritten by the next sort. Godot's answer is offset_transform, so route
+				// location edits on container children through that visual offset instead.
+				if (containerManaged && string.Equals(propertyName, "Location", StringComparison.OrdinalIgnoreCase))
+				{
+					parent.PerformLayout();
+					Vector2 requested = ParseVector2Text(textValue);
+					node.OffsetTransformEnabled = true;
+					node.OffsetTransformVisualOnly = false;
+					node.OffsetTransformPosition = new Vector2(requested.X - node.Location.X, requested.Y - node.Location.Y);
+					node.MarkLayoutDirty();
+					SetStatus("Applied Location (visual offset) = " + textValue, false);
+					return;
+				}
 				GLScene.SetProperty(node, propertyName, textValue, node.GetType().Name);
+				// Editing an offset-transform field should turn the transform on by itself.
+				if (string.Equals(propertyName, "OffsetTransformPosition", StringComparison.OrdinalIgnoreCase)
+					|| string.Equals(propertyName, "RotationDegrees", StringComparison.OrdinalIgnoreCase))
+					node.OffsetTransformEnabled = true;
 				// A Properties edit on the root is a manual resize: adopt it as authored
 				// so FitPreviewViewport does not snap the root back on the next layout.
 				if (ReferenceEquals(node, previewRoot))
@@ -1526,7 +1567,6 @@ namespace LibRender2.Primitives
 					previewRootSizeManual = true;
 				}
 				node.MarkLayoutDirty();
-				GLContainer parent = node.Parent as GLContainer;
 				if (parent != null) parent.PerformLayout();
 				SetStatus("Applied " + propertyName + " = " + textValue, false);
 			}
@@ -1535,6 +1575,14 @@ namespace LibRender2.Primitives
 				SetStatus("Error applying " + propertyName + ": " + ex.Message, true);
 				RebuildPropertyList(node);
 			}
+		}
+
+		private static Vector2 ParseVector2Text(string text)
+		{
+			string[] parts = (text ?? string.Empty).Split(',');
+			float x = parts.Length > 0 ? float.Parse(parts[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture) : 0f;
+			float y = parts.Length > 1 ? float.Parse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture) : x;
+			return new Vector2(x, y);
 		}
 
 		private static string FormatValue(object value)
@@ -1584,7 +1632,8 @@ namespace LibRender2.Primitives
 			"AnchorLeft", "AnchorTop", "AnchorRight", "AnchorBottom",
 			"OffsetLeft", "OffsetTop", "OffsetRight", "OffsetBottom",
 			"StretchRatio", "GrowHorizontal", "GrowVertical", "MouseFilter", "FocusMode", "LayoutDirection",
-			"Rotation", "Scale", "PivotOffset", "SnapLayoutToPixels",
+			"RotationDegrees", "Scale", "PivotOffset", "SnapLayoutToPixels",
+			"OffsetTransformEnabled", "OffsetTransformPosition", "OffsetTransformPivot",
 			"X", "Y", "Width", "Height", "XUnits", "YUnits", "WidthUnits", "HeightUnits",
 			"Padding", "Spacing", "MarginLeft", "MarginTop", "MarginRight", "MarginBottom",
 			"CurrentTab", "Checked", "Value", "Minimum", "Maximum", "MinValue", "MaxValue",
@@ -1593,7 +1642,7 @@ namespace LibRender2.Primitives
 
 		// --- Gum Variables-tab-style property categories ---
 
-		private static readonly HashSet<string> TransformPropertyNames = new HashSet<string> { "Rotation", "Scale" };
+		private static readonly HashSet<string> TransformPropertyNames = new HashSet<string> { "Rotation", "RotationDegrees", "Scale", "PivotOffset", "OffsetTransformEnabled", "OffsetTransformPosition", "OffsetTransformPivot" };
 		private static readonly HashSet<string> AppearancePropertyNames = new HashSet<string> { "BackgroundColor", "BorderColor", "BorderThickness", "CornerRadius", "Modulate", "TextColor", "Opacity" };
 		private static readonly HashSet<string> ContentPropertyNames = new HashSet<string> { "Text", "Source", "Texture", "Icon" };
 
@@ -1615,8 +1664,8 @@ namespace LibRender2.Primitives
 		{
 			switch (category)
 			{
-				case "Layout": return 0;
-				case "Transform": return 1;
+			case "Transform": return 0;
+			case "Layout": return 1;
 				case "Appearance": return 2;
 				case "Content": return 3;
 				default: return 4;
