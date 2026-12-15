@@ -1,4 +1,4 @@
-//Simplified BSD License (BSD-2-Clause)
+﻿//Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2024, Maurizo M. Gavioli, The OpenBVE Project
 //
@@ -259,7 +259,11 @@ namespace LibRender2.Menu
 		{
 			if (OptionsTabContainer != null) return;
 
-			OptionsTabContainer = new GLTabContainer(Renderer);
+			// Tab pages and their rows live in editable XML (GLUI/Scenes/OptionsTabs.xml);
+			// this method binds values and handlers onto the named nodes. Host-inapplicable
+			// rows/pages from the shared premade are detached; the Lighting page keeps being
+			// populated by the GLForm block below, and Post FX stays runtime-generated.
+			OptionsTabContainer = (GLTabContainer)GLScene.InstantiatePremade("OptionsTabs", Renderer);
 			OptionsTabContainer.IsVisible = false;
 			OptionsTabContainer.BackClicked += (s, e) => PopMenu();
 			sidebarPanel = new GLPanel(Renderer);
@@ -268,22 +272,47 @@ namespace LibRender2.Menu
 
 			menuControls.Add(OptionsTabContainer);
 
-			var displayTab = new GLScrollContainer(Renderer) { Spacing = 6f, Padding = 8f };
-			var qualityTab = new GLScrollContainer(Renderer) { Spacing = 6f, Padding = 8f };
-			var otherTab = new GLScrollContainer(Renderer) { Spacing = 6f, Padding = 8f };
 			GLScrollContainer lightingTab = null;
 			if (host == HostApplication.RouteViewer || host == HostApplication.ObjectViewer)
 			{
-				lightingTab = new GLScrollContainer(Renderer) { Spacing = 6f, Padding = 8f };
+				lightingTab = (GLScrollContainer)OptionsTabContainer.GetNode("%Lighting");
+			}
+			else
+			{
+				DetachOptionsNode(OptionsTabContainer, "Lighting");
 			}
 
-			OptionsTabContainer.AddTab("Display", displayTab);
-			OptionsTabContainer.AddTab("Quality", qualityTab);
-			OptionsTabContainer.AddTab("Other", otherTab);
-			if (lightingTab != null)
+			if (host != HostApplication.RouteViewer && host != HostApplication.ObjectViewer)
 			{
-				OptionsTabContainer.AddTab("Lighting", lightingTab);
+				DetachOptionsNode(OptionsTabContainer, "VsyncRow");
+				DetachOptionsNode(OptionsTabContainer, "FpsRow");
+				DetachOptionsNode(OptionsTabContainer, "OptimizeRow");
 			}
+			if (host != HostApplication.OpenBve)
+			{
+				DetachOptionsNode(OptionsTabContainer, "ScaleRow");
+			}
+			if (host != HostApplication.ObjectViewer)
+			{
+				DetachOptionsNode(OptionsTabContainer, "ReloadRow");
+				DetachOptionsNode(OptionsTabContainer, "LoadingProgressRow");
+			}
+			if (host != HostApplication.RouteViewer)
+			{
+				DetachOptionsNode(OptionsTabContainer, "LogoRow");
+				DetachOptionsNode(OptionsTabContainer, "BackgroundRow");
+				DetachOptionsNode(OptionsTabContainer, "ProgressBarRow");
+			}
+			if (!SupportsGroundSettings)
+			{
+				DetachOptionsNode(OptionsTabContainer, "GroundRow");
+				DetachOptionsNode(OptionsTabContainer, "GroundHeightRow");
+				DetachOptionsNode(OptionsTabContainer, "GroundColorRow");
+			}
+			// Children-as-pages sync is lazy (first layout); force it now so TabTitles is
+			// populated for hosts that copy it into their sidebar tab bar immediately.
+			OptionsTabContainer.GetMinimumSize();
+
 			if (Renderer.Compositor != null && Renderer.Compositor.Available)
 			{
 				var postFxTab = new GLReorderableList(Renderer, Renderer.PassReorderTexture);
@@ -292,8 +321,7 @@ namespace LibRender2.Menu
 			}
 
 			// Populate Display Tab
-			var resRow = CreateRow("Resolution");
-			var resDropdown = new GLDropdown(Renderer);
+			var resDropdown = (GLDropdown)OptionsTabContainer.GetNode("%ResolutionDropdown");
 			foreach (var r in Renderer.Screen.AvailableResolutions)
 			{
 				resDropdown.Items.Add(r.ToString());
@@ -321,11 +349,10 @@ namespace LibRender2.Menu
 					ComputePosition();
 				}
 			};
-			resRow.Children.Add(resDropdown);
-			displayTab.Children.Add(resRow);
 
-			var fsRow = CreateRow("Fullscreen");
-			var fsToggle = new GLToggle(Renderer) { Checked = CurrentOptions.FullscreenMode, Text = "" };
+			var fsToggle = (GLToggle)OptionsTabContainer.GetNode("%FullscreenToggle");
+			fsToggle.Checked = CurrentOptions.FullscreenMode;
+			fsToggle.Text = "";
 			fsToggle.ValueChanged += (s, e) =>
 			{
 				CurrentOptions.FullscreenMode = fsToggle.Checked;
@@ -355,17 +382,16 @@ namespace LibRender2.Menu
 				}
 				ComputePosition();
 			};
-			fsRow.Children.Add(fsToggle);
-			displayTab.Children.Add(fsRow);
 
 			if (host == HostApplication.RouteViewer || host == HostApplication.ObjectViewer)
 			{
-				var vsyncRow = CreateRow("Vertical Synchronization");
-				var vsyncToggle = new GLToggle(Renderer) { Checked = CurrentOptions.VerticalSynchronization, Text = "" };
-				var fpsRow = CreateRow("FPS Limit");
+				var vsyncToggle = (GLToggle)OptionsTabContainer.GetNode("%VsyncToggle");
+				vsyncToggle.Checked = CurrentOptions.VerticalSynchronization;
+				vsyncToggle.Text = "";
 				int[] fpsPresets = { 0, 30, 60, 120, 240 };
-				var fpsDropdown = new GLBoundDropdown<int>(Renderer, fpsPresets, v => v == 0 ? "Unlimited" : v.ToString());
-				fpsDropdown.Value = FPSLimitValue;
+				var fpsDropdown = (GLDropdown)OptionsTabContainer.GetNode("%FpsDropdown");
+				int fpsIndex = System.Array.IndexOf(fpsPresets, FPSLimitValue);
+				fpsDropdown.SelectedIndex = fpsIndex >= 0 ? fpsIndex : 0;
 				fpsDropdown.Enabled = !vsyncToggle.Checked;
 				vsyncToggle.ValueChanged += (s, e) =>
 				{
@@ -380,35 +406,32 @@ namespace LibRender2.Menu
 				};
 				fpsDropdown.SelectionChanged += (s, e) =>
 				{
-					FPSLimitValue = fpsDropdown.Value;
+					if (fpsDropdown.SelectedIndex < 0 || fpsDropdown.SelectedIndex >= fpsPresets.Length) return;
+					FPSLimitValue = fpsPresets[fpsDropdown.SelectedIndex];
 					if (Renderer.SilkWindow != null)
 					{
 						Renderer.SilkWindow.FramesPerSecond = FPSLimitValue > 0 ? FPSLimitValue : 0;
 					}
 				};
-				vsyncRow.Children.Add(vsyncToggle);
-				displayTab.Children.Add(vsyncRow);
-				fpsRow.Children.Add(fpsDropdown);
-				displayTab.Children.Add(fpsRow);
 			}
 
 			if (host == HostApplication.OpenBve)
 			{
-				var scaleRow = CreateRow("UI Scale");
-				var scaleDropdown = new GLBoundDropdown<int>(Renderer, new[] { 1, 2, 3, 4, 5, 6 }, v => v + "x");
-				scaleDropdown.Value = CurrentOptions.UserInterfaceScaleFactor;
+				int[] scalePresets = { 1, 2, 3, 4, 5, 6 };
+				var scaleDropdown = (GLDropdown)OptionsTabContainer.GetNode("%ScaleDropdown");
+				int scaleIndex = System.Array.IndexOf(scalePresets, CurrentOptions.UserInterfaceScaleFactor);
+				scaleDropdown.SelectedIndex = scaleIndex >= 0 ? scaleIndex : 0;
 				scaleDropdown.SelectionChanged += (s, e) =>
 				{
-					CurrentOptions.UserInterfaceScaleFactor = scaleDropdown.Value;
+					if (scaleDropdown.SelectedIndex >= 0 && scaleDropdown.SelectedIndex < scalePresets.Length)
+					{
+						CurrentOptions.UserInterfaceScaleFactor = scalePresets[scaleDropdown.SelectedIndex];
+					}
 				};
-				scaleRow.Children.Add(scaleDropdown);
-				displayTab.Children.Add(scaleRow);
 			}
 
 			// Populate Quality Tab
-			var interpRow = CreateRow("Mode");
-			var interpDropdown = new GLDropdown(Renderer);
-			interpDropdown.Items.AddRange(new[] { "Nearest", "Bilinear", "NearestMipmap", "BilinearMipmap", "TrilinearMipmap", "Anisotropic" });
+			var interpDropdown = (GLDropdown)OptionsTabContainer.GetNode("%InterpolationDropdown");
 			interpDropdown.SelectedIndex = (int)CurrentOptions.Interpolation;
 			interpDropdown.SelectionChanged += (s, e) =>
 			{
@@ -418,46 +441,39 @@ namespace LibRender2.Menu
 				Renderer.TextureManager.UnloadAllTextures(false);
 				Renderer.TextureManager.LoadAllTextures();
 			};
-			interpRow.Children.Add(interpDropdown);
-			qualityTab.Children.Add(interpRow);
 
-			var anisoRow = CreateRow("Anisotropic Filtering Level");
-			var anisoDropdown = new GLBoundDropdown<int>(Renderer, new[] { 0, 2, 4, 8, 16 });
-			anisoDropdown.Value = CurrentOptions.AnisotropicFilteringLevel;
+			int[] anisoPresets = { 0, 2, 4, 8, 16 };
+			var anisoDropdown = (GLDropdown)OptionsTabContainer.GetNode("%AnisoDropdown");
+			int anisoIndex = System.Array.IndexOf(anisoPresets, CurrentOptions.AnisotropicFilteringLevel);
+			anisoDropdown.SelectedIndex = anisoIndex >= 0 ? anisoIndex : 0;
 			anisoDropdown.SelectionChanged += (s, e) =>
 			{
-				int newAniso = anisoDropdown.Value;
+				if (anisoDropdown.SelectedIndex < 0 || anisoDropdown.SelectedIndex >= anisoPresets.Length) return;
+				int newAniso = anisoPresets[anisoDropdown.SelectedIndex];
 				if (newAniso == CurrentOptions.AnisotropicFilteringLevel) return;
 				CurrentOptions.AnisotropicFilteringLevel = newAniso;
 				Renderer.TextureManager.UnloadAllTextures(false);
 				Renderer.TextureManager.LoadAllTextures();
 			};
-			anisoRow.Children.Add(anisoDropdown);
-			qualityTab.Children.Add(anisoRow);
 
-			var aaRow = CreateRow("Antialiasing Level");
-			var aaDropdown = new GLBoundDropdown<int>(Renderer, new[] { 0, 2, 4, 8, 16 });
-			aaDropdown.Value = CurrentOptions.AntiAliasingLevel;
+			var aaDropdown = (GLDropdown)OptionsTabContainer.GetNode("%AaDropdown");
+			int aaIndex = System.Array.IndexOf(anisoPresets, CurrentOptions.AntiAliasingLevel);
+			aaDropdown.SelectedIndex = aaIndex >= 0 ? aaIndex : 0;
 			aaDropdown.SelectionChanged += (s, e) =>
 			{
-				CurrentOptions.AntiAliasingLevel = aaDropdown.Value;
+				if (aaDropdown.SelectedIndex < 0 || aaDropdown.SelectedIndex >= anisoPresets.Length) return;
+				CurrentOptions.AntiAliasingLevel = anisoPresets[aaDropdown.SelectedIndex];
 			};
-			aaRow.Children.Add(aaDropdown);
-			qualityTab.Children.Add(aaRow);
 
-			var transRow = CreateRow("Transparency Quality");
-			var transDropdown = new GLDropdown(Renderer);
-			transDropdown.Items.AddRange(new[] { "Sharp", "Intermediate", "Smooth" });
+			var transDropdown = (GLDropdown)OptionsTabContainer.GetNode("%TransparencyDropdown");
 			transDropdown.SelectedIndex = (int)CurrentOptions.TransparencyMode;
 			transDropdown.SelectionChanged += (s, e) =>
 			{
 				CurrentOptions.TransparencyMode = (TransparencyMode)transDropdown.SelectedIndex;
 			};
-			transRow.Children.Add(transDropdown);
-			qualityTab.Children.Add(transRow);
 
-			var distRow = CreateRow("Viewing Distance (m)");
-			var distScrub = GLUI.Scrub(Renderer, CurrentOptions.ViewingDistance, 10f, 9999f, 50f, "0", true);
+			var distScrub = (GLScrubControl)OptionsTabContainer.GetNode("%DistanceScrub");
+			distScrub.Value = CurrentOptions.ViewingDistance;
 			distScrub.ValueChanged += (s, e) =>
 			{
 				CurrentOptions.ViewingDistance = (int)distScrub.Value;
@@ -468,38 +484,29 @@ namespace LibRender2.Menu
 				}
 				OnOptionChanged(OptionType.ViewingDistance);
 			};
-			distRow.Children.Add(distScrub);
-			qualityTab.Children.Add(distRow);
 
-			var clipRow = CreateRow("Near Clip (m)");
-			var clipScrub = GLUI.Scrub(Renderer, (float)CurrentOptions.NearClipBase, 0.01f, 100f, 0.01f, "0.###");
+			var clipScrub = (GLScrubControl)OptionsTabContainer.GetNode("%ClipScrub");
+			clipScrub.Value = (float)CurrentOptions.NearClipBase;
 			clipScrub.ValueChanged += (s, e) =>
 			{
 				CurrentOptions.NearClipBase = clipScrub.Value;
 				Renderer.UpdateViewport(ViewportChangeMode.ChangeToScenery);
 				OnOptionChanged(OptionType.NearClip);
 			};
-			clipRow.Children.Add(clipScrub);
-			qualityTab.Children.Add(clipRow);
 
 			if (host == HostApplication.RouteViewer || host == HostApplication.ObjectViewer)
 			{
-				var optimizeRow = CreateRow("Object Optimization Mode");
-				var optimizeDropdown = new GLDropdown(Renderer);
-				optimizeDropdown.Items.AddRange(new[] { "None", "Low", "High" });
+				var optimizeDropdown = (GLDropdown)OptionsTabContainer.GetNode("%OptimizeDropdown");
 				int optimizeIndex = ObjectOptimizationIndex;
 				optimizeDropdown.SelectedIndex = optimizeIndex >= 0 && optimizeIndex < optimizeDropdown.Items.Count ? optimizeIndex : 1;
 				optimizeDropdown.SelectionChanged += (s, e) =>
 				{
 					if (optimizeDropdown.SelectedIndex >= 0) ObjectOptimizationIndex = optimizeDropdown.SelectedIndex;
 				};
-				optimizeRow.Children.Add(optimizeDropdown);
-				qualityTab.Children.Add(optimizeRow);
 			}
 
 			// Populate Other Tab
-			var themeRow = CreateRow("UI Theme");
-			var themeDropdown = new GLDropdown(Renderer);
+			var themeDropdown = (GLDropdown)OptionsTabContainer.GetNode("%ThemeDropdown");
 			string[] themeNames = GLTheme.AvailableNames;
 			themeDropdown.Items.AddRange(themeNames);
 			int themeSelection = 0;
@@ -517,116 +524,93 @@ namespace LibRender2.Menu
 					GLTheme.TryUse(themeNames[themeDropdown.SelectedIndex]);
 				}
 			};
-			themeRow.Children.Add(themeDropdown);
-			otherTab.Children.Add(themeRow);
 
-			var blurRow = CreateRow("Backdrop Blur");
-			var blurScrub = GLUI.Scrub(Renderer, GLTheme.BackdropBlur, 0f, 1f, 0.05f, "0.00");
+			var blurScrub = (GLScrubControl)OptionsTabContainer.GetNode("%BlurScrub");
+			blurScrub.Value = GLTheme.BackdropBlur;
 			blurScrub.ValueChanged += (s, e) =>
 			{
 				GLTheme.Current.BackdropBlur = blurScrub.Value;
 				GLTheme.NotifyChanged();
 			};
-			blurRow.Children.Add(blurScrub);
-			otherTab.Children.Add(blurRow);
 
-			var xParserRow = CreateRow("Use New X Parser");
-			var xParserDropdown = new GLDropdown(Renderer);
-			xParserDropdown.Items.AddRange(new[] { "Original", "NewXParser", "Assimp" });
+			var xParserDropdown = (GLDropdown)OptionsTabContainer.GetNode("%XParserDropdown");
 			xParserDropdown.SelectedIndex = (int)CurrentOptions.CurrentXParser;
 			xParserDropdown.SelectionChanged += (s, e) =>
 			{
 				CurrentOptions.CurrentXParser = (XParsers)xParserDropdown.SelectedIndex;
 			};
-			xParserRow.Children.Add(xParserDropdown);
-			otherTab.Children.Add(xParserRow);
 
-			var objParserRow = CreateRow("Use New Obj Parser");
-			var objParserDropdown = new GLDropdown(Renderer);
-			objParserDropdown.Items.AddRange(new[] { "Original", "Assimp" });
+			var objParserDropdown = (GLDropdown)OptionsTabContainer.GetNode("%ObjParserDropdown");
 			objParserDropdown.SelectedIndex = (int)CurrentOptions.CurrentObjParser;
 			objParserDropdown.SelectionChanged += (s, e) =>
 			{
 				CurrentOptions.CurrentObjParser = (ObjParsers)objParserDropdown.SelectedIndex;
 			};
-			objParserRow.Children.Add(objParserDropdown);
-			otherTab.Children.Add(objParserRow);
 
 			if (host == HostApplication.ObjectViewer)
 			{
-				var reloadRow = CreateRow("Auto Reload Changed Object");
-				var reloadToggle = new GLToggle(Renderer) { Checked = CurrentOptions.AutoReloadObjects, Text = "" };
+				var reloadToggle = (GLToggle)OptionsTabContainer.GetNode("%ReloadToggle");
+				reloadToggle.Checked = CurrentOptions.AutoReloadObjects;
+				reloadToggle.Text = "";
 				reloadToggle.ValueChanged += (s, e) =>
 				{
 					CurrentOptions.AutoReloadObjects = reloadToggle.Checked;
 				};
-				reloadRow.Children.Add(reloadToggle);
-				otherTab.Children.Add(reloadRow);
 			}
 
 			if (host == HostApplication.RouteViewer)
 			{
-				var logoRow = CreateRow("Show Logo");
-				var logoToggle = new GLToggle(Renderer) { Checked = CurrentOptions.LoadingLogo, Text = "" };
+				var logoToggle = (GLToggle)OptionsTabContainer.GetNode("%LogoToggle");
+				logoToggle.Checked = CurrentOptions.LoadingLogo;
+				logoToggle.Text = "";
 				logoToggle.ValueChanged += (s, e) => { CurrentOptions.LoadingLogo = logoToggle.Checked; };
-				logoRow.Children.Add(logoToggle);
-				otherTab.Children.Add(logoRow);
 
-				var bgRow = CreateRow("Show Backgrounds");
-				var bgToggle = new GLToggle(Renderer) { Checked = CurrentOptions.LoadingBackground, Text = "" };
+				var bgToggle = (GLToggle)OptionsTabContainer.GetNode("%BackgroundToggle");
+				bgToggle.Checked = CurrentOptions.LoadingBackground;
+				bgToggle.Text = "";
 				bgToggle.ValueChanged += (s, e) => { CurrentOptions.LoadingBackground = bgToggle.Checked; };
-				bgRow.Children.Add(bgToggle);
-				otherTab.Children.Add(bgRow);
 
-				var barRow = CreateRow("Show Progress Bar");
-				var barToggle = new GLToggle(Renderer) { Checked = CurrentOptions.LoadingProgressBar, Text = "" };
+				var barToggle = (GLToggle)OptionsTabContainer.GetNode("%ProgressBarToggle");
+				barToggle.Checked = CurrentOptions.LoadingProgressBar;
+				barToggle.Text = "";
 				barToggle.ValueChanged += (s, e) => { CurrentOptions.LoadingProgressBar = barToggle.Checked; };
-				barRow.Children.Add(barToggle);
-				otherTab.Children.Add(barRow);
 			}
 
 			if (host == HostApplication.ObjectViewer)
 			{
-				var progressRow = CreateRow("Show Loading Progress Bar");
-				var progressToggle = new GLToggle(Renderer) { Checked = CurrentOptions.LoadingProgressBar, Text = "" };
+				var progressToggle = (GLToggle)OptionsTabContainer.GetNode("%LoadingProgressToggle");
+				progressToggle.Checked = CurrentOptions.LoadingProgressBar;
+				progressToggle.Text = "";
 				progressToggle.ValueChanged += (s, e) => { CurrentOptions.LoadingProgressBar = progressToggle.Checked; };
-				progressRow.Children.Add(progressToggle);
-				otherTab.Children.Add(progressRow);
 			}
 
 			// Ground reference plane (ObjectViewer F8 parity)
 			if (SupportsGroundSettings)
 			{
-				var groundRow = CreateRow("Show Ground");
-				var groundToggle = new GLToggle(Renderer) { Checked = GroundVisible, Text = "" };
+				var groundToggle = (GLToggle)OptionsTabContainer.GetNode("%GroundToggle");
+				groundToggle.Checked = GroundVisible;
+				groundToggle.Text = "";
 				groundToggle.ValueChanged += (s, e) =>
 				{
 					GroundVisible = groundToggle.Checked;
 					RefreshGround();
 				};
-				groundRow.Children.Add(groundToggle);
-				otherTab.Children.Add(groundRow);
 
-				var groundHeightRow = CreateRow("Height (m)");
-				var groundHeightScrub = GLUI.Scrub(Renderer, (float)GroundHeightValue, -100f, 100f, 0.5f, "0.0");
+				var groundHeightScrub = (GLScrubControl)OptionsTabContainer.GetNode("%GroundHeightScrub");
+				groundHeightScrub.Value = (float)GroundHeightValue;
 				groundHeightScrub.ValueChanged += (s, e) =>
 				{
 					GroundHeightValue = groundHeightScrub.Value;
 					RefreshGround();
 				};
-				groundHeightRow.Children.Add(groundHeightScrub);
-				otherTab.Children.Add(groundHeightRow);
 
-				var groundColorRow = CreateRow("Ground Color");
-				var groundPicker = new GLColorPicker(Renderer);
+				var groundPicker = (GLColorPicker)OptionsTabContainer.GetNode("%GroundColorPicker");
 				groundPicker.SetColor(GroundColorValue);
 				groundPicker.SelectionChanged += (s, e) =>
 				{
 					GroundColorValue = groundPicker.SelectedColor;
 					RefreshGround();
 				};
-				groundColorRow.Children.Add(groundPicker);
-				otherTab.Children.Add(groundColorRow);
 			}
 
 			// Populate Lighting Tab (F8 Shadow & Lighting parity, viewers only)
@@ -1243,6 +1227,24 @@ namespace LibRender2.Menu
 		}
 
 		private GLHBoxContainer CreateRow(string name) => GLUI.Row(Renderer, name);
+
+		/// <summary>Detaches a named node (row or tab page) from the XML options premade when it does not apply to this host.</summary>
+		private static void DetachOptionsNode(GLControl root, string uniqueName)
+		{
+			GLControl node = root.GetNode("%" + uniqueName);
+			if (node == null) return;
+			if (node.Parent != null) node.Parent.RemoveChild(node);
+			GLTabContainer tabs = root as GLTabContainer;
+			if (tabs != null)
+			{
+				int tabIndex = tabs.TabContents.IndexOf(node);
+				if (tabIndex >= 0)
+				{
+					tabs.TabContents.RemoveAt(tabIndex);
+					if (tabIndex < tabs.TabTitles.Count) tabs.TabTitles.RemoveAt(tabIndex);
+				}
+			}
+		}
 
 		/// <summary>
 		/// Enables or disables a control and everything inside it. A collapsible section keeps

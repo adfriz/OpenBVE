@@ -1,0 +1,113 @@
+<GLScene>
+  <!-- Options tab pages (shared by game / RouteViewer / ObjectViewer), instantiated by
+       AbstractMenu.InitializeOptionsTabContainer. Row/control construction lives here;
+       values and event bindings are wired in code by the %unique names (the XML values
+       below are editor-preview placeholders). Host-inapplicable rows/pages are detached
+       in code. The Lighting page is populated at runtime by the existing GLForm block;
+       the Post FX page is generated from live compositor passes and added in code. -->
+  <TabContainer name="OptionsTabs">
+    <ScrollContainer name="Display" unique="true" spacing="6" padding="8">
+      <HBoxContainer name="ResolutionRow" unique="true" spacing="12">
+        <Label text="Resolution"/>
+        <Dropdown name="ResolutionDropdown" unique="true"/>
+      </HBoxContainer>
+      <HBoxContainer name="FullscreenRow" unique="true" spacing="12">
+        <Label text="Fullscreen"/>
+        <Toggle name="FullscreenToggle" unique="true" text=""/>
+      </HBoxContainer>
+      <HBoxContainer name="VsyncRow" unique="true" spacing="12">
+        <Label text="Vertical Synchronization"/>
+        <Toggle name="VsyncToggle" unique="true" text=""/>
+      </HBoxContainer>
+      <HBoxContainer name="FpsRow" unique="true" spacing="12">
+        <Label text="FPS Limit"/>
+        <Dropdown name="FpsDropdown" unique="true" items="Unlimited;30;60;120;240"/>
+      </HBoxContainer>
+      <HBoxContainer name="ScaleRow" unique="true" spacing="12">
+        <Label text="UI Scale"/>
+        <Dropdown name="ScaleDropdown" unique="true" items="1x;2x;3x;4x;5x;6x"/>
+      </HBoxContainer>
+    </ScrollContainer>
+    <ScrollContainer name="Quality" unique="true" spacing="6" padding="8">
+      <HBoxContainer name="InterpolationRow" unique="true" spacing="12">
+        <Label text="Mode"/>
+        <Dropdown name="InterpolationDropdown" unique="true" items="Nearest;Bilinear;NearestMipmap;BilinearMipmap;TrilinearMipmap;Anisotropic"/>
+      </HBoxContainer>
+      <HBoxContainer name="AnisoRow" unique="true" spacing="12">
+        <Label text="Anisotropic Filtering Level"/>
+        <Dropdown name="AnisoDropdown" unique="true" items="0;2;4;8;16"/>
+      </HBoxContainer>
+      <HBoxContainer name="AaRow" unique="true" spacing="12">
+        <Label text="Antialiasing Level"/>
+        <Dropdown name="AaDropdown" unique="true" items="0;2;4;8;16"/>
+      </HBoxContainer>
+      <HBoxContainer name="TransparencyRow" unique="true" spacing="12">
+        <Label text="Transparency Quality"/>
+        <Dropdown name="TransparencyDropdown" unique="true" items="Sharp;Intermediate;Smooth"/>
+      </HBoxContainer>
+      <HBoxContainer name="ViewingDistanceRow" unique="true" spacing="12">
+        <Label text="Viewing Distance (m)"/>
+        <ScrubControl name="DistanceScrub" unique="true" minimum="10" maximum="9999" increment="50" value_format="0" integer_only="true" show_slider="true" value="800"/>
+      </HBoxContainer>
+      <HBoxContainer name="NearClipRow" unique="true" spacing="12">
+        <Label text="Near Clip (m)"/>
+        <ScrubControl name="ClipScrub" unique="true" minimum="0.01" maximum="100" increment="0.01" value_format="0.###" value="0.2"/>
+      </HBoxContainer>
+      <HBoxContainer name="OptimizeRow" unique="true" spacing="12">
+        <Label text="Object Optimization Mode"/>
+        <Dropdown name="OptimizeDropdown" unique="true" items="None;Low;High"/>
+      </HBoxContainer>
+    </ScrollContainer>
+    <ScrollContainer name="Other" unique="true" spacing="6" padding="8">
+      <HBoxContainer name="ThemeRow" unique="true" spacing="12">
+        <Label text="UI Theme"/>
+        <Dropdown name="ThemeDropdown" unique="true"/>
+      </HBoxContainer>
+      <HBoxContainer name="BlurRow" unique="true" spacing="12">
+        <Label text="Backdrop Blur"/>
+        <ScrubControl name="BlurScrub" unique="true" minimum="0" maximum="1" increment="0.05" value_format="0.00" value="0"/>
+      </HBoxContainer>
+      <HBoxContainer name="XParserRow" unique="true" spacing="12">
+        <Label text="Use New X Parser"/>
+        <Dropdown name="XParserDropdown" unique="true" items="Original;NewXParser;Assimp"/>
+      </HBoxContainer>
+      <HBoxContainer name="ObjParserRow" unique="true" spacing="12">
+        <Label text="Use New Obj Parser"/>
+        <Dropdown name="ObjParserDropdown" unique="true" items="Original;Assimp"/>
+      </HBoxContainer>
+      <HBoxContainer name="ReloadRow" unique="true" spacing="12">
+        <Label text="Auto Reload Changed Object"/>
+        <Toggle name="ReloadToggle" unique="true" text=""/>
+      </HBoxContainer>
+      <HBoxContainer name="LogoRow" unique="true" spacing="12">
+        <Label text="Show Logo"/>
+        <Toggle name="LogoToggle" unique="true" text=""/>
+      </HBoxContainer>
+      <HBoxContainer name="BackgroundRow" unique="true" spacing="12">
+        <Label text="Show Backgrounds"/>
+        <Toggle name="BackgroundToggle" unique="true" text=""/>
+      </HBoxContainer>
+      <HBoxContainer name="ProgressBarRow" unique="true" spacing="12">
+        <Label text="Show Progress Bar"/>
+        <Toggle name="ProgressBarToggle" unique="true" text=""/>
+      </HBoxContainer>
+      <HBoxContainer name="LoadingProgressRow" unique="true" spacing="12">
+        <Label text="Show Loading Progress Bar"/>
+        <Toggle name="LoadingProgressToggle" unique="true" text=""/>
+      </HBoxContainer>
+      <HBoxContainer name="GroundRow" unique="true" spacing="12">
+        <Label text="Show Ground"/>
+        <Toggle name="GroundToggle" unique="true" text=""/>
+      </HBoxContainer>
+      <HBoxContainer name="GroundHeightRow" unique="true" spacing="12">
+        <Label text="Height (m)"/>
+        <ScrubControl name="GroundHeightScrub" unique="true" minimum="-100" maximum="100" increment="0.5" value_format="0.0" value="0"/>
+      </HBoxContainer>
+      <HBoxContainer name="GroundColorRow" unique="true" spacing="12">
+        <Label text="Ground Color"/>
+        <ColorPicker name="GroundColorPicker" unique="true"/>
+      </HBoxContainer>
+    </ScrollContainer>
+    <ScrollContainer name="Lighting" unique="true" spacing="6" padding="8"/>
+  </TabContainer>
+</GLScene>
