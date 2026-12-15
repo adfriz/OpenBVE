@@ -156,7 +156,10 @@ namespace OpenBve
 		{
 			if (currentPackage != null)
 			{
-				routePictureBox.Texture = new Texture(new Bitmap(currentPackage.PackageImage));
+				using (SKBitmap packageImage = ImageExtensions.ImageToSKBitmap(currentPackage.PackageImage))
+				{
+					routePictureBox.Texture = Program.Renderer.TextureManager.RegisterTextureSkia(packageImage);
+				}
 				routeDescriptionBox.Text = currentPackage.Description;
 				packagePreview = false;
 			}

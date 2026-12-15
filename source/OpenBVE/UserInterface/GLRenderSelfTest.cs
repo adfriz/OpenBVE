@@ -210,20 +210,24 @@ namespace OpenBve
 				}
 				Check(foundGreenText, "label drawn green through modulate");
 
-				using (var bitmap = new Bitmap(fbW, fbH))
+				using (var bitmap = new SkiaSharp.SKBitmap(fbW, fbH, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Premul))
 				{
+					Span<SkiaSharp.SKColor> dest = bitmap.Pixels;
 					for (int y = 0; y < fbH; y++)
 					{
 						int row = fbH - 1 - y;
 						for (int x = 0; x < fbW; x++)
 						{
 							int offset = (row * fbW + x) * 4;
-							bitmap.SetPixel(x, y, Color.FromArgb(pixels[offset + 3], pixels[offset], pixels[offset + 1], pixels[offset + 2]));
+							dest[y * fbW + x] = new SkiaSharp.SKColor(pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]);
 						}
 					}
 					string directory = Path.GetDirectoryName(Path.GetFullPath(pngPath));
 					if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-					bitmap.Save(pngPath, System.Drawing.Imaging.ImageFormat.Png);
+					using (SkiaSharp.SKData data = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100))
+					using (FileStream fs = File.Create(pngPath)) {
+						data.SaveTo(fs);
+					}
 				}
 				results.Add("PNG " + pngPath + " (" + fbW + "x" + fbH + ", scale " + sx + ")");
 			}
