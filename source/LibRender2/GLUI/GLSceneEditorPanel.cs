@@ -49,6 +49,10 @@ namespace LibRender2.Primitives
 		private Vector2 fitViewportSize;
 		private bool fitViewportApplied;
 		private Vector2 previewRootAuthoredSize;
+		/// <summary>True once the user manually resizes the preview root (canvas handle or
+		/// Properties), so FitPreviewViewport adopts that size instead of snapping back
+		/// to the load-time authored size / 560x360 floor on the next layout pass.</summary>
+		private bool previewRootSizeManual;
 
 		private string filePath;
 		private long lastWriteTicks;
@@ -275,7 +279,9 @@ namespace LibRender2.Primitives
 			Vector2 min = previewRoot.GetCombinedMinimumSize();
 			// Authored size captured at load, not the live rect: layouts owned by ancestors
 			// (scroll stretching, anchors) must not ratchet the preview root ever wider.
-			var rootSize = new Vector2(Math.Max(Math.Max(previewRootAuthoredSize.X, min.X), 560.0), Math.Max(Math.Max(previewRootAuthoredSize.Y, min.Y), 360.0));
+			var rootSize = new Vector2(
+				Math.Max(Math.Max(previewRootAuthoredSize.X, min.X), previewRootSizeManual || previewRootAuthoredSize.X > 0 ? 0.0 : 560.0),
+				Math.Max(Math.Max(previewRootAuthoredSize.Y, min.Y), previewRootSizeManual || previewRootAuthoredSize.Y > 0 ? 0.0 : 360.0));
 			Vector2 size = rootSize;
 			if (previewScroll != null)
 			{
@@ -660,6 +666,13 @@ namespace LibRender2.Primitives
 		{
 			if (resizingNode != null)
 			{
+				// Commit a manual root resize as the new authored size, or the next
+				// FitPreviewViewport pass would snap it back to the load-time size.
+				if (ReferenceEquals(resizingNode, previewRoot))
+				{
+					previewRootAuthoredSize = previewRoot.Size;
+					previewRootSizeManual = true;
+				}
 				resizingNode = null;
 				return;
 			}
@@ -877,6 +890,7 @@ namespace LibRender2.Primitives
 				// Canvas sizing lives in FitPreviewViewport (also run from PerformLayout): the root
 				// keeps its own size on a canvas surface filling the visible scroll area.
 				previewRootAuthoredSize = previewRoot.Size;
+				previewRootSizeManual = false;
 				fitViewportApplied = false;
 				FitPreviewViewport();
 			}
@@ -1182,6 +1196,13 @@ namespace LibRender2.Primitives
 			try
 			{
 				GLScene.SetProperty(node, propertyName, textValue, node.GetType().Name);
+				// A Properties edit on the root is a manual resize: adopt it as authored
+				// so FitPreviewViewport does not snap the root back on the next layout.
+				if (ReferenceEquals(node, previewRoot))
+				{
+					previewRootAuthoredSize = previewRoot.Size;
+					previewRootSizeManual = true;
+				}
 				node.MarkLayoutDirty();
 				GLContainer parent = node.Parent as GLContainer;
 				if (parent != null) parent.PerformLayout();
