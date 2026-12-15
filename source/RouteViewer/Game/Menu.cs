@@ -352,14 +352,15 @@ namespace RouteViewer
 			if (sidebarPanel != null)
 			{
 				bool options = CurrMenu >= 0 && CurrMenu < Menus.Length && Menus[CurrMenu] != null && Menus[CurrMenu].Type == MenuType.Options;
+				float backRow = 0f;
 				if (OptionsTabContainer != null)
 				{
 					if (railPathsMode) OptionsTabContainer.IsVisible = false;
 					// The sidebar draws the tab bar, so the host only needs to reserve room for
 					// its hide row, gap and tab row above the content area.
-					float backRow = OptionsTabContainer.ShowBackButton ? OptionsTabContainer.BackRowHeight + OptionsTabContainer.BackGap : 0f;
+					backRow = OptionsTabContainer.ShowBackButton ? OptionsTabContainer.BackRowHeight + OptionsTabContainer.BackGap : 0f;
 					sidebarPanel.ContentTopOffset = options && !railPathsMode ? backRow : 0f;
-					OptionsTabContainer.TabHeaderHeight = options ? sidebarPanel.Padding + sidebarPanel.TabRowTop + sidebarPanel.TabHeight : 30f;
+					if (!options) OptionsTabContainer.TabHeaderHeight = 30f;
 				}
 				if (options && OptionsTabContainer != null)
 				{
@@ -367,6 +368,18 @@ namespace RouteViewer
 					// the themed panel sits behind them instead of leaving edges uncovered.
 					sidebarPanel.Location = OptionsTabContainer.Location;
 					sidebarPanel.Size = OptionsTabContainer.Size;
+					if (!railPathsMode)
+					{
+						// Reserve the tab bar's ACTUAL bottom edge (from this layout pass), not the
+						// nominal Padding+TabRowTop+TabHeight sum: the composed hide row/buttons
+						// are taller than nominal, so the nominal reserve left the first content
+						// row tucked behind the tab strip. GLTabContainer adds the back row itself,
+						// hence the subtraction (the sidebar margin already includes it via
+						// ContentTopOffset, so the measured bottom contains it too).
+						sidebarPanel.PerformLayout();
+						float reserve = sidebarPanel.TabBarBottomGlobal - (float)OptionsTabContainer.GlobalLocation.Y - backRow;
+						OptionsTabContainer.TabHeaderHeight = reserve > 0f ? reserve : 30f;
+					}
 				}
 				else
 				{
@@ -582,7 +595,13 @@ namespace RouteViewer
 				// always forwards to the tab container afterwards. Sending the same click to both
 				// made an open dropdown handle it twice: once to pick the item, and once on the
 				// row underneath once the list had closed. The sidebar only owns its chrome.
-				double contentTop = sidebarPanel.Location.Y + sidebarPanel.Padding + sidebarPanel.TabRowTop + sidebarPanel.TabHeight;
+				// Route clicks to the sidebar only above the tab bar's ACTUAL bottom edge.
+				// The nominal Padding+TabRowTop+TabHeight sum undershoots the composed
+				// layout by several px, so the strip's lower portion never reached the
+				// sidebar and tab clicks there did nothing.
+				double contentTop = sidebarPanel.ShowTabBar
+					? sidebarPanel.TabBarBottomGlobal
+					: sidebarPanel.GlobalLocation.Y + sidebarPanel.Padding + 40.0;
 				if (y <= contentTop)
 				{
 					if (press) sidebarPanel.MouseDown(x, y);

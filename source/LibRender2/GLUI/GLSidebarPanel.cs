@@ -191,6 +191,12 @@ namespace LibRender2.Primitives
 		/// <summary>The tab bar instance used by this sidebar, reusable outside it.</summary>
 		public GLTabBar TabBar => tabBar;
 
+		/// <summary>Global Y of the tab bar's bottom edge, from the last layout pass. Hosts that
+		/// reserve room for (or hit-test) the chrome must use this rather than nominal metric
+		/// sums: the composed hide row and tab buttons are taller than their nominal heights
+		/// (button intrinsic minimums), so Padding + TabRowTop + TabHeight undershoots.</summary>
+		public float TabBarBottomGlobal => (float)(tabBar.GlobalLocation.Y + tabBar.Size.Y);
+
 		public int SelectedTab
 		{
 			get => tabBar.SelectedTab;
