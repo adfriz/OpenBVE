@@ -1,16 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.IO;
 using System.Reflection;
 using OpenBveApi.Interface;
+using SkiaSharp;
 
 namespace LibRender2
 {
 	/// <summary>An OS cursor image (custom bitmap or a standard cursor kind), applied via Silk input.
-	/// Formerly OpenTK.MouseCursor; pixel data is straight RGBA rows copied from the source bitmap.</summary>
+	/// Formerly OpenTK.MouseCursor; pixel data is straight RGBA rows copied from the source bitmap.
+	/// Pixel extraction is SkiaSharp-backed (GDI replacement, first slice).</summary>
 	public sealed class CursorImage
 	{
 		public int HotspotX;
@@ -25,36 +25,46 @@ namespace LibRender2
 		/// <summary>The default arrow cursor.</summary>
 		public static readonly CursorImage Default = new CursorImage { IsStandard = true, Standard = Silk.NET.Input.StandardCursor.Default };
 
-		/// <summary>Copies a GDI bitmap (32bpp premultiplied BGRA) into straight RGBA rows.</summary>
-		internal static CursorImage FromBitmap(Bitmap bitmap, int hotspotX, int hotspotY)
+		/// <summary>Copies a Skia bitmap into straight (unpremultiplied) RGBA rows.</summary>
+		internal static CursorImage FromSKBitmap(SKBitmap bitmap, int hotspotX, int hotspotY)
 		{
 			int w = bitmap.Width;
 			int h = bitmap.Height;
-			byte[] rgba = new byte[w * h * 4];
-			BitmapData data = bitmap.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
-			try
+			using (SKBitmap straight = new SKBitmap(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul))
 			{
-				int stride = Math.Abs(data.Stride);
-				byte[] scan = new byte[stride * h];
-				System.Runtime.InteropServices.Marshal.Copy(data.Scan0, scan, 0, scan.Length);
+				using (SKCanvas canvas = new SKCanvas(straight))
+				{
+					canvas.DrawBitmap(bitmap, 0, 0, SKSamplingOptions.Default);
+				}
+				byte[] pixels = straight.GetPixelSpan().ToArray();
+				byte[] rgba = new byte[w * h * 4];
+				int rowBytes = straight.RowBytes;
 				for (int y = 0; y < h; y++)
 				{
-					int srcRow = y * stride;
-					for (int x = 0; x < w; x++)
-					{
-						int s = srcRow + x * 4;
-						int d = (y * w + x) * 4;
-						rgba[d] = scan[s + 2];
-						rgba[d + 1] = scan[s + 1];
-						rgba[d + 2] = scan[s];
-						rgba[d + 3] = scan[s + 3];
-					}
+					Buffer.BlockCopy(pixels, y * rowBytes, rgba, y * w * 4, w * 4);
 				}
+				return new CursorImage { HotspotX = hotspotX, HotspotY = hotspotY, Width = w, Height = h, Rgba = rgba };
 			}
-			finally
+		}
+
+		/// <summary>Compatibility shim for callers still decoding with GDI: converts via PNG round-trip to Skia.</summary>
+		internal static SKBitmap BitmapToSKBitmap(Bitmap bitmap)
+		{
+			using (MemoryStream stream = new MemoryStream())
 			{
+				bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+				stream.Position = 0;
+				return SKBitmap.Decode(stream);
 			}
-			return new CursorImage { HotspotX = hotspotX, HotspotY = hotspotY, Width = w, Height = h, Rgba = rgba };
+		}
+
+		/// <summary>Copies a GDI bitmap into straight RGBA rows (compatibility shim; prefer <see cref="FromSKBitmap"/>).</summary>
+		internal static CursorImage FromBitmap(Bitmap bitmap, int hotspotX, int hotspotY)
+		{
+			using (SKBitmap skBitmap = BitmapToSKBitmap(bitmap))
+			{
+				return FromSKBitmap(skBitmap, hotspotX, hotspotY);
+			}
 		}
 	}
 
@@ -67,58 +77,49 @@ namespace LibRender2
 		public readonly CursorImage MyCursorMinus;
 		public readonly Image Image;
 
-		public MouseCursor(BaseRenderer renderer, string fileName, Bitmap image)
+		public MouseCursor(BaseRenderer renderer, string fileName, SKBitmap image)
 		{
 			Renderer = renderer;
 			FileName = fileName;
-			Image = image;
 
 			Assembly thisAssembly = Assembly.GetExecutingAssembly();
 			using (Stream stream = thisAssembly.GetManifestResourceStream("OpenBve.plus.png"))
 			{
-				if (stream != null)
+				SKBitmap plus = stream != null ? SKBitmap.Decode(stream) : SKBitmap.Decode(OpenBveApi.Path.CombineFile(Renderer.fileSystem.GetDataFolder(), "Cursors\\Symbols\\plus.png"));
+				using (plus)
 				{
-					Bitmap Plus = new Bitmap(stream);
-					using (Graphics g = Graphics.FromImage(Plus))
-					{
-						g.DrawImage(image, 0.0f, 0.0f, image.Width, image.Height);
-						MyCursorPlus = CursorImage.FromBitmap(Plus, 5, 0);
-					}
-				}
-				else
-				{
-					Bitmap Plus = new Bitmap(OpenBveApi.Path.CombineFile(Renderer.fileSystem.GetDataFolder(), "Cursors\\Symbols\\plus.png"));
-					using (Graphics g = Graphics.FromImage(Plus))
-					{
-						g.DrawImage(image, 0.0f, 0.0f, image.Width, image.Height);
-						MyCursorPlus = CursorImage.FromBitmap(Plus, 5, 0);
-					}
+					MyCursorPlus = OverlaySymbol(image, plus);
 				}
 			}
 			using (Stream stream = thisAssembly.GetManifestResourceStream("OpenBve.minus.png"))
 			{
-				if (stream != null)
+				SKBitmap minus = stream != null ? SKBitmap.Decode(stream) : SKBitmap.Decode(OpenBveApi.Path.CombineFile(Renderer.fileSystem.GetDataFolder(), "Cursors\\Symbols\\minus.png"));
+				using (minus)
 				{
-					Bitmap Minus = new Bitmap(stream);
-					using (Graphics g = Graphics.FromImage(Minus))
-					{
-						g.DrawImage(image, 0.0f, 0.0f, image.Width, image.Height);
-						MyCursorMinus = CursorImage.FromBitmap(Minus, 5, 0);
-					}
-				}
-				else
-				{
-					Bitmap Minus = new Bitmap(OpenBveApi.Path.CombineFile(Renderer.fileSystem.GetDataFolder(), "Cursors\\Symbols\\minus.png"));
-					using (Graphics g = Graphics.FromImage(Minus))
-					{
-						g.DrawImage(image, 0.0f, 0.0f, image.Width, image.Height);
-						MyCursorMinus = CursorImage.FromBitmap(Minus, 5, 0);
-					}
+					MyCursorMinus = OverlaySymbol(image, minus);
 				}
 			}
 
+			MyCursor = CursorImage.FromSKBitmap(image, 5, 0);
+		}
+
+		/// <summary>Compatibility ctor for callers still decoding cursor images with GDI.</summary>
+		public MouseCursor(BaseRenderer renderer, string fileName, Bitmap image)
+			: this(renderer, fileName, CursorImage.BitmapToSKBitmap(image))
+		{
+			Image = image;
+		}
+
+		/// <summary>Draws the cursor image over a + / - symbol bitmap (symbol size wins, image stretched to it).</summary>
+		private static CursorImage OverlaySymbol(SKBitmap image, SKBitmap symbol)
+		{
+			using (SKBitmap result = new SKBitmap(symbol.Width, symbol.Height, SKColorType.Bgra8888, SKAlphaType.Premul))
 			{
-				MyCursor = CursorImage.FromBitmap(image, 5, 0);
+				using (SKCanvas canvas = new SKCanvas(result))
+				{
+					canvas.DrawBitmap(image, new SKRect(0, 0, symbol.Width, symbol.Height), SKSamplingOptions.Default);
+				}
+				return CursorImage.FromSKBitmap(result, 5, 0);
 			}
 		}
 
@@ -164,21 +165,18 @@ namespace LibRender2
 			{
 				try
 				{
-					using (FileStream Fs= new FileStream(File, FileMode.Open, FileAccess.Read))
+					using (FileStream Fs = new FileStream(File, FileMode.Open, FileAccess.Read))
+					using (SKBitmap image = SKBitmap.Decode(Fs))
 					{
 						if (File.EndsWith("scroll.png", StringComparison.InvariantCultureIgnoreCase))
 						{
-							Bitmap Image = new Bitmap(Fs);
-							MouseCursor c = new MouseCursor(Renderer, Path.GetFileName(File), Image);
+							MouseCursor c = new MouseCursor(Renderer, Path.GetFileName(File), image);
 							ScrollCursor = c.MyCursor;
 						}
 						else
 						{
-							Bitmap Image = new Bitmap(Fs);
-							CursorList.Add(new MouseCursor(Renderer, Path.GetFileName(File), Image));	
+							CursorList.Add(new MouseCursor(Renderer, Path.GetFileName(File), image));
 						}
-						
-						
 					}
 				}
 				catch
@@ -195,8 +193,10 @@ namespace LibRender2
 			{
 				if (stream != null)
 				{
-					Bitmap Image = new Bitmap(stream);
-					CursorList.Add(new MouseCursor(Renderer, "nk.png", Image));
+					using (SKBitmap image = SKBitmap.Decode(stream))
+					{
+						CursorList.Add(new MouseCursor(Renderer, "nk.png", image));
+					}
 				}
 			}
 			Renderer.currentOptions.CursorFileName = "nk.png";
@@ -258,9 +258,10 @@ namespace LibRender2
 				if (Renderer?.fileSystem == null) return null;
 				string file = OpenBveApi.Path.CombineFile(Renderer.fileSystem.GetDataFolder(), "Cursors\\Symbols\\" + fileName);
 				if (!File.Exists(file)) return null;
-				using (Bitmap bitmap = new Bitmap(file))
+				using (SKBitmap bitmap = SKBitmap.Decode(file))
 				{
-					CursorImage cursor = CursorImage.FromBitmap(bitmap, bitmap.Width / 2, bitmap.Height / 2);
+					if (bitmap == null) return null;
+					CursorImage cursor = CursorImage.FromSKBitmap(bitmap, bitmap.Width / 2, bitmap.Height / 2);
 					return cursor;
 				}
 			}
@@ -275,12 +276,10 @@ namespace LibRender2
 		{
 			const int size = 32;
 			const int center = size / 2;
-			using (Bitmap bitmap = new Bitmap(size, size, PixelFormat.Format32bppPArgb))
+			using (SKBitmap bitmap = new SKBitmap(size, size, SKColorType.Bgra8888, SKAlphaType.Premul))
 			{
-				using (Graphics g = Graphics.FromImage(bitmap))
+				using (SKCanvas canvas = new SKCanvas(bitmap))
 				{
-					g.Clear(Color.Transparent);
-					g.SmoothingMode = SmoothingMode.AntiAlias;
 					Point[][] arrows =
 					{
 						new[] { new Point(center, center - 11), new Point(center - 5, center - 5), new Point(center, center), new Point(center + 5, center - 5), new Point(center, center - 11) },
@@ -288,18 +287,19 @@ namespace LibRender2
 						new[] { new Point(center - 11, center), new Point(center - 5, center - 5), new Point(center, center), new Point(center - 5, center + 5), new Point(center - 11, center) },
 						new[] { new Point(center + 11, center), new Point(center + 5, center - 5), new Point(center, center), new Point(center + 5, center + 5), new Point(center + 11, center) }
 					};
-					using (Pen outline = new Pen(Color.Black, 4f) { LineJoin = LineJoin.Round })
-					using (Pen fill = new Pen(Color.White, 2f) { LineJoin = LineJoin.Round })
+					using (SKPaint outline = new SKPaint { Color = SKColors.Black, StrokeWidth = 4f, StrokeJoin = SKStrokeJoin.Round, Style = SKPaintStyle.Stroke, IsAntialias = true })
+					using (SKPaint fill = new SKPaint { Color = SKColors.White, StrokeWidth = 2f, StrokeJoin = SKStrokeJoin.Round, Style = SKPaintStyle.Stroke, IsAntialias = true })
 					{
 						foreach (Point[] arrow in arrows)
 						{
-							g.DrawLines(outline, arrow);
-							g.DrawLines(fill, arrow);
+							SKPath path = ToPath(arrow);
+							canvas.DrawPath(path, outline);
+							canvas.DrawPath(path, fill);
+							path.Dispose();
 						}
 					}
 				}
-				CursorImage cursor = CursorImage.FromBitmap(bitmap, size / 2, size / 2);
-				return cursor;
+				return CursorImage.FromSKBitmap(bitmap, size / 2, size / 2);
 			}
 		}
 
@@ -308,31 +308,38 @@ namespace LibRender2
 		{
 			const int size = 32;
 			const int cy = size / 2;
-			using (Bitmap bitmap = new Bitmap(size, size, PixelFormat.Format32bppPArgb))
+			using (SKBitmap bitmap = new SKBitmap(size, size, SKColorType.Bgra8888, SKAlphaType.Premul))
 			{
-				using (Graphics g = Graphics.FromImage(bitmap))
+				using (SKCanvas canvas = new SKCanvas(bitmap))
 				{
-					g.Clear(Color.Transparent);
-					g.SmoothingMode = SmoothingMode.AntiAlias;
 					Point[] shaft = { new Point(10, cy), new Point(22, cy) };
 					Point[] leftHead = { new Point(11, cy - 6), new Point(5, cy), new Point(11, cy + 6) };
 					Point[] rightHead = { new Point(21, cy - 6), new Point(27, cy), new Point(21, cy + 6) };
-					using (Pen outline = new Pen(Color.Black, 5f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
-					using (Pen fill = new Pen(Color.White, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+					using (SKPaint outline = new SKPaint { Color = SKColors.Black, StrokeWidth = 5f, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round, Style = SKPaintStyle.Stroke, IsAntialias = true })
+					using (SKPaint fill = new SKPaint { Color = SKColors.White, StrokeWidth = 2f, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round, Style = SKPaintStyle.Stroke, IsAntialias = true })
 					{
 						foreach (Point[] lines in new[] { shaft, leftHead, rightHead })
 						{
-							g.DrawLines(outline, lines);
-							g.DrawLines(fill, lines);
+							SKPath path = ToPath(lines);
+							canvas.DrawPath(path, outline);
+							canvas.DrawPath(path, fill);
+							path.Dispose();
 						}
 					}
 				}
-				CursorImage cursor = CursorImage.FromBitmap(bitmap, size / 2, size / 2);
-				return cursor;
+				return CursorImage.FromSKBitmap(bitmap, size / 2, size / 2);
 			}
+		}
+
+		private static SKPath ToPath(Point[] points)
+		{
+			SKPathBuilder builder = new SKPathBuilder();
+			builder.MoveTo(points[0].X, points[0].Y);
+			for (int i = 1; i < points.Length; i++)
+			{
+				builder.LineTo(points[i].X, points[i].Y);
+			}
+			return builder.Detach();
 		}
 	}
 }
-
-
-

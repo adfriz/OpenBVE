@@ -62,6 +62,12 @@
     <!-- Phase 3 windowing/input pilot (GLFW backend, explicitly prioritised over SDL). -->
     <PackageReference Include="Silk.NET.Windowing.Glfw" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Input.Glfw" Version="2.23.0" />
+    <!-- SkiaSharp: GDI replacement, first slice = cursors (decode/draw/pixels). Core bindings
+         + Win32 native assets only; the native library ships as a DLL next to the exe
+         (framework-dependent, never single-file). Linux/macOS native packs are added when
+         those targets ship. Pinned to latest stable; 4.x still ships net48 assets. -->
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="4.159.0" />
     <!-- No OpenTK reference: LibRender2 is Silk-only for GL/windowing/input
          (fallback polls in SilkInputState removed). See documentation/SilkNetMigration.md. -->
   </ItemGroup>
