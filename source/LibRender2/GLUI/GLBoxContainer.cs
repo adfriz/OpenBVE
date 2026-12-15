@@ -298,7 +298,12 @@ namespace LibRender2.Primitives
                         // Sorting happens in base.Draw, gated on IsLayoutDirty/newly bound children (ancestor sorts already recursed this frame); the background below uses this box's own rect.
                         if (DrawBackground)
                         {
-                                Color128 bg = KeyboardFocused ? FocusColor : (CurrentlySelected ? HoverColor : BackgroundColor);
+                                // A fully transparent hover/focus colour means "no highlight" (the details
+				// and packages panels set it that way): keep BackgroundColor then, instead
+				// of drawing nothing and letting the opaque panel turn transparent on hover.
+				Color128 bg = BackgroundColor;
+				if (KeyboardFocused && FocusColor.A > 0.001f) bg = FocusColor;
+				else if (CurrentlySelected && HoverColor.A > 0.001f) bg = HoverColor;
                                 if (bg.A > 0.001f)
                                 {
                                         Renderer.Rectangle.DrawRounded(null, GlobalLocation, Size, 6f, bg);

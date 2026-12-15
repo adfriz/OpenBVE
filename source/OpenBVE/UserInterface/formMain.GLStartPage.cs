@@ -218,24 +218,22 @@ namespace OpenBve {
 						}
 					}
 				});
-			// Train row: BrowserSection + composed train-details prefab, side by side in a box.
-			GLHBoxContainer trainRow = GLUI.Row(renderer, 10f);
-			GLUI.FillVertical(trainRow);
-			GLUI.ExpandVertical(trainRow, 44f);
-			trainRow.MinSize = new Vector2(0, 120);
-			column.Children.Add(trainRow);
+			// Train section: same internal list/details split as the route section
+			// (HasDetails + ListWidthRatio), so both dividers track together at any
+			// window size. The former external train row split the whole section
+			// (bound minimum ~580px incl. header/tabs) against the details panel,
+			// which put the train divider well right of the route divider.
+			glTrainSection.HasDetails = true;
+			glTrainSection.ListWidthRatio = 0.52f;
+			GLUI.FillVertical(glTrainSection);
+			GLUI.ExpandVertical(glTrainSection, 44f);
+			glTrainSection.MinSize = new Vector2(0, 120);
+			column.Children.Add(glTrainSection);
 
-			GLUI.ExpandHorizontal(glTrainSection, 62f);
-			glTrainSection.MinSize = new Vector2(280, 0);
-			GLUI.FillHorizontal(glTrainSection);
-			trainRow.Children.Add(glTrainSection);
-
+			// Train details: composed prefab filling the BrowserSection details panel.
 			glTrainDetails = GLUI.TrainDetails(renderer);
 			glTrainDetailsPanel = glTrainDetails;
-			GLUI.ExpandHorizontal(glTrainDetails, 38f);
-			glTrainDetails.MinSize = new Vector2(240, 0);
-			GLUI.FillHorizontal(glTrainDetails);
-			trainRow.Children.Add(glTrainDetails);
+			glTrainSection.DetailsContainer.Children.Add(glTrainDetails);
 			glTrainDetails.SetTabs(new[] {GLStartText("start", "train_description"), GLStartText("start", "train_settings")});
 			glTrainDetails.DetailTabChanged += (s, index) => glTrainDetailTab = index;
 			glTrainDetails.EncodingShortcutClicked += (s, codepage) => ApplyGLTrainEncodingIndex(FindEncodingCodepageIndex(codepage));
@@ -251,6 +249,19 @@ namespace OpenBve {
 					ShowGLDefaultTrain();
 				}
 			};
+
+			// Align both list/details dividers at any window size: box layout splits
+			// the space beyond minimums, so equal ListWidthRatio alone still offsets
+			// the divider by (details minimum difference * ratio) - route details
+			// min is 208, train's 266, a constant ~30px shift at every size. Giving
+			// both details panes the same bound minimum (the larger of the two
+			// panels' own minimums) makes the auto layout land both dividers at
+			// the same x at every size.
+			float sharedDetailsMin = (float)System.Math.Max(
+				glRouteSection.DetailsContainer.GetBoundMinimumSize().X,
+				glTrainSection.DetailsContainer.GetBoundMinimumSize().X);
+			glRouteSection.DetailsContainer.MinSize = new Vector2(sharedDetailsMin, 0);
+			glTrainSection.DetailsContainer.MinSize = new Vector2(sharedDetailsMin, 0);
 
 			// Footer prefab: mode dropdown + Start button.
 			glFooter = GLUI.StartFooter(renderer, GLContentWidth);
