@@ -1,6 +1,7 @@
 ﻿using System.Drawing;
 using LibRender2;
 using OpenBveApi.Textures;
+using SkiaSharp;
 
 namespace RouteManager2
 {
@@ -11,10 +12,10 @@ namespace RouteManager2
 		public Texture LoadingScreenBackground;
 
 		/// <summary>A bitmap storing the current route-map image</summary>
-		public Bitmap RouteMap;
+		public SKBitmap RouteMap;
 
 		/// <summary>A bitmap storing the current route gradient profile </summary>
-		public Bitmap GradientProfile;
+		public SKBitmap GradientProfile;
 
 		/// <summary>A string storing the absolute on-disk path to a .RTF or .TXT document describing the briefing for the current scenario</summary>
 #pragma warning disable 649

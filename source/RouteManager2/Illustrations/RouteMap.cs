@@ -204,19 +204,6 @@ namespace RouteManager2
 			}
 		}
 
-		/// <summary>Encodes a Skia bitmap to a GDI Bitmap via PNG (return-type transport for existing callers).</summary>
-		private static Bitmap SKBitmapToBitmap(SKBitmap bitmap)
-		{
-			using (SKImage image = SKImage.FromBitmap(bitmap))
-			using (SKData data = image.Encode(SKEncodedImageFormat.Png, 100))
-			using (MemoryStream stream = new MemoryStream())
-			{
-				data.SaveTo(stream);
-				stream.Position = 0;
-				return new Bitmap(stream);
-			}
-		}
-
 		// data about world ranges of last generated images
 		private static int	lastGradientMinTrack, lastGradientMaxTrack;
 		private static int	lastRouteMinX, lastRouteMinZ, lastRouteMaxX, lastRouteMaxZ;
@@ -228,7 +215,7 @@ namespace RouteManager2
 		public static int LastRouteMinZ => lastRouteMinZ;
 		public static int LastRouteMaxZ => lastRouteMaxZ;
 
-		/// <summary>Creates and returns the route map as Bitmap.</summary>
+		/// <summary>Creates and returns the route map as a Skia bitmap (caller owns it).</summary>
 		/// <returns>The route map.</returns>
 		/// <param name="Width">The width of the bitmap to create.</param>
 		/// <param name="Height">The height of the bitmap to create.</param>
@@ -236,13 +223,13 @@ namespace RouteManager2
 		/// <param name="switchPositions">The list of switch positions on the map</param>
 		/// <param name="follower">The TrackFollower used for drawing</param>
 		/// <param name="drawRadius">The draw radius</param>
-		public static Bitmap CreateRouteMap(int Width, int Height, bool inGame, out Dictionary<Guid, Vector2> switchPositions, TrackFollower follower = null, int drawRadius = 500, string font = null, bool transparent = false)
+		public static SKBitmap CreateRouteMap(int Width, int Height, bool inGame, out Dictionary<Guid, Vector2> switchPositions, TrackFollower follower = null, int drawRadius = 500, string font = null, bool transparent = false)
 		{
 			switchPositions = null;
 			if (CurrentRoute.Tracks[0].Elements == null)
 			{
 				//Usually caused by selecting another route before preview has finished
-				return new Bitmap(1,1);
+				return new SKBitmap(1, 1);
 			}
 
 			SKTypeface typeface = ResolveTypeface(font);
@@ -580,7 +567,7 @@ namespace RouteManager2
 				}
 				
 				g.Dispose();
-				using (SKBitmap nb = new SKBitmap((int)(xMax - xMin + 1.0), (int)(zMax - zMin + 1.0), SKColorType.Bgra8888, SKAlphaType.Premul))
+				SKBitmap nb = new SKBitmap((int)(xMax - xMin + 1.0), (int)(zMax - zMin + 1.0), SKColorType.Bgra8888, SKAlphaType.Premul); // ownership transfers to caller
 				using (SKCanvas ng = new SKCanvas(nb))
 				{
 					ng.DrawBitmap(b, (int)-xMin, (int)-zMin, SKSamplingOptions.Default);
@@ -589,7 +576,7 @@ namespace RouteManager2
 				lastRouteMaxX = (int)((xMax - imageOrigin.X) / imageScale.X + x0);
 				lastRouteMinZ = (int)(z0 - (zMax - imageOrigin.Y - imageSize.Y) / imageScale.Y);
 				lastRouteMaxZ = (int)(z0 - (zMin - imageOrigin.Y - imageSize.Y) / imageScale.Y);
-				return SKBitmapToBitmap(nb);
+				return nb;
 				}
 			}
 			//set total bitmap X and Z ranges
@@ -598,19 +585,19 @@ namespace RouteManager2
 			lastRouteMinZ = (int)(z0 - imageOrigin.Y * (z1 - z0) / imageSize.Y);
 			lastRouteMaxZ = (int)(z1 + (Height- imageSize.Y - imageOrigin.Y) * (z1 - z0) / imageSize.Y);
 			g.Dispose();
-			return SKBitmapToBitmap(b);
+			return b; // ownership transfers to caller
 		}
 
 		/// <summary>Creates the route gradient profile.</summary>
-		/// <returns>The route gradient profile as Bitmap.</returns>
+		/// <returns>The route gradient profile as a Skia bitmap (caller owns it).</returns>
 		/// <param name="Width">The width of the bitmap to create.</param>
 		/// <param name="Height">The height of the bitmap to create.</param>
 		/// <param name="inGame"><c>true</c> = bitmap for in-game overlay | <c>false</c> = for standard window.</param>
-		public static Bitmap CreateRouteGradientProfile(int Width, int Height, bool inGame, string font = null, bool transparent = false)
+		public static SKBitmap CreateRouteGradientProfile(int Width, int Height, bool inGame, string font = null, bool transparent = false)
 		{
 			if (CurrentRoute.Tracks[0].Elements == null)
 			{
-				return new Bitmap(1,1);
+				return new SKBitmap(1, 1);
 			}
 			if (CurrentRoute.Tracks[0].Elements.Length > 36 && CurrentRoute.Stations.Length == 0)
 			{
@@ -793,7 +780,7 @@ namespace RouteManager2
 			}
 			// finalize
 			g.Dispose();
-			return SKBitmapToBitmap(b);
+			return b; // ownership transfers to caller
 		}
 
 		/// <summary>A single curve / pitch / turn change at a track position, used by the light preview builders</summary>

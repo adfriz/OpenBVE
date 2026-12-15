@@ -48,7 +48,7 @@ namespace LibRender2
 		}
 
 		/// <summary>Compatibility shim for callers still decoding with GDI: converts via PNG round-trip to Skia.</summary>
-		internal static SKBitmap BitmapToSKBitmap(Bitmap bitmap)
+		public static SKBitmap BitmapToSKBitmap(Bitmap bitmap)
 		{
 			using (MemoryStream stream = new MemoryStream())
 			{

@@ -107,7 +107,7 @@ namespace OpenBve
 				case OverlayState.Map:
 					if (mapImage == null)
 					{
-						mapImage = new Texture(Program.CurrentRoute.Information.RouteMap);
+						mapImage = Program.Renderer.TextureManager.RegisterTextureSkia(Program.CurrentRoute.Information.RouteMap);
 						mapSize = new Vector2(Program.CurrentRoute.Information.RouteMap.Width,
 							Program.CurrentRoute.Information.RouteMap.Height);
 					}
@@ -116,7 +116,7 @@ namespace OpenBve
 				case OverlayState.Gradient:
 					if (gradientImage == null)
 					{
-						gradientImage = new Texture(Program.CurrentRoute.Information.GradientProfile);
+						gradientImage = Program.Renderer.TextureManager.RegisterTextureSkia(Program.CurrentRoute.Information.GradientProfile);
 						gradientSize = new Vector2(Program.CurrentRoute.Information.GradientProfile.Width,
 							Program.CurrentRoute.Information.GradientProfile.Height);
 					}

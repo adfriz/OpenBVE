@@ -221,7 +221,7 @@ namespace LibRender2.Textures
 		/// <param name="bitmap">The bitmap that contains the texture.</param>
 		/// <param name="parameters">The parameters that specify how to process the texture.</param>
 		/// <returns>The handle to the texture.</returns>
-		internal Texture RegisterTexture(SKBitmap bitmap, TextureParameters parameters = null)
+		public Texture RegisterTextureSkia(SKBitmap bitmap, TextureParameters parameters = null)
 		{
 			CursorImage image = CursorImage.FromSKBitmap(bitmap, 0, 0);
 			Texture texture = new Texture(image.Width, image.Height, PixelFormat.RGBAlpha, image.Rgba, (OpenBveApi.Colors.Color24[])null);

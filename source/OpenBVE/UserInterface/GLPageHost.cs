@@ -18,6 +18,7 @@ using Silk.NET.Maths;
 using Silk.NET.Windowing;
 using Vector2 = OpenBveApi.Math.Vector2;
 using GLControl = LibRender2.Primitives.GLControl;
+using SkiaSharp;
 
 namespace OpenBve {
 	/// <summary>
@@ -390,6 +391,20 @@ namespace OpenBve {
 				// ignored
 			}
 			window = null;
+		}
+
+		/// <summary>Creates a GL texture for a Skia bitmap on the shared renderer (pixels copied).</summary>
+		internal Texture GetTexture(SKBitmap bitmap) {
+			if (bitmap == null || sharedRenderer == null) {
+				return null;
+			}
+			try {
+				Texture tex = sharedRenderer.TextureManager.RegisterTextureSkia(bitmap);
+				sharedRenderer.TextureManager.LoadTexture(ref tex, OpenGlTextureWrapMode.ClampClamp, 0, Interface.CurrentOptions.Interpolation, Interface.CurrentOptions.AnisotropicFilteringLevel);
+				return tex;
+			} catch {
+				return null;
+			}
 		}
 
 		/// <summary>Creates (or returns the cached) GL texture for an image on the shared renderer.</summary>

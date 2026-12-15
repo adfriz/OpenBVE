@@ -13,6 +13,7 @@ using RouteManager2;
 using SharpCompress.Common;
 using SharpCompress.Writers;
 using Path = OpenBveApi.Path;
+using SkiaSharp;
 
 namespace OpenBve {
 	/// <summary>
@@ -288,7 +289,19 @@ namespace OpenBve {
 			host.Invalidate();
 		}
 
-		private void ShowGLImageExportDialog(Image image, bool isMap, string routeFile) {
+		private void ShowGLImageDialog(SKBitmap image) {
+			GLPageHost host = glStartHost;
+			if (host == null || !host.Ready || image == null) {
+				return;
+			}
+			GLImageViewerPanel panel = new GLImageViewerPanel(host.Renderer);
+			panel.Closed += (sender, e) => host.HideOverlay(panel);
+			host.ShowOverlay(panel);
+			panel.Show(host.GetTexture(image), false);
+			host.Invalidate();
+		}
+
+		private void ShowGLImageExportDialog(SKBitmap image, bool isMap, string routeFile) {
 			GLPageHost host = glStartHost;
 			if (host == null || !host.Ready || image == null) {
 				return;
@@ -331,13 +344,12 @@ namespace OpenBve {
 			try {
 				// RouteMap resolves the font family only (text sizes are fixed inside), so export width does not scale glyphs.
 				string font = Program.Renderer.Fonts.NormalFont.FontFamilyName;
-				using (Image image = isMap
+				using (SKBitmap image = isMap
 					? Illustrations.CreateRouteMap(args.Width, args.Height, false, out _, font: font, transparent: transparent)
 					: Illustrations.CreateRouteGradientProfile(args.Width, args.Height, false, font: font, transparent: transparent)) {
-						if (args.IsJpeg) {
-							SaveAsJpeg(image, finalPath);
-						} else {
-							image.Save(finalPath, System.Drawing.Imaging.ImageFormat.Png);
+						using (SKData data = image.Encode(args.IsJpeg ? SKEncodedImageFormat.Jpeg : SKEncodedImageFormat.Png, 90))
+						using (FileStream fs = File.Create(finalPath)) {
+							data.SaveTo(fs);
 						}
 				}
 			} catch (Exception ex) {
@@ -347,20 +359,6 @@ namespace OpenBve {
 			}
 			Program.FileSystem.AppendToLogFile($"Exported image: {finalPath}");
 			glStartHost.HideOverlay(panel);
-		}
-
-		private static void SaveAsJpeg(Image image, string path) {
-			System.Drawing.Imaging.ImageCodecInfo jpegCodec = null;
-			System.Drawing.Imaging.ImageCodecInfo[] codecs = System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders();
-			for (int i = 0; i < codecs.Length; i++) {
-				if (codecs[i].MimeType == "image/jpeg") {
-					jpegCodec = codecs[i];
-					break;
-				}
-			}
-			System.Drawing.Imaging.EncoderParameters parameters = new System.Drawing.Imaging.EncoderParameters(1);
-			parameters.Param[0] = new System.Drawing.Imaging.EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 90L);
-			image.Save(path, jpegCodec, parameters);
 		}
 
 		// ===== text input dialogs (Packages) =====

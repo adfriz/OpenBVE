@@ -173,7 +173,7 @@ namespace LibRender2.Primitives
                 			}
                 		}
                 	}
-                	wheelTexture = Renderer.TextureManager.RegisterTexture(bitmap);
+                	wheelTexture = Renderer.TextureManager.RegisterTextureSkia(bitmap);
                 }
                 }
 

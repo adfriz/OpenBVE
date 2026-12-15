@@ -15,6 +15,7 @@ using System.Drawing;
 using System.IO;
 using System.Text;
 using Path = OpenBveApi.Path;
+using SkiaSharp;
 
 namespace OpenBve
 {
@@ -265,7 +266,7 @@ namespace OpenBve
 					}
 				}
 
-				routeMapTexture = new Texture(Illustrations.CreateRouteMap((int)routePictureBox.Size.X, (int)routePictureBox.Size.Y, false, out _, font: Program.Renderer.Fonts.NormalFont.FontFamilyName));
+				using (SKBitmap map = Illustrations.CreateRouteMap((int)routePictureBox.Size.X, (int)routePictureBox.Size.Y, false, out _, font: Program.Renderer.Fonts.NormalFont.FontFamilyName)) routeMapTexture = Program.Renderer.TextureManager.RegisterTextureSkia(map);
 				nextImageButton.IsVisible = true;
 				previousImageButton.IsVisible = true;
 				routePictureBox.Texture = routeImageTexture;

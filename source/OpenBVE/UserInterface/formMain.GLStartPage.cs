@@ -23,6 +23,7 @@ using OpenBveApi.Textures;
 using RouteManager2;
 using Path = OpenBveApi.Path;
 using Vector2 = OpenBveApi.Math.Vector2;
+using SkiaSharp;
 
 namespace OpenBve {
 	internal partial class formMain {
@@ -69,8 +70,8 @@ namespace OpenBve {
 		private int glAppliedTrainEncodingIndex = -1;
 		private int glPreviewGeneration;
 		private volatile GLRoutePreview glPendingRoute;
-		private Bitmap glRouteMapBitmap;
-		private Bitmap glRouteGradientBitmap;
+		private SKBitmap glRouteMapBitmap;
+		private SKBitmap glRouteGradientBitmap;
 		private bool glPendingDrawMap;
 		private bool glPendingDrawGradient;
 		private readonly Dictionary<GLTextureRect, Image> glStartRectImages = new Dictionary<GLTextureRect, Image>();
@@ -150,6 +151,16 @@ namespace OpenBve {
 			};
 		}
 
+		/// <summary>Shows the enlarged image viewer for a detail image click (Skia bitmap source).</summary>
+		private void WireGLImageClickSkia(GLTextureRect image, Func<SKBitmap> getBitmap) {
+			image.OnClick += (s, e) => {
+				SKBitmap bmp = getBitmap();
+				if (bmp != null) {
+					ShowGLImageDialog(bmp);
+				}
+			};
+		}
+
 		private void BuildGLStartPage(BaseRenderer renderer) {
 
 			// Fully composed GLUI prefabs: root panel container (fills its child) ->
@@ -199,7 +210,7 @@ namespace OpenBve {
 			glRouteDetails.EncodingShortcutClicked += (s, codepage) => ApplyGLRouteEncodingIndex(FindEncodingCodepageIndex(codepage));
 			glRouteDetailTabButtons = glRouteDetails.TabButtons;
 			glRouteDetails.VariantLabel.Text = GLStartText("start", "route_settings_variant");
-			WireGLImageClick(glRouteDetails.DetailImage, () => glRouteDetailTab == 1 ? glRouteMapBitmap : glRouteDetailTab == 2 ? glRouteGradientBitmap : GetGLRectBitmap(glRouteDetails.DetailImage));
+			WireGLImageClickSkia(glRouteDetails.DetailImage, () => glRouteDetailTab == 1 ? glRouteMapBitmap : glRouteDetailTab == 2 ? glRouteGradientBitmap : (GetGLRectBitmap(glRouteDetails.DetailImage) is Bitmap descBmp ? CursorImage.BitmapToSKBitmap(descBmp) : null));
 
 
 
@@ -860,7 +871,7 @@ namespace OpenBve {
 			glPendingRoute = null;
 			if (pending.Error != null) {
 				glRouteDetails.Description.Text = pending.Error.Message;
-				SetGLRectImage(glRouteDetails.DetailImage, null);
+				SetGLRectImage(glRouteDetails.DetailImage, (Image)null);
 				glRouteFile = null;
 				glRouteDetails.VariantRow.IsVisible = false;
 				return;
@@ -928,6 +939,23 @@ namespace OpenBve {
 			}
 		}
 
+		private void SetGLRectImage(GLTextureRect rect, SKBitmap bitmap) {
+			if (bitmap == null) {
+				rect.Texture = null;
+				SetGLImageTextureSize(rect, null);
+				glStartRectImages.Remove(rect);
+				return;
+			}
+			try {
+				Texture tex = glStartRenderer.TextureManager.RegisterTextureSkia(bitmap);
+				glStartRenderer.TextureManager.LoadTexture(ref tex, OpenGlTextureWrapMode.ClampClamp, 0, Interface.CurrentOptions.Interpolation, Interface.CurrentOptions.AnisotropicFilteringLevel);
+				rect.Texture = tex;
+				SetGLImageTextureSize(rect, new Vector2(Math.Max(1, bitmap.Width), Math.Max(1, bitmap.Height)));
+			} catch {
+				rect.Texture = null;
+			}
+		}
+
 		/// <summary>Routes the texture pixel size to the owning details prefab for letterbox fitting.</summary>
 		private void SetGLImageTextureSize(GLTextureRect rect, Vector2? size) {
 			if (rect == glRouteDetails.DetailImage && glRouteDetails != null) {
@@ -945,7 +973,7 @@ namespace OpenBve {
 				try {
 					int w = Math.Max(320, (int)glRouteDetails.DetailImage.Size.X);
 					int h = Math.Max(180, (int)glRouteDetails.DetailImage.Size.Y);
-					Bitmap bmp;
+					SKBitmap bmp;
 					lock (BaseRenderer.GdiPlusLock) {
 						bmp = isMap
 							? Illustrations.CreateRouteMap(w, h, false, out _, font: Program.Renderer.Fonts.NormalFont.FontFamilyName)
@@ -971,7 +999,7 @@ namespace OpenBve {
 				return;
 			}
 			try {
-				Bitmap image;
+				SKBitmap image;
 				lock (BaseRenderer.GdiPlusLock) {
 					string font = Program.Renderer.Fonts.NormalFont.FontFamilyName;
 					image = isMap
