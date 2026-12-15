@@ -11,6 +11,7 @@ using OpenBveApi.Textures;
 using LibRender2.SilkNet;
 using InterpolationMode = OpenBveApi.Graphics.InterpolationMode;
 using PixelFormat = OpenBveApi.Textures.PixelFormat;
+using SkiaSharp;
 
 namespace LibRender2.Textures
 {
@@ -211,6 +212,24 @@ namespace LibRender2.Textures
 			{
 				int idx = GetNextFreeTexture();
 				RegisteredTextures[idx] = new Texture(texture);
+				RegisteredTexturesCount++;
+				return RegisteredTextures[idx];
+			}
+		}
+
+		/// <summary>Registers a texture from a Skia bitmap (pixels copied to straight RGBA).</summary>
+		/// <param name="bitmap">The bitmap that contains the texture.</param>
+		/// <param name="parameters">The parameters that specify how to process the texture.</param>
+		/// <returns>The handle to the texture.</returns>
+		internal Texture RegisterTexture(SKBitmap bitmap, TextureParameters parameters = null)
+		{
+			CursorImage image = CursorImage.FromSKBitmap(bitmap, 0, 0);
+			Texture texture = new Texture(image.Width, image.Height, PixelFormat.RGBAlpha, image.Rgba, (OpenBveApi.Colors.Color24[])null);
+			if (parameters != null) texture = texture.ApplyParameters(parameters);
+			lock (TextureLookupLock)
+			{
+				int idx = GetNextFreeTexture();
+				RegisteredTextures[idx] = texture;
 				RegisteredTexturesCount++;
 				return RegisteredTextures[idx];
 			}

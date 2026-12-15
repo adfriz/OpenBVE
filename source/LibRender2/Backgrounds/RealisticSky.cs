@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using LibRender2.PostProcessing;
 using LibRender2.Shaders;
 using LibRender2.SilkNet;
+using SkiaSharp;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
 
@@ -692,6 +693,36 @@ namespace LibRender2.Backgrounds
 			return true;
 		}
 
+		/// <summary>Decodes an image file with Skia and returns vertically flipped BGRA premultiplied pixels (GL_BGRA upload layout).</summary>
+		private static bool TryLoadFlippedBgra(string path, out byte[] pixels, out int width, out int height)
+		{
+			pixels = null;
+			width = 0;
+			height = 0;
+			using (SKBitmap src = SKBitmap.Decode(path))
+			{
+				if (src == null) return false;
+				width = src.Width;
+				height = src.Height;
+				using (SKBitmap flipped = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul))
+				{
+					using (SKCanvas canvas = new SKCanvas(flipped))
+				{
+					canvas.Scale(1f, -1f);
+					canvas.Translate(0f, -height);
+					canvas.DrawBitmap(src, 0, 0, SKSamplingOptions.Default);
+				}
+				byte[] span = flipped.GetPixelSpan().ToArray();
+				pixels = new byte[width * height * 4];
+				for (int y = 0; y < height; y++)
+				{
+					Buffer.BlockCopy(span, y * flipped.RowBytes, pixels, y * width * 4, width * 4);
+				}
+				}
+				return true;
+			}
+		}
+
 		/// <summary>Loads the equirectangular lunar albedo shipped in Data/Environments.</summary>
 		private void LoadMoonTexture()
 		{
@@ -701,17 +732,11 @@ namespace LibRender2.Backgrounds
 				if (string.IsNullOrEmpty(folder)) return;
 				string path = Path.Combine(folder, "moon-2025-2k.jpg");
 				if (!File.Exists(path)) return;
-				using (System.Drawing.Bitmap bitmap = new System.Drawing.Bitmap(path))
+				byte[] pixels;
+				int width;
+				int height;
+				if (!TryLoadFlippedBgra(path, out pixels, out width, out height)) return;
 				{
-					bitmap.RotateFlip(System.Drawing.RotateFlipType.RotateNoneFlipY);
-					System.Drawing.Imaging.BitmapData data = bitmap.LockBits(
-						new System.Drawing.Rectangle(0, 0, bitmap.Width, bitmap.Height),
-						System.Drawing.Imaging.ImageLockMode.ReadOnly,
-						System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-					try
-					{
-						byte[] pixels = new byte[data.Stride * bitmap.Height];
-						System.Runtime.InteropServices.Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
 						// Format32bppArgb is stored BGRA in memory, matching GL_BGRA.
 						Silk.NET.OpenGL.GL gl = SilkGl.Context;
 						moonTexture = gl != null ? (int)gl.GenTexture() : 0;
@@ -720,19 +745,14 @@ namespace LibRender2.Backgrounds
 						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
 						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.LinearMipmapLinear);
 						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Linear);
-						if (gl != null) { unsafe { fixed (byte* pin = pixels) { gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.Rgba8, (uint)bitmap.Width, (uint)bitmap.Height, 0,
+						if (gl != null) { unsafe { fixed (byte* pin = pixels) { gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.Rgba8, (uint)width, (uint)height, 0,
 							Silk.NET.OpenGL.PixelFormat.Bgra, Silk.NET.OpenGL.PixelType.UnsignedByte, pin); } } }
 						gl?.GenerateMipmap(Silk.NET.OpenGL.TextureTarget.Texture2D);
 						TextureBinder.ResetActiveUnit();
 						renderer.fileSystem?.AppendToLogFile(string.Format(
 							"[Sky] Loaded {0} ({1}x{2}) as texture {3}.",
-							Path.GetFileName(path), bitmap.Width, bitmap.Height, moonTexture));
+							Path.GetFileName(path), width, height, moonTexture));
 						paramData[81] = 1.0f;
-					}
-					finally
-					{
-						bitmap.UnlockBits(data);
-					}
 				}
 			}
 			catch (Exception ex)
@@ -750,17 +770,11 @@ namespace LibRender2.Backgrounds
 				if (string.IsNullOrEmpty(folder)) return;
 				string path = Path.Combine(folder, "milky-way-512.png");
 				if (!File.Exists(path)) return;
-				using (System.Drawing.Bitmap bitmap = new System.Drawing.Bitmap(path))
+				byte[] pixels;
+				int width;
+				int height;
+				if (!TryLoadFlippedBgra(path, out pixels, out width, out height)) return;
 				{
-					bitmap.RotateFlip(System.Drawing.RotateFlipType.RotateNoneFlipY);
-					System.Drawing.Imaging.BitmapData data = bitmap.LockBits(
-						new System.Drawing.Rectangle(0, 0, bitmap.Width, bitmap.Height),
-						System.Drawing.Imaging.ImageLockMode.ReadOnly,
-						System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-					try
-					{
-						byte[] pixels = new byte[data.Stride * bitmap.Height];
-						System.Runtime.InteropServices.Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
 						Silk.NET.OpenGL.GL gl = SilkGl.Context;
 						galaxyTexture = gl != null ? (int)gl.GenTexture() : 0;
 						gl?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)galaxyTexture);
@@ -768,18 +782,13 @@ namespace LibRender2.Backgrounds
 						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, (int)Silk.NET.OpenGL.TextureWrapMode.ClampToEdge);
 						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.LinearMipmapLinear);
 						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Linear);
-						if (gl != null) { unsafe { fixed (byte* pin = pixels) { gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.Rgba8, (uint)bitmap.Width, (uint)bitmap.Height, 0,
+						if (gl != null) { unsafe { fixed (byte* pin = pixels) { gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.Rgba8, (uint)width, (uint)height, 0,
 							Silk.NET.OpenGL.PixelFormat.Bgra, Silk.NET.OpenGL.PixelType.UnsignedByte, pin); } } }
 						gl?.GenerateMipmap(Silk.NET.OpenGL.TextureTarget.Texture2D);
 						TextureBinder.ResetActiveUnit();
 						renderer.fileSystem?.AppendToLogFile(string.Format(
 							"[Sky] Loaded {0} ({1}x{2}) as texture {3}.",
-							Path.GetFileName(path), bitmap.Width, bitmap.Height, galaxyTexture));
-					}
-					finally
-					{
-						bitmap.UnlockBits(data);
-					}
+							Path.GetFileName(path), width, height, galaxyTexture));
 				}
 			}
 			catch (Exception ex)
@@ -802,17 +811,11 @@ namespace LibRender2.Backgrounds
 						"; the 2D deck and the cirrus layer will draw nothing.");
 					return;
 				}
-				using (System.Drawing.Bitmap bitmap = new System.Drawing.Bitmap(path))
+				byte[] pixels;
+				int width;
+				int height;
+				if (!TryLoadFlippedBgra(path, out pixels, out width, out height)) return;
 				{
-					bitmap.RotateFlip(System.Drawing.RotateFlipType.RotateNoneFlipY);
-					System.Drawing.Imaging.BitmapData data = bitmap.LockBits(
-						new System.Drawing.Rectangle(0, 0, bitmap.Width, bitmap.Height),
-						System.Drawing.Imaging.ImageLockMode.ReadOnly,
-						System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-					try
-					{
-						byte[] pixels = new byte[data.Stride * bitmap.Height];
-						System.Runtime.InteropServices.Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
 						Silk.NET.OpenGL.GL gl = SilkGl.Context;
 						cloudTexture = gl != null ? (int)gl.GenTexture() : 0;
 						gl?.BindTexture(Silk.NET.OpenGL.TextureTarget.Texture2D, (uint)cloudTexture);
@@ -821,18 +824,13 @@ namespace LibRender2.Backgrounds
 						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureWrapT, (int)Silk.NET.OpenGL.TextureWrapMode.Repeat);
 						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMinFilter, (int)Silk.NET.OpenGL.TextureMinFilter.LinearMipmapLinear);
 						gl?.TexParameter(Silk.NET.OpenGL.TextureTarget.Texture2D, Silk.NET.OpenGL.TextureParameterName.TextureMagFilter, (int)Silk.NET.OpenGL.TextureMagFilter.Linear);
-						if (gl != null) { unsafe { fixed (byte* pin = pixels) { gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.Rgba8, (uint)bitmap.Width, (uint)bitmap.Height, 0,
+						if (gl != null) { unsafe { fixed (byte* pin = pixels) { gl.TexImage2D(Silk.NET.OpenGL.TextureTarget.Texture2D, 0, Silk.NET.OpenGL.InternalFormat.Rgba8, (uint)width, (uint)height, 0,
 							Silk.NET.OpenGL.PixelFormat.Bgra, Silk.NET.OpenGL.PixelType.UnsignedByte, pin); } } }
 						gl?.GenerateMipmap(Silk.NET.OpenGL.TextureTarget.Texture2D);
 						TextureBinder.ResetActiveUnit();
 						renderer.fileSystem?.AppendToLogFile(string.Format(
 							"[Sky] Loaded {0} ({1}x{2}) as texture {3}.",
-							Path.GetFileName(path), bitmap.Width, bitmap.Height, cloudTexture));
-					}
-					finally
-					{
-						bitmap.UnlockBits(data);
-					}
+							Path.GetFileName(path), width, height, cloudTexture));
 				}
 			}
 			catch (Exception ex)

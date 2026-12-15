@@ -6,6 +6,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+using SkiaSharp;
 
 namespace LibRender2.Primitives
 {
@@ -146,38 +147,34 @@ namespace LibRender2.Primitives
                 private void EnsureWheelTexture()
                 {
                         if (wheelTexture != null) return;
-                        int d = (int)WheelD;
-                        Bitmap bitmap = new Bitmap(d, d, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                        BitmapData data = bitmap.LockBits(new System.Drawing.Rectangle(0, 0, d, d), ImageLockMode.WriteOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                        byte[] pixels = new byte[data.Stride * d];
-                        for (int j = 0; j < d; j++)
-                        {
-                                for (int i = 0; i < d; i++)
-                                {
-                                        double dx = i + 0.5 - d / 2.0, dy = j + 0.5 - d / 2.0;
-                                        double r = Math.Sqrt(dx * dx + dy * dy) / (d / 2.0);
-                                        int o = j * data.Stride + i * 4;
-                                        if (r > 1.0)
-                                        {
-                                                pixels[o] = pixels[o + 1] = pixels[o + 2] = pixels[o + 3] = 0;
-                                        }
-                                        else
-                                        {
-                                                double h = Math.Atan2(-dy, dx) / (2.0 * Math.PI);
-                                                if (h < 0.0) h += 1.0;
-                                                Color24 col = HsvToRgb(h, Math.Min(1.0, r), 1.0);
-                                                // 1px feathered rim (bitmap rows map top-to-top, no flip)
-                                                double rim = (1.0 - r) * (d / 2.0);
-                                                pixels[o] = col.B;
-                                                pixels[o + 1] = col.G;
-                                                pixels[o + 2] = col.R;
-                                                pixels[o + 3] = rim >= 1.0 ? (byte)255 : (byte)(rim * 255.0);
-                                        }
-                                }
-                        }
-                        Marshal.Copy(pixels, 0, data.Scan0, pixels.Length);
-                        bitmap.UnlockBits(data);
-                        wheelTexture = Renderer.TextureManager.RegisterTexture(bitmap);
+                int d = (int)WheelD;
+                using (SKBitmap bitmap = new SKBitmap(d, d, SKColorType.Bgra8888, SKAlphaType.Premul))
+                {
+                	Span<SKColor> pixels = bitmap.Pixels;
+                	for (int j = 0; j < d; j++)
+                	{
+                		for (int i = 0; i < d; i++)
+                		{
+                			double dx = i + 0.5 - d / 2.0, dy = j + 0.5 - d / 2.0;
+                			double r = Math.Sqrt(dx * dx + dy * dy) / (d / 2.0);
+                			int o = j * d + i;
+                			if (r > 1.0)
+                			{
+                				pixels[o] = SKColors.Transparent;
+                			}
+                			else
+                			{
+                				double h = Math.Atan2(-dy, dx) / (2.0 * Math.PI);
+                				if (h < 0.0) h += 1.0;
+                				Color24 col = HsvToRgb(h, Math.Min(1.0, r), 1.0);
+                				// 1px feathered rim (bitmap rows map top-to-top, no flip)
+                				double rim = (1.0 - r) * (d / 2.0);
+                				pixels[o] = new SKColor(col.R, col.G, col.B, rim >= 1.0 ? (byte)255 : (byte)(rim * 255.0));
+                			}
+                		}
+                	}
+                	wheelTexture = Renderer.TextureManager.RegisterTexture(bitmap);
+                }
                 }
 
                 private void ApplyColor(Color24 color, bool notify)

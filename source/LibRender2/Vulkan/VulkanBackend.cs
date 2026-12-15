@@ -7,6 +7,7 @@ using Silk.NET.Vulkan.Extensions.KHR;
 using Silk.NET.Windowing;
 using Texture = OpenBveApi.Textures.Texture;
 using PixelFormat = OpenBveApi.Textures.PixelFormat;
+using SkiaSharp;
 
 namespace LibRender2.Vulkan
 {
@@ -953,42 +954,27 @@ namespace LibRender2.Vulkan
 			try
 			{
 				using (var stream = new System.IO.MemoryStream(encoded))
-				using (var bitmap = new System.Drawing.Bitmap(stream))
+				using (SKBitmap bitmap = SKBitmap.Decode(stream))
 				{
+					if (bitmap == null) return false;
 					int w = bitmap.Width;
 					int h = bitmap.Height;
-					byte[] decoded = new byte[w * h * 4];
-					var data = bitmap.LockBits(new System.Drawing.Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-					try
+					using (SKBitmap straight = new SKBitmap(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul))
 					{
-						int stride = Math.Abs(data.Stride);
-						byte[] scan = new byte[stride * h];
-						System.Runtime.InteropServices.Marshal.Copy(data.Scan0, scan, 0, scan.Length);
-						// Match the GL texture plugins: memory row 0 is the image top
-						// (v=0 samples the first uploaded row in both APIs). A negative
-						// GDI stride means the copy is bottom-up, so flip back to top-down.
-						bool bottomUp = data.Stride < 0;
-						for (int y = 0; y < h; y++)
-						{
-							int srcRow = (bottomUp ? h - 1 - y : y) * stride;
-							for (int x = 0; x < w; x++)
-							{
-								int s = srcRow + x * 4;
-								int d = (y * w + x) * 4;
-								decoded[d] = scan[s + 2];
-								decoded[d + 1] = scan[s + 1];
-								decoded[d + 2] = scan[s];
-								decoded[d + 3] = scan[s + 3];
-							}
-						}
+						using (SKCanvas canvas = new SKCanvas(straight))
+					{
+						canvas.DrawBitmap(bitmap, 0, 0, SKSamplingOptions.Default);
 					}
-					finally
+					byte[] span = straight.GetPixelSpan().ToArray();
+					byte[] decoded = new byte[w * h * 4];
+					for (int y = 0; y < h; y++)
 					{
-						bitmap.UnlockBits(data);
+						System.Buffer.BlockCopy(span, y * straight.RowBytes, decoded, y * w * 4, w * 4);
 					}
 					rgba = decoded;
 					width = (uint)w;
 					height = (uint)h;
+					}
 					return true;
 				}
 			}

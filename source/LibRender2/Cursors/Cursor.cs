@@ -77,7 +77,7 @@ namespace LibRender2
 		public readonly CursorImage MyCursorMinus;
 		public readonly Image Image;
 
-		public MouseCursor(BaseRenderer renderer, string fileName, SKBitmap image)
+		internal MouseCursor(BaseRenderer renderer, string fileName, SKBitmap image)
 		{
 			Renderer = renderer;
 			FileName = fileName;
