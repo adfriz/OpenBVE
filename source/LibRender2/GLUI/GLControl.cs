@@ -376,6 +376,15 @@ namespace LibRender2.Primitives
                         }
                 }
 
+                /// <summary>Container-internal rect write that does not dirty layout. Used by hosts that apply a draw-only visual offset after their scroll container has sorted its children.</summary>
+                internal void SetLocationNoLayout(Vector2 value)
+                {
+                        if (EffectiveSnapLayoutToPixels) value = new Vector2(System.Math.Round(value.X, MidpointRounding.AwayFromZero), System.Math.Round(value.Y, MidpointRounding.AwayFromZero));
+                        location = value;
+                        SyncOffsetsFromRect();
+                        SyncUnitValuesFromRect();
+                }
+
                 /// <summary>Alias for <see cref="Location"/>, matching Godot's Control.position (parent-relative).</summary>
                 public Vector2 Position
                 {

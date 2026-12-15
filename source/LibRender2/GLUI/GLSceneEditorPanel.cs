@@ -129,7 +129,6 @@ namespace LibRender2.Primitives
 			previewScroll = (GLScrollContainer)root.GetNode("%PreviewScroll");
 			previewViewport = (CanvasViewport)root.GetNode("%PreviewViewport");
 			((CanvasViewport)previewViewport).CanvasAreaProvider = GetCanvasAreaRect;
-			((CanvasViewport)previewViewport).PanOffsetProvider = () => canvasPan;
 
 			propertiesScroll = (GLScrollContainer)root.GetNode("%PropertiesScroll");
 			propertiesScroll.CustomMinimumSize = new Vector2(330f, 0f); // keep the pane usable (two-column rows need room for the caption and paired numeric editors); also set in EditorScene.xml, forced here so split clamps always see it
@@ -276,6 +275,21 @@ namespace LibRender2.Primitives
 			base.PerformLayout();
 			FitPreviewViewport();
 			LayoutShelfPreview();
+			ApplyCanvasPan();
+		}
+
+		/// <summary>Re-applies the pan to the scroll container's child after its sort resets child rects.
+		/// Setting the rect without dirtying layout keeps this a one-shot offset per sort, not a per-frame drift.</summary>
+		private void ApplyCanvasPan()
+		{
+			if (previewViewport == null || previewScroll == null) return;
+			// Absolute target rect (scroll base + pan), so repeat calls cannot compound the offset.
+			Vector2 location = new Vector2(
+				(float)(previewScroll.Padding + canvasPan.X),
+				(float)(previewScroll.Padding - previewScroll.ScrollOffset + canvasPan.Y));
+			if (previewViewport.Location != location) previewViewport.SetLocationNoLayout(location);
+			// The scroll container culled against the unpanned rect; the canvas itself stays visible.
+			previewViewport.IsVisible = true;
 		}
 
 		public override void MouseWheel(int delta)
@@ -406,25 +420,9 @@ namespace LibRender2.Primitives
 		{
 			/// <summary>Supplies the pane's canvas area (global rect); when null the viewport paints its own rect.</summary>
 			internal Func<GLRect> CanvasAreaProvider;
-			/// <summary>Supplies the canvas pan offset. Applied at draw time (not in the layout pass): the owning scroll container bakes the base padding + scroll location and culls against it, so the pan must be added on top right before drawing.</summary>
-			internal Func<Vector2> PanOffsetProvider;
 
 			internal CanvasViewport(BaseRenderer renderer) : base(renderer)
 			{
-			}
-
-			public override void Draw()
-			{
-				if (!IsVisible) return;
-				if (PanOffsetProvider != null)
-				{
-					Vector2 pan = PanOffsetProvider();
-					if (pan.X != 0.0 || pan.Y != 0.0)
-					{
-						LocalLocation = new Vector2(LocalLocation.X + pan.X, LocalLocation.Y + pan.Y);
-					}
-				}
-				base.Draw();
 			}
 
 			public override void DrawBackground()
@@ -771,7 +769,8 @@ namespace LibRender2.Primitives
 		private Vector2 resizeStartLocation;
 		private Vector2 resizeStartSize;
 		// Canvas pan: dragging non-draggable canvas area (or wheeling with no scroll
-		// overflow) shifts the viewport by this offset, applied after the scroll sort.
+		// overflow) shifts the viewport by this offset. Applied once after each scroll
+		// sort in ApplyCanvasPan, never inside Draw (that compounded every frame).
 		private Vector2 canvasPan;
 		private bool panningCanvas;
 		private Vector2 panStartPoint;
@@ -1624,8 +1623,13 @@ namespace LibRender2.Primitives
 			}
 		}
 
+		/// <summary>Reflecting the curated property set is pure per type; cache it so clicking around the tree does not re-enumerate PropertyInfo/FieldInfo every time.</summary>
+		private static readonly Dictionary<Type, List<EditableProperty>> editablePropertyCache = new Dictionary<Type, List<EditableProperty>>();
+
 		private static List<EditableProperty> GetEditableProperties(Type type)
 		{
+			List<EditableProperty> cached;
+			if (editablePropertyCache.TryGetValue(type, out cached)) return cached;
 			var result = new List<EditableProperty>();
 			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
@@ -1651,6 +1655,7 @@ namespace LibRender2.Primitives
 				int byCategory = PropertyCategoryRank(PropertyCategory(a.Name)).CompareTo(PropertyCategoryRank(PropertyCategory(b.Name)));
 				return byCategory != 0 ? byCategory : string.Compare(a.Name, b.Name, StringComparison.Ordinal);
 			});
+			editablePropertyCache[type] = result;
 			return result;
 		}
 
