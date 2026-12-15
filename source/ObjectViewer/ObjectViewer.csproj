@@ -13,6 +13,11 @@
     <AppDesignerFolder>Properties</AppDesignerFolder>
     <RootNamespace>ObjectViewer</RootNamespace>
     <AssemblyName>ObjectViewer</AssemblyName>
+    <!-- VS solution restore generates an obj\project.assets.json for this old-style exe
+         (walking the SDK-style project references); VS MSBuild then demands a 'win'
+         RuntimeIdentifier in it. References here are explicit HintPaths, so skip NuGet
+         asset resolution entirely. -->
+    <ResolveNuGetPackages>false</ResolveNuGetPackages>
     <StartupObject>
     </StartupObject>
     <ApplicationIcon>..\..\assets\icon.ico</ApplicationIcon>

@@ -38,9 +38,11 @@
 
   <ItemGroup Condition="'$(TargetFramework)' != 'net48'">
     <!-- WCF contract/channel types used by SafetySystems/Plugin/ProxyPlugin.cs are not
-         in the net10.0-windows shared framework (same treatment as OpenBveApi). -->
-    <PackageReference Include="System.ServiceModel.Primitives" Version="8.0.0" />
-    <PackageReference Include="System.ServiceModel.NetNamedPipe" Version="8.0.0" />
+         in the net10.0-windows shared framework (same treatment as OpenBveApi).
+         Versions must match OpenBveApi's Primitives (10.1.0) or restore hits NU1605
+         downgrade; 8.0.0 also pulled the NU1903-flagged Pkcs 6.0.1 chain. -->
+    <PackageReference Include="System.ServiceModel.Primitives" Version="10.1.0" />
+    <PackageReference Include="System.ServiceModel.NetNamedPipe" Version="10.1.0" />
   </ItemGroup>
 
   <ItemGroup>

@@ -68,8 +68,11 @@
 
   <ItemGroup Condition="'$(TargetFramework)' != 'net48'">
     <!-- WCF contract attributes (System/Interop.cs, 32-bit plugin proxy) are not in the
-         net10.0-windows shared framework; System.Runtime.Serialization is. -->
-    <PackageReference Include="System.ServiceModel.Primitives" Version="8.0.0" />
+         net10.0-windows shared framework; System.Runtime.Serialization is.
+         10.1.0 (not 8.0.0): 8.0.0 pulled Cryptography.Xml 6.0.1 / Pkcs 6.0.1, both under
+         NU1903 audit advisories (e.g. GHSA-555c-2p6r-68mm on Pkcs); 10.x pulls patched
+         Xml/Pkcs 10.0.x. -->
+    <PackageReference Include="System.ServiceModel.Primitives" Version="10.1.0" />
     <PackageReference Include="System.IO.FileSystem.AccessControl" Version="5.0.0" />
   </ItemGroup>
 

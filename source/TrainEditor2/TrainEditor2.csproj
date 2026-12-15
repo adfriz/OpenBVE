@@ -8,6 +8,11 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>TrainEditor2</RootNamespace>
     <AssemblyName>TrainEditor2</AssemblyName>
+    <!-- VS solution restore generates an obj\project.assets.json for this old-style exe
+         (walking the SDK-style project references); VS MSBuild then demands a 'win'
+         RuntimeIdentifier in it. References here are explicit HintPaths, so skip NuGet
+         asset resolution entirely. -->
+    <ResolveNuGetPackages>false</ResolveNuGetPackages>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
@@ -85,6 +90,12 @@
     </Reference>
     <Reference Include="Silk.NET.Windowing.Glfw">
       <HintPath>..\..\packages\Silk.NET.Windowing.Glfw.2.23.0\lib\netstandard2.0\Silk.NET.Windowing.Glfw.dll</HintPath>
+    </Reference>
+    <!-- LibRender2's OpenGlFont surface leaks SKTypeface; old-style projects don't flow
+         LibRender2's transitive PackageReferences, hence the explicit HintPath (same
+         pattern as the Silk references above). -->
+    <Reference Include="SkiaSharp">
+      <HintPath>..\..\packages\skiasharp.4.159.0\lib\net48\SkiaSharp.dll</HintPath>
     </Reference>
     <Reference Include="PresentationCore" />
     <Reference Include="ReactiveProperty, Version=9.7.0.0, Culture=neutral, PublicKeyToken=910d1732782c71cb, processorArchitecture=MSIL">
