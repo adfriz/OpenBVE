@@ -536,7 +536,7 @@ namespace LibRender2
 			SilkNet.SilkGl.Ensure();
 			fileSystem?.AppendToLogFile(SilkNet.SilkGl.Available
 				? "[Silk.NET.OpenGL] bound over current context: " + SilkNet.SilkGl.VersionString
-				: "[Silk.NET.OpenGL] unavailable over current context (" + SilkNet.SilkGl.InitError + "); OpenTK GL fallback in use");
+				: "[Silk.NET.OpenGL] unavailable over current context (" + SilkNet.SilkGl.InitError + ")");
 			try
 			{
 				SilkNet.VulkanProbeResult probe = SilkNet.VulkanProbe.Probe();
