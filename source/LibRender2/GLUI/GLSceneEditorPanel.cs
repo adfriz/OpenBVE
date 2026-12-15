@@ -114,7 +114,7 @@ namespace LibRender2.Primitives
 			RefreshComponentShelf();
 
 			nodeTree = (GLTree)root.GetNode("%NodeTree");
-			nodeTree.MaximumMinimumSize = new Vector2(240f, -1f); // widest-row text must not floor the left column width
+			nodeTree.MaximumMinimumSize = new Vector2(240f, 240f); // widest-row text must not floor the left column width; height capped so rows scroll inside the pane instead of dictating its size
 			nodeTree.ItemSelected += (s, e) => OnNodeSelected();
 
 			previewScroll = (GLScrollContainer)root.GetNode("%PreviewScroll");
@@ -608,6 +608,8 @@ namespace LibRender2.Primitives
 			if (TryHitPreview(x, y, out hit))
 			{
 				SelectNode(hit);
+				// Tab headers/bars switch pages in the preview instead of starting a drag.
+				if (TryActivatePreviewTab(hit, x, y)) return;
 				if (CanDragOnCanvas(hit))
 				{
 					draggingPreviewNode = true;
@@ -941,11 +943,72 @@ namespace LibRender2.Primitives
 		{
 			SelectedNode = node;
 			selectedIndexPath = GetIndexPath(node);
+			RevealInTabContainers(node);
 			// Reflect the selection in the tree without re-entering OnNodeSelected asymmetrically:
 			// setting SelectedItem fires ItemSelected, which re-resolves the same node harmlessly.
 			GLTreeItem item = FindTreeItem(nodeTree.Roots, selectedIndexPath);
 			if (item != null && !ReferenceEquals(nodeTree.SelectedItem, item)) nodeTree.SelectedItem = item;
 			RebuildPropertyList(node);
+		}
+
+		/// <summary>When the selection is a tab page (or anything inside one), switch every
+		/// ancestor GLTabContainer to that page so its items are visible in the preview
+		/// instead of staying hidden behind the container's selected tab.</summary>
+		private static void RevealInTabContainers(GLControl node)
+		{
+			GLControl childOnPath = node;
+			for (GLControl current = node != null ? node.Parent : null; current != null; current = current.Parent)
+			{
+				GLTabContainer tabs = current as GLTabContainer;
+				if (tabs != null)
+				{
+					int index = tabs.TabContents.IndexOf(childOnPath);
+					if (index >= 0) tabs.SelectTab(index);
+				}
+				childOnPath = current;
+			}
+		}
+
+		/// <summary>Activates tab switching for a canvas click on a preview tab header/bar.
+		/// Returns true when the click was consumed as a tab activation.</summary>
+		private static bool TryActivatePreviewTab(GLControl hit, int x, int y)
+		{
+			// GLTabBar tab buttons and paging arrows.
+			for (GLControl current = hit; current != null; current = current.Parent)
+			{
+				GLTabBar bar = current as GLTabBar;
+				if (bar != null)
+				{
+					GLTabButton button = hit as GLTabButton;
+					if (button != null)
+					{
+						int index = System.Array.IndexOf(bar.Tabs, button);
+						if (index >= 0) bar.SelectedTab = index;
+						return true;
+					}
+					GLButton arrow = hit as GLButton;
+					if (arrow != null && arrow.Text == "<") { bar.SelectedTab = bar.SelectedTab - 1; return true; }
+					if (arrow != null && arrow.Text == ">") { bar.SelectedTab = bar.SelectedTab + 1; return true; }
+					return false;
+				}
+			}
+			// GLTabContainer's own header row (drawn by the container, no child to hit).
+			for (GLControl current = hit; current != null; current = current.Parent)
+			{
+				GLTabContainer tabs = current as GLTabContainer;
+				if (tabs != null)
+				{
+					if (!tabs.ShowTabHeader) return false;
+					float headerTop = (float)(tabs.GlobalLocation.Y + (tabs.ShowBackButton ? tabs.BackRowHeight + tabs.BackGap : 0f));
+					if (y >= headerTop && y <= headerTop + tabs.TabHeaderHeight)
+					{
+						tabs.MouseDown(x, y);
+						return true;
+					}
+					return false;
+				}
+			}
+			return false;
 		}
 
 		private string GetIndexPath(GLControl node)
