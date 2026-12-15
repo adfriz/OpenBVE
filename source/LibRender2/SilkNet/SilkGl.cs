@@ -150,6 +150,11 @@ namespace LibRender2.SilkNet
 			initError = reason;
 		}
 
+		private static void TryWarmup(Action action)
+		{
+			try { action(); } catch { }
+		}
+
 		/// <summary>Attempts to create the binding once. Safe to call repeatedly and from any thread.</summary>
 		public static void Ensure()
 		{
@@ -177,6 +182,29 @@ namespace LibRender2.SilkNet
 				{
 					// A version string is a nicety for logs, never a reason to drop the binding.
 					versionString = null;
+				}
+				try
+				{
+					// Warm up dispose-only entry points while the context is still
+					// current: Silk resolves symbols lazily, and a first call after
+					// window teardown (shutdown Dispose paths) would otherwise fail
+					// symbol resolution. Deleting handle 0 is a GL no-op.
+					uint zero = 0;
+					TryWarmup(() => context.DeleteProgram(0));
+					TryWarmup(() => context.DeleteShader(0));
+					TryWarmup(() => context.DeleteBuffer(0));
+					TryWarmup(() => context.DeleteBuffers(1, ref zero));
+					TryWarmup(() => context.DeleteVertexArray(0));
+					TryWarmup(() => context.DeleteVertexArrays(1, ref zero));
+					TryWarmup(() => context.DeleteTexture(0));
+					TryWarmup(() => context.DeleteFramebuffer(0));
+					TryWarmup(() => context.DeleteRenderbuffer(0));
+					TryWarmup(() => context.DeleteSampler(0));
+					TryWarmup(() => context.DeleteSync(IntPtr.Zero));
+				}
+				catch
+				{
+					// Warmup is best-effort; missing entry points stay on the lazy path.
 				}
 			}
 			catch (Exception ex)

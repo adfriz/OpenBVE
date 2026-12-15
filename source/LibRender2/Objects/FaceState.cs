@@ -34,7 +34,9 @@ namespace LibRender2.Objects
 			Renderer = renderer;
 			AdditiveBlend = additiveBlend;
 			BinaryAlpha = binaryAlpha;
-			if (Object.Prototype.Mesh.VAO == null)
+			// VAO creation needs a GL shader; headless (Vulkan) hosts track visibility
+			// CPU-side only and never draw FaceStates, so skip it there.
+			if (Object.Prototype.Mesh.VAO == null && Renderer.DefaultShader != null)
 			{
 				VAOExtensions.CreateOrUpdateVAO(Object.Prototype.Mesh, Object.Prototype.Dynamic, Renderer.DefaultShader.VertexLayout, Renderer);
             }

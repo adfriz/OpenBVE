@@ -645,6 +645,20 @@ Depth + textures + transforms (third slice, verified live):
   Compatible no-ops: `DisableTextureAlpha` (no GL consumer; MSTS setter only),
   `Specular` (GL OptionSpecularColor is black today), `NoShadow` (no shadow
   pass), `TransparentColor` (baked into DecodedTexture parameters).
+- BaseRenderer wiring progress: headless `VisibleObjects`/`Fog` +
+  `InitializeVisibilityCpuOnly` (above), real fog/lighting feeding the backend,
+  and a Vulkan resize branch (`OnResize` tracks renderer screen size only; the
+  backend recreates its swapchain on OutOfDate/Suboptimal; the Vulkan camera now
+  uses the live window aspect instead of hardcoded 800/600).
+  Remaining wiring slice (next): extract `NewRenderer.PrepareSceneState()`
+  (view matrix :126, viewport :133, route-fog interpolation :153-203) shared by
+  `RenderScene` and the Vulkan branch; run `World.UpdateAbsoluteCamera` in
+  Vulkan mode so `Camera.Absolute*` track the player; replace the orbit camera
+  with renderer matrices (`TranslationMatrix * CurrentViewMatrix *
+  CurrentProjectionMatrix` via `SilkMathConversions.ToSilk`, with the same
+  depth-remap/Y-flip and default.vert local-Z negation already replicated in
+  the soup); guard `Touch.UpdateViewport` for headless. GL fallback untouched:
+  everything stays behind `Program.VulkanSceneMode`.
 
 ### Phase 6 — Remove OpenTK (in progress)
 

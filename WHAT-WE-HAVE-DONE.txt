@@ -174,6 +174,11 @@ REMAINING / NEXT
 - Nighttime textures/crossfade, per-material wrap modes, emissive color.
 - BaseRenderer wiring: drive Vulkan from the renderer (camera/states per
   frame) instead of the current parallel soup path in GameWindow.
+  Done so far: headless VisibleObjects/Fog + CPU-only visibility init, real
+  fog/lighting into the backend, Vulkan resize branch + live window aspect.
+  Next: extract NewRenderer.PrepareSceneState shared by GL RenderScene and
+  the Vulkan branch, drive the real camera (UpdateAbsoluteCamera) and feed
+  renderer matrices to the backend; GL fallback untouched.
 - TrainEditor2 GLControl decision revisited -> then drop LibRender2's
   OpenTK reference and the SilkInputState fallbacks (Phase 6 exit).
 - Scene-test harness still file-decodes textures (placeholder fallback for

@@ -31,7 +31,7 @@ namespace LibRender2.Fogs
 
 		public void Set()
 		{
-			if (!Enabled)
+			if (!Enabled || Renderer.CurrentShader == null)
 			{
 				return;
 			}

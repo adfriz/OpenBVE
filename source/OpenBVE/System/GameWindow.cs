@@ -719,6 +719,16 @@ namespace OpenBve
 				return;
 			}
 			Program.Renderer.Screen.Minimized = false;
+			if (Program.VulkanSceneMode)
+			{
+				// Vulkan-first window: no GL viewport/menu objects exist. Track the
+				// renderer screen size only; the backend recreates its swapchain on
+				// OutOfDate/Suboptimal presents, and SetVulkanCamera reads the live
+				// window aspect each frame.
+				Program.Renderer.Screen.Width = size.X;
+				Program.Renderer.Screen.Height = size.Y;
+				return;
+			}
 			Screen.WindowResize(size.X, size.Y);
 			// Refresh menu layout on every resize, not just in menu interfaces:
 			// the sidebar panel stays visible while driving
@@ -731,8 +741,8 @@ namespace OpenBve
 					break;
 			}
 
-			Program.Renderer.Rectangle.Update();
-			Program.Renderer.OpenGlString.Update();
+			Program.Renderer.Rectangle?.Update();
+			Program.Renderer.OpenGlString?.Update();
 		}
 
 		[DllImport("user32.dll")]
@@ -1068,6 +1078,46 @@ namespace OpenBve
 			}
 		}
 
+		private bool vulkanRendererCameraFailed;
+		private bool vulkanRendererCameraLogged;
+		private float vulkanClearR = 0.6f, vulkanClearG = 0.7f, vulkanClearB = 0.85f;
+
+		/// <summary>Opt-in renderer-camera driving for the Vulkan path
+		/// (OPENBVE_VULKAN_CAMERA=renderer): uses the real renderer camera/fog
+		/// matrices instead of the orbit camera. Default remains orbit.</summary>
+		private static bool VulkanRendererCameraRequested()
+		{
+			string value = Environment.GetEnvironmentVariable("OPENBVE_VULKAN_CAMERA");
+			return string.Equals(value, "renderer", StringComparison.OrdinalIgnoreCase);
+		}
+
+		private bool TryPrepareRendererCamera(double delta)
+		{
+			try
+			{
+				if (Program.CurrentRoute == null || Program.CurrentRoute.CurrentBackground == null ||
+					Program.Renderer.CameraTrackFollower == null ||
+					TrainManager.PlayerTrain == null || TrainManager.PlayerTrain.Cars == null || TrainManager.PlayerTrain.Cars.Length == 0)
+				{
+					if (!vulkanRendererCameraLogged)
+					{
+						vulkanRendererCameraLogged = true;
+						Program.FileSystem.AppendToLogFile("[Vulkan] renderer camera requested but player/train camera state is unavailable; using orbit camera.");
+					}
+					return false;
+				}
+				World.UpdateAbsoluteCamera(delta);
+				Program.Renderer.PrepareSceneState();
+				return true;
+			}
+			catch (Exception ex)
+			{
+				vulkanRendererCameraFailed = true;
+				Program.FileSystem.AppendToLogFile("[Vulkan] renderer camera preparation failed (" + ex.GetType().Name + ": " + ex.Message + "); falling back to orbit camera.");
+				return false;
+			}
+		}
+
 		private void DrawVulkanFrame(double delta)
 		{
 			if (vulkanBackend == null)
@@ -1075,6 +1125,7 @@ namespace OpenBve
 				window.DoEvents();
 				return;
 			}
+			bool useRendererCamera = VulkanRendererCameraRequested() && !vulkanRendererCameraFailed && vulkanSoup != null && TryPrepareRendererCamera(delta);
 			// Dynamic lighting tracks sim time like the GL path (GameWindow OnRender):
 			// baked soup lighting then follows via the throttled dynamic rebuilds.
 			if (Program.CurrentRoute != null && Program.CurrentRoute.DynamicLighting)
@@ -1082,6 +1133,12 @@ namespace OpenBve
 				Program.Renderer.Lighting.UpdateLighting(Program.CurrentRoute.SecondsSinceMidnight, Program.CurrentRoute.LightDefinitions);
 			}
 			UpdateVulkanDynamics(delta);
+			if (useRendererCamera)
+			{
+				SetVulkanRendererCamera();
+				vulkanBackend.DrawFrame(vulkanClearR, vulkanClearG, vulkanClearB, 1.0f);
+				return;
+			}
 			if (!vulkanUserControl)
 			{
 				vulkanAzimuth += delta * 0.15;
@@ -1092,6 +1149,64 @@ namespace OpenBve
 			}
 			GetVulkanFog(out float clearR, out float clearG, out float clearB, out float fogDensity);
 			vulkanBackend.DrawFrame(clearR, clearG, clearB, 1.0f);
+		}
+
+		/// <summary>GL clip space -> Vulkan clip space on the row-major-as-uploaded MVP
+		/// array (shared by the orbit and renderer cameras): remap depth to [0,w] and
+		/// negate the Y row (Vulkan NDC Y is down).</summary>
+		private static void ApplyVulkanClipFixups(float[] columnMajor)
+		{
+			columnMajor[2] = columnMajor[2] * 0.5f + columnMajor[3] * 0.5f;
+			columnMajor[6] = columnMajor[6] * 0.5f + columnMajor[7] * 0.5f;
+			columnMajor[10] = columnMajor[10] * 0.5f + columnMajor[11] * 0.5f;
+			columnMajor[14] = columnMajor[14] * 0.5f + columnMajor[15] * 0.5f;
+			columnMajor[1] = -columnMajor[1];
+			columnMajor[5] = -columnMajor[5];
+			columnMajor[9] = -columnMajor[9];
+			columnMajor[13] = -columnMajor[13];
+		}
+
+		/// <summary>Drives the backend from the real renderer camera: MVP =
+		/// TranslationMatrix * View * Projection (the GL modelview tail; the soup
+		/// already contains ModelMatrix, including the default.vert local-Z negation),
+		/// fog from the Fog fields populated by PrepareSceneState.</summary>
+		private void SetVulkanRendererCamera()
+		{
+			OpenBveApi.Math.Matrix4D mvp = Program.Renderer.Camera.TranslationMatrix * Program.Renderer.CurrentViewMatrix * Program.Renderer.CurrentProjectionMatrix;
+			var silk = LibRender2.SilkNet.SilkMathConversions.ToSilk(mvp);
+			float[] columnMajor =
+			{
+				silk.M11, silk.M12, silk.M13, silk.M14,
+				silk.M21, silk.M22, silk.M23, silk.M24,
+				silk.M31, silk.M32, silk.M33, silk.M34,
+				silk.M41, silk.M42, silk.M43, silk.M44
+			};
+			ApplyVulkanClipFixups(columnMajor);
+			vulkanBackend.SetMvpColumnMajor(columnMajor);
+
+			OpenBveApi.Math.Vector3 absPos = Program.Renderer.Camera.AbsolutePosition;
+			vulkanLastEye = new OpenBveApi.Math.Vector3(absPos.X, absPos.Y, -absPos.Z);
+
+			LibRender2.Fogs.Fog fog = Program.Renderer.Fog;
+			if (fog != null && fog.Enabled)
+			{
+				vulkanClearR = fog.Color.R / 255.0f;
+				vulkanClearG = fog.Color.G / 255.0f;
+				vulkanClearB = fog.Color.B / 255.0f;
+				double mid = (fog.Start + fog.End) * 0.5;
+				float density = fog.IsLinear
+					? (float)(Math.Log(2.0) / mid)
+					: fog.Density * fog.Density * (float)mid;
+				vulkanBackend.SetFog((float)vulkanLastEye.X, (float)vulkanLastEye.Y, (float)vulkanLastEye.Z, vulkanClearR, vulkanClearG, vulkanClearB, density);
+			}
+			else
+			{
+				OpenBveApi.Colors.Color24 clear = Interface.CurrentOptions.ClearColor;
+				vulkanClearR = clear.R / 255.0f;
+				vulkanClearG = clear.G / 255.0f;
+				vulkanClearB = clear.B / 255.0f;
+				vulkanBackend.SetFog((float)vulkanLastEye.X, (float)vulkanLastEye.Y, (float)vulkanLastEye.Z, vulkanClearR, vulkanClearG, vulkanClearB, 0.0f);
+			}
 		}
 
 		private void SetVulkanCamera()
@@ -1109,7 +1224,8 @@ namespace OpenBve
 				(float)(target.X + Math.Sin(vulkanAzimuth) * dist * 0.85),
 				(float)(target.Y + dist * vulkanElevation),
 				(float)(target.Z - Math.Cos(vulkanAzimuth) * dist * 0.85));
-			Silk.NET.Maths.Matrix4X4<float> proj = Silk.NET.Maths.Matrix4X4.CreatePerspectiveFieldOfView((float)(45.0 * Math.PI / 180.0), 800f / 600f, 0.05f, (float)(radius * 20.0 + 100.0));
+			float aspect = window.Size.Y > 0 ? (float)window.Size.X / window.Size.Y : 800f / 600f;
+			Silk.NET.Maths.Matrix4X4<float> proj = Silk.NET.Maths.Matrix4X4.CreatePerspectiveFieldOfView((float)(45.0 * Math.PI / 180.0), aspect, 0.05f, (float)(radius * 20.0 + 100.0));
 			Silk.NET.Maths.Matrix4X4<float> view = Silk.NET.Maths.Matrix4X4.CreateLookAt(eye, target, new Silk.NET.Maths.Vector3D<float>(0.0f, 1.0f, 0.0f));
 			Silk.NET.Maths.Matrix4X4<float> m = Silk.NET.Maths.Matrix4X4.Multiply(view, proj);
 			float[] columnMajor =
@@ -1119,15 +1235,7 @@ namespace OpenBve
 				m.M31, m.M32, m.M33, m.M34,
 				m.M41, m.M42, m.M43, m.M44
 			};
-			columnMajor[2] = columnMajor[2] * 0.5f + columnMajor[3] * 0.5f;
-			columnMajor[6] = columnMajor[6] * 0.5f + columnMajor[7] * 0.5f;
-			columnMajor[10] = columnMajor[10] * 0.5f + columnMajor[11] * 0.5f;
-			columnMajor[14] = columnMajor[14] * 0.5f + columnMajor[15] * 0.5f;
-			// Vulkan NDC Y is down: negate the Y row so world-up appears up (standard Vulkan Y-flip).
-			columnMajor[1] = -columnMajor[1];
-			columnMajor[5] = -columnMajor[5];
-			columnMajor[9] = -columnMajor[9];
-			columnMajor[13] = -columnMajor[13];
+			ApplyVulkanClipFixups(columnMajor);
 			vulkanBackend.SetMvpColumnMajor(columnMajor);
 			// Fog camera position in soup (renderer) space to match the vertex positions.
 			vulkanLastEye = new OpenBveApi.Math.Vector3(eye.X, eye.Y, eye.Z);
@@ -1885,6 +1993,7 @@ namespace OpenBve
 		}
 	}
 }
+
 
 
 

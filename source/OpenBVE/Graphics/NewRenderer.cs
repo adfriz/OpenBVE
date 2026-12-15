@@ -82,9 +82,68 @@ namespace OpenBve.Graphics
 					break;
 			}
 
-			Touch.UpdateViewport();
+			Touch?.UpdateViewport();
 		}
-		
+
+		/// <summary>CPU-side scene state shared by the GL path (RenderScene) and the
+		/// Vulkan path: view matrix + transformed light/moon positions, scenery
+		/// viewport/projection, route fog interpolation by track position, and the
+		/// renderer Fog fields. No GL calls are made here (Fog.Set() stays with the
+		/// GL caller), so this is safe on a Vulkan-first window with no GL context,
+		/// provided a route is loaded.</summary>
+		internal void PrepareSceneState()
+		{
+			// set up camera and lighting early for shadows
+			CurrentViewMatrix = Matrix4D.LookAt(Vector3.Zero, new Vector3(Camera.AbsoluteDirection.X, Camera.AbsoluteDirection.Y, -Camera.AbsoluteDirection.Z), new Vector3(Camera.AbsoluteUp.X, Camera.AbsoluteUp.Y, -Camera.AbsoluteUp.Z));
+			TransformedLightPosition = new Vector3(Lighting.OptionLightPosition.X, Lighting.OptionLightPosition.Y, -Lighting.OptionLightPosition.Z);
+			TransformedLightPosition.Transform(CurrentViewMatrix);
+			Vector3 moonWorld = Lighting.MoonDirection;
+			TransformedMoonPosition = new Vector3(moonWorld.X, moonWorld.Y, -moonWorld.Z);
+			TransformedMoonPosition.Transform(CurrentViewMatrix);
+
+			UpdateViewport(ViewportChangeMode.ChangeToScenery);
+
+			// fog interpolation by track position
+			double fd = Program.CurrentRoute.NextFog.TrackPosition - Program.CurrentRoute.PreviousFog.TrackPosition;
+
+			if (fd != 0.0)
+			{
+				float fr = (float)((CameraTrackFollower.TrackPosition - Program.CurrentRoute.PreviousFog.TrackPosition) / fd);
+				float frc = 1.0f - fr;
+				Program.CurrentRoute.CurrentFog.Start = Program.CurrentRoute.PreviousFog.Start * frc + Program.CurrentRoute.NextFog.Start * fr;
+				Program.CurrentRoute.CurrentFog.End = Program.CurrentRoute.PreviousFog.End * frc + Program.CurrentRoute.NextFog.End * fr;
+				Program.CurrentRoute.CurrentFog.Color.R = (byte)(Program.CurrentRoute.PreviousFog.Color.R * frc + Program.CurrentRoute.NextFog.Color.R * fr);
+				Program.CurrentRoute.CurrentFog.Color.G = (byte)(Program.CurrentRoute.PreviousFog.Color.G * frc + Program.CurrentRoute.NextFog.Color.G * fr);
+				Program.CurrentRoute.CurrentFog.Color.B = (byte)(Program.CurrentRoute.PreviousFog.Color.B * frc + Program.CurrentRoute.NextFog.Color.B * fr);
+				if (!Program.CurrentRoute.CurrentFog.IsLinear)
+				{
+					Program.CurrentRoute.CurrentFog.Density = Program.CurrentRoute.PreviousFog.Density * frc + Program.CurrentRoute.NextFog.Density * fr;
+				}
+			}
+			else
+			{
+				Program.CurrentRoute.CurrentFog = Program.CurrentRoute.PreviousFog;
+			}
+
+			// renderer fog fields (GL uploads via Fog.Set(); Vulkan reads fields directly)
+			float aa = Program.CurrentRoute.CurrentFog.Start;
+			float bb = Program.CurrentRoute.CurrentFog.End;
+
+			if (aa < bb & aa < Program.CurrentRoute.CurrentBackground.BackgroundImageDistance)
+			{
+				Fog.Enabled = true;
+				Fog.Start = aa;
+				Fog.End = bb;
+				Fog.Color = Program.CurrentRoute.CurrentFog.Color;
+				Fog.Density = Program.CurrentRoute.CurrentFog.Density;
+				Fog.IsLinear = Program.CurrentRoute.CurrentFog.IsLinear;
+			}
+			else
+			{
+				Fog.Enabled = false;
+			}
+		}
+
 		internal void RenderScene(double TimeElapsed, double RealTimeElapsed)
 		{
 			ReleaseResources();
@@ -121,16 +180,11 @@ namespace OpenBve.Graphics
 			}
 
 			LibRender2.SilkNet.SilkGl.Context?.Clear(Silk.NET.OpenGL.ClearBufferMask.ColorBufferBit | Silk.NET.OpenGL.ClearBufferMask.DepthBufferBit);
-			
-			// set up camera and lighting early for shadows
-			CurrentViewMatrix = Matrix4D.LookAt(Vector3.Zero, new Vector3(Camera.AbsoluteDirection.X, Camera.AbsoluteDirection.Y, -Camera.AbsoluteDirection.Z), new Vector3(Camera.AbsoluteUp.X, Camera.AbsoluteUp.Y, -Camera.AbsoluteUp.Z));
-			TransformedLightPosition = new Vector3(Lighting.OptionLightPosition.X, Lighting.OptionLightPosition.Y, -Lighting.OptionLightPosition.Z);
-			TransformedLightPosition.Transform(CurrentViewMatrix);
-			Vector3 moonWorld = Lighting.MoonDirection;
-			TransformedMoonPosition = new Vector3(moonWorld.X, moonWorld.Y, -moonWorld.Z);
-			TransformedMoonPosition.Transform(CurrentViewMatrix);
 
-			UpdateViewport(ViewportChangeMode.ChangeToScenery);
+			// set up camera and lighting early for shadows (shared with the Vulkan path)
+			PrepareSceneState();
+			// NB: Fog.Set() must wait until DefaultShader is activated below
+			// (it dereferences CurrentShader); see the call after the background pass.
 
 			PerformCSMShadowPass();
 
@@ -150,27 +204,7 @@ namespace OpenBve.Graphics
 			{
 				Lighting.OptionLightingResultingAmount = 1.0f;
 			}
-			// fog
-			double fd = Program.CurrentRoute.NextFog.TrackPosition - Program.CurrentRoute.PreviousFog.TrackPosition;
-
-			if (fd != 0.0)
-			{
-				float fr = (float)((CameraTrackFollower.TrackPosition - Program.CurrentRoute.PreviousFog.TrackPosition) / fd);
-				float frc = 1.0f - fr;
-				Program.CurrentRoute.CurrentFog.Start = Program.CurrentRoute.PreviousFog.Start * frc + Program.CurrentRoute.NextFog.Start * fr;
-				Program.CurrentRoute.CurrentFog.End = Program.CurrentRoute.PreviousFog.End * frc + Program.CurrentRoute.NextFog.End * fr;
-				Program.CurrentRoute.CurrentFog.Color.R = (byte)(Program.CurrentRoute.PreviousFog.Color.R * frc + Program.CurrentRoute.NextFog.Color.R * fr);
-				Program.CurrentRoute.CurrentFog.Color.G = (byte)(Program.CurrentRoute.PreviousFog.Color.G * frc + Program.CurrentRoute.NextFog.Color.G * fr);
-				Program.CurrentRoute.CurrentFog.Color.B = (byte)(Program.CurrentRoute.PreviousFog.Color.B * frc + Program.CurrentRoute.NextFog.Color.B * fr);
-				if (!Program.CurrentRoute.CurrentFog.IsLinear)
-				{
-					Program.CurrentRoute.CurrentFog.Density = Program.CurrentRoute.PreviousFog.Density * frc + Program.CurrentRoute.NextFog.Density * fr;
-				}
-			}
-			else
-			{
-				Program.CurrentRoute.CurrentFog = Program.CurrentRoute.PreviousFog;
-			}
+			// fog interpolation + renderer fog fields: done in PrepareSceneState above
 
 			DefaultShader.Activate();
 			BindCSMToDefaultShader();
@@ -181,26 +215,7 @@ namespace OpenBve.Graphics
 			DefaultShader.SetShadowEnabled(false);
 			Program.CurrentRoute.UpdateBackground(TimeElapsed, Program.Renderer.CurrentInterface != InterfaceType.Normal);
 			DefaultShader.SetShadowEnabled(ShadowsEnabled);
-
-
-			// fog
-			float aa = Program.CurrentRoute.CurrentFog.Start;
-			float bb = Program.CurrentRoute.CurrentFog.End;
-
-			if (aa < bb & aa < Program.CurrentRoute.CurrentBackground.BackgroundImageDistance)
-			{
-				Fog.Enabled = true;
-				Fog.Start = aa;
-				Fog.End = bb;
-				Fog.Color = Program.CurrentRoute.CurrentFog.Color;
-				Fog.Density = Program.CurrentRoute.CurrentFog.Density;
-				Fog.IsLinear = Program.CurrentRoute.CurrentFog.IsLinear;
-				Fog.Set();
-			}
-			else
-			{
-				Fog.Enabled = false;
-			}
+			Fog.Set();
 
             // world layer
             // opaque face
