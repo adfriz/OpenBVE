@@ -52,8 +52,6 @@ namespace OpenBve {
 		private static Vector2 lastShaderProjectionSize;
 		private static readonly Queue<Action> uiQueue = new Queue<Action>();
 		private static readonly object uiQueueLock = new object();
-		private static readonly Dictionary<Image, Texture> sharedTextureCache = new Dictionary<Image, Texture>();
-		private static readonly List<Bitmap> sharedTextureBitmaps = new List<Bitmap>();
 
 		internal static int UIManagedThreadId { get; private set; }
 
@@ -407,25 +405,6 @@ namespace OpenBve {
 			}
 		}
 
-		/// <summary>Creates (or returns the cached) GL texture for an image on the shared renderer.</summary>
-		internal Texture GetTexture(Image image) {
-			if (image == null || sharedRenderer == null) {
-				return null;
-			}
-			if (sharedTextureCache.TryGetValue(image, out Texture cached)) {
-				return cached;
-			}
-			try {
-				Bitmap bmp = new Bitmap(image);
-				sharedTextureBitmaps.Add(bmp);
-				Texture tex = sharedRenderer.TextureManager.RegisterTexture(bmp);
-				sharedRenderer.TextureManager.LoadTexture(ref tex, OpenGlTextureWrapMode.ClampClamp, 0, Interface.CurrentOptions.Interpolation, Interface.CurrentOptions.AnisotropicFilteringLevel);
-				sharedTextureCache[image] = tex;
-				return tex;
-			} catch {
-				return null;
-			}
-		}
 
 		internal void Invalidate() {
 			// Drawing is window-global and dirty-driven by the launcher loop.

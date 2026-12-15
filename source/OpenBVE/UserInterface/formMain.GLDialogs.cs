@@ -278,17 +278,6 @@ namespace OpenBve {
 
 		// ===== image viewer / export =====
 
-		private void ShowGLImageDialog(Image image) {
-			GLPageHost host = glStartHost;
-			if (host == null || !host.Ready || image == null) {
-				return;
-			}
-			GLImageViewerPanel panel = new GLImageViewerPanel(host.Renderer);
-			panel.Closed += (sender, e) => host.HideOverlay(panel);
-			host.ShowOverlay(panel);
-			panel.Show(host.GetTexture(image), false);
-			host.Invalidate();
-		}
 
 		private void ShowGLImageDialog(SKBitmap image) {
 			GLPageHost host = glStartHost;

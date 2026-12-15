@@ -529,7 +529,7 @@ namespace OpenBve {
 			AvailableCursors.CurrentCursor = cursor.MyCursor;
 			AvailableCursors.CurrentCursorPlus = cursor.MyCursorPlus;
 			AvailableCursors.CurrentCursorMinus = cursor.MyCursorMinus;
-			glOptionsPanel.CursorPreview.Texture = glOptionsHost.GetTexture(cursor.Image);
+			glOptionsPanel.CursorPreview.Texture = cursor.MyCursor != null && cursor.MyCursor.Rgba != null ? new Texture(cursor.MyCursor.Width, cursor.MyCursor.Height, PixelFormat.RGBAlpha, cursor.MyCursor.Rgba, (Color24[])null) : null;
 			glOptionsHost?.Invalidate();
 		}
 
@@ -843,7 +843,7 @@ namespace OpenBve {
 			}
 			panel.CursorDropdown.SelectedIndex = idx;
 			if (idx >= 0) {
-				panel.CursorPreview.Texture = glOptionsHost.GetTexture(AvailableCursors.CursorList[idx].Image);
+				panel.CursorPreview.Texture = AvailableCursors.CursorList[idx].MyCursor != null && AvailableCursors.CursorList[idx].MyCursor.Rgba != null ? new Texture(AvailableCursors.CursorList[idx].MyCursor.Width, AvailableCursors.CursorList[idx].MyCursor.Height, PixelFormat.RGBAlpha, AvailableCursors.CursorList[idx].MyCursor.Rgba, (Color24[])null) : null;
 			}
 		}
 

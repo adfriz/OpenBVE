@@ -233,19 +233,6 @@ namespace OpenBve {
 				canvas.DrawText(text, x, y - font.Metrics.Ascent, font, paint);
 			}
 
-			/// <summary>Encodes a Skia bitmap to a GDI Bitmap via PNG (transport for TextureManager.RegisterTexture).</summary>
-			private static Bitmap SKBitmapToBitmap(SKBitmap bitmap)
-			{
-				using (SKImage image = SKImage.FromBitmap(bitmap))
-				using (SKData data = image.Encode(SKEncodedImageFormat.Png, 100))
-				using (System.IO.MemoryStream stream = new System.IO.MemoryStream())
-				{
-				data.SaveTo(stream);
-				stream.Position = 0;
-				return new Bitmap(stream);
-				}
-			}
-
 			/// <summary>Renders the timetable data</summary>
 			/// <param name="timetableTexture">The texture to create</param>
 			internal void RenderData(ref Texture timetableTexture)
@@ -539,7 +526,7 @@ namespace OpenBve {
 					{
 						// create texture
 						g.Dispose();
-						timetableTexture = Program.Renderer.TextureManager.RegisterTexture(SKBitmapToBitmap(b));
+						timetableTexture = Program.Renderer.TextureManager.RegisterTextureSkia(b);
 					}
 					b.Dispose();
 				}

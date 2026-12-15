@@ -24,6 +24,7 @@ using OpenBveApi.Textures;
 
 using Path = OpenBveApi.Path;
 using Vector2 = OpenBveApi.Math.Vector2;
+using SkiaSharp;
 
 namespace OpenBve {
 	internal partial class formMain {
@@ -522,7 +523,7 @@ namespace OpenBve {
 				panel.WebsiteButton.Text = GLPackagesText("packages", "selection_none_website");
 			}
 			if (currentPackage.PackageImage != null) {
-				panel.PackageImage.Texture = glPackagesHost.GetTexture(currentPackage.PackageImage);
+				using (SKBitmap pkg = ImageExtensions.ImageToSKBitmap(currentPackage.PackageImage)) panel.PackageImage.Texture = glPackagesHost.GetTexture(pkg);
 			} else {
 				TryLoadGLImage(panel.PackageImage, currentPackage.PackageType == 0 ? "route_unknown.png" : "train_unknown.png");
 			}
