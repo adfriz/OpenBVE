@@ -266,6 +266,29 @@ namespace LibRender2.Primitives
 		{
 			base.PerformLayout();
 			FitPreviewViewport();
+			// Re-apply the drag pan on top of the scroll-baked viewport location (the
+			// scroll sort reassigns it absolutely each pass, so this cannot accumulate).
+			if (previewViewport != null && (canvasPan.X != 0.0 || canvasPan.Y != 0.0))
+			{
+				previewViewport.LocalLocation = new Vector2(previewViewport.LocalLocation.X + canvasPan.X, previewViewport.LocalLocation.Y + canvasPan.Y);
+			}
+		}
+
+		public override void MouseWheel(int delta)
+		{
+			if (previewScroll != null && LastPointerX >= (int)previewScroll.GlobalLocation.X && LastPointerX <= (int)(previewScroll.GlobalLocation.X + previewScroll.Size.X)
+				&& LastPointerY >= (int)previewScroll.GlobalLocation.Y && LastPointerY <= (int)(previewScroll.GlobalLocation.Y + previewScroll.Size.Y))
+			{
+				if (previewScroll.MaxScroll > 0)
+				{
+					previewScroll.MouseWheel(delta);
+					return;
+				}
+				// No scroll overflow (viewport fills the pane): wheel pans the canvas instead.
+				canvasPan = new Vector2(canvasPan.X, canvasPan.Y - delta * 30.0);
+				return;
+			}
+			base.MouseWheel(delta);
 		}
 
 		/// <summary>
@@ -596,6 +619,12 @@ namespace LibRender2.Primitives
 		private Vector2 resizeStartPoint;
 		private Vector2 resizeStartLocation;
 		private Vector2 resizeStartSize;
+		// Canvas pan: dragging non-draggable canvas area (or wheeling with no scroll
+		// overflow) shifts the viewport by this offset, applied after the scroll sort.
+		private Vector2 canvasPan;
+		private bool panningCanvas;
+		private Vector2 panStartPoint;
+		private Vector2 panStartCanvasPan;
 
 		public override void MouseDown(int x, int y)
 		{
@@ -622,6 +651,13 @@ namespace LibRender2.Primitives
 					dragNode = hit;
 					dragStartPoint = new Vector2(x, y);
 					dragStartLocation = hit.Location;
+				}
+				else
+				{
+					// Container-managed nodes cannot be dragged individually: the drag pans the canvas.
+					panningCanvas = true;
+					panStartPoint = new Vector2(x, y);
+					panStartCanvasPan = canvasPan;
 				}
 				return;
 			}
@@ -650,6 +686,13 @@ namespace LibRender2.Primitives
 				resizingNode.Size = size;
 				return;
 			}
+			if (panningCanvas)
+			{
+				canvasPan = new Vector2(
+					panStartCanvasPan.X + (x - panStartPoint.X),
+					panStartCanvasPan.Y + (y - panStartPoint.Y));
+				return;
+			}
 			if (draggingPreviewNode && dragNode != null)
 			{
 				Vector2 loc = new Vector2(
@@ -674,6 +717,11 @@ namespace LibRender2.Primitives
 					previewRootSizeManual = true;
 				}
 				resizingNode = null;
+				return;
+			}
+			if (panningCanvas)
+			{
+				panningCanvas = false;
 				return;
 			}
 			if (draggingPreviewNode)
@@ -864,7 +912,13 @@ namespace LibRender2.Primitives
 				float tickH = major ? 9f : 5f;
 				Renderer.Rectangle.Draw(null, new Vector2(sx, tly + band - tickH), new Vector2(1f, tickH), tickColor);
 				if (major && hasFont)
-					Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, (step * 20).ToString(), new Vector2(sx + 2f, tly + 3f), OpenBveApi.Graphics.TextAlignment.TopLeft, tickColor);
+				{
+					string label = (step * 20).ToString();
+					float labelW = (float)Renderer.Fonts.NormalFont.MeasureString(label).X;
+					// Skip labels that would spill past the pane's right edge.
+					if (sx + 2f + labelW <= tlx + w - 2f)
+						Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, label, new Vector2(sx + 2f, tly + 3f), OpenBveApi.Graphics.TextAlignment.TopLeft, tickColor);
+				}
 			}
 			// Vertical ruler.
 			int firstStepY = Math.Max(0, (int)Math.Floor((tly + band - originY) / 20.0));
@@ -876,7 +930,13 @@ namespace LibRender2.Primitives
 				float tickW = major ? 9f : 5f;
 				Renderer.Rectangle.Draw(null, new Vector2(tlx + band - tickW, sy), new Vector2(tickW, 1f), tickColor);
 				if (major && hasFont)
-					Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, (step * 20).ToString(), new Vector2(tlx + 3f, sy + 2f), OpenBveApi.Graphics.TextAlignment.TopLeft, tickColor);
+				{
+					// Right-align inside the band so multi-digit labels never spill into the canvas.
+					string label = (step * 20).ToString();
+					float labelW = (float)Renderer.Fonts.NormalFont.MeasureString(label).X;
+					float labelX = Math.Max(tlx + 1f, tlx + band - 3f - labelW);
+					Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, label, new Vector2(labelX, sy + 2f), OpenBveApi.Graphics.TextAlignment.TopLeft, tickColor);
+				}
 			}
 		}
 
@@ -891,6 +951,8 @@ namespace LibRender2.Primitives
 				// keeps its own size on a canvas surface filling the visible scroll area.
 				previewRootAuthoredSize = previewRoot.Size;
 				previewRootSizeManual = false;
+				canvasPan = new Vector2(0.0, 0.0);
+				panningCanvas = false;
 				fitViewportApplied = false;
 				FitPreviewViewport();
 			}
