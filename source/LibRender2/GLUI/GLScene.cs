@@ -972,6 +972,22 @@ namespace LibRender2.Primitives
 				}
 				return;
 			}
+			// GLTabBar tabs: comma-separated titles (editor previews have no host to call SetTabs).
+			GLTabBar tabBarControl = control as GLTabBar;
+			if (tabBarControl != null && string.Equals(normalizedName, "Tabs", StringComparison.OrdinalIgnoreCase))
+			{
+				List<string> titles = new List<string>();
+				if (!string.IsNullOrEmpty(value))
+				{
+					foreach (string title in value.Split(','))
+					{
+						string trimmed = title.Trim();
+						if (trimmed.Length > 0) titles.Add(trimmed);
+					}
+				}
+				tabBarControl.SetTabs(titles.ToArray());
+				return;
+			}
 			// List-valued members (e.g. GLDropdown.Items): semicolon-separated strings.
 			MemberAccessor member = FindMember(control.GetType(), propertyName);
 			if (member == null && string.Equals(NormalizeMemberName(propertyName), "Items", StringComparison.OrdinalIgnoreCase))

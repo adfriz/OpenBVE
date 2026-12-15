@@ -4,13 +4,14 @@
        Behaviour stays in GLSidebarPanel code: it binds %HideButton (HideClicked)
        and reads the initial metrics back from these nodes, so the values below
        are the panel defaults until a host applies GLSidebarPanelOptions.
-       Tabs themselves are set at runtime via SetTabs(%TabBar). -->
+       The TabBar tabs attribute lists preview/runtime starter titles; the host
+       replaces them via SetTabs(%TabBar) with its real tab list. -->
   <MarginContainer name="Margin" unique="true" margin_left="12" margin_top="12" margin_right="12" margin_bottom="12">
     <VBoxContainer name="Content" unique="true" spacing="14">
       <HBoxContainer name="TopRow" unique="true" spacing="3" custom_minimum_size="0,22" size_flags_horizontal="Fill">
         <Button name="HideButton" unique="true" text="&lt; hide" size="52,22" corner_radius="4" background_alpha="0.6"/>
       </HBoxContainer>
-      <TabBar name="TabBar" unique="true" size_flags_horizontal="Fill" size="0,24" custom_minimum_size="0,24" arrow_width="22" spacing="4" tab_min_width="56" tab_preferred_width="84" button_background_alpha="0.6" tab_background_alpha="0.55"/>
+      <TabBar name="TabBar" unique="true" size_flags_horizontal="Fill" size="0,24" custom_minimum_size="330,24" tabs="Display,Quality,Other,Lighting" arrow_width="22" spacing="4" tab_min_width="56" tab_preferred_width="84" button_background_alpha="0.6" tab_background_alpha="0.55"/>
     </VBoxContainer>
   </MarginContainer>
 </GLScene>
