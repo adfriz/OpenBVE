@@ -157,7 +157,9 @@ namespace Train.MsTs
 			internal KujuTokenID VariableTriggerType;
 			internal double VariableValue;
 			internal SoundBuffer[] SoundBuffers;
-			internal int CurrentBuffer = 0;
+#pragma warning disable CS0649 // Struct field: zero-initialized by default; field initializers require C# 10 (this project is C# 7.3)
+			internal int CurrentBuffer;
+#pragma warning restore CS0649
 			internal KujuTokenID SelectionMethod;
 			internal CameraViewMode ActivationCameraModes;
 			internal CameraViewMode DeactivationCameraModes;
