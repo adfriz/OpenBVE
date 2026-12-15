@@ -1,6 +1,4 @@
 using System;
-using System.Drawing;
-using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -10,7 +8,7 @@ using OpenBveApi.Math;
 using Plugin.BMP;
 using Plugin.GIF;
 using Plugin.PNG;
-using PixelFormat = System.Drawing.Imaging.PixelFormat;
+using SkiaSharp;
 
 namespace Plugin {
 	public partial class Plugin {
@@ -134,58 +132,30 @@ namespace Plugin {
 			 * any format, not necessarily the one that allows
 			 * us to extract the bitmap data easily.
 			 */
-			using (Bitmap bitmap = new Bitmap(file))
+			using (SKBitmap bitmap = SKBitmap.Decode(file))
 			{
-				int width, height;
-				byte[] raw = GetRawBitmapData(bitmap, out width, out height);
-				if (raw != null)
+				if (bitmap == null)
 				{
-					texture = new Texture(width, height, OpenBveApi.Textures.PixelFormat.RGBAlpha, raw, (OpenBveApi.Colors.Color24[])null);
-					return true;
+					texture = null;
+					return false;
 				}
-				texture = null;
-				return false;
+				using (SKBitmap straight = new SKBitmap(bitmap.Width, bitmap.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul))
+				{
+					using (SKCanvas canvas = new SKCanvas(straight))
+					{
+						canvas.DrawBitmap(bitmap, 0, 0, SKSamplingOptions.Default);
+					}
+					byte[] span = straight.GetPixelSpan().ToArray();
+				byte[] raw = new byte[bitmap.Width * bitmap.Height * 4];
+				for (int y = 0; y < bitmap.Height; y++)
+				{
+					Buffer.BlockCopy(span, y * straight.RowBytes, raw, y * bitmap.Width * 4, bitmap.Width * 4);
+				}
+				texture = new Texture(bitmap.Width, bitmap.Height, OpenBveApi.Textures.PixelFormat.RGBAlpha, raw, (OpenBveApi.Colors.Color24[])null);
+				return true;
+				}
 			}
-			
 		}
 
-		private byte[] GetRawBitmapData(Bitmap bitmap, out int width, out int height)
-		{
-			Rectangle rect = new Rectangle(0, 0, bitmap.Width, bitmap.Height);
-			// Caller owns bitmap; only converted is disposed.
-			Bitmap source = bitmap;
-			Bitmap converted = null;
-			if (bitmap.PixelFormat != PixelFormat.Format32bppArgb) {
-				converted = new Bitmap(bitmap.Width, bitmap.Height, PixelFormat.Format32bppArgb);
-				using (Graphics graphics = Graphics.FromImage(converted))
-					graphics.DrawImage(bitmap, rect, rect, GraphicsUnit.Pixel);
-				source = converted;
-			}
-			BitmapData data = source.LockBits(rect, ImageLockMode.ReadOnly, source.PixelFormat);
-			try {
-				if (data.Stride != 4 * data.Width) {
-					CurrentHost.ReportProblem(ProblemType.InvalidOperation, "Invalid stride encountered.");
-					width = 0;
-					height = 0;
-					return null;
-				}
-				byte[] raw = new byte[data.Stride * data.Height];
-				System.Runtime.InteropServices.Marshal.Copy(data.Scan0, raw, 0, raw.Length);
-				width = source.Width;
-				height = source.Height;
-				for (int i = 0; i < raw.Length; i += 4) { // BGRA -> RGBA
-					byte t = raw[i];
-					raw[i] = raw[i + 2];
-					raw[i + 2] = t;
-				}
-				return raw;
-			}
-			finally {
-				source.UnlockBits(data);
-				if (converted != null)
-					converted.Dispose();
-			}
-		}
-		
 	}
 }

@@ -1,5 +1,5 @@
 using System;
-using System.Drawing;
+using SkiaSharp;
 using System.IO;
 using OpenBveApi;
 using OpenBveApi.FileSystem;
@@ -65,7 +65,8 @@ namespace Plugin {
 				    }
 				}
 			}
-			using (Image image = Image.FromFile(path)) {
+			using (SKBitmap image = SKBitmap.Decode(path)) {
+				if (image == null) { width = 0; height = 0; return false; }
 				width = image.Width;
 				height = image.Height;
 				return true;
