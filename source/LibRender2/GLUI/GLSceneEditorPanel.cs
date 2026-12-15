@@ -37,6 +37,9 @@ namespace LibRender2.Primitives
 		private readonly GLButton shelfInsertButton;
 		private string shelfPendingType;
 		private bool shelfPendingIsComponent;
+		private GLLabel shelfPreviewPlaceholder;
+		private GLLabel shelfPreviewCaption;
+		private GLControl shelfPreviewInstance;
 		private readonly Dictionary<string, Texture> iconCache = new Dictionary<string, Texture>(StringComparer.OrdinalIgnoreCase);
 		private HashSet<string> availableIcons;
 		private string iconsDirectory;
@@ -53,6 +56,8 @@ namespace LibRender2.Primitives
 		/// Properties), so FitPreviewViewport adopts that size instead of snapping back
 		/// to the load-time authored size / 560x360 floor on the next layout pass.</summary>
 		private bool previewRootSizeManual;
+		/// <summary>Root size the in-game-style tab row alignment was last run for; -1 forces a pass on the next FitPreviewViewport.</summary>
+		private Vector2 previewRowsAlignedSize = new Vector2(-1f, -1f);
 
 		private string filePath;
 		private long lastWriteTicks;
@@ -123,12 +128,11 @@ namespace LibRender2.Primitives
 
 			previewScroll = (GLScrollContainer)root.GetNode("%PreviewScroll");
 			previewViewport = (CanvasViewport)root.GetNode("%PreviewViewport");
-			previewViewport.CornerRadius = 4f;
-			previewViewport.BorderThickness = 1.5f;
-			previewViewport.SetThemeBackground(CanvasColor);
+			((CanvasViewport)previewViewport).CanvasAreaProvider = GetCanvasAreaRect;
+			((CanvasViewport)previewViewport).PanOffsetProvider = () => canvasPan;
 
 			propertiesScroll = (GLScrollContainer)root.GetNode("%PropertiesScroll");
-			propertiesScroll.CustomMinimumSize = new Vector2(290f, 0f); // keep the pane usable; also set in EditorScene.xml, forced here so split clamps always see it
+			propertiesScroll.CustomMinimumSize = new Vector2(330f, 0f); // keep the pane usable (two-column rows need room for the caption and paired numeric editors); also set in EditorScene.xml, forced here so split clamps always see it
 			propertiesList = (GLVBoxContainer)root.GetNode("%PropertiesList");
 			RefreshFileDropdown();
 		}
@@ -257,8 +261,13 @@ namespace LibRender2.Primitives
 		{
 			PollHotReload();
 			base.Draw();
+			// Re-check the fill after this frame's layout has settled, so a resize that
+			// landed after PerformLayout still stretches the root on the next frame.
+			FitPreviewViewport();
+			LayoutShelfPreview();
 			DrawSelectionOutline();
 			DrawRulers();
+			DrawCanvasOverlay();
 		}
 
 		/// <summary>After the normal layout, keeps the canvas surface sized to the visible scroll area.</summary>
@@ -266,12 +275,7 @@ namespace LibRender2.Primitives
 		{
 			base.PerformLayout();
 			FitPreviewViewport();
-			// Re-apply the drag pan on top of the scroll-baked viewport location (the
-			// scroll sort reassigns it absolutely each pass, so this cannot accumulate).
-			if (previewViewport != null && (canvasPan.X != 0.0 || canvasPan.Y != 0.0))
-			{
-				previewViewport.LocalLocation = new Vector2(previewViewport.LocalLocation.X + canvasPan.X, previewViewport.LocalLocation.Y + canvasPan.Y);
-			}
+			LayoutShelfPreview();
 		}
 
 		public override void MouseWheel(int delta)
@@ -286,15 +290,18 @@ namespace LibRender2.Primitives
 				}
 				// No scroll overflow (viewport fills the pane): wheel pans the canvas instead.
 				canvasPan = new Vector2(canvasPan.X, canvasPan.Y - delta * 30.0);
+				previewScroll.MarkLayoutDirty();
 				return;
 			}
 			base.MouseWheel(delta);
 		}
 
 		/// <summary>
-		/// Sizes the preview: the scene root keeps its own size (XML size / minimum, with a usable
-		/// floor so fill layouts preview properly) on a canvas surface that fills the visible
-		/// scroll area when the root is smaller, so the canvas grid stays visible around it.
+		/// Sizes the preview: the scene root keeps its own size (authored XML size, manual
+		/// resize or minimum, with a usable floor so fill layouts preview properly) and is
+		/// never stretched to the pane. The canvas surface fills the canvas area (inside the
+		/// top/left ruler bands, flush with the right/bottom pane edges) so the grid stays
+		/// visible around a smaller root.
 		/// </summary>
 		private void FitPreviewViewport()
 		{
@@ -305,33 +312,72 @@ namespace LibRender2.Primitives
 			var rootSize = new Vector2(
 				Math.Max(Math.Max(previewRootAuthoredSize.X, min.X), previewRootSizeManual || previewRootAuthoredSize.X > 0 ? 0.0 : 560.0),
 				Math.Max(Math.Max(previewRootAuthoredSize.Y, min.Y), previewRootSizeManual || previewRootAuthoredSize.Y > 0 ? 0.0 : 360.0));
-			// A root with no authored size (and no manual resize) fills the canvas pane:
-			// no empty margin area around it. Authored/manual sizes keep their own rect.
-			if (!previewRootSizeManual && previewRootAuthoredSize.X <= 0 && previewRootAuthoredSize.Y <= 0 && previewScroll != null)
-			{
-				double fillW = previewScroll.Size.X - previewScroll.Padding * 2.0 - previewScroll.ScrollbarWidth;
-				double fillH = previewScroll.Size.Y - previewScroll.Padding * 2.0;
-				if (fillW > 0) rootSize.X = Math.Max(rootSize.X, fillW);
-				if (fillH > 0) rootSize.Y = Math.Max(rootSize.Y, fillH);
-			}
 			Vector2 size = rootSize;
 			if (previewScroll != null)
 			{
-				// Visible canvas area (inside the ruler-band padding and scrollbar). The scroll
-				// container re-sizes the viewport child to its inner width each layout, so the
-				// desired size must be compared against the cache below, not the live rect:
-				// assigning every layout re-dirtied the whole tree and fought the scroll sort.
-				double availW = previewScroll.Size.X - previewScroll.Padding * 2.0 - previewScroll.ScrollbarWidth;
-				double availH = previewScroll.Size.Y - previewScroll.Padding * 2.0;
+				// Canvas area (inside the top/left ruler bands, flush with the right/bottom
+				// pane edges). The scroll container re-sizes the viewport child to its inner
+				// width each layout, so the desired size must be compared against the cache
+				// below, not the live rect: assigning every layout re-dirtied the whole tree
+				// and fought the scroll sort.
+				double availW = previewScroll.Size.X - previewScroll.Padding - previewScroll.EffectivePaddingRight;
+				double availH = previewScroll.Size.Y - previewScroll.Padding - previewScroll.EffectivePaddingBottom;
 				if (availW > 0) size.X = Math.Max(size.X, availW);
 				if (availH > 0) size.Y = Math.Max(size.Y, availH);
 			}
-			if (fitViewportApplied && size == fitViewportSize && previewRoot.Size == rootSize) return;
+			if (fitViewportApplied && size == fitViewportSize && previewRoot.Size == rootSize)
+			{
+				AlignPreviewRows();
+				return;
+			}
 			previewRoot.Size = rootSize;
 			previewViewport.Size = size;
 			previewViewport.CustomMinimumSize = size;
 			fitViewportSize = size;
 			fitViewportApplied = true;
+			AlignPreviewRows();
+		}
+
+		/// <summary>
+		/// Mirrors AbstractMenu.RepositionSidebarControls: every tab page gets the shared
+		/// two-column row layout (expanding label, fixed control column, font-derived row
+		/// height) so the preview matches the in-game options sidebar (WYSIWYG). Re-runs
+		/// whenever the root size changes.
+		/// </summary>
+		private void AlignPreviewRows()
+		{
+			if (previewRoot == null || Renderer == null || Renderer.Fonts == null || Renderer.Fonts.NormalFont == null) return;
+			if (previewRowsAlignedSize == previewRoot.Size) return;
+			previewRowsAlignedSize = previewRoot.Size;
+			float rowHeight = Renderer.Fonts.NormalFont.FontSize + 10f;
+			AlignTabPages(previewRoot, rowHeight);
+		}
+
+		private static void AlignTabPages(GLControl node, float rowHeight)
+		{
+			if (node == null) return;
+			GLTabContainer tabs = node as GLTabContainer;
+			if (tabs != null)
+			{
+				// Same inner width the host computes: page padding (8+8) and the scrollbar gutter.
+				float innerWidth = (float)tabs.Size.X - 16f - 8f;
+				if (innerWidth > 0f)
+				{
+					foreach (GLControl tab in tabs.TabContents)
+					{
+						GLContainer page = tab as GLContainer;
+						// pinRowWidth false: rows span the page via the scroll stretch, but the
+						// aligned minimum width must not lock the preview root at its current size.
+						if (page != null) GLMenuControls.AlignRows(page, innerWidth, rowHeight, 40f, false);
+					}
+				}
+			}
+			GLContainer container = node as GLContainer;
+			if (container == null) return;
+			foreach (GLControl child in container.GetChildren())
+			{
+				AlignTabPages(child, rowHeight);
+			}
 		}
 
 		/// <summary>Canvas surface colour derived from the panel background: darker on light themes, lighter on dark themes.</summary>
@@ -343,24 +389,71 @@ namespace LibRender2.Primitives
 			return new Color128(Math.Min(1f, panel.R * factor), Math.Min(1f, panel.G * factor), Math.Min(1f, panel.B * factor), panel.A);
 		}
 
-		/// <summary>The editor canvas surface: panel background plus a subtle measurement grid behind the preview root.</summary>
+		/// <summary>The visible canvas area in global coordinates: inside the top/left ruler bands, flush with the pane's right/bottom edges.</summary>
+		private GLRect GetCanvasAreaRect()
+		{
+			Vector2 pos = previewScroll.GlobalLocation;
+			float band = previewScroll.Padding;
+			return new GLRect(
+				new Vector2(pos.X + band, pos.Y + band),
+				new Vector2(
+					Math.Max(0.0, previewScroll.Size.X - band - previewScroll.EffectivePaddingRight),
+					Math.Max(0.0, previewScroll.Size.Y - band - previewScroll.EffectivePaddingBottom)));
+		}
+
+		/// <summary>The editor canvas surface: canvas colour plus a subtle measurement grid. Painted over the whole canvas area (anchored to the viewport origin) so panning slides the grid across the pane instead of uncovering the panel behind it.</summary>
 		private sealed class CanvasViewport : GLPanel
 		{
+			/// <summary>Supplies the pane's canvas area (global rect); when null the viewport paints its own rect.</summary>
+			internal Func<GLRect> CanvasAreaProvider;
+			/// <summary>Supplies the canvas pan offset. Applied at draw time (not in the layout pass): the owning scroll container bakes the base padding + scroll location and culls against it, so the pan must be added on top right before drawing.</summary>
+			internal Func<Vector2> PanOffsetProvider;
+
 			internal CanvasViewport(BaseRenderer renderer) : base(renderer)
 			{
 			}
 
+			public override void Draw()
+			{
+				if (!IsVisible) return;
+				if (PanOffsetProvider != null)
+				{
+					Vector2 pan = PanOffsetProvider();
+					if (pan.X != 0.0 || pan.Y != 0.0)
+					{
+						LocalLocation = new Vector2(LocalLocation.X + pan.X, LocalLocation.Y + pan.Y);
+					}
+				}
+				base.Draw();
+			}
+
 			public override void DrawBackground()
 			{
-				base.DrawBackground();
-				if (Renderer == null || Renderer.Rectangle == null) return;
+				if (!IsVisible || Renderer == null || Renderer.Rectangle == null) return;
+				GLRect area = CanvasAreaProvider != null ? CanvasAreaProvider() : new GLRect(GlobalLocation, Size);
+				if (area.Size.X <= 1.0 || area.Size.Y <= 1.0) return;
+				Renderer.Rectangle.Draw(null, area.Position, area.Size, CanvasColor());
 				Vector2 origin = GlobalLocation;
 				Color128 minor = GLTheme.WithAlpha(GLTheme.Text, 0.07f);
 				Color128 major = GLTheme.WithAlpha(GLTheme.Text, 0.15f);
-				for (int step = 1; step * 20f < Size.X - 1f; step++)
-					Renderer.Rectangle.Draw(null, new Vector2(origin.X + step * 20f, origin.Y + 1f), new Vector2(1f, Size.Y - 2f), step % 5 == 0 ? major : minor);
-				for (int step = 1; step * 20f < Size.Y - 1f; step++)
-					Renderer.Rectangle.Draw(null, new Vector2(origin.X + 1f, origin.Y + step * 20f), new Vector2(Size.X - 2f, 1f), step % 5 == 0 ? major : minor);
+				int firstCol = (int)Math.Floor((area.Position.X - origin.X) / 20.0);
+				for (int k = firstCol; ; k++)
+				{
+					double gx = origin.X + k * 20.0;
+					if (gx >= area.Position.X + area.Size.X - 1.0) break;
+					if (gx <= area.Position.X) continue;
+					bool isMajor = ((k % 5) + 5) % 5 == 0;
+					Renderer.Rectangle.Draw(null, new Vector2((float)gx, (float)area.Position.Y + 1f), new Vector2(1f, (float)area.Size.Y - 2f), isMajor ? major : minor);
+				}
+				int firstRow = (int)Math.Floor((area.Position.Y - origin.Y) / 20.0);
+				for (int k = firstRow; ; k++)
+				{
+					double gy = origin.Y + k * 20.0;
+					if (gy >= area.Position.Y + area.Size.Y - 1.0) break;
+					if (gy <= area.Position.Y) continue;
+					bool isMajor = ((k % 5) + 5) % 5 == 0;
+					Renderer.Rectangle.Draw(null, new Vector2((float)area.Position.X + 1f, (float)gy), new Vector2((float)area.Size.X - 2f, 1f), isMajor ? major : minor);
+				}
 			}
 		}
 
@@ -503,11 +596,25 @@ namespace LibRender2.Primitives
 			InsertControl(shelfPendingType, shelfPendingIsComponent);
 		}
 
-		/// <summary>Shows a live instance of the pending shelf entry in the preview strip (sample text filled in).</summary>
+		/// <summary>Shows a live instance of the pending shelf entry in the preview strip (sample text filled in), with the type name as a caption; empty state shows a hint.</summary>
 		private void UpdateShelfPreview()
 		{
 			while (shelfPreview.GetChildren().Count > 0) shelfPreview.RemoveChild(shelfPreview.GetChildren()[0]);
-			if (string.IsNullOrEmpty(shelfPendingType)) return;
+			shelfPreviewPlaceholder = null;
+			shelfPreviewCaption = null;
+			shelfPreviewInstance = null;
+			if (string.IsNullOrEmpty(shelfPendingType))
+			{
+				shelfPreviewPlaceholder = new GLLabel(Renderer)
+				{
+					Text = "Select a component to preview",
+					Alignment = OpenBveApi.Graphics.TextAlignment.Center,
+					TextColor = GLTheme.DimmedText
+				};
+				shelfPreview.AddChild(shelfPreviewPlaceholder);
+				LayoutShelfPreview();
+				return;
+			}
 			GLControl control;
 			try
 			{
@@ -519,13 +626,48 @@ namespace LibRender2.Primitives
 			}
 			if (control == null) return;
 			SetSampleText(control, shelfPendingType);
-			Vector2 min = control.GetCombinedMinimumSize();
-			bool isContainer = control is GLContainer;
-			double w = Math.Min(Math.Max(min.X, isContainer ? 120.0 : 150.0), 176.0);
-			double h = Math.Min(Math.Max(min.Y, isContainer ? 48.0 : 26.0), 56.0);
-			control.Size = new Vector2(w, h);
-			control.Location = new Vector2(8f, 8f);
+			shelfPreviewInstance = control;
+			shelfPreviewCaption = new GLLabel(Renderer)
+			{
+				Text = "Preview: " + shelfPendingType,
+				TextColor = GLTheme.DimmedText
+			};
 			shelfPreview.AddChild(control);
+			shelfPreview.AddChild(shelfPreviewCaption);
+			LayoutShelfPreview();
+		}
+
+		/// <summary>Sizes the shelf preview strip contents to the panel: placeholder fills the box, or caption on top with the live instance centred below it.</summary>
+		private void LayoutShelfPreview()
+		{
+			float w = (float)shelfPreview.Size.X;
+			float h = (float)shelfPreview.Size.Y;
+			if (w <= 0f || h <= 0f) return;
+			const float pad = 8f;
+			if (shelfPreviewPlaceholder != null)
+			{
+				Vector2 size = new Vector2(Math.Max(0f, w - pad * 2f), h);
+				Vector2 location = new Vector2(pad, 0f);
+				if (shelfPreviewPlaceholder.Size != size) shelfPreviewPlaceholder.Size = size;
+				if (shelfPreviewPlaceholder.Location != location) shelfPreviewPlaceholder.Location = location;
+				return;
+			}
+			if (shelfPreviewCaption == null || shelfPreviewInstance == null) return;
+			const float captionH = 14f;
+			Vector2 captionSize = new Vector2(Math.Max(0f, w - pad * 2f), captionH);
+			Vector2 captionLocation = new Vector2(pad, 4f);
+			if (shelfPreviewCaption.Size != captionSize) shelfPreviewCaption.Size = captionSize;
+			if (shelfPreviewCaption.Location != captionLocation) shelfPreviewCaption.Location = captionLocation;
+			float areaTop = 4f + captionH + 2f;
+			float areaH = Math.Max(0f, h - areaTop - 4f);
+			Vector2 min = shelfPreviewInstance.GetCombinedMinimumSize();
+			bool isContainer = shelfPreviewInstance is GLContainer;
+			float cw = (float)Math.Min(Math.Max(min.X, isContainer ? 120.0 : 150.0), Math.Max(40.0, w - pad * 2f));
+			float ch = (float)Math.Min(Math.Max(min.Y, isContainer ? 48.0 : 26.0), Math.Max(20.0, areaH));
+			Vector2 instSize = new Vector2(cw, ch);
+			Vector2 instLocation = new Vector2(pad, areaTop + Math.Max(0f, (areaH - ch) * 0.5f));
+			if (shelfPreviewInstance.Size != instSize) shelfPreviewInstance.Size = instSize;
+			if (shelfPreviewInstance.Location != instLocation) shelfPreviewInstance.Location = instLocation;
 		}
 
 		private static void SetSampleText(GLControl control, string text)
@@ -634,9 +776,23 @@ namespace LibRender2.Primitives
 		private bool panningCanvas;
 		private Vector2 panStartPoint;
 		private Vector2 panStartCanvasPan;
+		// Floating pan button: Blender-style overlay pinned to the canvas area's top-right
+		// corner; press-drag it to pan the canvas.
+		private const float PanButtonSize = 30f;
+		private const float PanButtonInset = 10f;
+		private bool panButtonHover;
+		private bool panningByButton;
 
 		public override void MouseDown(int x, int y)
 		{
+			if (IsOnPanButton(x, y))
+			{
+				panningByButton = true;
+				panButtonHover = true;
+				panStartPoint = new Vector2(x, y);
+				panStartCanvasPan = canvasPan;
+				return;
+			}
 			// Gum-style resize handles on the current selection win over click-select/drag-move.
 			int handle;
 			if (TryHitResizeHandle(x, y, out handle))
@@ -675,6 +831,15 @@ namespace LibRender2.Primitives
 
 		public override void MouseMove(int x, int y)
 		{
+			panButtonHover = !panningByButton && IsOnPanButton(x, y);
+			if (panningByButton)
+			{
+				canvasPan = new Vector2(
+					panStartCanvasPan.X + (x - panStartPoint.X),
+					panStartCanvasPan.Y + (y - panStartPoint.Y));
+				if (previewScroll != null) previewScroll.MarkLayoutDirty();
+				return;
+			}
 			if (resizingNode != null)
 			{
 				float dx = x - (float)resizeStartPoint.X;
@@ -700,6 +865,7 @@ namespace LibRender2.Primitives
 				canvasPan = new Vector2(
 					panStartCanvasPan.X + (x - panStartPoint.X),
 					panStartCanvasPan.Y + (y - panStartPoint.Y));
+				if (previewScroll != null) previewScroll.MarkLayoutDirty();
 				return;
 			}
 			if (draggingPreviewNode && dragNode != null)
@@ -716,6 +882,12 @@ namespace LibRender2.Primitives
 
 		public override void MouseUp(int x, int y)
 		{
+			if (panningByButton)
+			{
+				panningByButton = false;
+				panButtonHover = IsOnPanButton(x, y);
+				return;
+			}
 			if (resizingNode != null)
 			{
 				// Commit a manual root resize as the new authored size, or the next
@@ -911,8 +1083,9 @@ namespace LibRender2.Primitives
 			Renderer.Rectangle.Draw(null, new Vector2(tlx + band - 1f, tly + band), new Vector2(1f, h - band), sepColor);
 			float originX = (float)previewViewport.GlobalLocation.X, originY = (float)previewViewport.GlobalLocation.Y;
 			bool hasFont = Renderer.Fonts != null && Renderer.Fonts.NormalFont != null;
-			// Horizontal ruler: ticks every 20px of canvas, labels every 100px.
-			int firstStepX = Math.Max(0, (int)Math.Floor((tlx + band - originX) / 20.0));
+			// Horizontal ruler: ticks every 20px of canvas, labels every 100px. Negative steps
+			// are allowed so the ruler keeps measuring when the infinite canvas is panned past 0.
+			int firstStepX = (int)Math.Floor((tlx + band - originX) / 20.0);
 			for (int step = firstStepX; ; step++)
 			{
 				float sx = originX + step * 20f;
@@ -930,7 +1103,7 @@ namespace LibRender2.Primitives
 				}
 			}
 			// Vertical ruler.
-			int firstStepY = Math.Max(0, (int)Math.Floor((tly + band - originY) / 20.0));
+			int firstStepY = (int)Math.Floor((tly + band - originY) / 20.0);
 			for (int step = firstStepY; ; step++)
 			{
 				float sy = originY + step * 20f;
@@ -947,37 +1120,61 @@ namespace LibRender2.Primitives
 					Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, label, new Vector2(labelX, sy + 2f), OpenBveApi.Graphics.TextAlignment.TopLeft, tickColor);
 				}
 			}
-			// Extend the canvas surface into the right/bottom padding strips (outside the
-			// viewport rect but inside the scroll pane), so no light panel-coloured margin
-			// shows around the grid. The scrollbar track at the right edge is left alone.
-			float viewRight = originX + (float)previewViewport.Size.X;
-			float viewBottom = originY + (float)previewViewport.Size.Y;
-			float innerRight = tlx + w - (previewScroll.MaxScroll > 0 ? previewScroll.ScrollbarWidth : 0f);
-			float innerBottom = tly + h;
-			Color128 gridMinor = GLTheme.WithAlpha(GLTheme.Text, 0.07f);
-			Color128 gridMajor = GLTheme.WithAlpha(GLTheme.Text, 0.15f);
-			if (viewRight < innerRight && viewBottom > originY)
+		}
+
+		// --- Floating canvas overlay (Blender-style viewport buttons) ---
+
+		/// <summary>Location of the floating pan button: top-right corner of the visible canvas area, inset from the pane edges.</summary>
+		private bool TryGetPanButtonRect(out Vector2 location)
+		{
+			location = default(Vector2);
+			if (previewScroll == null) return false;
+			GLRect area = GetCanvasAreaRect();
+			if (area.Size.X < PanButtonSize + PanButtonInset * 2.0 || area.Size.Y < PanButtonSize + PanButtonInset * 2.0) return false;
+			location = new Vector2(
+				(float)(area.Position.X + area.Size.X - PanButtonInset - PanButtonSize),
+				(float)(area.Position.Y + PanButtonInset));
+			return true;
+		}
+
+		private bool IsOnPanButton(int x, int y)
+		{
+			Vector2 location;
+			if (!TryGetPanButtonRect(out location)) return false;
+			return x >= location.X && x <= location.X + PanButtonSize && y >= location.Y && y <= location.Y + PanButtonSize;
+		}
+
+		/// <summary>Draws the floating canvas overlay above the grid, rulers and preview root.</summary>
+		private void DrawCanvasOverlay()
+		{
+			Vector2 location;
+			if (!TryGetPanButtonRect(out location)) return;
+			if (Renderer == null || Renderer.Rectangle == null) return;
+			bool hot = panningByButton || panButtonHover;
+			const float radius = 6f;
+			Color128 fill = hot ? GLTheme.Accent : GLTheme.WithAlpha(GLTheme.PanelBackground, 0.82f);
+			Color128 border = hot ? GLTheme.AccentPress : GLTheme.WithAlpha(GLTheme.ControlBorder, 0.9f);
+			Vector2 size = new Vector2(PanButtonSize, PanButtonSize);
+			if (!hot)
 			{
-				Renderer.Rectangle.Draw(null, new Vector2(viewRight, originY), new Vector2(innerRight - viewRight, viewBottom - originY), CanvasColor());
-				int firstX = Math.Max(1, (int)Math.Floor((viewRight - originX) / 20.0));
-				for (int step = firstX; ; step++)
-				{
-					float gx = originX + step * 20f;
-					if (gx >= innerRight - 1f) break;
-					Renderer.Rectangle.Draw(null, new Vector2(gx, originY + 1f), new Vector2(1f, viewBottom - originY - 2f), step % 5 == 0 ? gridMajor : gridMinor);
-				}
+				Renderer.Rectangle.DrawShadow(location, size, radius, GLTheme.ShadowColor, GLTheme.ShadowOffsetX, GLTheme.ShadowOffsetY, 6f, 0.35f);
 			}
-			if (viewBottom < innerBottom && innerRight > originX)
-			{
-				Renderer.Rectangle.Draw(null, new Vector2(originX, viewBottom), new Vector2(innerRight - originX, innerBottom - viewBottom), CanvasColor());
-				int firstY = Math.Max(1, (int)Math.Floor((viewBottom - originY) / 20.0));
-				for (int step = firstY; ; step++)
-				{
-					float gy = originY + step * 20f;
-					if (gy >= innerBottom - 1f) break;
-					Renderer.Rectangle.Draw(null, new Vector2(originX + 1f, gy), new Vector2(innerRight - originX - 2f, 1f), step % 5 == 0 ? gridMajor : gridMinor);
-				}
-			}
+			Renderer.Rectangle.DrawStyled(null, location, size, radius, fill, fill, new Vector2(0f, 0f), border, 1f);
+			DrawPanIcon(new Vector2((float)(location.X + PanButtonSize / 2.0 - 8.0), (float)(location.Y + PanButtonSize / 2.0 - 7.6)), hot ? Color128.White : GLTheme.Text);
+		}
+
+		/// <summary>Hand glyph for the pan button, drawn from rounded rects inside a 16x15 box at <paramref name="origin"/>.</summary>
+		private void DrawPanIcon(Vector2 origin, Color128 color)
+		{
+			float x = (float)origin.X, y = (float)origin.Y;
+			// Fingers.
+			Renderer.Rectangle.DrawRounded(null, new Vector2(x + 2.4f, y + 3.2f), new Vector2(2.8f, 7.4f), 1.4f, color);
+			Renderer.Rectangle.DrawRounded(null, new Vector2(x + 6.0f, y + 0.8f), new Vector2(2.8f, 9.8f), 1.4f, color);
+			Renderer.Rectangle.DrawRounded(null, new Vector2(x + 9.6f, y + 1.8f), new Vector2(2.8f, 8.8f), 1.4f, color);
+			Renderer.Rectangle.DrawRounded(null, new Vector2(x + 13.2f, y + 4.2f), new Vector2(2.8f, 6.4f), 1.4f, color);
+			// Thumb and palm.
+			Renderer.Rectangle.DrawRounded(null, new Vector2(x + 0.2f, y + 8.4f), new Vector2(3.4f, 5.4f), 1.6f, color);
+			Renderer.Rectangle.DrawRounded(null, new Vector2(x + 2.4f, y + 7.6f), new Vector2(13.6f, 7.6f), 2.6f, color);
 		}
 
 		private void SetPreviewRoot(GLControl loaded)
@@ -993,7 +1190,9 @@ namespace LibRender2.Primitives
 				previewRootSizeManual = false;
 				canvasPan = new Vector2(0.0, 0.0);
 				panningCanvas = false;
+				panningByButton = false;
 				fitViewportApplied = false;
+				previewRowsAlignedSize = new Vector2(-1f, -1f);
 				FitPreviewViewport();
 			}
 			RefreshComponentShelf();
@@ -1181,8 +1380,12 @@ namespace LibRender2.Primitives
 			}
 			// Truncated to the pane width: long type+name labels otherwise overflow the Properties pane.
 			propertiesList.AddChild(GLUI.Label(Renderer, TruncateText(node.GetType().Name + (string.IsNullOrEmpty(node.Name) ? string.Empty : " \"" + node.Name + "\""), 36)));
+			List<EditableProperty> properties = GetEditableProperties(node.GetType());
+			// Two-column inspector: one shared caption width for this node, so every value
+			// editor (numeric, pair, dropdown, text field, toggle) starts on the same x.
+			float labelWidth = GetPropertyLabelColumnWidth(properties);
 			string currentCategory = null;
-			foreach (EditableProperty property in GetEditableProperties(node.GetType()))
+			foreach (EditableProperty property in properties)
 			{
 				// Gum Variables-tab-style category groups with section headers.
 				string category = PropertyCategory(property.Name);
@@ -1193,20 +1396,31 @@ namespace LibRender2.Primitives
 					header.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
 					propertiesList.AddChild(header);
 				}
-				propertiesList.AddChild(CreatePropertyRow(node, property));
+				propertiesList.AddChild(CreatePropertyRow(node, property, labelWidth));
 			}
 		}
 
-		private GLControl CreatePropertyRow(GLControl node, EditableProperty property)
+		/// <summary>Shared caption column width for one node's property rows: the widest caption (capped), never below the default slot.</summary>
+		private float GetPropertyLabelColumnWidth(List<EditableProperty> properties)
+		{
+			float maxCaption = 0f;
+			foreach (EditableProperty property in properties)
+			{
+				float w = 0f;
+				try { w = GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, property.Name); } catch { }
+				if (w <= 0f) w = property.Name.Length * 7f;
+				if (w > maxCaption) maxCaption = w;
+			}
+			return Math.Min(170f, Math.Max(96f, maxCaption + 10f));
+		}
+
+		private GLControl CreatePropertyRow(GLControl node, EditableProperty property, float labelWidth)
 		{
 			var row = GLUI.Row(Renderer, 6f);
 			var label = GLUI.Label(Renderer, property.Name);
-			// Sized to the measured caption (capped): a fixed 110px slot truncated long names
-			// visually while the editor next to them still drew at full width.
-			float captionWidth = 0f;
-			try { captionWidth = GLTextUtils.MeasureWidth(Renderer.Fonts.NormalFont, property.Name); } catch { }
-			if (captionWidth <= 0f) captionWidth = property.Name.Length * 7f;
-			label.CustomMinimumSize = new Vector2(Math.Min(170.0, captionWidth + 6.0), 0f);
+			// Fixed caption column: the editor after it owns the rest of the row.
+			label.CustomMinimumSize = new Vector2(labelWidth, 0f);
+			label.Size = new Vector2(labelWidth, GLTheme.RowHeight);
 			row.AddChild(label);
 			object value = property.Getter(node);
 			Type type = property.Type;
@@ -1214,6 +1428,9 @@ namespace LibRender2.Primitives
 			{
 				var toggle = new GLToggle(Renderer);
 				toggle.Checked = value is bool && (bool)value;
+				// The track is drawn right-aligned inside the control's rect: size the rect to the
+				// track so the switch sits at the start of the value column.
+				toggle.Size = new Vector2(toggle.TrackWidth, GLTheme.RowHeight);
 				toggle.ValueChanged += (s, e) => ApplyProperty(node, property.Name, toggle.Checked ? "true" : "false");
 				row.AddChild(toggle);
 			}
@@ -1258,6 +1475,10 @@ namespace LibRender2.Primitives
 					Vector2 cur = current is Vector2 ? (Vector2)current : new Vector2(0, 0);
 					ApplyProperty(node, property.Name, FormatValue(new Vector2(cur.X, component)));
 				});
+				// Equal halves of the value column regardless of the two values' text widths.
+				float halfMin = Math.Max(xEditor.DesiredWidth, yEditor.DesiredWidth);
+				xEditor.CustomMinimumSize = new Vector2(halfMin, 0f);
+				yEditor.CustomMinimumSize = new Vector2(halfMin, 0f);
 				var pair = GLUI.Row(Renderer, 4f);
 				pair.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
 				pair.AddChild(xEditor);
@@ -1282,7 +1503,7 @@ namespace LibRender2.Primitives
 				Maximum = 1000000f,
 				IntegerOnly = numericType == typeof(byte) || numericType == typeof(sbyte) || numericType == typeof(short) || numericType == typeof(ushort) || numericType == typeof(int) || numericType == typeof(uint) || numericType == typeof(long) || numericType == typeof(ulong),
 				ValueFormat = numericType == typeof(float) || numericType == typeof(double) ? "0.####" : "0",
-				SizeFlagsHorizontal = GLSizeFlags.Fill
+				SizeFlagsHorizontal = GLSizeFlags.ExpandFill
 			};
 			editor.Value = (float)current;
 			editor.ValueChanged += (s, e) =>

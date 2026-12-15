@@ -30,7 +30,9 @@
         <PanelContainer name="PreviewPanel" padding="8" corner_radius="8" border_thickness="1.5" drop_shadow="true">
           <VBoxContainer spacing="4">
             <SectionHeader text="Canvas" expand_horizontal="true"/>
-            <ScrollContainer name="PreviewScroll" unique="true" padding="36" expand_horizontal="true" expand_vertical="true">
+            <!-- padding is the ruler band on the top/left only: the canvas viewport runs flush
+                 to the pane's right/bottom edges, and the scrollbar overlays it when needed. -->
+            <ScrollContainer name="PreviewScroll" unique="true" padding="36" padding_right="0" padding_bottom="0" reserve_scrollbar_gutter="false" expand_horizontal="true" expand_vertical="true">
               <CanvasViewport name="PreviewViewport" unique="true"/>
             </ScrollContainer>
           </VBoxContainer>
@@ -38,7 +40,7 @@
         <PanelContainer name="PropertiesPanel" padding="8" corner_radius="8" border_thickness="1.5" drop_shadow="true">
           <VBoxContainer spacing="4">
             <SectionHeader text="Properties" expand_horizontal="true"/>
-            <ScrollContainer name="PropertiesScroll" unique="true" custom_minimum_size="290,0" expand_vertical="true">
+            <ScrollContainer name="PropertiesScroll" unique="true" custom_minimum_size="330,0" expand_vertical="true">
               <VBoxContainer name="PropertiesList" unique="true" spacing="4"/>
             </ScrollContainer>
           </VBoxContainer>

@@ -23,7 +23,7 @@ namespace LibRender2.Primitives
                 public double ScrollOffset
                 {
                         get => scroll.Offset;
-                        set { scroll.Offset = value; scroll.Clamp(); MarkLayoutDirty(); }
+                        set { scroll.Offset = value; scroll.Clamp(); TouchScrollbar(); MarkLayoutDirty(); }
                 }
                 /// <summary>The maximum valid scroll offset</summary>
                 public double MaxScroll
@@ -36,10 +36,29 @@ namespace LibRender2.Primitives
 
                 /// <summary>Padding applied inside the container before laying out children</summary>
                 public float Padding = 0f;
+                /// <summary>Right padding override; negative falls back to <see cref="Padding"/>. Zero keeps content flush with the right edge (e.g. a canvas pane with an overlay scrollbar).</summary>
+                public float PaddingRight = -1f;
+                /// <summary>Bottom padding override; negative falls back to <see cref="Padding"/>. Zero keeps content flush with the bottom edge.</summary>
+                public float PaddingBottom = -1f;
+                /// <summary>Effective right padding: <see cref="PaddingRight"/> when non-negative, else <see cref="Padding"/>.</summary>
+                public float EffectivePaddingRight => PaddingRight >= 0f ? PaddingRight : Padding;
+                /// <summary>Effective bottom padding: <see cref="PaddingBottom"/> when non-negative, else <see cref="Padding"/>.</summary>
+                public float EffectivePaddingBottom => PaddingBottom >= 0f ? PaddingBottom : Padding;
                 /// <summary>Vertical spacing between children</summary>
                 public float Spacing = 4f;
                 /// <summary>The width of the scrollbar</summary>
                 public float ScrollbarWidth = 8f;
+                /// <summary>How long the overlay scrollbar stays visible after scrolling while the pointer is away (ms).</summary>
+                public int ScrollbarAutoHideMs = 1200;
+                private int lastScrollActivity;
+                private int lastPointerX = -1;
+                private int lastPointerY = -1;
+
+                /// <summary>Marks scroll activity so the auto-hiding overlay scrollbar shows briefly.</summary>
+                private void TouchScrollbar()
+                {
+                        lastScrollActivity = Environment.TickCount;
+                }
                 /// <summary>How far one wheel notch / arrow key scrolls, in pixels</summary>
                 public double Step
                 {
@@ -49,6 +68,8 @@ namespace LibRender2.Primitives
 
                 /// <summary>Whether children are stretched to the container's inner width</summary>
                 public bool StretchChildren = true;
+                /// <summary>Whether a scrollbar gutter is reserved inside the right edge when stretching children. Disable for overlay scrollbars: children span the full inner width and the scrollbar draws over their right edge only while <see cref="MaxScroll"/> &gt; 0.</summary>
+                public bool ReserveScrollbarGutter = true;
 
                 /// <summary>Draws alternating row backgrounds, like a spreadsheet's zebra stripes.</summary>
                 public bool ZebraStriping = false;
@@ -86,10 +107,13 @@ namespace LibRender2.Primitives
                 /// <summary>Viewport minimum size (Godot ScrollContainer): never the content size on either axis. The container is sized by its parent and scrolls when the content exceeds the viewport; reporting content size made anchored parents clamp the viewport to the previous content size - on height that left MaxScroll at 0 (no scrollbar at small windows), on width it pushed the scrollbar off-window after maximize/restore. Stretching containers report padding + scrollbar width; non-stretching ones keep the widest child's width. Parents wanting natural size set CustomMinimumSize explicitly.</summary>
                 public override Vector2 GetMinimumSize()
                 {
-                        double width = Padding * 2.0;
+                        double width = Padding + EffectivePaddingRight;
                         if (StretchChildren)
                         {
-                                width += ScrollbarWidth;
+                                if (ReserveScrollbarGutter)
+                                {
+                                        width += ScrollbarWidth;
+                                }
                         }
                         else
                         {
@@ -98,10 +122,10 @@ namespace LibRender2.Primitives
                                         GLControl child = Children[i];
                                         if (child == null || !child.IsVisible) continue;
                                         Vector2 min = child.GetEffectiveMinimumSize();
-                                        if (min.X + Padding * 2.0 > width) width = min.X + Padding * 2.0;
+                                        if (min.X + Padding + EffectivePaddingRight > width) width = min.X + Padding + EffectivePaddingRight;
                                 }
                         }
-                        return new Vector2((float)width, (float)(Padding * 2.0));
+                        return new Vector2((float)width, (float)(Padding + EffectivePaddingBottom));
                 }
 
                 /// <summary>The top of the scrollable viewport</summary>
@@ -109,7 +133,7 @@ namespace LibRender2.Primitives
                 /// <summary>Viewport top in global coordinates (for drawing/input; ViewportTop stays container-local for child culling).</summary>
                 public double GlobalViewportTop => GlobalLocation.Y + Padding;
                 /// <summary>The height of the scrollable viewport</summary>
-                public double ViewportHeight => System.Math.Max(0.0, Size.Y - Padding * 2);
+                public double ViewportHeight => System.Math.Max(0.0, Size.Y - Padding - EffectivePaddingBottom);
                 /// <summary>The X co-ordinate of the scrollbar</summary>
                 private double ScrollbarX => GlobalLocation.X + Size.X - ScrollbarWidth;
                 /// <summary>The height of the scrollbar handle</summary>
@@ -120,7 +144,7 @@ namespace LibRender2.Primitives
 			if (IsLayoutSuspended) return;
 			BindChildren();
                         double y = 0.0;
-                        double innerWidth = System.Math.Max(0.0, Size.X - Padding * 2 - (StretchChildren ? ScrollbarWidth : 0));
+                        double innerWidth = System.Math.Max(0.0, Size.X - Padding - EffectivePaddingRight - (StretchChildren && ReserveScrollbarGutter ? ScrollbarWidth : 0));
                         for (int i = 0; i < Children.Count; i++)
                         {
                                 GLControl child = Children[i];
@@ -220,7 +244,12 @@ namespace LibRender2.Primitives
 
                 private void DrawScrollbar()
                 {
+                        // Overlay scrollbar: shown while dragging the handle, while the pointer is
+                        // over the scrollbar strip, or right after scrolling; hidden otherwise.
                         if (MaxScroll <= 0) return;
+                        int elapsed = unchecked(Environment.TickCount - lastScrollActivity);
+                        bool onStrip = IsMouseInside && IsOnScrollbar(lastPointerX, lastPointerY);
+                        if (!drag.Active && !onStrip && !(elapsed >= 0 && elapsed < ScrollbarAutoHideMs)) return;
                         float sx = (float)ScrollbarX;
                         Renderer.Rectangle.Draw(null, new Vector2(sx, (float)GlobalViewportTop), new Vector2(ScrollbarWidth, (float)ViewportHeight), ScrollbarTrackColor);
                         float handleHeight = (float)HandleHeight;
@@ -234,6 +263,7 @@ namespace LibRender2.Primitives
                 public void ScrollBy(double delta)
                 {
                         scroll.ScrollBy(delta);
+                        TouchScrollbar();
                         PerformLayout();
                 }
 
@@ -258,6 +288,7 @@ namespace LibRender2.Primitives
                                 ScrollOffset = offset + child.Size.Y - ViewportHeight;
                         }
                         ClampScroll();
+                        TouchScrollbar();
                         PerformLayout();
                 }
 
@@ -283,6 +314,7 @@ namespace LibRender2.Primitives
                         if (!IsVisible || !Enabled) return;
                         if (IsOnScrollbar(x, y))
                         {
+                                TouchScrollbar();
                                 drag.Begin(x, y, ScrollOffset);
                                 return;
                         }
@@ -298,6 +330,8 @@ namespace LibRender2.Primitives
                 public override void MouseMove(int x, int y)
                 {
                         if (!IsVisible || !Enabled) return;
+                        lastPointerX = x;
+                        lastPointerY = y;
                         drag.SyncButton();
                         if (drag.Active)
                         {
@@ -306,6 +340,7 @@ namespace LibRender2.Primitives
                                 {
                                         scroll.Offset = drag.ValueAt(x, y, MaxScroll / range, false);
                                         scroll.Clamp();
+                                        TouchScrollbar();
                                         PerformLayout();
                                 }
                                 return;

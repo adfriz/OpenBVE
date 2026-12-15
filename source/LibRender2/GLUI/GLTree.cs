@@ -57,6 +57,8 @@ namespace LibRender2.Primitives
 		public float ExpanderWidth = 14f;
 		/// <summary>Scrollbar width (reserved at the right edge when content overflows).</summary>
 		public float ScrollbarWidth = 8f;
+		/// <summary>How long the overlay scrollbar stays visible after scrolling while the pointer is away (ms).</summary>
+		public int ScrollbarAutoHideMs = 1200;
 		/// <summary>Upper bound applied to the content-derived minimum size per axis (negative = uncapped). Lets hosts keep a tree pane resizable/scrollable instead of letting the widest row or full row count dictate layout size.</summary>
 		public Vector2 MaximumMinimumSize = new Vector2(-1, -1);
 
@@ -73,6 +75,71 @@ namespace LibRender2.Primitives
 		private int scroll;
 		private int lastClickRow = -1;
 		private int lastClickTime;
+		private int lastScrollActivity;
+		private int lastPointerX = -1;
+		private int lastPointerY = -1;
+		private bool draggingScrollbar;
+		private float scrollbarGrabOffset;
+
+		/// <summary>Keeps pointer moves routed to the tree while its overlay scrollbar is being dragged, even if the pointer leaves the bounds.</summary>
+		public override bool IsPointerCaptured => draggingScrollbar;
+
+		/// <summary>Marks scroll activity so the auto-hiding overlay scrollbar shows briefly.</summary>
+		private void TouchScrollbar()
+		{
+			lastScrollActivity = Environment.TickCount;
+		}
+
+		public override void MouseMove(int x, int y)
+		{
+			lastPointerX = x;
+			lastPointerY = y;
+			base.MouseMove(x, y);
+			if (draggingScrollbar)
+			{
+				ScrollToHandleTop(y - scrollbarGrabOffset);
+				TouchScrollbar();
+			}
+		}
+
+		private bool PointerOnScrollbar()
+		{
+			if (!IsMouseInside || lastPointerX < 0) return false;
+			float right = (float)(GlobalLocation.X + Size.X);
+			return lastPointerX >= right - ScrollbarWidth - 4f && lastPointerX <= right + 2f
+				&& lastPointerY >= GlobalLocation.Y && lastPointerY <= GlobalLocation.Y + Size.Y;
+		}
+
+		private bool ScrollbarVisible()
+		{
+			if (visibleItems.Count <= VisibleRows) return false;
+			if (draggingScrollbar || PointerOnScrollbar()) return true;
+			int elapsed = unchecked(Environment.TickCount - lastScrollActivity);
+			return elapsed >= 0 && elapsed < ScrollbarAutoHideMs;
+		}
+
+		private float ScrollbarHandleHeight()
+		{
+			return System.Math.Max(16f, (float)Size.Y * VisibleRows / System.Math.Max(1, visibleItems.Count));
+		}
+
+		private float ScrollbarHandleTop(float handleHeight)
+		{
+			int max = System.Math.Max(1, visibleItems.Count - VisibleRows);
+			return (float)(GlobalLocation.Y + scroll / (double)max * (Size.Y - handleHeight));
+		}
+
+		private void ScrollToHandleTop(float handleTop)
+		{
+			float handleHeight = ScrollbarHandleHeight();
+			float range = (float)Size.Y - handleHeight;
+			int max = System.Math.Max(0, visibleItems.Count - VisibleRows);
+			if (range <= 0f || max <= 0) return;
+			double t = (handleTop - GlobalLocation.Y) / range;
+			t = System.Math.Max(0.0, System.Math.Min(1.0, t));
+			scroll = (int)System.Math.Round(t * max);
+			ClampScroll();
+		}
 
 		private readonly List<GLTreeItem> visibleItems = new List<GLTreeItem>();
 		private readonly List<int> visibleDepths = new List<int>();
@@ -262,9 +329,11 @@ namespace LibRender2.Primitives
 
 		private void EnsureRowVisible(int row)
 		{
+			int before = scroll;
 			if (row < scroll) scroll = row;
 			if (row >= scroll + VisibleRows) scroll = row - VisibleRows + 1;
 			ClampScroll();
+			if (scroll != before) TouchScrollbar();
 		}
 
 		private int RowAt(int y)
@@ -316,8 +385,6 @@ namespace LibRender2.Primitives
 			float rowHeight = EffectiveRowHeight;
 			Renderer.Rectangle.Draw(null, GlobalLocation, Size, BackgroundColor);
 			Renderer.Rectangle.Draw(null, GlobalLocation, new Vector2(Size.X, 1f), StyleColor(GLStyleKey.Border, () => GLTheme.ControlBorder));
-			bool needsScrollbar = visibleItems.Count > VisibleRows;
-			float contentWidth = needsScrollbar ? (float)Size.X - ScrollbarWidth : (float)Size.X;
 
 			int end = System.Math.Min(visibleItems.Count, scroll + VisibleRows);
 			for (int row = scroll; row < end; row++)
@@ -327,7 +394,7 @@ namespace LibRender2.Primitives
 				float y = (float)(GlobalLocation.Y + (row - scroll) * rowHeight);
 				if (ReferenceEquals(item, selectedItem))
 				{
-					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y), new Vector2(contentWidth, rowHeight), StyleColor(GLStyleKey.ControlHover, () => GLTheme.ControlHover));
+					Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, y), new Vector2((float)Size.X, rowHeight), StyleColor(GLStyleKey.ControlHover, () => GLTheme.ControlHover));
 				}
 				float x = (float)(GlobalLocation.X + depth * IndentWidth);
 				if (!item.IsLeaf)
@@ -350,7 +417,11 @@ namespace LibRender2.Primitives
 						textX += iconSize + 4f;
 					}
 				}
-				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, item.Text,
+				// Keep row text inside the tree: truncate with an ellipsis at the right edge
+				// instead of letting long labels run past the scrollbar and out of the pane.
+				float maxTextWidth = (float)(GlobalLocation.X + Size.X - textX) - 6f;
+				string rowText = maxTextWidth > 0f ? GLTextUtils.Truncate(Renderer.Fonts.NormalFont, item.Text, maxTextWidth) : string.Empty;
+				Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, rowText,
 					new Vector2(textX, y + 3f), TextAlignment.TopLeft,
 					Enabled ? StyleColor(GLStyleKey.Text, () => GLTheme.Text) : StyleColor(GLStyleKey.DimmedText, () => GLTheme.DimmedText));
 			}
@@ -360,13 +431,37 @@ namespace LibRender2.Primitives
 
 		private void DrawScrollbar()
 		{
-			if (visibleItems.Count <= VisibleRows) return;
+			// Overlay scrollbar: shown while the pointer is over the tree or right after scrolling, hidden otherwise.
+			if (!ScrollbarVisible()) return;
 			float sx = (float)(GlobalLocation.X + Size.X - ScrollbarWidth);
 			float height = (float)Size.Y;
 			Renderer.Rectangle.Draw(null, new Vector2(sx, (float)GlobalLocation.Y), new Vector2(ScrollbarWidth, height), StyleColor(GLStyleKey.ScrollbarTrack, () => GLTheme.ScrollbarTrack));
-			float handleHeight = System.Math.Max(16f, height * VisibleRows / visibleItems.Count);
-			float handleY = (float)(GlobalLocation.Y + scroll / (double)System.Math.Max(1, visibleItems.Count - VisibleRows) * (height - handleHeight));
+			float handleHeight = ScrollbarHandleHeight();
+			float handleY = ScrollbarHandleTop(handleHeight);
 			Renderer.Rectangle.Draw(null, new Vector2(sx, handleY), new Vector2(ScrollbarWidth, handleHeight), StyleColor(GLStyleKey.ScrollbarHandle, () => GLTheme.ScrollbarHandle));
+		}
+
+		/// <summary>Starts a scrollbar drag when the press lands on the overlay scrollbar strip; clicking the track jumps the handle to the pointer.</summary>
+		private bool TryGrabScrollbar(int x, int y)
+		{
+			if (visibleItems.Count <= VisibleRows) return false;
+			float right = (float)(GlobalLocation.X + Size.X);
+			float sx = right - ScrollbarWidth;
+			if (x < sx - 2f || x > right + 2f || y < GlobalLocation.Y || y > GlobalLocation.Y + Size.Y) return false;
+			float handleHeight = ScrollbarHandleHeight();
+			float handleY = ScrollbarHandleTop(handleHeight);
+			if (y >= handleY && y <= handleY + handleHeight)
+			{
+				scrollbarGrabOffset = y - handleY;
+			}
+			else
+			{
+				scrollbarGrabOffset = handleHeight * 0.5f;
+				ScrollToHandleTop(y - scrollbarGrabOffset);
+			}
+			draggingScrollbar = true;
+			TouchScrollbar();
+			return true;
 		}
 
 		public override void MouseDown(int x, int y)
@@ -374,6 +469,7 @@ namespace LibRender2.Primitives
 			if (!IsVisible || !Enabled) return;
 			FocusedControl = this;
 			RebuildVisible();
+			if (TryGrabScrollbar(x, y)) return;
 			int row = RowAt(y);
 			if (row < 0) return;
 			GLTreeItem item = visibleItems[row];
@@ -395,10 +491,21 @@ namespace LibRender2.Primitives
 			}
 		}
 
+		public override void MouseUp(int x, int y)
+		{
+			if (draggingScrollbar)
+			{
+				draggingScrollbar = false;
+				return;
+			}
+			base.MouseUp(x, y);
+		}
+
 		public override void MouseWheel(int delta)
 		{
 			scroll += delta > 0 ? -3 : 3;
 			ClampScroll();
+			TouchScrollbar();
 		}
 
 		public override void KeyDown(OpenBveApi.Input.Key key)

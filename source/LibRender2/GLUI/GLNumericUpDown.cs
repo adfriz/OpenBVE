@@ -36,16 +36,14 @@ namespace LibRender2.Primitives
                         return new Vector2(DesiredWidth, 24.0);
                 }
 
-                /// <summary>Wide enough for the value text plus the +/- buttons</summary>
+                /// <summary>Wide enough for the displayed value text plus the +/- buttons. Bounds are not shown, so Minimum/Maximum must not inflate the minimum width.</summary>
                 public override float DesiredWidth
                 {
                         get
                         {
                                 var font = Renderer.Fonts.NormalFont;
                                 float w = GLTextUtils.MeasureWidth(font, Value.ToString(ValueFormat));
-                                w = System.Math.Max(w, GLTextUtils.MeasureWidth(font, Minimum.ToString(ValueFormat)));
-                                w = System.Math.Max(w, GLTextUtils.MeasureWidth(font, Maximum.ToString(ValueFormat)));
-                                return 8f + w + 8f + 34f;
+                                return 8f + System.Math.Max(w, 16f) + 8f + 34f;
                         }
                 }
 

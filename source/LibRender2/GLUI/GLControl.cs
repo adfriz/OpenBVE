@@ -822,6 +822,9 @@ namespace LibRender2.Primitives
                         FocusExited?.Invoke(this, EventArgs.Empty);
                 }
 
+                /// <summary>Whether the pointer is currently over this control (maintained by mouse-move routing).</summary>
+                public bool IsMouseInside => mouseInside;
+
                 /// <summary>Updates hover-enter state and fires MouseEntered/MouseExited on transitions. Internal so container routing can maintain it for children whose MouseMove overrides don't call base.</summary>
                 internal void SetMouseInside(bool inside)
                 {

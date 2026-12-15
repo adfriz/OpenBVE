@@ -5,7 +5,7 @@
        below are editor-preview placeholders). Host-inapplicable rows/pages are detached
        in code. The Lighting page is populated at runtime by the existing GLForm block;
        the Post FX page is generated from live compositor passes and added in code. -->
-  <TabContainer name="OptionsTabs">
+  <TabContainer name="OptionsTabs" size="420,720">
     <ScrollContainer name="Display" unique="true" spacing="6" padding="8">
       <HBoxContainer name="ResolutionRow" unique="true" spacing="12">
         <Label text="Resolution"/>

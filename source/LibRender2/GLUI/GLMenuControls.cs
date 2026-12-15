@@ -95,8 +95,12 @@ namespace LibRender2.Primitives
 		/// This is a measuring pass only: it computes the shared control width and expresses
 		/// the alignment as custom minimum sizes + an expanding label (Godot's
 		/// custom_minimum_size idiom). The row box containers assign the actual rects.
+		/// <paramref name="pinRowWidth"/> sets each row's minimum width to the full column;
+		/// pass false from a preview host that derives its root size from the content
+		/// minimum, so the pinned width cannot lock the root at its previous size (rows in
+		/// a stretching container still span the column).
 		/// </summary>
-		public static void AlignRows(GLContainer container, float innerWidth, float rowHeight, float minLabelWidth = 40f)
+		public static void AlignRows(GLContainer container, float innerWidth, float rowHeight, float minLabelWidth = 40f, bool pinRowWidth = true)
 		{
 			var rows = new List<GLHBoxContainer>();
 			var widths = new List<float>();
@@ -117,7 +121,7 @@ namespace LibRender2.Primitives
 			{
 				GLHBoxContainer row = rows[i];
 				bool hasReset = row.Children.Count >= 3 && row.Children[1] is GLIconButton;
-				row.CustomMinimumSize = new Vector2(widths[i], rowHeight);
+				row.CustomMinimumSize = new Vector2(pinRowWidth ? widths[i] : 0f, rowHeight);
 				row.SizeFlagsHorizontal = GLSizeFlags.Fill;
 
 				// Label takes whatever width the fixed control column leaves (expanding child).

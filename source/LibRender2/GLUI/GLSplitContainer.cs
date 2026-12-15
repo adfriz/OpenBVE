@@ -142,26 +142,19 @@ namespace LibRender2.Primitives
 			// SplitPosition changes via drag/keyboard call PerformLayout() themselves.
 			if (IsLayoutDirty) PerformLayout();
 			base.Draw();
-			// Affordance: a grip pill in the divider's midpoint (darker track at idle, accent +
-			// white pill when hot), so the bar reads as draggable at a glance.
+			// Affordance: only a grip pill in the divider's midpoint, no divider track and no
+			// hover bar. The pill itself takes the accent highlight while hovered or dragged.
 			bool hot = dragging || pointerOnDivider;
-			float thick = hot ? DividerThickness + 4f : DividerThickness;
-			Color128 barColor = hot ? GLTheme.Accent : GLTheme.WithAlpha(GLTheme.Icon, 0.55f);
-			Color128 gripColor = hot ? Color128.White : GLTheme.WithAlpha(GLTheme.Icon, 0.75f);
-			// Bar centered in the gap between panes so it never paints over pane content.
+			Color128 gripColor = hot ? GLTheme.Accent : GLTheme.WithAlpha(GLTheme.Icon, 0.6f);
 			if (Orientation == GLSplitOrientation.Vertical)
 			{
 				float cx = (float)GlobalLocation.X + DividerOffset + DividerThickness / 2f;
-				Renderer.Rectangle.Draw(null, new Vector2(cx - thick / 2f, GlobalLocation.Y),
-					new Vector2(thick, (float)Size.Y), barColor);
 				float cy = (float)(GlobalLocation.Y + Size.Y * 0.5);
 				Renderer.Rectangle.DrawRounded(null, new Vector2(cx - 3f, cy - 16f), new Vector2(6f, 32f), 3f, gripColor);
 			}
 			else
 			{
 				float cy = (float)GlobalLocation.Y + DividerOffset + DividerThickness / 2f;
-				Renderer.Rectangle.Draw(null, new Vector2(GlobalLocation.X, cy - thick / 2f),
-					new Vector2((float)Size.X, thick), barColor);
 				float cx = (float)(GlobalLocation.X + Size.X * 0.5);
 				Renderer.Rectangle.DrawRounded(null, new Vector2(cx - 16f, cy - 3f), new Vector2(32f, 6f), 3f, gripColor);
 			}
