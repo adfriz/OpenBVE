@@ -68,6 +68,15 @@
     <Reference Include="Silk.NET.OpenAL">
       <HintPath>..\..\packages\Silk.NET.OpenAL.2.23.0\lib\netstandard2.0\Silk.NET.OpenAL.dll</HintPath>
     </Reference>
+    <Reference Include="Silk.NET.Maths">
+      <HintPath>..\..\packages\Silk.NET.Maths.2.23.0\lib\netstandard2.0\Silk.NET.Maths.dll</HintPath>
+    </Reference>
+    <Reference Include="Silk.NET.OpenGL">
+      <HintPath>..\..\packages\Silk.NET.OpenGL.2.23.0\lib\netstandard2.0\Silk.NET.OpenGL.dll</HintPath>
+    </Reference>
+    <Reference Include="Silk.NET.OpenGL.Legacy">
+      <HintPath>..\..\packages\Silk.NET.OpenGL.Legacy.2.23.0\lib\netstandard2.0\Silk.NET.OpenGL.Legacy.dll</HintPath>
+    </Reference>
     <Reference Include="PresentationCore" />
     <Reference Include="ReactiveProperty, Version=9.7.0.0, Culture=neutral, PublicKeyToken=910d1732782c71cb, processorArchitecture=MSIL">
       <HintPath>..\..\packages\ReactiveProperty.9.7.0\lib\net472\ReactiveProperty.dll</HintPath>

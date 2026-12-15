@@ -5,9 +5,9 @@ namespace LibRender2.SilkNet
 	/// checks (<c>GLControl.SyncPointer</c> and the drag-release polls) were written
 	/// against OpenTK's global <c>Mouse.GetState()</c>. Silk.NET input is per-window
 	/// and event-driven, so a Silk host reports the left button here from its
-	/// <c>IMouse</c> events and those checks use the reported state. OpenTK hosts
-	/// never report, <see cref="TryGetLeftButton"/> returns false, and they keep
-	/// polling OpenTK exactly as before. Dies with the GLUI input retype in Phase 3.
+	/// <c>IMouse</c> events and those checks use the reported state. Hosts that
+	/// never report simply read as "not pressed" (all current hosts are Silk
+	/// windows and report from AttachInput).
 	/// </summary>
 	public static class SilkInputState
 	{
@@ -83,7 +83,7 @@ namespace LibRender2.SilkNet
 			return keyboard != null;
 		}
 
-		/// <summary>Shift pressed on the Silk keyboard, falling back to OpenTK polling when no Silk keyboard is reporting (legacy hosts).</summary>
+		/// <summary>Shift pressed on the Silk keyboard, or false when no Silk keyboard is reporting.</summary>
 		public static bool IsShiftPressed()
 		{
 			Silk.NET.Input.IKeyboard kb;
@@ -91,11 +91,10 @@ namespace LibRender2.SilkNet
 			{
 				return kb.IsKeyPressed(Silk.NET.Input.Key.ShiftLeft) || kb.IsKeyPressed(Silk.NET.Input.Key.ShiftRight);
 			}
-			OpenTK.Input.KeyboardState state = OpenTK.Input.Keyboard.GetState();
-			return state.IsKeyDown(OpenTK.Input.Key.LShift) || state.IsKeyDown(OpenTK.Input.Key.RShift);
+			return false;
 		}
 
-		/// <summary>Control pressed on the Silk keyboard, falling back to OpenTK polling (see IsShiftPressed).</summary>
+		/// <summary>Control pressed on the Silk keyboard, or false when no Silk keyboard is reporting (see IsShiftPressed).</summary>
 		public static bool IsControlPressed()
 		{
 			Silk.NET.Input.IKeyboard kb;
@@ -103,8 +102,7 @@ namespace LibRender2.SilkNet
 			{
 				return kb.IsKeyPressed(Silk.NET.Input.Key.ControlLeft) || kb.IsKeyPressed(Silk.NET.Input.Key.ControlRight);
 			}
-			OpenTK.Input.KeyboardState state = OpenTK.Input.Keyboard.GetState();
-			return state.IsKeyDown(OpenTK.Input.Key.LControl) || state.IsKeyDown(OpenTK.Input.Key.RControl);
+			return false;
 		}
 
 		/// <summary>Reports the current left mouse button state (Silk hosts, from IMouse events).</summary>
@@ -113,13 +111,11 @@ namespace LibRender2.SilkNet
 			leftButtonPressed = pressed;
 		}
 
-		/// <summary>Left button pressed: Silk-reported state when available, else OpenTK polling (legacy hosts).</summary>
+		/// <summary>Left button pressed: Silk-reported state, or false when no Silk mouse is reporting.</summary>
 		public static bool IsLeftButtonPressed()
 		{
 			bool pressed;
-			return TryGetLeftButton(out pressed)
-				? pressed
-				: OpenTK.Input.Mouse.GetState().IsButtonDown(OpenTK.Input.MouseButton.Left);
+			return TryGetLeftButton(out pressed) && pressed;
 		}
 
 		/// <summary>True when a Silk host is reporting button state; <paramref name="pressed"/> is then authoritative.</summary>

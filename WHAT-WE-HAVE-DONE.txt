@@ -71,10 +71,18 @@ PHASE 6 — REMOVING OpenTK (mostly done)
   JoystickDeviceSnapshot; host registers provider, plugins read snapshots).
   Device matching is now name-based (snapshots carry no VID/PID) + capability
   gates. All four plugins: zero OpenTK mentions, builds clean.
-- LibRender2 code touches OpenTK only in 3 SilkInputState fallback polls.
-- STILL REFERENCING OpenTK (by decision, 2026-12-14): TrainEditor2
-  (GLControl motor preview kept for now — GLFW has no embedded-control
-  equivalent) and LibRender2's csproj reference (held by TrainEditor2).
+- LibRender2's 3 SilkInputState OpenTK fallback polls deleted (hosts that
+  never report Silk input read "not pressed"); LibRender2's OpenTK csproj
+  reference then removed - LibRender2 is fully Silk-only, builds clean
+  (net48 + net10), and OpenBVE no longer receives OpenTK transitively.
+- TrainEditor2's own GL calls migrated to Silk ("migrate the OGL to Silk
+  OGL first"): motor-preview immediate mode via SilkGl.LegacyContext +
+  core SilkGl.Context over the GLControl-owned context, local Box2d struct,
+  Silk references via packages.config (2.23.0). Build clean.
+- STILL REFERENCING OpenTK: only TrainEditor2's embedded GLControl host
+  itself (MakeCurrent/SwapBuffers/Designer control) plus Toolkit.Init in
+  its Program.cs (decision 2026-12-14 was keep GLControl; Silk GLFW has no
+  WinForms-embedded equivalent - replacing the host is the last TE2 step).
 
 PHASE 5 — VULKAN (parallel slices, GL fallback intact)
 ------------------------------------------------------

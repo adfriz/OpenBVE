@@ -692,8 +692,9 @@ Progress so far:
   (`LibRender2.SilkNet.DisplayMode`) since Silk has no equivalent.
   `OpenTK.MathHelper.Clamp` → own `ClampHelper`; `AoPass.BentLightDir` →
   `OpenBveApi.Math.Vector3`; dead OpenTK math-conversion overloads deleted.
-  LibRender2 code now touches OpenTK only in the three `SilkInputState`
-  fallback polls (kept for TrainEditor2's GLControl host).
+  LibRender2 code touched OpenTK only in the three `SilkInputState` fallback
+  polls — since removed (see the TrainEditor2 update below), so LibRender2
+  builds with no OpenTK reference at all.
 - OpenBVE (main game): code is OpenTK-free (Touch retyped to
   `OpenBveApi.Math.Vector2`, crash-handler platform checks via
   `RuntimeInformation`, SDL2 joystick-view hack and dead
@@ -704,9 +705,22 @@ Progress so far:
   references (all build clean).
 - Still OpenTK elsewhere: TrainEditor2 (`GLControl` motor preview — no Silk
   WinForms-embedding equivalent; **decision (2026-12-14): keep GLControl for
-  now**, so LibRender2's csproj reference and the `SilkInputState` fallback
-  polls stay until that decision is revisited), and InputDevicePlugins
-  (see below).
+  now**), and InputDevicePlugins (see below). Update: LibRender2's OpenTK
+  reference is now removed anyway — the three `SilkInputState` fallback polls
+  are deleted (hosts that never report Silk input simply read "not pressed";
+  all current hosts report), so LibRender2 is Silk-only and builds clean on
+  both TFMs. OpenBVE (net10) likewise no longer receives OpenTK transitively.
+- TrainEditor2 GL calls migrated to Silk (2026-12-15, "migrate the OGL to
+  Silk OGL first"): motor-preview immediate mode (`Motor.Functions.cs`,
+  ~96 call sites) now goes through `SilkGl.LegacyContext` (Begin/Vertex2/
+  Color4/LoadMatrix/...) and core `SilkGl.Context` (Hint/BlendFunc/Viewport/
+  Clear) over the GLControl-owned context via the wgl resolver; its
+  `NewRenderer` cull disable and the Paint clear branch likewise. Local
+  `Box2d` struct replaces OpenTK.Box2d. Silk references added in the project's
+  existing packages.config style (HintPath, 2.23.0 lockstep). Remaining in
+  TrainEditor2: the OpenTK.GLControl *host* itself (MakeCurrent/SwapBuffers/
+  Designer control) and `Toolkit.Init` in Program.cs — replacing the embedded
+  host (e.g. separate Silk GLFW preview window) is the last TrainEditor2 step.
 - InputDevicePlugins: **decision (2026-12-14): host snapshot API.** New
   `OpenBveApi.Interface.JoystickState` registry + `JoystickDeviceSnapshot`
   (index/name/guid/connected/axes/buttons/hat-direction-flags); the host
@@ -718,8 +732,10 @@ Progress so far:
   retype; LibUsb PS2 paths untouched) and SanYingInput (wrapper facade
   preserved over snapshots; `ConfigForm` unchanged) followed — all four
   plugins now have zero OpenTK mentions and no OpenTK csproj reference.
-  Remaining OpenTK csproj references: TrainEditor2 (kept GLControl, above)
-  and LibRender2 (held by TrainEditor2 + the fallback polls).
+  Remaining OpenTK csproj references: TrainEditor2 only (OpenTK core for
+  `Toolkit.Init` + OpenTK.GLControl for the embedded preview host, above).
+  LibRender2's reference is removed; `rg -l OpenTK source --glob '*.csproj'`
+  now lists only TrainEditor2 (plus comment/config mentions).
 
 ## Building
 
