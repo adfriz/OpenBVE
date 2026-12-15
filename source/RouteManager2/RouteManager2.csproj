@@ -39,6 +39,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- SkiaSharp: route map / gradient profile rendering (GDI replacement). Core + Win32 natives only. -->
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="4.159.0" />
     <ProjectReference Include="..\LibRender2\LibRender2.csproj" />
     <ProjectReference Include="..\OpenBveApi\OpenBveApi.csproj" />
     <ProjectReference Include="..\SoundManager\SoundManager.csproj" />

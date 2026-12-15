@@ -265,7 +265,7 @@ namespace OpenBve
 					}
 				}
 
-				routeMapTexture = new Texture(Illustrations.CreateRouteMap((int)routePictureBox.Size.X, (int)routePictureBox.Size.Y, false, out _, font: Program.Renderer.Fonts.NormalFont.Font));
+				routeMapTexture = new Texture(Illustrations.CreateRouteMap((int)routePictureBox.Size.X, (int)routePictureBox.Size.Y, false, out _, font: Program.Renderer.Fonts.NormalFont.FontFamilyName));
 				nextImageButton.IsVisible = true;
 				previousImageButton.IsVisible = true;
 				routePictureBox.Texture = routeImageTexture;

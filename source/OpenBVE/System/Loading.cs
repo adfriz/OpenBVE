@@ -87,7 +87,7 @@ namespace OpenBve {
 			Program.CurrentRoute.Information.TrainFolder = trainFolder;
 			Program.CurrentRoute.Information.FilesNotFound = null;
 			Program.CurrentRoute.Information.ErrorsAndWarnings = null;
-			Program.CurrentRoute.Information.Font = Program.Renderer.Fonts.NormalFont.Font; 
+			Program.CurrentRoute.Information.FontFamilyName = Program.Renderer.Fonts.NormalFont.FontFamilyName; 
 			Loader = new Thread(LoadThreaded) {IsBackground = true};
 			Loader.Start();
 		}

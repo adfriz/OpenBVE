@@ -39,18 +39,19 @@ namespace RouteManager2
 
 		public int RouteMinX, RouteMaxX, RouteMinZ, RouteMaxZ;
 
-		public Font Font;
+		/// <summary>Family name of the UI font, used for route map/gradient text (null = platform default sans).</summary>
+		public string FontFamilyName;
 
 		public void LoadInformation()
 		{
 			lock (BaseRenderer.GdiPlusLock)
 			{
-				RouteMap = Illustrations.CreateRouteMap(500, 500, true, out _, font: Font);
+				RouteMap = Illustrations.CreateRouteMap(500, 500, true, out _, font: FontFamilyName);
 				RouteMinX = Illustrations.LastRouteMinX;
 				RouteMaxX = Illustrations.LastRouteMaxX;
 				RouteMinZ = Illustrations.LastRouteMinZ;
 				RouteMaxZ = Illustrations.LastRouteMaxZ;
-				GradientProfile = Illustrations.CreateRouteGradientProfile(500, 500, true, font: Font);
+				GradientProfile = Illustrations.CreateRouteGradientProfile(500, 500, true, font: FontFamilyName);
 				GradientMinTrack = Illustrations.LastGradientMinTrack;
 				GradientMaxTrack = Illustrations.LastGradientMaxTrack;
 			}

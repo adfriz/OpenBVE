@@ -1,14 +1,12 @@
 using System;
-using System.Drawing;
-using System.Drawing.Imaging;
-using System.Drawing.Text;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using PixelFormat = System.Drawing.Imaging.PixelFormat;
+using SkiaSharp;
 
 namespace LibRender2.Text
 {
-	/// <summary>Represents a table of 256 consecutive code points rendered into the same texture.</summary>
+	/// <summary>Represents a table of 256 consecutive code points rendered into the same texture.
+	/// Glyph rasterization is SkiaSharp-backed (formerly GDI+ MeasureString/DrawString).</summary>
 	public class OpenGlFontTable : IDisposable
 	{
 		// --- members ---
@@ -31,26 +29,31 @@ namespace LibRender2.Text
 		/// <summary>Creates a new table of characters.</summary>
 		/// <param name="font">The font.</param>
 		/// <param name="offset">The offset from codepoint U+0000.</param>
-		/// <param name="generic">The generic string format</param>
-		/// <param name="typographic">The typographic string format</param>
-		public OpenGlFontTable(Font font, int offset, StringFormat generic, StringFormat typographic)
+		public OpenGlFontTable(SKFont font, int offset)
 		{
 			/*
 			 * Measure characters.
+			 * Physical size = ink box that must fit in the cell (advance or ink extent, whichever is wider)
+			 * Typographic size = advance + line height, used for cursor advance and line layout.
 			 * */
+			SKFontMetrics metrics = font.Metrics;
+			float lineHeightFloat = metrics.Descent - metrics.Ascent + metrics.Leading;
+			if (lineHeightFloat <= 0f)
+			{
+				lineHeightFloat = font.Size;
+			}
 			Vector2[] physicalSizes = new Vector2[256];
 			Vector2[] typographicSizes = new Vector2[256];
-			Bitmap bitmap = new Bitmap(1, 1, PixelFormat.Format32bppArgb);
-			Graphics graphics = Graphics.FromImage(bitmap);
-			graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+			SKRect[] inkBounds = new SKRect[256];
 			double lineHeight = 0;
 			for (int i = 0; i < 256; i++)
 			{
 				string character = char.ConvertFromUtf32(offset + i);
-				SizeF physicalSize = graphics.MeasureString(character, font, int.MaxValue, generic);
-				SizeF typographicSize = graphics.MeasureString(character, font, int.MaxValue, typographic);
-				physicalSizes[i] = new Vector2((int)Math.Ceiling(physicalSize.Width), (int)Math.Ceiling(physicalSize.Height));
-				typographicSizes[i] = new Vector2((int)Math.Ceiling(typographicSize.Width == 0.0f ? physicalSize.Width : typographicSize.Width), (int)Math.Ceiling(typographicSize.Height == 0.0f ? physicalSize.Height : typographicSize.Height));
+				float advance = font.MeasureText(character, out SKRect bounds);
+				inkBounds[i] = bounds;
+				float physW = Math.Max(advance, bounds.Right - Math.Min(0f, bounds.Left));
+				physicalSizes[i] = new Vector2((int)Math.Ceiling(physW), (int)Math.Ceiling(lineHeightFloat));
+				typographicSizes[i] = new Vector2((int)Math.Ceiling(advance == 0f ? physW : advance), (int)Math.Ceiling(lineHeightFloat));
 
 				if (typographicSizes[i].Y + drawBorder > lineHeight)
 				{
@@ -58,9 +61,6 @@ namespace LibRender2.Text
 					lineHeight = typographicSizes[i].Y + drawBorder;
 				}
 			}
-
-			graphics.Dispose();
-			bitmap.Dispose();
 
 			/*
 			 * Find suitable bitmap dimensions.
@@ -71,11 +71,11 @@ namespace LibRender2.Text
 			 *
 			 * Massive tails may still overlap / glitch, but this gives us no bleed
 			 * */
-			
+
 			double width = drawBorder;
 			double height = drawBorder;
 			double lineWidth = 0;
-			
+
 			Vector2[] coordinates = new Vector2[256];
 
 			for (int i = 0; i < 256; i++)
@@ -106,36 +106,41 @@ namespace LibRender2.Text
 			height = (int)RoundToPowerOfTwo((uint)height);
 
 			/*
-			 * Draw character to bitmap.
+			 * Draw characters to bitmap.
 			 * */
-			bitmap = new Bitmap((int)width, (int)height, PixelFormat.Format32bppArgb);
-			graphics = Graphics.FromImage(bitmap);
-			graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-			graphics.Clear(Color.Black);
 			Characters = new OpenGlFontChar[256];
-
-			for (int i = 0; i < 256; i++)
+			using (SKBitmap bitmap = new SKBitmap((int)width, (int)height, SKColorType.Bgra8888, SKAlphaType.Premul))
 			{
-				graphics.DrawString(char.ConvertFromUtf32(offset + i), font, Brushes.White, new PointF((float)coordinates[i].X, (float)coordinates[i].Y));
-				double x0 = (coordinates[i].X - coordinateBorder) / width;
-				double y0 = (coordinates[i].Y - coordinateBorder) / height;
-				double x1 = (coordinates[i].X + physicalSizes[i].X + coordinateBorder) / width;
-				double y1 = (coordinates[i].Y + physicalSizes[i].Y + coordinateBorder) / height;
-				Characters[i] = new OpenGlFontChar(new Vector4(x0, y0, x1 - x0, y1 - y0), new Vector2(physicalSizes[i].X + 2.0 * coordinateBorder, physicalSizes[i].Y + 2.0 * coordinateBorder), typographicSizes[i]);
-			}
-			graphics.Dispose();
-			BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, bitmap.PixelFormat);
-			if (data.Stride == 4 * data.Width) {
+				using (SKCanvas canvas = new SKCanvas(bitmap))
+				{
+					canvas.Clear(SKColors.Black);
+					using (SKPaint paint = new SKPaint { Color = SKColors.White, IsAntialias = true })
+					{
+						for (int i = 0; i < 256; i++)
+						{
+							// Ink may overhang left of the origin (italics); shift right so it stays inside the cell.
+							float drawX = (float)coordinates[i].X - Math.Min(0f, inkBounds[i].Left);
+							float baselineY = (float)coordinates[i].Y - metrics.Ascent;
+							canvas.DrawText(char.ConvertFromUtf32(offset + i), drawX, baselineY, font, paint);
+							double x0 = (coordinates[i].X - coordinateBorder) / width;
+							double y0 = (coordinates[i].Y - coordinateBorder) / height;
+							double x1 = (coordinates[i].X + physicalSizes[i].X + coordinateBorder) / width;
+							double y1 = (coordinates[i].Y + physicalSizes[i].Y + coordinateBorder) / height;
+							Characters[i] = new OpenGlFontChar(new Vector4(x0, y0, x1 - x0, y1 - y0), new Vector2(physicalSizes[i].X + 2.0 * coordinateBorder, physicalSizes[i].Y + 2.0 * coordinateBorder), typographicSizes[i]);
+						}
+					}
+				}
 				/*
-				 * Copy the data from the bitmap
-				 * to the array in BGRA format.
+				 * Copy the data from the bitmap to the array in BGRA format (packed rows).
 				 */
-				myBytes = new byte[data.Stride * data.Height];
-				System.Runtime.InteropServices.Marshal.Copy(data.Scan0, myBytes, 0, data.Stride * data.Height);
-				bitmap.UnlockBits(data);
+				byte[] span = bitmap.GetPixelSpan().ToArray();
+				myBytes = new byte[(int)width * (int)height * 4];
+				for (int y = 0; y < (int)height; y++)
+				{
+					Buffer.BlockCopy(span, y * bitmap.RowBytes, myBytes, y * (int)width * 4, (int)width * 4);
+				}
 			}
-			Texture = new Texture(bitmap.Width, bitmap.Height, OpenBveApi.Textures.PixelFormat.RGBAlpha, myBytes, (OpenBveApi.Colors.Color24[])null);
-			bitmap.Dispose();
+			Texture = new Texture((int)width, (int)height, OpenBveApi.Textures.PixelFormat.RGBAlpha, myBytes, (OpenBveApi.Colors.Color24[])null);
 		}
 
 		/// <summary>Rounds the specified value to the next-highest power of two.</summary>

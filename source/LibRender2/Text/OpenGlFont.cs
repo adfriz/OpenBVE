@@ -1,7 +1,7 @@
 using System;
-using System.Drawing;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
+using SkiaSharp;
 
 namespace LibRender2.Text
 {
@@ -10,29 +10,32 @@ namespace LibRender2.Text
 	{
 		// --- members ---
 		/// <summary>The underlying font.</summary>
-		public readonly Font Font;
+		public readonly SKFont Font;
 		/// <summary>The size of the underlying font in pixels.</summary>
 		public readonly float FontSize;
+		/// <summary>The family name of the underlying typeface.</summary>
+		public string FontFamilyName => Font.Typeface.FamilyName;
 		/// <summary>The 4352 tables containing 256 character each to make up 1114112 code points (U+0000...U+10FFFF).</summary>
 		private readonly OpenGlFontTable[] Tables;
-
-		private readonly StringFormat Default;
-
-		private readonly StringFormat Typographic;
 
 		private bool disposed;
 
 		// --- constructors ---
 		/// <summary>Creates a new font.</summary>
-		/// <param name="family">The font family.</param>
+		/// <param name="typeface">The font typeface.</param>
 		/// <param name="size">The size in pixels.</param>
-		public OpenGlFont(FontFamily family, float size)
+		public OpenGlFont(SKTypeface typeface, float size)
 		{
-			Font = new Font(family, size, FontStyle.Regular, GraphicsUnit.Pixel);
+			Font = new SKFont(typeface, size) { Edging = SKFontEdging.Antialias };
 			FontSize = size;
 			Tables = new OpenGlFontTable[4352];
-			Default = StringFormat.GenericDefault;
-			Typographic = StringFormat.GenericTypographic;
+		}
+
+		/// <summary>Creates a font in the platform default sans-serif typeface (for callers that should not need a Skia reference).</summary>
+		/// <param name="size">The size in pixels.</param>
+		public static OpenGlFont DefaultSans(float size)
+		{
+			return new OpenGlFont(SKTypeface.Default, size);
 		}
 
 		// --- functions ---
@@ -52,7 +55,7 @@ namespace LibRender2.Text
 			{
 				lock (BaseRenderer.GdiPlusLock)
 				{
-					Tables[hi] = new OpenGlFontTable(Font, hi << 8, Default, Typographic);
+					Tables[hi] = new OpenGlFontTable(Font, hi << 8);
 				}
 			}
 

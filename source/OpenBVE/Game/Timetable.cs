@@ -235,7 +235,7 @@ namespace OpenBve {
 					g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 					g.Clear(Color.Transparent);
 					g.FillRectangle(Brushes.White, new RectangleF(xOffset, 0, w, actualHeight));
-					FontFamily fontFamily = Program.Renderer.Fonts.NormalFont.Font.FontFamily ?? FontFamily.GenericSansSerif;
+					FontFamily fontFamily = new FontFamily(Program.Renderer.Fonts.NormalFont.FontFamilyName);
 					Font f = new Font(fontFamily, 13.0f, GraphicsUnit.Pixel);
 					Font fs = new Font(fontFamily, 11.0f, GraphicsUnit.Pixel);
 					Font fss = new Font(fontFamily, 9.0f, GraphicsUnit.Pixel);

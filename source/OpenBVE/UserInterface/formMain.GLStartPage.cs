@@ -948,8 +948,8 @@ namespace OpenBve {
 					Bitmap bmp;
 					lock (BaseRenderer.GdiPlusLock) {
 						bmp = isMap
-							? Illustrations.CreateRouteMap(w, h, false, out _, font: Program.Renderer.Fonts.NormalFont.Font)
-							: Illustrations.CreateRouteGradientProfile(w, h, false, font: Program.Renderer.Fonts.NormalFont.Font);
+							? Illustrations.CreateRouteMap(w, h, false, out _, font: Program.Renderer.Fonts.NormalFont.FontFamilyName)
+							: Illustrations.CreateRouteGradientProfile(w, h, false, font: Program.Renderer.Fonts.NormalFont.FontFamilyName);
 					}
 					if (isMap) {
 						glRouteMapBitmap?.Dispose();
@@ -973,12 +973,10 @@ namespace OpenBve {
 			try {
 				Bitmap image;
 				lock (BaseRenderer.GdiPlusLock) {
-					Font normalFont = Program.Renderer.Fonts.NormalFont.Font;
-					using (Font largeFont = new Font(normalFont.FontFamily, normalFont.Size * 2.0f)) {
-						image = isMap
-							? Illustrations.CreateRouteMap(1280, 720, false, out _, font: largeFont)
-							: Illustrations.CreateRouteGradientProfile(1280, 720, false, font: largeFont);
-					}
+					string font = Program.Renderer.Fonts.NormalFont.FontFamilyName;
+					image = isMap
+						? Illustrations.CreateRouteMap(1280, 720, false, out _, font: font)
+						: Illustrations.CreateRouteGradientProfile(1280, 720, false, font: font);
 				}
 				using (image) {
 					ShowGLImageExportDialog(image, isMap, glRouteFile);

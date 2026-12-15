@@ -329,19 +329,16 @@ namespace OpenBve {
 			}
 			bool transparent = !args.IsJpeg && args.Transparent;
 			try {
-				// Scale the font with the export width so text stays readable at any size.
-				float scale = (float)args.Width / 640.0f;
-				Font normalFont = Program.Renderer.Fonts.NormalFont.Font;
-				using (Font font = new Font(normalFont.FontFamily, normalFont.Size * scale)) {
-					using (Image image = isMap
-						? Illustrations.CreateRouteMap(args.Width, args.Height, false, out _, font: font, transparent: transparent)
-						: Illustrations.CreateRouteGradientProfile(args.Width, args.Height, false, font: font, transparent: transparent)) {
+				// RouteMap resolves the font family only (text sizes are fixed inside), so export width does not scale glyphs.
+				string font = Program.Renderer.Fonts.NormalFont.FontFamilyName;
+				using (Image image = isMap
+					? Illustrations.CreateRouteMap(args.Width, args.Height, false, out _, font: font, transparent: transparent)
+					: Illustrations.CreateRouteGradientProfile(args.Width, args.Height, false, font: font, transparent: transparent)) {
 						if (args.IsJpeg) {
 							SaveAsJpeg(image, finalPath);
 						} else {
 							image.Save(finalPath, System.Drawing.Imaging.ImageFormat.Png);
 						}
-					}
 				}
 			} catch (Exception ex) {
 				Program.FileSystem.AppendToLogFile($"Export failed ({finalPath}): {ex}");

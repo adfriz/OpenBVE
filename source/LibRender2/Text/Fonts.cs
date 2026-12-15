@@ -1,6 +1,6 @@
-﻿using System.Drawing;
-using System.IO;
+﻿using System.IO;
 using OpenBveApi.Hosts;
+using SkiaSharp;
 
 namespace LibRender2.Text
 {
@@ -78,19 +78,18 @@ namespace LibRender2.Text
 		public Fonts(HostInterface host, BaseRenderer renderer, string fontName)
 		{
 			currentHost = host;
-			FontFamily uiFont = FontFamily.GenericSansSerif;
+			SKTypeface uiFont = null;
 			if (!string.IsNullOrEmpty(fontName))
 			{
-				try
-				{
-					FontFamily newFont = new FontFamily(fontName);
-					uiFont = newFont;
-				}
-				catch
+				uiFont = SKTypeface.FromFamilyName(fontName, SKFontStyle.Normal);
+				if (uiFont == null)
 				{
 					currentHost.ReportProblem(ProblemType.InvalidOperation, "Failed to load font " + fontName);
 				}
-				
+			}
+			if (uiFont == null)
+			{
+				uiFont = SKTypeface.Default;
 			}
 
 			float scaleFactor = (float)renderer.ScaleFactor.X;

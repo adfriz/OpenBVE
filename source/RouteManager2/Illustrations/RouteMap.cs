@@ -11,6 +11,7 @@ using OpenBveApi.Math;
 using OpenBveApi.Routes;
 using RouteManager2.Events;
 using RouteManager2.SignalManager;
+using SkiaSharp;
 
 
 namespace RouteManager2
@@ -35,60 +36,186 @@ namespace RouteManager2
 		// a struct for the colours used in the two different graphic contexts, as a GTK+ window and in-game
 		private struct MapColors
 		{										// ROUTE MAP
-			public Color	background;			// global image background
-			public Pen		atcMap;				// atc-controlled track
-			public Pen		normalMap;			// normal track
-			public Brush	actStatnFill;		// dot fill for active station
-			public Brush	inactStatnFill;		// dot fill for inactive station
-			public Pen		actStatnBrdr;		// dot border for active station
-			public Pen		inactStatnBrdr;		// dot border for inactive station
-			public Brush	actNameFill;		// rect. fill for active station names
-			public Brush	inactNameFill;		// rect. fill for inactive station names
-			public Pen		actNameBrdr;		// rect. border for active station names
-			public Pen		inactNameBrdr;		// rect. border for inactive station names
-			public Brush	actNameText;		// active station name text
-			public Brush	inactNameText;		// inactive station name text
+			public SKColor	background;			// global image background
+			public SKColor 	atcMap;				// atc-controlled track
+			public SKColor 	normalMap;			// normal track
+			public SKColor actStatnFill;		// dot fill for active station
+			public SKColor inactStatnFill;		// dot fill for inactive station
+			public SKColor 	actStatnBrdr;		// dot border for active station
+			public SKColor 	inactStatnBrdr;		// dot border for inactive station
+			public SKColor actNameFill;		// rect. fill for active station names
+			public SKColor inactNameFill;		// rect. fill for inactive station names
+			public SKColor 	actNameBrdr;		// rect. border for active station names
+			public SKColor 	inactNameBrdr;		// rect. border for inactive station names
+			public SKColor actNameText;		// active station name text
+			public SKColor inactNameText;		// inactive station name text
 												// ROUTE ELEVATION
-			public Brush	belowSeaFill;		// fill for below-sea level areas
-			public Pen		belowSeaBrdr;		// border for below sea level areas
-			public Brush	elevFill;			// fill for elevation contour
-			public Pen		elevBrdr;			// border for elevation contour
-			public Brush	limitFill;			// fill for elevation contour
-			public Pen		limitBrdr;			// border for elevation contour
+			public SKColor belowSeaFill;		// fill for below-sea level areas
+			public SKColor 	belowSeaBrdr;		// border for below sea level areas
+			public SKColor elevFill;			// fill for elevation contour
+			public SKColor 	elevBrdr;			// border for elevation contour
+			public SKColor limitFill;			// fill for elevation contour
+			public SKColor 	limitBrdr;			// border for elevation contour
 		}
 
 		// the colours used for the images
 		private static readonly MapColors[]	mapColors =
 		{					// colours for windowed mode display
-			new MapColors {background=Color.White,		atcMap=Pens.DarkRed,	normalMap=Pens.Black,
-							actStatnFill=Brushes.SkyBlue,	inactStatnFill=Brushes.LightGray,
-							actStatnBrdr=Pens.Black,		inactStatnBrdr=Pens.Gray,
-							actNameFill=Brushes.White,		inactNameFill=Brushes.LightGray,
-							actNameBrdr=Pens.Black,			inactNameBrdr=Pens.Gray,
-							actNameText=Brushes.Black,		inactNameText=Brushes.Gray,
-							belowSeaFill=Brushes.PaleGoldenrod,	belowSeaBrdr=Pens.Gray,
-							elevFill=Brushes.Tan,			elevBrdr=Pens.Black,
-							limitFill=Brushes.White,			limitBrdr= new Pen(Color.Red, 5f)},
+			new MapColors {background=SKColors.White,		atcMap=SKColors.DarkRed,	normalMap=SKColors.Black,
+							actStatnFill=SKColors.SkyBlue,	inactStatnFill=SKColors.LightGray,
+							actStatnBrdr=SKColors.Black,		inactStatnBrdr=SKColors.Gray,
+							actNameFill=SKColors.White,		inactNameFill=SKColors.LightGray,
+							actNameBrdr=SKColors.Black,			inactNameBrdr=SKColors.Gray,
+							actNameText=SKColors.Black,		inactNameText=SKColors.Gray,
+							belowSeaFill=SKColors.PaleGoldenrod,	belowSeaBrdr=SKColors.Gray,
+							elevFill=SKColors.Tan,			elevBrdr=SKColors.Black,
+							limitFill=SKColors.White,			limitBrdr= SKColors.Red},
 							// colours for in-game display
-			new MapColors {background=Color.FromArgb(0x64000000),	atcMap=Pens.Red,	normalMap=Pens.White,
-							actStatnFill=Brushes.SkyBlue,	inactStatnFill=Brushes.Gray,
-							actStatnBrdr=Pens.White,		inactStatnBrdr=Pens.LightGray,
-							actNameFill=Brushes.Black,		inactNameFill=Brushes.Gray,
-							actNameBrdr=Pens.White,			inactNameBrdr=Pens.LightGray,
-							actNameText=Brushes.White,		inactNameText=Brushes.LightGray,
-							belowSeaFill= new SolidBrush(Color.FromArgb(0x7feee8aa)),	belowSeaBrdr=Pens.Gray,
-							elevFill= new SolidBrush(Color.FromArgb(0x7fd2b48c)),		elevBrdr=Pens.Gray,
-							limitFill=Brushes.White,			limitBrdr= new Pen(Color.Red, 5f)},
-			new MapColors {background=Color.FromArgb(0x64000000),	atcMap=Pens.Red,	normalMap=Pens.White,
-			actStatnFill=Brushes.SkyBlue,	inactStatnFill=Brushes.Gray,
-			actStatnBrdr=Pens.White,		inactStatnBrdr=Pens.LightGray,
-			actNameFill=Brushes.Black,		inactNameFill=Brushes.Gray,
-			actNameBrdr=Pens.White,			inactNameBrdr=Pens.LightGray,
-			actNameText=Brushes.White,		inactNameText=Brushes.LightGray,
-			belowSeaFill= new SolidBrush(Color.FromArgb(0x7feee8aa)),	belowSeaBrdr=Pens.Gray,
-			elevFill= new SolidBrush(Color.FromArgb(0x7fd2b48c)),		elevBrdr=Pens.Gray,
-			limitFill=Brushes.White,			limitBrdr= new Pen(Color.Red, 5f)}
+			new MapColors {background=new SKColor(0, 0, 0, 0x64),	atcMap=SKColors.Red,	normalMap=SKColors.White,
+							actStatnFill=SKColors.SkyBlue,	inactStatnFill=SKColors.Gray,
+							actStatnBrdr=SKColors.White,		inactStatnBrdr=SKColors.LightGray,
+							actNameFill=SKColors.Black,		inactNameFill=SKColors.Gray,
+							actNameBrdr=SKColors.White,			inactNameBrdr=SKColors.LightGray,
+							actNameText=SKColors.White,		inactNameText=SKColors.LightGray,
+							belowSeaFill= new SKColor(0xee, 0xe8, 0xaa, 0x7f),	belowSeaBrdr=SKColors.Gray,
+							elevFill= new SKColor(0xd2, 0xb4, 0x8c, 0x7f),		elevBrdr=SKColors.Gray,
+							limitFill=SKColors.White,			limitBrdr= SKColors.Red},
+			new MapColors {background=new SKColor(0, 0, 0, 0x64),	atcMap=SKColors.Red,	normalMap=SKColors.White,
+			actStatnFill=SKColors.SkyBlue,	inactStatnFill=SKColors.Gray,
+			actStatnBrdr=SKColors.White,		inactStatnBrdr=SKColors.LightGray,
+			actNameFill=SKColors.Black,		inactNameFill=SKColors.Gray,
+			actNameBrdr=SKColors.White,			inactNameBrdr=SKColors.LightGray,
+			actNameText=SKColors.White,		inactNameText=SKColors.LightGray,
+			belowSeaFill= new SKColor(0xee, 0xe8, 0xaa, 0x7f),	belowSeaBrdr=SKColors.Gray,
+			elevFill= new SKColor(0xd2, 0xb4, 0x8c, 0x7f),		elevBrdr=SKColors.Gray,
+			limitFill=SKColors.White,			limitBrdr= SKColors.Red}
 		};
+
+		// --- Skia paint helpers (GDI replacement) ---
+		private static SKTypeface ResolveTypeface(string fontFamilyName, bool bold = false)
+		{
+			SKTypeface typeface = null;
+			if (fontFamilyName != null)
+			{
+				typeface = SKTypeface.FromFamilyName(fontFamilyName, bold ? SKFontStyle.Bold : SKFontStyle.Normal);
+			}
+			return typeface ?? SKTypeface.Default;
+		}
+
+		private static SKPaint StrokePaint(SKColor color, float width = 1f)
+		{
+			return new SKPaint { Color = color, Style = SKPaintStyle.Stroke, StrokeWidth = width, IsAntialias = true };
+		}
+
+		private static SKPaint FillPaint(SKColor color)
+		{
+			return new SKPaint { Color = color, Style = SKPaintStyle.Fill, IsAntialias = true };
+		}
+
+		private static SKPath PointsPath(PointF[] points, int start, int segments)
+		{
+			SKPathBuilder builder = new SKPathBuilder();
+			builder.MoveTo(points[start].X, points[start].Y);
+			for (int i = 1; i < segments; i++)
+			{
+				builder.LineTo(points[start + i].X, points[start + i].Y);
+			}
+			return builder.Detach();
+		}
+
+		private static void FillEllipseColor(SKCanvas canvas, SKColor color, RectangleF r)
+		{
+			using (SKPaint paint = FillPaint(color))
+			{
+				canvas.DrawOval(new SKRect(r.Left, r.Top, r.Right, r.Bottom), paint);
+			}
+		}
+
+		private static void DrawEllipseColor(SKCanvas canvas, SKColor color, RectangleF r, float width = 1f)
+		{
+			using (SKPaint paint = StrokePaint(color, width))
+			{
+				canvas.DrawOval(new SKRect(r.Left, r.Top, r.Right, r.Bottom), paint);
+			}
+		}
+
+		private static void FillRectangleColor(SKCanvas canvas, SKColor color, float x, float y, float w, float h)
+		{
+			using (SKPaint paint = FillPaint(color))
+			{
+				canvas.DrawRect(new SKRect(x, y, x + w, y + h), paint);
+			}
+		}
+
+		private static void DrawRectangleColor(SKCanvas canvas, SKColor color, float x, float y, float w, float h)
+		{
+			using (SKPaint paint = StrokePaint(color))
+			{
+				canvas.DrawRect(new SKRect(x, y, x + w, y + h), paint);
+			}
+		}
+
+		private static void DrawLineColor(SKCanvas canvas, SKColor color, float x1, float y1, float x2, float y2)
+		{
+			using (SKPaint paint = StrokePaint(color))
+			{
+				canvas.DrawLine(x1, y1, x2, y2, paint);
+			}
+		}
+
+		private static void DrawLineColor(SKCanvas canvas, SKColor color, PointF p1, PointF p2)
+		{
+			DrawLineColor(canvas, color, p1.X, p1.Y, p2.X, p2.Y);
+		}
+
+		private static void DrawLinesColor(SKCanvas canvas, SKColor color, PointF[] points)
+		{
+			using (SKPath path = PointsPath(points, 0, points.Length))
+			using (SKPaint paint = StrokePaint(color))
+			{
+				canvas.DrawPath(path, paint);
+			}
+		}
+
+		private static void FillPolygonColor(SKCanvas canvas, SKColor color, PointF[] points)
+		{
+			using (SKPath path = PointsPath(points, 0, points.Length))
+			using (SKPaint paint = FillPaint(color))
+			{
+				canvas.DrawPath(path, paint);
+			}
+		}
+
+		private static void DrawCurveColor(SKCanvas canvas, SKColor color, PointF[] points, int start, int segments)
+		{
+			using (SKPath path = PointsPath(points, start, segments))
+			using (SKPaint paint = StrokePaint(color))
+			{
+				canvas.DrawPath(path, paint);
+			}
+		}
+
+		/// <summary>Draws text with its layout-box top-left at (x, y), matching GDI DrawString placement.</summary>
+		private static void DrawTextTopLeft(SKCanvas canvas, string text, SKFont font, SKColor color, float x, float y)
+		{
+			using (SKPaint paint = FillPaint(color))
+			{
+				canvas.DrawText(text, x, y - font.Metrics.Ascent, font, paint);
+			}
+		}
+
+		/// <summary>Encodes a Skia bitmap to a GDI Bitmap via PNG (return-type transport for existing callers).</summary>
+		private static Bitmap SKBitmapToBitmap(SKBitmap bitmap)
+		{
+			using (SKImage image = SKImage.FromBitmap(bitmap))
+			using (SKData data = image.Encode(SKEncodedImageFormat.Png, 100))
+			using (MemoryStream stream = new MemoryStream())
+			{
+				data.SaveTo(stream);
+				stream.Position = 0;
+				return new Bitmap(stream);
+			}
+		}
 
 		// data about world ranges of last generated images
 		private static int	lastGradientMinTrack, lastGradientMaxTrack;
@@ -109,7 +236,7 @@ namespace RouteManager2
 		/// <param name="switchPositions">The list of switch positions on the map</param>
 		/// <param name="follower">The TrackFollower used for drawing</param>
 		/// <param name="drawRadius">The draw radius</param>
-		public static Bitmap CreateRouteMap(int Width, int Height, bool inGame, out Dictionary<Guid, Vector2> switchPositions, TrackFollower follower = null, int drawRadius = 500, Font font = null, bool transparent = false)
+		public static Bitmap CreateRouteMap(int Width, int Height, bool inGame, out Dictionary<Guid, Vector2> switchPositions, TrackFollower follower = null, int drawRadius = 500, string font = null, bool transparent = false)
 		{
 			switchPositions = null;
 			if (CurrentRoute.Tracks[0].Elements == null)
@@ -118,12 +245,7 @@ namespace RouteManager2
 				return new Bitmap(1,1);
 			}
 
-			FontFamily fontFamily = FontFamily.GenericSansSerif;
-			// Font check
-			if (font != null)
-			{
-				fontFamily = font.FontFamily;
-			}
+			SKTypeface typeface = ResolveTypeface(font);
 			int firstUsedElement, lastUsedElement;
 			if (follower != null)
 			{
@@ -185,12 +307,9 @@ namespace RouteManager2
 			{
 				mode = MapMode.SecondaryTrack;
 			}
-			Bitmap b = new Bitmap(Width, Height, (inGame || transparent) ? System.Drawing.Imaging.PixelFormat.Format32bppArgb
-				: System.Drawing.Imaging.PixelFormat.Format24bppRgb);
-			Graphics g = Graphics.FromImage(b);
-			g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-			g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-			g.Clear(transparent ? Color.Transparent : mapColors[(int)mode].background);
+			SKBitmap b = new SKBitmap(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+			SKCanvas g = new SKCanvas(b);
+			g.Clear(transparent ? SKColors.Transparent : mapColors[(int)mode].background);
 
 			for (int i = 0; i < CurrentRoute.Tracks.Count; i++)
 			{
@@ -262,8 +381,8 @@ namespace RouteManager2
 								// draw circle
 								RectangleF r = new RectangleF((float)x - StationRadius, (float)y - StationRadius,
 									StationDiameter, StationDiameter);
-								g.FillEllipse(mapColors[(int)mode].inactStatnFill, r);
-								g.DrawEllipse(mapColors[(int)mode].inactStatnBrdr, r);
+								FillEllipseColor(g, mapColors[(int)mode].inactStatnFill, r);
+								DrawEllipseColor(g, mapColors[(int)mode].inactStatnBrdr, r);
 							}
 						}
 					}
@@ -290,8 +409,8 @@ namespace RouteManager2
 							RectangleF r = new RectangleF((float)x - StationRadius, (float)y - StationRadius,
 								StationDiameter, StationDiameter);
 							bool q = CurrentRoute.Stations[e.StationIndex].PlayerStops();
-							g.FillEllipse(q ? mapColors[(int)mode].actStatnFill : mapColors[(int)mode].inactStatnFill, r);
-							g.DrawEllipse(q ? mapColors[(int)mode].actStatnBrdr : mapColors[(int)mode].inactStatnBrdr, r);
+							FillEllipseColor(g, q ? mapColors[(int)mode].actStatnFill : mapColors[(int)mode].inactStatnFill, r);
+							DrawEllipseColor(g, q ? mapColors[(int)mode].actStatnBrdr : mapColors[(int)mode].inactStatnBrdr, r);
 							// adjust bitmap occupied area
 							if (r.Left < xMin)
 								xMin = r.Left;
@@ -327,8 +446,8 @@ namespace RouteManager2
 							RectangleF r = new RectangleF((float)x - StationRadius, (float)y - StationRadius,
 								StationDiameter, StationDiameter);
 							bool q = CurrentRoute.Stations[e.StationIndex].PlayerStops();
-							g.FillEllipse(q ? mapColors[(int)mode].actStatnFill : mapColors[(int)mode].inactStatnFill, r);
-							g.DrawEllipse(q ? mapColors[(int)mode].actStatnBrdr : mapColors[(int)mode].inactStatnBrdr, r);
+							FillEllipseColor(g, q ? mapColors[(int)mode].actStatnFill : mapColors[(int)mode].inactStatnFill, r);
+							DrawEllipseColor(g, q ? mapColors[(int)mode].actStatnBrdr : mapColors[(int)mode].inactStatnBrdr, r);
 							// adjust bitmap occupied area
 							if (r.Left < xMin)
 								xMin = r.Left;
@@ -346,7 +465,7 @@ namespace RouteManager2
 			// STATION NAMES
 			{
 				double wh = imageSize.X * imageSize.Y;
-				Font f = new Font(fontFamily, wh < 65536.0 ? 9.0f : 10.0f, GraphicsUnit.Pixel);
+				SKFont f = new SKFont(typeface, wh < 65536.0 ? 9.0f : 10.0f) { Edging = SKFontEdging.Antialias };
 				for (int i = firstUsedElement; i <= lastUsedElement; i++)
 				{
 					if (CurrentRoute.Tracks[0].Elements[i].Events == null)
@@ -365,7 +484,8 @@ namespace RouteManager2
 								y = imageOrigin.Y + (z0 - y) * imageScale.Y + imageSize.Y;
 								bool stop = CurrentRoute.Stations[e.StationIndex].PlayerStops();
 								string t = CurrentRoute.Stations[e.StationIndex].Name;
-								SizeF m = g.MeasureString(t, f, Width, StringFormat.GenericDefault);
+								float mWidth = f.MeasureText(t);
+								float mHeight = f.Metrics.Descent - f.Metrics.Ascent + f.Metrics.Leading;
 								double sx = CurrentRoute.Tracks[0].Elements[i].WorldSide.X;
 								double sz = CurrentRoute.Tracks[0].Elements[i].WorldSide.Z;
 								double xt, yt;
@@ -377,11 +497,11 @@ namespace RouteManager2
 									{
 										// up-right
 										xt = x + StationTextPad;
-										yt = y - StationTextPad - m.Height;
+										yt = y - StationTextPad - mHeight;
 									} else
 									{
 										// down-left
-										xt = x - StationTextPad - m.Width;
+										xt = x - StationTextPad - mWidth;
 										yt = y + StationTextPad;
 									}
 								} else
@@ -391,8 +511,8 @@ namespace RouteManager2
 									if (o)
 									{
 										// up-left
-										xt = x - StationTextPad - m.Width;
-										yt = y - StationTextPad - m.Height;
+										xt = x - StationTextPad - mWidth;
+										yt = y - StationTextPad - mHeight;
 									} else
 									{
 										// down-right
@@ -403,18 +523,18 @@ namespace RouteManager2
 								// constrain text within bitmap edges (taking into account also paddings)
 								if (xt < imageOrigin.X)
 									xt = imageOrigin.X;
-								else if (xt + m.Width > imageSize.X)
-									xt = imageSize.X - m.Width;
+								else if (xt + mWidth > imageSize.X)
+									xt = imageSize.X - mWidth;
 								if (yt < imageOrigin.Y)
 									yt = imageOrigin.Y;
-								else if (yt + m.Height > imageSize.Y)
-									yt = imageSize.Y - m.Height;
-								RectangleF r = new RectangleF((float)xt - 1.0f, (float)yt - 1.0f, m.Width + 2.0f, m.Height + 2.0f);
-								g.FillRectangle(stop ? mapColors[(int)mode].actNameFill : mapColors[(int)mode].inactNameFill,
+								else if (yt + mHeight > imageSize.Y)
+									yt = imageSize.Y - mHeight;
+								RectangleF r = new RectangleF((float)xt - 1.0f, (float)yt - 1.0f, mWidth + 2.0f, mHeight + 2.0f);
+								FillRectangleColor(g, stop ? mapColors[(int)mode].actNameFill : mapColors[(int)mode].inactNameFill,
 									r.Left, r.Top, r.Width, r.Height);
-								g.DrawRectangle(stop ? mapColors[(int)mode].actNameBrdr : mapColors[(int)mode].inactNameBrdr,
+								DrawRectangleColor(g, stop ? mapColors[(int)mode].actNameBrdr : mapColors[(int)mode].inactNameBrdr,
 									r.Left, r.Top, r.Width, r.Height);
-								g.DrawString(t, f, stop ? mapColors[(int)mode].actNameText : mapColors[(int)mode].inactNameText,
+								DrawTextTopLeft(g, t, f, stop ? mapColors[(int)mode].actNameText : mapColors[(int)mode].inactNameText,
 									(float)xt, (float)yt);
 								// adjust bitmap occupied area
 								if (r.Left < xMin)
@@ -459,22 +579,26 @@ namespace RouteManager2
 					zMax = Height;
 				}
 				
-				Bitmap nb = new Bitmap((int)(xMax - xMin + 1.0), (int)(zMax - zMin + 1.0));	// round up
-				g = Graphics.FromImage(nb);
-				g.DrawImage(b, (int)-xMin, (int)-zMin);										// round down
+				g.Dispose();
+				using (SKBitmap nb = new SKBitmap((int)(xMax - xMin + 1.0), (int)(zMax - zMin + 1.0), SKColorType.Bgra8888, SKAlphaType.Premul))
+				using (SKCanvas ng = new SKCanvas(nb))
+				{
+					ng.DrawBitmap(b, (int)-xMin, (int)-zMin, SKSamplingOptions.Default);
 				// set total bitmap world X and Z ranges from bitmap ranges
 				lastRouteMinX = (int)((xMin - imageOrigin.X) / imageScale.X + x0);
 				lastRouteMaxX = (int)((xMax - imageOrigin.X) / imageScale.X + x0);
 				lastRouteMinZ = (int)(z0 - (zMax - imageOrigin.Y - imageSize.Y) / imageScale.Y);
 				lastRouteMaxZ = (int)(z0 - (zMin - imageOrigin.Y - imageSize.Y) / imageScale.Y);
-				return nb;
+				return SKBitmapToBitmap(nb);
+				}
 			}
 			//set total bitmap X and Z ranges
 			lastRouteMinX = (int)(x0 - imageOrigin.X * (x1 - x0) / imageSize.X);
 			lastRouteMaxX = (int)(x1 + (Width - imageSize.X - imageOrigin.X) * (x1 - x0) / imageSize.X);
 			lastRouteMinZ = (int)(z0 - imageOrigin.Y * (z1 - z0) / imageSize.Y);
 			lastRouteMaxZ = (int)(z1 + (Height- imageSize.Y - imageOrigin.Y) * (z1 - z0) / imageSize.Y);
-			return b;
+			g.Dispose();
+			return SKBitmapToBitmap(b);
 		}
 
 		/// <summary>Creates the route gradient profile.</summary>
@@ -482,7 +606,7 @@ namespace RouteManager2
 		/// <param name="Width">The width of the bitmap to create.</param>
 		/// <param name="Height">The height of the bitmap to create.</param>
 		/// <param name="inGame"><c>true</c> = bitmap for in-game overlay | <c>false</c> = for standard window.</param>
-		public static Bitmap CreateRouteGradientProfile(int Width, int Height, bool inGame, Font font = null, bool transparent = false)
+		public static Bitmap CreateRouteGradientProfile(int Width, int Height, bool inGame, string font = null, bool transparent = false)
 		{
 			if (CurrentRoute.Tracks[0].Elements == null)
 			{
@@ -496,13 +620,7 @@ namespace RouteManager2
 				throw new InvalidDataException(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"errors","route_corrupt_nostations"}));
 			}
 
-			FontFamily fontFamily = FontFamily.GenericSansSerif;
-
-			// Font check
-			if (font != null)
-			{
-				fontFamily = font.FontFamily;
-			}
+			SKTypeface typeface = ResolveTypeface(font);
 			// Track elements are assumed to be all of the same length, and this length
 			// is used as measure unit, rather than computing the incremental track length
 			// in any 'real world' unit (like m).
@@ -536,21 +654,17 @@ namespace RouteManager2
 			lastGradientMaxTrack = (int)(maxX + offX);
 
 			// BITMAP (in-game display needs transparency)
-			Bitmap b = new Bitmap(Width, Height,
-					(inGame || transparent) ? System.Drawing.Imaging.PixelFormat.Format32bppArgb
-					: System.Drawing.Imaging.PixelFormat.Format24bppRgb);
-			Graphics g = Graphics.FromImage(b);
-			g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-			g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+			SKBitmap b = new SKBitmap(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+			SKCanvas g = new SKCanvas(b);
 			int mode = inGame ? 1 : 0;
-			g.Clear(transparent ? Color.Transparent : mapColors[mode].background);
+			g.Clear(transparent ? SKColors.Transparent : mapColors[mode].background);
 
 			// BELOW SEA LEVEL
 			{
 				double y = TopPad + (h - 0.5 * (-CurrentRoute.Atmosphere.InitialElevation - y0) * yd);
 				double x1 = LeftPad + (lastUsedElement - firstUsedElement) * nd;
-				g.FillRectangle(mapColors[mode].belowSeaFill, (float)LeftPad, (float)y, (float)x1, (float)(TopPad + h) - (float)y);
-				g.DrawLine(mapColors[mode].belowSeaBrdr, (float)LeftPad, (float)y, (float)x1, (float)y);
+				FillRectangleColor(g, mapColors[mode].belowSeaFill, (float)LeftPad, (float)y, (float)x1, (float)(TopPad + h) - (float)y);
+				DrawLineColor(g, mapColors[mode].belowSeaBrdr, (float)LeftPad, (float)y, (float)x1, (float)y);
 			}
 			// GRADIENT PROFILE
 			{
@@ -565,16 +679,15 @@ namespace RouteManager2
 					p[i -firstUsedElement + 1] = new PointF((float)x, (float)y);
 				}
 				p[totalElements + 1] = new PointF((float)(LeftPad + (totalElements - 1) * nd), (float)(TopPad + h));
-				g.FillPolygon(mapColors[mode].elevFill, p);
+				FillPolygonColor(g, mapColors[mode].elevFill, p);
 				PointF[] line = new PointF[totalElements];
 				Array.Copy(p, 1, line, 0, totalElements);
-				g.DrawLines(mapColors[mode].elevBrdr, line);
-				g.DrawLine(mapColors[mode].elevBrdr, 0.0f, (float)(TopPad + h), (float)Width, (float)(TopPad + h));
+				DrawLinesColor(g, mapColors[mode].elevBrdr, line);
+				DrawLineColor(g, mapColors[mode].elevBrdr, 0.0f, (float)(TopPad + h), (float)Width, (float)(TopPad + h));
 			}
 			// STATION NAMES
 			{
-				Font f = new Font(fontFamily, 12.0f, GraphicsUnit.Pixel);
-				StringFormat m = new StringFormat();
+				SKFont f = new SKFont(typeface, 12.0f) { Edging = SKFontEdging.Antialias };
 				for (int i = firstUsedElement; i <= lastUsedElement; i++)
 				{
 					if (CurrentRoute.Tracks[0].Elements[i].Events == null)
@@ -590,8 +703,6 @@ namespace RouteManager2
 								bool stop = CurrentRoute.Stations[e.StationIndex].PlayerStops();
 								if (CurrentRoute.Stations[e.StationIndex].Name.IsJapanese())
 								{
-									m.Alignment = StringAlignment.Near;
-									m.LineAlignment = StringAlignment.Near;
 									double x = LeftPad + (i - firstUsedElement) * nd;
 									double y = TopPad + (h - 0.5 *
 										(CurrentRoute.Tracks[0].Elements[i].WorldPosition.Y - y0) * yd);
@@ -599,35 +710,33 @@ namespace RouteManager2
 									float tx = 0.0f, ty = (float)TopPad;
 									for (int k = 0; k < t.Length; k++)
 									{
-										SizeF s = g.MeasureString(t.Substring(k, 1), f, 65536, StringFormat.GenericTypographic);
-										if (s.Width > tx) tx = s.Width;
+										float cw = f.MeasureText(t.Substring(k, 1));
+										if (cw > tx) tx = cw;
 									}
 									for (int k = 0; k < t.Length; k++)
 									{
-										g.DrawString(t.Substring(k, 1), f,
+										DrawTextTopLeft(g, t.Substring(k, 1), f,
 											stop ? mapColors[mode].actNameText : mapColors[mode].inactNameText,
 											(float)x - 0.5f * tx, ty);
-										SizeF s = g.MeasureString(t.Substring(k, 1), f, 65536, StringFormat.GenericTypographic);
-										ty += s.Height;
+										ty += f.Metrics.Descent - f.Metrics.Ascent + f.Metrics.Leading;
 									}
-									g.DrawLine(stop ? mapColors[mode].actNameBrdr : mapColors[mode].inactNameBrdr,
+									DrawLineColor(g, stop ? mapColors[mode].actNameBrdr : mapColors[mode].inactNameBrdr,
 										new PointF((float)x, ty + 4.0f), new PointF((float)x, (float)y));
 								} else
 								{
-									m.Alignment = StringAlignment.Far;
-									m.LineAlignment = StringAlignment.Near;
 									double x = LeftPad + (i - firstUsedElement) * nd;
 									double y = TopPad + (h - 0.5 *
 										(CurrentRoute.Tracks[0].Elements[i].WorldPosition.Y - y0) * yd);
-									g.RotateTransform(-90.0f);
-									g.TranslateTransform((float)x, (float)TopPad, System.Drawing.Drawing2D.MatrixOrder.Append);
-									g.DrawString(CurrentRoute.Stations[e.StationIndex].Name, f,
+									int saveCount = g.Save();
+									g.RotateDegrees(-90.0f);
+									g.Translate((float)x, (float)TopPad);
+									DrawTextTopLeft(g, CurrentRoute.Stations[e.StationIndex].Name, f,
 										stop ? mapColors[mode].actNameText : mapColors[mode].inactNameText,
-										new PointF(0.0f, -5.0f), m);
-									g.ResetTransform();
-									SizeF s = g.MeasureString(CurrentRoute.Stations[e.StationIndex].Name, f);
-									g.DrawLine(stop ? mapColors[mode].actNameBrdr : mapColors[mode].inactNameBrdr,
-										new PointF((float)x, (float)(TopPad + s.Width + 4)), new PointF((float)x, (float)y));
+										-f.MeasureText(CurrentRoute.Stations[e.StationIndex].Name), -5.0f);
+									g.RestoreToCount(saveCount);
+									float sWidth = f.MeasureText(CurrentRoute.Stations[e.StationIndex].Name);
+									DrawLineColor(g, stop ? mapColors[mode].actNameBrdr : mapColors[mode].inactNameBrdr,
+										new PointF((float)x, (float)(TopPad + sWidth + 4)), new PointF((float)x, (float)y));
 								}
 							}
 						}
@@ -636,13 +745,8 @@ namespace RouteManager2
 			}
 			// ROUTE MARKERS
 			{
-				Font f = new Font(fontFamily, 10.0f, GraphicsUnit.Pixel);
-				Font fs = new Font(fontFamily, 9.0f, GraphicsUnit.Pixel);
-				StringFormat m = new StringFormat
-				{
-					Alignment = StringAlignment.Far,
-					LineAlignment = StringAlignment.Center
-				};
+				SKFont f = new SKFont(typeface, 10.0f) { Edging = SKFontEdging.Antialias };
+				SKFont fs = new SKFont(typeface, 9.0f) { Edging = SKFontEdging.Antialias };
 				int k = TrackOffDist * totalElements / Width;
 				if (k == 0)
 				{
@@ -667,27 +771,29 @@ namespace RouteManager2
 					if (x < w)
 					{
 						string t = ((int)Math.Round(CurrentRoute.Tracks[0].Elements[i].StartingTrackPosition)).ToString(CultureInfo.InvariantCulture);
-						g.DrawString(t + "m", f, mapColors[mode].actNameText, (float)x, (float)(TopPad + h + TrackOffY));
+						DrawTextTopLeft(g, t + "m", f, mapColors[mode].actNameText, (float)x, (float)(TopPad + h + TrackOffY));
 					}
 					// route height at track offset (with measure and vertical line)
 					{
 						y = TopPad + (h - 0.5 * y) + 2.0f;
 						string t = ((int)Math.Round(CurrentRoute.Atmosphere.InitialElevation + CurrentRoute.Tracks[0].Elements[i].WorldPosition.Y)).ToString(CultureInfo.InvariantCulture);
-						SizeF s = g.MeasureString(t, fs);
-						if (y < TopPad + h - s.Width - 10.0)
+						float sWidth = fs.MeasureText(t);
+						if (y < TopPad + h - sWidth - 10.0)
 						{
-							g.RotateTransform(-90.0f);
-							g.TranslateTransform((float)x, (float)y + 4.0f, System.Drawing.Drawing2D.MatrixOrder.Append);
-							g.DrawString(t + "m", fs, mapColors[mode].actNameText, 0.0f, 0.0f, m);
-							g.ResetTransform();
-							g.DrawLine(mapColors[mode].inactNameBrdr,
-								(float)x, (float)(y + s.Width + 12.0), (float)x, (float)(TopPad + h));
+							int saveCount = g.Save();
+							g.RotateDegrees(-90.0f);
+							g.Translate((float)x, (float)y + 4.0f);
+							DrawTextTopLeft(g, t + "m", fs, mapColors[mode].actNameText, -fs.MeasureText(t + "m"), -(fs.Metrics.Descent - fs.Metrics.Ascent + fs.Metrics.Leading) * 0.5f);
+							g.RestoreToCount(saveCount);
+							DrawLineColor(g, mapColors[mode].inactNameBrdr,
+								(float)x, (float)(y + sWidth + 12.0), (float)x, (float)(TopPad + h));
 						}
 					}
 				}
 			}
 			// finalize
-			return b;
+			g.Dispose();
+			return SKBitmapToBitmap(b);
 		}
 
 		/// <summary>A single curve / pitch / turn change at a track position, used by the light preview builders</summary>
@@ -883,13 +989,8 @@ namespace RouteManager2
 			}
 		}
 
-		private static void DrawPlayerPath(Graphics g, TrackFollower follower, int firstUsedElement, int lastUsedElement, Vector2 imageOrigin, Vector2 imageSize, Vector2 imageScale, double x0, double z0, FontFamily fontFamily = null)
+		private static void DrawPlayerPath(SKCanvas g, TrackFollower follower, int firstUsedElement, int lastUsedElement, Vector2 imageOrigin, Vector2 imageSize, Vector2 imageScale, double x0, double z0, string fontFamilyName = null)
 		{
-			// Font check
-			if (fontFamily == null)
-			{
-				fontFamily = FontFamily.GenericSansSerif;
-			}
 			int key = follower.TrackIndex;
 			Track currentTrack = CurrentRoute.Tracks[key];
 			int start = 0;
@@ -907,7 +1008,8 @@ namespace RouteManager2
 				{
 					continue;
 				}
-				Font boldFont = new Font(fontFamily, 10.0f, FontStyle.Bold, GraphicsUnit.Pixel);
+				SKTypeface boldTypeface = ResolveTypeface(fontFamilyName, true);
+				SKFont boldFont = new SKFont(boldTypeface, 10.0f) { Edging = SKFontEdging.Antialias, Embolden = !boldTypeface.IsBold };
 				int nextTrackIndex = -1;
 				for (int j = 0; j < currentTrack.Elements[i + firstUsedElement].Events.Count; j++)
 				{
@@ -916,13 +1018,13 @@ namespace RouteManager2
 						// turns out centering text in a circle using System.Drawing is a PITA
 						// numbers are fudges, need to check whether they work OK on non windows....
 						string limitString = Math.Round(lim.NextSpeedLimit * 3.6, 2).ToString(CultureInfo.InvariantCulture);
-						float radius = g.MeasureString(limitString, boldFont).Width * 0.9f;
+						float radius = boldFont.MeasureText(limitString) * 0.9f;
 						RectangleF r = new RectangleF((float)x - radius - 20, (float)z - radius,
 							radius * 2.0f, radius * 2.0f);
-						g.FillEllipse(mapColors[0].limitFill, r);
-						g.DrawEllipse(mapColors[0].limitBrdr, r);
+						FillEllipseColor(g, mapColors[0].limitFill, r);
+						DrawEllipseColor(g, mapColors[0].limitBrdr, r, 5f);
 								
-						g.DrawString(limitString, boldFont, Brushes.Black,
+						DrawTextTopLeft(g, limitString, boldFont, SKColors.Black,
 							(float)x - 20 - (radius /2), (float)z - (radius * 0.45f));
 					}
 					if (currentTrack.Elements[i + firstUsedElement].Events[j] is SwitchEvent se)
@@ -956,10 +1058,10 @@ namespace RouteManager2
 				}
 			}
 			End:
-			DrawSegmentedCurve(g, Pens.Blue, p, start, elementsToDraw - 1);
+			DrawSegmentedCurve(g, SKColors.Blue, p, start, elementsToDraw - 1);
 		}
 
-		private static void DrawRailPath(Graphics g, MapMode mode, int key, int firstUsedElement, int lastUsedElement, Vector2 imageOrigin, Vector2 imageSize, Vector2 imageScale, double x0, double z0)
+		private static void DrawRailPath(SKCanvas g, MapMode mode, int key, int firstUsedElement, int lastUsedElement, Vector2 imageOrigin, Vector2 imageSize, Vector2 imageScale, double x0, double z0)
 		{
 			Track currentTrack = CurrentRoute.Tracks[key];
 			int start = 0;
@@ -996,7 +1098,7 @@ namespace RouteManager2
 							{
 								atc = true;
 								if (i - start - 1 > 0)
-									g.DrawCurve(mapColors[(int)mode].normalMap, p, start, i - start - 1);
+									DrawCurveColor(g, mapColors[(int)mode].normalMap, p, start, i - start - 1);
 								start = i;
 							}
 						}
@@ -1006,7 +1108,7 @@ namespace RouteManager2
 							{
 								atc = false;
 								if (i - start - 1 > 0)
-									g.DrawCurve(mapColors[(int)mode].atcMap, p, start, i - start - 1);
+									DrawCurveColor(g, mapColors[(int)mode].atcMap, p, start, i - start - 1);
 								start = i;
 							}
 						}
@@ -1017,7 +1119,7 @@ namespace RouteManager2
 
 			if (mode == MapMode.SecondaryTrack)
 			{
-				DrawSegmentedCurve(g, Pens.LightGray, p, start, elementsToDraw - start - 1);
+				DrawSegmentedCurve(g, SKColors.LightGray, p, start, elementsToDraw - start - 1);
 			}
 			else
 			{
@@ -1027,19 +1129,19 @@ namespace RouteManager2
 		}
 
 		/// <summary>Draws a segmented curve from a list of points</summary>
-		/// <param name="Graphics"></param>
-		/// <param name="Pen"></param>
+		/// <param name="canvas"></param>
+		/// <param name="color"></param>
 		/// <param name="Points">The list of points</param>
 		/// <param name="Start">The starting point within the list</param>
 		/// <param name="Length">The number of points (segments) to draw</param>
-		private static void DrawSegmentedCurve(Graphics Graphics, Pen Pen, PointF[] Points, int Start, int Length) {
+		private static void DrawSegmentedCurve(SKCanvas canvas, SKColor color, PointF[] Points, int Start, int Length) {
 			const int Count = 1000;
 			int End = Start + Length - 1;
 			for (int k = Start; k <= End; k += Count)
 			{
 				int m = End - k + 1;
 				if (m > Count) m = Count;
-				Graphics.DrawCurve(Pen, Points, k, m);
+				DrawCurveColor(canvas, color, Points, k, m);
 			}
 		}
 

@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Drawing;
 using LibRender2.Text;
 using OpenBveApi.Colors;
 
@@ -41,7 +40,7 @@ namespace RouteManager2.MessageManager.MessageTypes
 			MessageColor = MessageColor.White;
 			MessageEarlyColor = MessageColor.White;
 			MessageLateColor = MessageColor.White;
-			Font = new OpenGlFont(FontFamily.GenericSansSerif, 12.0f);
+			Font = OpenGlFont.DefaultSans(12.0f);
 		}
 
 		public override void AddMessage(double currentTime)
