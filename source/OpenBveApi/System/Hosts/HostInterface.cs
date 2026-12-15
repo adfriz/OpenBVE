@@ -240,6 +240,7 @@ namespace OpenBveApi.Hosts {
 			return false;
 		}
 
+#if NETFRAMEWORK || WINDOWS
 		/// <summary>Registers a texture and returns a handle to the texture.</summary>
 		/// <param name="texture">The texture data.</param>
 		/// <param name="parameters">The parameters that specify how to process the texture.</param>
@@ -250,6 +251,7 @@ namespace OpenBveApi.Hosts {
 			handle = null;
 			return false;
 		}
+#endif
 
 		/// <summary>Loads a sound and returns the sound data.</summary>
 		/// <param name="path">The path to the file or folder that contains the sound.</param>

@@ -61,9 +61,11 @@ namespace OpenBveApi.Packages
 		public string PackageFile;
 		/// <summary>The package description</summary>
 		public string Description;
+#if NETFRAMEWORK || WINDOWS
 		/// <summary>The image for this package</summary>
 		[XmlIgnore]
 		public Image PackageImage;
+#endif
 		/// <summary>The list of dependancies for this package</summary>
 		public List<Package> Dependancies;
 		/// <summary>The list of packages that this package recommends you also install</summary>
@@ -448,7 +450,9 @@ namespace OpenBveApi.Packages
 			Package currentPackage = new Package();
 			Directory.CreateDirectory(TempDirectory);
 			//Load the selected package file into a stream
+#if NETFRAMEWORK || WINDOWS
 			Image packageImage = null;
+#endif
 			reset:
 			using (Stream stream = File.OpenRead(packageFile))
 			{
@@ -492,6 +496,7 @@ namespace OpenBveApi.Packages
 								return null;
 							}
 						}
+#if NETFRAMEWORK || WINDOWS
 						if (reader.Entry.Key.ToLowerInvariant() == ImageFile && currentPackage.PackageImage == null)
 						{
 							//Extract the package.png to the uniquely assigned temp directory
@@ -506,6 +511,7 @@ namespace OpenBveApi.Packages
 								packageImage = null;
 							}
 						}
+#endif
 						/*
 						 * May have to change to plaintext-
 						 * No way of easily storing a RTF object....
@@ -533,7 +539,9 @@ namespace OpenBveApi.Packages
 				return null;
 			}
 			//Read the info
+#if NETFRAMEWORK || WINDOWS
 			currentPackage.PackageImage = packageImage;
+#endif
 			if (currentPackage.Equals(new Package()))
 			{
 				//Somewhat hacky way to quickly check if all elements are null....

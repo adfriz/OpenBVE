@@ -2,7 +2,9 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+#if NETFRAMEWORK || WINDOWS
 using System.Windows.Forms;
+#endif
 using OpenBveApi.Hosts;
 using OpenBveApi.Runtime;
 
@@ -76,11 +78,13 @@ namespace OpenBveApi.Interface
 		/// </summary>
 		void Unload();
 
+#if NETFRAMEWORK || WINDOWS
 		/// <summary>
 		/// A function called when the Config button is pressed
 		/// </summary>
 		/// <param name="owner">The owner of the window</param>
 		void Config(IWin32Window owner);
+#endif
 
 		/// <summary>
 		/// The function what the notify to the plugin that the train maximum notches
@@ -302,6 +306,7 @@ namespace OpenBveApi.Interface
 			AvailablePluginInfos[index].Status = PluginInfo.PluginStatus.Disable;
 		}
 
+#if NETFRAMEWORK || WINDOWS
 		/// <summary>
 		/// The function that calls the plugin's configuration function
 		/// </summary>
@@ -318,5 +323,6 @@ namespace OpenBveApi.Interface
 			}
 			AvailablePlugins[index].Config(owner);
 		}
+#endif
 	}
 }

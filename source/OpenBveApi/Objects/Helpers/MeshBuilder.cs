@@ -124,6 +124,7 @@ namespace OpenBveApi.Objects
 					if (!string.IsNullOrWhiteSpace(Materials[i].DaytimeTexture) || Materials[i].Text != null)
 					{
 						Texture tday;
+#if NETFRAMEWORK || WINDOWS
 						if (Materials[i].Text != null)
 						{
 							Bitmap bitmap = null;
@@ -139,6 +140,10 @@ namespace OpenBveApi.Objects
 						{
 							currentHost.RegisterTexture(Materials[i].DaytimeTexture, parameters, out tday);
 						}
+#else
+						// No System.Drawing text overlay on the plain net10.0 target: use the daytime texture as-is.
+						currentHost.RegisterTexture(Materials[i].DaytimeTexture, parameters, out tday);
+#endif
 
 						Object.Mesh.Materials[mm + i].DaytimeTexture = tday;
 					}

@@ -5,12 +5,15 @@
     OpenBveApi is the plugin-facing API assembly, so it multi-targets:
       net48           - the fallback build that .NET Framework plugins are compiled against
       net10.0-windows - the build the .NET 10 host loads
-    Both keep the same assembly name and AssemblyVersion (Properties\AssemblyInfo.cs),
+      net10.0         - cross-platform build (no Windows desktop framework); the
+                        System.Drawing.Bitmap / WinForms / Registry surface is
+                        compiled out for this target (#if NETFRAMEWORK || WINDOWS)
+    All keep the same assembly name and AssemblyVersion (Properties\AssemblyInfo.cs),
     which is what lets the net10 host unify a net48 plugin's OpenBveApi reference onto
     its own copy at load time. See documentation/SilkNetMigration.md.
   -->
   <PropertyGroup>
-    <TargetFrameworks>net48;net10.0-windows</TargetFrameworks>
+    <TargetFrameworks>net48;net10.0;net10.0-windows</TargetFrameworks>
     <OutputType>Library</OutputType>
     <RootNamespace>OpenBveApi</RootNamespace>
     <AssemblyName>OpenBveApi</AssemblyName>

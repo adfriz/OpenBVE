@@ -1,7 +1,9 @@
 #pragma warning disable 0659,0661
 using System;
+#if NETFRAMEWORK || WINDOWS
 using System.Drawing;
 using System.Drawing.Imaging;
+#endif
 using System.IO;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
@@ -79,6 +81,7 @@ namespace OpenBveApi.Textures
 					}
 					catch { }
 				}
+#if NETFRAMEWORK || WINDOWS
 				// Fallback System.Drawing (no Plugin reference)
 				try
 				{
@@ -118,6 +121,10 @@ namespace OpenBveApi.Textures
 				{
 					return cachedBytes;
 				}
+#else
+				// No System.Drawing fallback on the plain net10.0 target: the host must supply a decoder.
+				return cachedBytes;
+#endif
 			}
 		}
 

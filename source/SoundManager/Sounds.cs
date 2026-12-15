@@ -5,7 +5,6 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
-using System.Windows.Forms;
 using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Sounds;
@@ -173,7 +172,7 @@ namespace SoundManager
 					}
 					catch
 					{
-						MessageBox.Show(Translations.GetInterfaceString(HostApplication.OpenBve,  new[] {"errors","sound_openal_version"}), Translations.GetInterfaceString(CurrentHost.Application, new[] {"program","title"}), MessageBoxButtons.OK, MessageBoxIcon.Hand);
+						CurrentHost.AddMessage(MessageType.Error, false, Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"errors","sound_openal_version"}));
 					}
 					Al.Instance.DistanceModel(Silk.NET.OpenAL.DistanceModel.None);
 					return;
@@ -185,11 +184,11 @@ namespace SoundManager
 					OpenAlMic.Dispose();
 					OpenAlMic = null;
 				}
-				MessageBox.Show(Translations.GetInterfaceString(HostApplication.OpenBve, new [] {"errors","sound_openal_context"}), Translations.GetInterfaceString(CurrentHost.Application, new[] {"program","title"}), MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				CurrentHost.AddMessage(MessageType.Error, false, Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"errors","sound_openal_context"}));
 				return;
 			}
 			OpenAlContext = null;
-			MessageBox.Show(Translations.GetInterfaceString(HostApplication.OpenBve, new [] {"errors","sound_openal_device"}), Translations.GetInterfaceString(CurrentHost.Application, new[] {"program","title"}), MessageBoxButtons.OK, MessageBoxIcon.Hand);
+			CurrentHost.AddMessage(MessageType.Error, false, Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"errors","sound_openal_device"}));
 		}
 
 		/// <summary>Deinitializes audio.</summary>

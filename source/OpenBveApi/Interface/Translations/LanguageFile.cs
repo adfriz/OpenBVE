@@ -3,10 +3,23 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+#if NETFRAMEWORK || WINDOWS
 using System.Windows.Forms;
+#endif
 
 namespace OpenBveApi.Interface {
 	public static partial class Translations {
+
+		/// <summary>Reports a language loading error (dialog on Windows, console elsewhere).</summary>
+		private static void ShowLanguageError(string message)
+		{
+#if NETFRAMEWORK || WINDOWS
+			MessageBox.Show(message, "", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+#else
+			Console.Error.WriteLine(message);
+#endif
+		}
+
 
 		/// <summary>Loads all available language files from the specified folder</summary>
         public static void LoadLanguageFiles(string languageFolder)
@@ -23,7 +36,7 @@ namespace OpenBveApi.Interface {
 			}
 			if (!Directory.Exists(languageFolder))
 			{
-				MessageBox.Show(@"The default language files have been moved or deleted.", "", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+				ShowLanguageError(@"The default language files have been moved or deleted.");
 				LoadEmbeddedLanguage();
 				return;
 			}
@@ -31,7 +44,7 @@ namespace OpenBveApi.Interface {
 				string[] languageFiles = Directory.GetFiles(languageFolder, "*.xlf");
 	            if (languageFiles.Length == 0)
 	            {
-		            MessageBox.Show(@"No valid language files were found.", "", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+		            ShowLanguageError(@"No valid language files were found.");
 					LoadEmbeddedLanguage();
 		            return;
 	            }
@@ -63,7 +76,7 @@ namespace OpenBveApi.Interface {
 	                selectedLanguage.EnsureFullyLoaded();
                 }
             } catch {
-                MessageBox.Show(@"An error occured whilst attempting to load the default language files.");
+                ShowLanguageError(@"An error occured whilst attempting to load the default language files.");
 	            LoadEmbeddedLanguage();
             }
         }
@@ -76,6 +89,7 @@ namespace OpenBveApi.Interface {
 			CurrentLanguageCode = "en-US";
 		}
 
+#if NETFRAMEWORK || WINDOWS
 		/// <summary>Populates a list of languages in a combobox</summary>
 		/// <param name="comboboxLanguages">The combobox to populate</param>
         public static void ListLanguages(ComboBox comboboxLanguages)
@@ -167,6 +181,7 @@ namespace OpenBveApi.Interface {
 			
 			return true;
 		}
+#endif
 
 		internal static readonly Dictionary<string, NewLanguage> AvailableNewLanguages = new Dictionary<string, NewLanguage>();
 

@@ -1,4 +1,6 @@
+#if NETFRAMEWORK || WINDOWS
 using Microsoft.Win32;
+#endif
 using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using System;
@@ -6,7 +8,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using System.Windows.Forms;
 
 // ReSharper disable PossibleNullReferenceException
 // ReSharper disable AssignNullToNotNullAttribute
@@ -113,6 +114,7 @@ namespace OpenBveApi.FileSystem {
 			LoksimPackageInstallationDirectory = Path.CombineDirectory(Path.CombineDirectory(userDataFolder, "ManagedContent"), "Loksim3D");
 			if (currentHost.Platform == HostPlatform.MicrosoftWindows)
 			{
+#if NETFRAMEWORK || WINDOWS
 				try
 				{
 					RegistryKey key = Registry.CurrentUser.OpenSubKey("SOFTWARE\\Loksim-Group\\Install");
@@ -122,6 +124,9 @@ namespace OpenBveApi.FileSystem {
 				{
 					LoksimDataDirectory = LoksimPackageInstallationDirectory; // minor fudge
 				}
+#else
+					LoksimDataDirectory = LoksimPackageInstallationDirectory;
+#endif
 			}
 			else
 			{
@@ -346,9 +351,7 @@ namespace OpenBveApi.FileSystem {
 									if (!Directory.Exists(system.DataFolder))
 									{
 										//If we are still unable to find the default data folder, this is a critical error, as it contains all sorts of essential stuff.....
-										MessageBox.Show(@"Unable to find the OpenBVE Data folder." + Environment.NewLine +
-										                @"OpenBVE will now exit as the Data folder is required for normal operation." + Environment.NewLine + Environment.NewLine +
-										                @"Please consider reinstalling OpenBVE.", @"Critical Error", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+										system.AppendToLogFile("CRITICAL: Unable to find the OpenBVE Data folder. OpenBVE will now exit as the Data folder is required for normal operation. Please consider reinstalling OpenBVE.");
 										Environment.Exit(0);
 									}
 								}
@@ -559,7 +562,7 @@ namespace OpenBveApi.FileSystem {
 				{
 					// Unlikely to work, but attempt to make the best of it
 					AppendToLogFile("The route file appears to be stored on a root path- Returning the " + Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "program", "title" }) + " startup path.");
-					return Application.StartupPath;
+					return AppDomain.CurrentDomain.BaseDirectory;
 				}
 				string candidate = null;
 				while (true)

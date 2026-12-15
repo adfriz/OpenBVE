@@ -247,6 +247,7 @@ namespace OpenBveApi.Textures {
 			DecodedTexture = PixelFormat == PixelFormat.Invalid ? null : t;
 		}
 
+#if NETFRAMEWORK || WINDOWS
 		/// <summary>Creates a new texture.</summary>
 		/// <param name="bitmap">The System.Drawing.Bitmap that contains the texture.</param>
 		public Texture(Bitmap bitmap)
@@ -265,6 +266,7 @@ namespace OpenBveApi.Textures {
 			MyOpenGlTextures = new OpenGlTexture[1][];
 			MyOpenGlTextures[0] = new[] {new OpenGlTexture(), new OpenGlTexture(), new OpenGlTexture(), new OpenGlTexture()};
 		}
+#endif
 
 		/// <summary>Creates a new texture.</summary>
 		/// <param name="texture">The texture raw data.</param>
