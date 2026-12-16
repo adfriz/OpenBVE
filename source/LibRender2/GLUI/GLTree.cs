@@ -464,6 +464,15 @@ namespace LibRender2.Primitives
 			return true;
 		}
 
+		/// <summary>Item under a client-space point, used by hosts for right-click context menus.</summary>
+		public GLTreeItem ItemAt(int x, int y)
+		{
+			if (!IsVisible || !Enabled) return null;
+			RebuildVisible();
+			int row = RowAt(y);
+			return row < 0 || row >= visibleItems.Count ? null : visibleItems[row];
+		}
+
 		public override void MouseDown(int x, int y)
 		{
 			if (!IsVisible || !Enabled) return;

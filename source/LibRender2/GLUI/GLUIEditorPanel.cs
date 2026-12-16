@@ -40,6 +40,9 @@ namespace LibRender2.Primitives
 		private readonly GLButton duplicateButton;
 		private readonly GLButton deleteButton;
 		private readonly GLButton resetViewButton;
+		private readonly GLButton snapButton;
+		private readonly GLTextField propertySearch;
+		private readonly GLContextMenu contextMenu;
 		private string shelfPendingType;
 		private bool shelfPendingIsComponent;
 		private GLLabel shelfPreviewPlaceholder;
@@ -147,7 +150,14 @@ namespace LibRender2.Primitives
 			resetViewButton = (GLButton)root.GetNode("%ResetViewButton");
 			resetViewButton.TooltipText = "Reset canvas pan and scroll";
 			resetViewButton.OnClick += (s, e) => ResetView();
+			snapButton = (GLButton)root.GetNode("%SnapButton");
+			snapButton.TooltipText = "Toggle 10px drag snap (G)";
+			snapButton.OnClick += (s, e) => ToggleSnap();
+			UpdateSnapButton();
 			statusLabel = (GLLabel)root.GetNode("%StatusLabel");
+			// Unparented popup: drawn/hit-tested explicitly by this panel so the editor shell
+			// layout never reflows it.
+			contextMenu = new GLContextMenu(Renderer);
 
 			// Component library wiring (layout in EditorScene.xml).
 			shelfPreview = (GLPanel)root.GetNode("%ShelfPreview");
@@ -172,6 +182,11 @@ namespace LibRender2.Primitives
 			propertiesScroll = (GLScrollContainer)root.GetNode("%PropertiesScroll");
 			propertiesScroll.CustomMinimumSize = new Vector2(330f, 0f); // keep the pane usable (two-column rows need room for the caption and paired numeric editors); also set in EditorScene.xml, forced here so split clamps always see it
 			propertiesList = (GLVBoxContainer)root.GetNode("%PropertiesList");
+			propertySearch = (GLTextField)root.GetNode("%PropertySearch");
+			propertySearch.OnTextChanged += (s, e) =>
+			{
+				if (SelectedNode != null) RebuildPropertyList(SelectedNode);
+			};
 			RefreshFileDropdown();
 			UpdateToolbarState();
 		}
@@ -462,6 +477,109 @@ namespace LibRender2.Primitives
 			SetStatus("View reset", false);
 		}
 
+		/// <summary>Toggles 10px drag snap (toolbar button / G key).</summary>
+		public void ToggleSnap()
+		{
+			SnapToGrid = !SnapToGrid;
+			UpdateSnapButton();
+			SetStatus("Grid snap " + (SnapToGrid ? "on" : "off"), false);
+		}
+
+		private void UpdateSnapButton()
+		{
+			if (snapButton != null) snapButton.Text = "Snap: " + (SnapToGrid ? "on" : "off");
+		}
+
+		/// <summary>Focuses the Properties filter field (Ctrl+F / F key).</summary>
+		public void FocusPropertySearch()
+		{
+			if (propertySearch == null) return;
+			propertySearch.GrabFocus();
+			propertySearch.SelectAll();
+			SetStatus("Filter properties by name or category", false);
+		}
+
+		/// <summary>Clears rotation, scale, pivot and offset transform on the selected node.</summary>
+		public bool ResetTransformSelected()
+		{
+			GLControl node = SelectedNode;
+			if (node == null || ReferenceEquals(node, previewRoot)) return false;
+			string before = CaptureSnapshot();
+			node.RotationDegrees = 0f;
+			node.Scale = new Vector2(1f, 1f);
+			node.PivotOffset = new Vector2(0f, 0f);
+			node.OffsetTransformEnabled = false;
+			node.OffsetTransformPosition = new Vector2(0f, 0f);
+			node.OffsetTransformPivot = new Vector2(0f, 0f);
+			node.MarkLayoutDirty();
+			GLContainer parent = node.Parent as GLContainer;
+			if (parent != null) parent.PerformLayout();
+			CommitDiscreteEdit(before);
+			RebuildPropertyList(node);
+			SetStatus("Reset transform on \"" + node.Name + "\"", false);
+			return true;
+		}
+
+		/// <summary>Right-click on a tree row or canvas node: select it and open the action popup.</summary>
+		public void RightMouseDown(int x, int y)
+		{
+			if (contextMenu == null) return;
+			ReleaseFocusForClick(x, y);
+			if (contextMenu.IsVisible)
+			{
+				contextMenu.MouseMove(x, y);
+				if (!contextMenu.HandleOutsideClick(x, y))
+				{
+					contextMenu.MouseDown(x, y);
+					return;
+				}
+			}
+			GLControl hit;
+			if (nodeTree != null && nodeTree.IsVisible && x >= nodeTree.GlobalLocation.X && x <= nodeTree.GlobalLocation.X + nodeTree.Size.X
+				&& y >= nodeTree.GlobalLocation.Y && y <= nodeTree.GlobalLocation.Y + nodeTree.Size.Y)
+			{
+				GLTreeItem item = nodeTree.ItemAt(x, y);
+				if (item == null) return;
+				if (!ReferenceEquals(nodeTree.SelectedItem, item)) nodeTree.SelectedItem = item;
+			}
+			else if (!TryHitPreview(x, y, out hit))
+			{
+				return;
+			}
+			else if (hit != null)
+			{
+				SelectNode(hit);
+			}
+			ShowContextMenu(x, y);
+		}
+
+		private void ShowContextMenu(int x, int y)
+		{
+			contextMenu.Clear();
+			GLControl node = SelectedNode;
+			if (node != null && !ReferenceEquals(node, previewRoot))
+			{
+				contextMenu.Add("Duplicate", (s, e) => DuplicateSelected());
+				contextMenu.Add("Delete", (s, e) => DeleteSelected());
+				contextMenu.Add("Reset transform", (s, e) => ResetTransformSelected());
+				contextMenu.Add("Select parent", (s, e) =>
+				{
+					if (node.Parent != null) SelectNode(node.Parent);
+				});
+			}
+			else
+			{
+				contextMenu.Add("Reset view", (s, e) => ResetView());
+			}
+			contextMenu.Show(x, y);
+			float maxX = (float)(GlobalLocation.X + Size.X);
+			float maxY = (float)(GlobalLocation.Y + Size.Y);
+			Vector2 pos = contextMenu.GlobalPosition;
+			if (pos.X + contextMenu.Size.X > maxX) pos.X = Math.Max((float)GlobalLocation.X, maxX - (float)contextMenu.Size.X);
+			if (pos.Y + contextMenu.Size.Y > maxY) pos.Y = Math.Max((float)GlobalLocation.Y, maxY - (float)contextMenu.Size.Y);
+			contextMenu.GlobalPosition = pos;
+		}
+
 		public override void KeyDown(OpenBveApi.Input.Key key)
 		{
 			// Focused inline editors (text fields, numeric up-downs) own the keyboard while active.
@@ -490,6 +608,12 @@ namespace LibRender2.Primitives
 			bool shift = SilkInputState.IsShiftPressed();
 			switch (key)
 			{
+				case OpenBveApi.Input.Key.F:
+					FocusPropertySearch();
+					return;
+				case OpenBveApi.Input.Key.G:
+					ToggleSnap();
+					return;
 				case OpenBveApi.Input.Key.Delete:
 					DeleteSelected();
 					return;
@@ -659,6 +783,7 @@ namespace LibRender2.Primitives
 			DrawSelectionOutline();
 			DrawRulers();
 			DrawCanvasOverlay();
+			if (contextMenu != null) contextMenu.Draw();
 		}
 
 		/// <summary>After the normal layout, keeps the canvas surface sized to the visible scroll area.</summary>
@@ -1212,6 +1337,15 @@ namespace LibRender2.Primitives
 
 		public override void MouseDown(int x, int y)
 		{
+			if (contextMenu != null && contextMenu.IsVisible)
+			{
+				contextMenu.MouseMove(x, y);
+				if (!contextMenu.HandleOutsideClick(x, y))
+				{
+					contextMenu.MouseDown(x, y);
+					return;
+				}
+			}
 			ReleaseFocusForClick(x, y);
 			if (IsOnPanButton(x, y))
 			{
@@ -1278,6 +1412,7 @@ namespace LibRender2.Primitives
 
 		public override void MouseMove(int x, int y)
 		{
+			if (contextMenu != null) contextMenu.MouseMove(x, y);
 			panButtonHover = !panningByButton && IsOnPanButton(x, y);
 			if (rotatingNode != null) { CursorHint = "crosshair"; rotateHandleHover = true; resizeHandleHover = 0; }
 			else if (panningByButton || panningCanvas || panButtonHover) { CursorHint = "hand"; rotateHandleHover = false; resizeHandleHover = 0; }
@@ -2020,11 +2155,25 @@ namespace LibRender2.Primitives
 			// Truncated to the pane width: long type+name labels otherwise overflow the Properties pane.
 			propertiesList.AddChild(GLUI.Label(Renderer, TruncateText(node.GetType().Name + (string.IsNullOrEmpty(node.Name) ? string.Empty : " \"" + node.Name + "\""), 36)));
 			List<EditableProperty> properties = GetEditableProperties(node.GetType());
-			// Two-column inspector: one shared caption width for this node, so every value
-			// editor (numeric, pair, dropdown, text field, toggle) starts on the same x.
-			float labelWidth = GetPropertyLabelColumnWidth(properties);
-			string currentCategory = null;
+			string filter = propertySearch != null ? (propertySearch.Text ?? string.Empty).Trim() : string.Empty;
+			var visible = new List<EditableProperty>();
 			foreach (EditableProperty property in properties)
+			{
+				if (filter.Length > 0
+					&& property.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0
+					&& PropertyCategory(property.Name).IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
+				visible.Add(property);
+			}
+			if (visible.Count == 0 && filter.Length > 0)
+			{
+				propertiesList.AddChild(GLUI.Label(Renderer, "No matching properties."));
+				return;
+			}
+			// Two-column inspector: one shared caption width for the visible rows, so every value
+			// editor (numeric, pair, dropdown, text field, toggle) starts on the same x.
+			float labelWidth = GetPropertyLabelColumnWidth(visible);
+			string currentCategory = null;
+			foreach (EditableProperty property in visible)
 			{
 				// Gum Variables-tab-style category groups with section headers.
 				string category = PropertyCategory(property.Name);

@@ -24,6 +24,13 @@ namespace LibRender2.Primitives
 			IsVisible = false;
 		}
 
+		/// <summary>Removes all entries so the same popup can be rebuilt for a new context.</summary>
+		public void Clear()
+		{
+			entries.Clear();
+			itemWidth = 140f;
+		}
+
 		public void Add(string text, EventHandler onClick)
 		{
 			entries.Add(new Entry { Text = text ?? string.Empty, Click = onClick });

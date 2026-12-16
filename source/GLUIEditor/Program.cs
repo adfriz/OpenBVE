@@ -393,6 +393,12 @@ namespace GLUIEditor
 			{
 				return;
 			}
+			if (button == Silk.NET.Input.MouseButton.Right)
+			{
+				// Context menus are editor chrome; never feed a right click through the left-button GLUI path.
+				panel.RightMouseDown((int)mouse.Position.X, (int)mouse.Position.Y);
+				return;
+			}
 			panel.SyncPointer();
 			panel.MouseDown((int)mouse.Position.X, (int)mouse.Position.Y);
 		}
@@ -462,6 +468,11 @@ namespace GLUIEditor
 				if (key == Silk.NET.Input.Key.D)
 				{
 					panel.DuplicateSelected();
+					return;
+				}
+				if (key == Silk.NET.Input.Key.F)
+				{
+					panel.FocusPropertySearch();
 					return;
 				}
 			}
