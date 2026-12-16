@@ -308,8 +308,19 @@ namespace GLUIEditor
 			{
 				panel.Draw();
 				UpdateCursor();
+				UpdateTitle();
 			}
 			// ShouldSwapAutomatically (WindowOptions.Default) swaps after Render.
+		}
+
+		/// <summary>Keeps the native title in sync with the edited file and its unsaved-changes marker.</summary>
+		private void UpdateTitle()
+		{
+			if (panel == null) return;
+			string title = string.IsNullOrEmpty(panel.FilePath)
+				? "GLUI Editor"
+				: "GLUI Editor - " + System.IO.Path.GetFileName(panel.FilePath) + (panel.IsDirty ? " *" : string.Empty);
+			if (window.Title != title) window.Title = title;
 		}
 
 		/// <summary>Shape-only cursor feedback from the editor's hover state. No cursor position is
@@ -421,17 +432,45 @@ namespace GLUIEditor
 			{
 				return;
 			}
+			bool control = keyboard.IsKeyPressed(Silk.NET.Input.Key.ControlLeft) || keyboard.IsKeyPressed(Silk.NET.Input.Key.ControlRight);
+			bool shift = keyboard.IsKeyPressed(Silk.NET.Input.Key.ShiftLeft) || keyboard.IsKeyPressed(Silk.NET.Input.Key.ShiftRight);
 			if (key == Silk.NET.Input.Key.F5)
 			{
 				panel.Reload();
+				return;
 			}
-			else
+			if (control)
 			{
-				OpenBveApi.Input.Key apiKey;
-				if (LibRender2.SilkNet.SilkKeyMap.TryTranslate(key, out apiKey))
+				if (key == Silk.NET.Input.Key.S)
 				{
-					panel.KeyDown(apiKey);
+					panel.Save();
+					return;
 				}
+				if (key == Silk.NET.Input.Key.Z)
+				{
+					panel.CommitPendingEdit();
+					if (shift) panel.Redo();
+					else panel.Undo();
+					return;
+				}
+				if (key == Silk.NET.Input.Key.Y)
+				{
+					panel.CommitPendingEdit();
+					panel.Redo();
+					return;
+				}
+				if (key == Silk.NET.Input.Key.D)
+				{
+					panel.DuplicateSelected();
+					return;
+				}
+			}
+			OpenBveApi.Input.Key apiKey;
+			if (LibRender2.SilkNet.SilkKeyMap.TryTranslate(key, out apiKey))
+			{
+				// GLUIEditorPanel routes to the focused inline editor (text/numeric fields) first,
+				// then handles canvas shortcuts such as Delete, arrows and Escape.
+				panel.KeyDown(apiKey);
 			}
 		}
 

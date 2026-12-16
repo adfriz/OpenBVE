@@ -5,6 +5,11 @@
   <VBoxContainer name="RootColumn" spacing="6">
     <HBoxContainer name="Toolbar" spacing="6">
       <Dropdown name="FileDropdown" unique="true" expand_horizontal="true"/>
+      <Button name="UndoButton" unique="true" text="Undo"/>
+      <Button name="RedoButton" unique="true" text="Redo"/>
+      <Button name="DuplicateButton" unique="true" text="Duplicate"/>
+      <Button name="DeleteButton" unique="true" text="Delete"/>
+      <Button name="ResetViewButton" unique="true" text="Reset view"/>
       <Button name="ReloadButton" unique="true" text="Reload"/>
       <Button name="SaveButton" unique="true" text="Save"/>
     </HBoxContainer>

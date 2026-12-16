@@ -35,6 +35,11 @@ namespace LibRender2.Primitives
 		private readonly GLTree shelfTree;
 		private readonly GLPanel shelfPreview;
 		private readonly GLButton shelfInsertButton;
+		private readonly GLButton undoButton;
+		private readonly GLButton redoButton;
+		private readonly GLButton duplicateButton;
+		private readonly GLButton deleteButton;
+		private readonly GLButton resetViewButton;
 		private string shelfPendingType;
 		private bool shelfPendingIsComponent;
 		private GLLabel shelfPreviewPlaceholder;
@@ -63,6 +68,13 @@ namespace LibRender2.Primitives
 		private long lastWriteTicks;
 		private GLControl previewRoot;
 		private string selectedIndexPath;
+		private const int MaxHistory = 100;
+		private readonly List<string> undoStack = new List<string>();
+		private readonly List<string> redoStack = new List<string>();
+		/// <summary>Snapshot taken at the start of a drag/rotate/resize gesture; pushed on mouse-up only if the tree actually changed.</summary>
+		private string gestureSnapshot;
+		private string cleanSnapshot;
+		private bool isDirty;
 
 		/// <summary>Emitted after a scene (re)loaded successfully into the preview.</summary>
 		public EventHandler SceneLoaded;
@@ -77,6 +89,15 @@ namespace LibRender2.Primitives
 
 		/// <summary>The live preview tree root, or null when nothing loaded.</summary>
 		public GLControl PreviewRoot => previewRoot;
+
+		/// <summary>True when the preview differs from the last loaded/saved snapshot.</summary>
+		public bool IsDirty => isDirty;
+
+		/// <summary>True when there is an edit to undo.</summary>
+		public bool CanUndo => undoStack.Count > 0;
+
+		/// <summary>True when there is an undone edit to redo.</summary>
+		public bool CanRedo => redoStack.Count > 0;
 
 		/// <summary>The node currently selected in the tree inspector, or null.</summary>
 		public GLControl SelectedNode { get; private set; }
@@ -111,6 +132,21 @@ namespace LibRender2.Primitives
 			};
 			((GLButton)root.GetNode("%ReloadButton")).OnClick += (s, e) => Reload();
 			((GLButton)root.GetNode("%SaveButton")).OnClick += (s, e) => Save();
+			undoButton = (GLButton)root.GetNode("%UndoButton");
+			undoButton.TooltipText = "Undo (Ctrl+Z)";
+			undoButton.OnClick += (s, e) => Undo();
+			redoButton = (GLButton)root.GetNode("%RedoButton");
+			redoButton.TooltipText = "Redo (Ctrl+Y / Ctrl+Shift+Z)";
+			redoButton.OnClick += (s, e) => Redo();
+			duplicateButton = (GLButton)root.GetNode("%DuplicateButton");
+			duplicateButton.TooltipText = "Duplicate selected node (Ctrl+D)";
+			duplicateButton.OnClick += (s, e) => DuplicateSelected();
+			deleteButton = (GLButton)root.GetNode("%DeleteButton");
+			deleteButton.TooltipText = "Delete selected node (Delete)";
+			deleteButton.OnClick += (s, e) => DeleteSelected();
+			resetViewButton = (GLButton)root.GetNode("%ResetViewButton");
+			resetViewButton.TooltipText = "Reset canvas pan and scroll";
+			resetViewButton.OnClick += (s, e) => ResetView();
 			statusLabel = (GLLabel)root.GetNode("%StatusLabel");
 
 			// Component library wiring (layout in EditorScene.xml).
@@ -137,6 +173,7 @@ namespace LibRender2.Primitives
 			propertiesScroll.CustomMinimumSize = new Vector2(330f, 0f); // keep the pane usable (two-column rows need room for the caption and paired numeric editors); also set in EditorScene.xml, forced here so split clamps always see it
 			propertiesList = (GLVBoxContainer)root.GetNode("%PropertiesList");
 			RefreshFileDropdown();
+			UpdateToolbarState();
 		}
 
 		/// <summary>Settings-folder glui-actions.xml path (the live game panel file), or null when no file system is attached.</summary>
@@ -213,6 +250,7 @@ namespace LibRender2.Primitives
 				GLControl loaded = GLScene.LoadFromFile(filePath).Instantiate(Renderer, SceneOwner, true);
 				lastWriteTicks = File.Exists(filePath) ? File.GetLastWriteTimeUtc(filePath).Ticks : 0;
 				SetPreviewRoot(loaded);
+				ClearHistory();
 				SetStatus("Loaded " + Path.GetFileName(filePath), false);
 				SceneLoaded?.Invoke(this, EventArgs.Empty);
 				return true;
@@ -231,6 +269,8 @@ namespace LibRender2.Primitives
 		public bool PollHotReload()
 		{
 			if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return false;
+			// Never discard unsaved edits because another program touched the file: F5 / Reload still forces it.
+			if (isDirty) return false;
 			long ticks = File.GetLastWriteTimeUtc(filePath).Ticks;
 			if (ticks == lastWriteTicks) return false;
 			return Reload();
@@ -246,8 +286,13 @@ namespace LibRender2.Primitives
 			}
 			try
 			{
-				File.WriteAllText(filePath, GLScene.Save(previewRoot));
+				CommitPendingEdit();
+				string xml = GLScene.Save(previewRoot);
+				File.WriteAllText(filePath, xml);
 				lastWriteTicks = File.GetLastWriteTimeUtc(filePath).Ticks;
+				cleanSnapshot = xml;
+				isDirty = false;
+				UpdateToolbarState();
 				SetStatus("Saved " + Path.GetFileName(filePath), false);
 				return true;
 			}
@@ -256,6 +301,350 @@ namespace LibRender2.Primitives
 				SetStatus("Save failed: " + ex.Message, true);
 				return false;
 			}
+		}
+
+		/// <summary>Commits the focused inline editor so shortcuts and Save see the value the user typed.</summary>
+		public void CommitPendingEdit()
+		{
+			GLControl focused = FocusedControl;
+			if (focused == null || ReferenceEquals(focused, this) || !focused.IsVisible) return;
+			GLNumericUpDown numeric = focused as GLNumericUpDown;
+			if (numeric != null)
+			{
+				numeric.CommitEdit();
+				return;
+			}
+			GLTextField field = focused as GLTextField;
+			if (field != null) field.Commit();
+		}
+
+		/// <summary>Restores the previous snapshot (Ctrl+Z / Undo button).</summary>
+		public void Undo()
+		{
+			CommitPendingEdit();
+			if (undoStack.Count == 0)
+			{
+				SetStatus("Nothing to undo.", false);
+				return;
+			}
+			string current = CaptureSnapshot();
+			string snapshot = undoStack[undoStack.Count - 1];
+			undoStack.RemoveAt(undoStack.Count - 1);
+			if (!string.IsNullOrEmpty(current)) redoStack.Add(current);
+			if (RestoreSnapshot(snapshot)) SetStatus("Undo", false);
+			UpdateToolbarState();
+		}
+
+		/// <summary>Re-applies the last undone snapshot (Ctrl+Y / Ctrl+Shift+Z / Redo button).</summary>
+		public void Redo()
+		{
+			CommitPendingEdit();
+			if (redoStack.Count == 0)
+			{
+				SetStatus("Nothing to redo.", false);
+				return;
+			}
+			string current = CaptureSnapshot();
+			string snapshot = redoStack[redoStack.Count - 1];
+			redoStack.RemoveAt(redoStack.Count - 1);
+			if (!string.IsNullOrEmpty(current)) undoStack.Add(current);
+			if (RestoreSnapshot(snapshot)) SetStatus("Redo", false);
+			UpdateToolbarState();
+		}
+
+		/// <summary>Deletes the selected non-root node (Delete key / Delete button).</summary>
+		public bool DeleteSelected()
+		{
+			CommitPendingEdit();
+			if (previewRoot == null) return false;
+			GLControl node = SelectedNode;
+			if (node == null || ReferenceEquals(node, previewRoot) || node.Parent == null)
+			{
+				SetStatus("Select a non-root node to delete.", true);
+				return false;
+			}
+			GLContainer parent = node.Parent as GLContainer;
+			if (parent == null) return false;
+			string label = node.GetType().Name + (string.IsNullOrEmpty(node.Name) ? string.Empty : " \"" + node.Name + "\"");
+			string before = CaptureSnapshot();
+			string parentPath = GetIndexPath(parent);
+			parent.RemoveChild(node);
+			SelectedNode = null;
+			selectedIndexPath = parentPath;
+			RebuildNodeTree();
+			SelectNode(ResolveIndexPath(parentPath) ?? previewRoot);
+			PerformLayout();
+			CommitDiscreteEdit(before);
+			SetStatus("Deleted " + label, false);
+			return true;
+		}
+
+		/// <summary>Deep-clones the selected non-root node as a sibling (Ctrl+D / Duplicate button).</summary>
+		public bool DuplicateSelected()
+		{
+			CommitPendingEdit();
+			if (previewRoot == null) return false;
+			GLControl node = SelectedNode;
+			if (node == null || ReferenceEquals(node, previewRoot) || node.Parent == null)
+			{
+				SetStatus("Select a non-root node to duplicate.", true);
+				return false;
+			}
+			GLContainer parent = node.Parent as GLContainer;
+			if (parent == null) return false;
+			string before = CaptureSnapshot();
+			GLControl clone;
+			try
+			{
+				clone = GLScene.Duplicate(node, true);
+			}
+			catch (Exception ex)
+			{
+				SetStatus("Duplicate failed: " + ex.Message, true);
+				return false;
+			}
+			if (clone == null)
+			{
+				SetStatus("Duplicate failed.", true);
+				return false;
+			}
+			clone.Name = MakeUniqueName(node.GetType().Name);
+			if (parent.IsSortingContainer)
+			{
+				// Offset the clone visually so it does not hide behind the original in a layout container.
+				Vector2 originalOffset = node.GetOffsetTransformPosition();
+				clone.OffsetTransformEnabled = true;
+				clone.OffsetTransformVisualOnly = false;
+				clone.OffsetTransformPosition = new Vector2(originalOffset.X + 20f, originalOffset.Y + 20f);
+			}
+			else
+			{
+				clone.Location = new Vector2(node.Location.X + 20f, node.Location.Y + 20f);
+			}
+			parent.AddChild(clone);
+			RebuildNodeTree();
+			SelectNode(clone);
+			PerformLayout();
+			CommitDiscreteEdit(before);
+			SetStatus("Duplicated as \"" + clone.Name + "\"", false);
+			return true;
+		}
+
+		/// <summary>Moves the selected node by a screen-space delta (arrow keys: 1px, Shift+arrows: 10px).</summary>
+		public bool NudgeSelected(float dx, float dy)
+		{
+			if (previewRoot == null) return false;
+			GLControl node = SelectedNode;
+			if (node == null || ReferenceEquals(node, previewRoot) || node.Parent == null) return false;
+			string before = CaptureSnapshot();
+			Vector2 current = GetVisualPosition(node);
+			SetVisualPosition(node, new Vector2(current.X + dx, current.Y + dy));
+			GLContainer parent = node.Parent as GLContainer;
+			if (parent != null) parent.PerformLayout();
+			double scroll = propertiesScroll != null ? propertiesScroll.ScrollOffset : 0.0;
+			RebuildPropertyList(node);
+			if (propertiesScroll != null) propertiesScroll.ScrollOffset = scroll;
+			CommitDiscreteEdit(before);
+			SetStatus("Position = " + FormatValue(GetVisualPosition(node)), false);
+			return true;
+		}
+
+		/// <summary>Resets canvas pan and scroll (Reset view button).</summary>
+		public void ResetView()
+		{
+			canvasPan = new Vector2(0.0, 0.0);
+			if (previewScroll != null)
+			{
+				previewScroll.ScrollOffset = 0;
+				previewScroll.MarkLayoutDirty();
+			}
+			ApplyCanvasPan();
+			SetStatus("View reset", false);
+		}
+
+		public override void KeyDown(OpenBveApi.Input.Key key)
+		{
+			// Focused inline editors (text fields, numeric up-downs) own the keyboard while active.
+			GLControl focused = FocusedControl;
+			if (focused != null && !ReferenceEquals(focused, this) && focused.IsVisible)
+			{
+				// The scene tree uses arrows/Enter but has no Delete/Escape semantics: let the editor handle them.
+				if (ReferenceEquals(focused, nodeTree) && key == OpenBveApi.Input.Key.Delete)
+				{
+					DeleteSelected();
+					return;
+				}
+				if (ReferenceEquals(focused, nodeTree) && key == OpenBveApi.Input.Key.Escape)
+				{
+					focused.ReleaseFocus();
+					if (previewRoot != null)
+					{
+						SelectNode(previewRoot);
+						SetStatus("Selection cleared", false);
+					}
+					return;
+				}
+				focused.KeyDown(key);
+				return;
+			}
+			bool shift = SilkInputState.IsShiftPressed();
+			switch (key)
+			{
+				case OpenBveApi.Input.Key.Delete:
+					DeleteSelected();
+					return;
+				case OpenBveApi.Input.Key.Escape:
+					if (CancelGesture()) return;
+					if (previewRoot != null)
+					{
+						SelectNode(previewRoot);
+						SetStatus("Selection cleared", false);
+					}
+					return;
+				case OpenBveApi.Input.Key.Up:
+					NudgeSelected(0f, shift ? -10f : -1f);
+					return;
+				case OpenBveApi.Input.Key.Down:
+					NudgeSelected(0f, shift ? 10f : 1f);
+					return;
+				case OpenBveApi.Input.Key.Left:
+					NudgeSelected(shift ? -10f : -1f, 0f);
+					return;
+				case OpenBveApi.Input.Key.Right:
+					NudgeSelected(shift ? 10f : 1f, 0f);
+					return;
+			}
+		}
+
+		private string CaptureSnapshot()
+		{
+			if (previewRoot == null) return null;
+			try
+			{
+				return GLScene.Save(previewRoot);
+			}
+			catch
+			{
+				return null;
+			}
+		}
+
+		private void PushUndoSnapshot(string snapshot)
+		{
+			if (string.IsNullOrEmpty(snapshot)) return;
+			if (undoStack.Count > 0 && string.Equals(undoStack[undoStack.Count - 1], snapshot, StringComparison.Ordinal))
+			{
+				redoStack.Clear();
+				return;
+			}
+			undoStack.Add(snapshot);
+			if (undoStack.Count > MaxHistory) undoStack.RemoveAt(0);
+			redoStack.Clear();
+		}
+
+		private void CommitDiscreteEdit(string before)
+		{
+			if (!string.IsNullOrEmpty(before))
+			{
+				string after = CaptureSnapshot();
+				if (after != null && !string.Equals(before, after, StringComparison.Ordinal)) PushUndoSnapshot(before);
+			}
+			MarkDirty();
+			UpdateToolbarState();
+		}
+
+		private void ClearHistory()
+		{
+			undoStack.Clear();
+			redoStack.Clear();
+			gestureSnapshot = null;
+			cleanSnapshot = CaptureSnapshot();
+			isDirty = false;
+			UpdateToolbarState();
+		}
+
+		private void MarkDirty()
+		{
+			string current = CaptureSnapshot();
+			isDirty = current != null && (cleanSnapshot == null || !string.Equals(current, cleanSnapshot, StringComparison.Ordinal));
+		}
+
+		private void BeginGestureHistory()
+		{
+			gestureSnapshot = CaptureSnapshot();
+		}
+
+		private void CommitGestureHistory()
+		{
+			if (string.IsNullOrEmpty(gestureSnapshot))
+			{
+				gestureSnapshot = null;
+				return;
+			}
+			string start = gestureSnapshot;
+			gestureSnapshot = null;
+			string now = CaptureSnapshot();
+			if (now != null && !string.Equals(now, start, StringComparison.Ordinal))
+			{
+				PushUndoSnapshot(start);
+				MarkDirty();
+			}
+			UpdateToolbarState();
+		}
+
+		private bool CancelGesture()
+		{
+			bool gesture = rotatingNode != null || resizingNode != null || draggingPreviewNode || panningByButton || panningCanvas;
+			if (!gesture) return false;
+			bool wasPanningCanvas = panningCanvas;
+			bool restore = (rotatingNode != null || resizingNode != null || draggingPreviewNode) && !string.IsNullOrEmpty(gestureSnapshot);
+			string snapshot = gestureSnapshot;
+			rotatingNode = null;
+			resizingNode = null;
+			resizePrepared = false;
+			draggingPreviewNode = false;
+			draggingByOffset = false;
+			dragNode = null;
+			panningByButton = false;
+			panningCanvas = false;
+			if (wasPanningCanvas) canvasPan = panStartCanvasPan;
+			gestureSnapshot = null;
+			if (restore) RestoreSnapshot(snapshot);
+			SetStatus("Cancelled", false);
+			return true;
+		}
+
+		private bool RestoreSnapshot(string xml)
+		{
+			if (string.IsNullOrEmpty(xml)) return false;
+			Vector2 pan = canvasPan;
+			try
+			{
+				GLControl loaded = GLScene.Load(xml).Instantiate(Renderer, SceneOwner, true);
+				SetPreviewRoot(loaded);
+				canvasPan = pan;
+				if (previewScroll != null) previewScroll.MarkLayoutDirty();
+				ApplyCanvasPan();
+				PerformLayout();
+				string current = CaptureSnapshot();
+				isDirty = current != null && (cleanSnapshot == null || !string.Equals(current, cleanSnapshot, StringComparison.Ordinal));
+				UpdateToolbarState();
+				return true;
+			}
+			catch (Exception ex)
+			{
+				SetStatus("Restore failed: " + ex.Message, true);
+				return false;
+			}
+		}
+
+		private void UpdateToolbarState()
+		{
+			if (undoButton != null) undoButton.Enabled = undoStack.Count > 0;
+			if (redoButton != null) redoButton.Enabled = redoStack.Count > 0;
+			bool editable = previewRoot != null && SelectedNode != null && !ReferenceEquals(SelectedNode, previewRoot) && SelectedNode.Parent != null;
+			if (duplicateButton != null) duplicateButton.Enabled = editable;
+			if (deleteButton != null) deleteButton.Enabled = editable;
 		}
 
 		/// <summary>Hot reload polls on every draw so any host shows edits without timers.</summary>
@@ -725,6 +1114,7 @@ namespace LibRender2.Primitives
 				SetStatus("Could not create " + typeName + ".", true);
 				return;
 			}
+			string before = CaptureSnapshot();
 			control.Name = MakeUniqueName(typeName);
 			Vector2 min = control.GetCombinedMinimumSize();
 			bool isContainer = control is GLContainer;
@@ -734,6 +1124,7 @@ namespace LibRender2.Primitives
 			RebuildNodeTree();
 			SelectNode(control);
 			PerformLayout();
+			CommitDiscreteEdit(before);
 			SetStatus("Inserted " + typeName + " (\"" + control.Name + "\")", false);
 		}
 
@@ -774,6 +1165,7 @@ namespace LibRender2.Primitives
 		private float rotateStartDegrees;
 		private GLControl resizingNode;
 		private int resizeHandle;
+		private bool resizePrepared;
 		private Vector2 resizeStartPoint;
 		private Vector2 resizeStartLocation;
 		private Vector2 resizeStartSize;
@@ -796,8 +1188,31 @@ namespace LibRender2.Primitives
 		private bool panButtonHover;
 		private bool panningByButton;
 
+		/// <summary>Clicking outside the focused inline editor commits/releases it, so keys like arrows and Delete go back to the canvas/tree.</summary>
+		private void ReleaseFocusForClick(int x, int y)
+		{
+			GLControl focused = FocusedControl;
+			if (focused == null || ReferenceEquals(focused, this) || !focused.IsVisible) return;
+			if (focused.HitTest(x, y)) return;
+			GLNumericUpDown numeric = focused as GLNumericUpDown;
+			if (numeric != null)
+			{
+				numeric.CommitEdit();
+				return;
+			}
+			GLTextField field = focused as GLTextField;
+			if (field != null)
+			{
+				field.Commit();
+				field.ReleaseFocus();
+				return;
+			}
+			focused.ReleaseFocus();
+		}
+
 		public override void MouseDown(int x, int y)
 		{
+			ReleaseFocusForClick(x, y);
 			if (IsOnPanButton(x, y))
 			{
 				panningByButton = true;
@@ -815,6 +1230,7 @@ namespace LibRender2.Primitives
 				rotatePivot = rotateHandlePivot;
 				rotateStartAngle = rotateHandleAngle;
 				rotateStartDegrees = rotatingNode.RotationDegrees;
+				BeginGestureHistory();
 				return;
 			}
 			// Gum-style resize handles on the current selection win over click-select/drag-move.
@@ -823,7 +1239,9 @@ namespace LibRender2.Primitives
 			{
 				resizingNode = SelectedNode;
 				resizeHandle = handle;
+				resizePrepared = false;
 				resizeStartPoint = new Vector2(x, y);
+				BeginGestureHistory();
 				resizeStartLocation = resizingNode.Location;
 				resizeStartSize = resizingNode.Size;
 				return;
@@ -844,6 +1262,7 @@ namespace LibRender2.Primitives
 					dragStartLocation = hit.Location;
 					draggingByOffset = IsContainerManaged(hit);
 					dragStartOffset = hit.OffsetTransformPosition;
+					BeginGestureHistory();
 				}
 				else
 				{
@@ -902,6 +1321,25 @@ namespace LibRender2.Primitives
 			{
 				float dx = x - (float)resizeStartPoint.X;
 				float dy = y - (float)resizeStartPoint.Y;
+				// Snap the drag delta, not the absolute rect: a control that starts off-grid
+				// (e.g. height 34) must not jump to 30 on the first pixel of a corner drag.
+				if (SnapToGrid)
+				{
+					dx = (float)SnapValue(dx);
+					dy = (float)SnapValue(dy);
+				}
+				bool horizontalDelta = (resizeHandle & 5) != 0 && dx != 0f;
+				bool verticalDelta = (resizeHandle & 10) != 0 && dy != 0f;
+				if (!horizontalDelta && !verticalDelta) return;
+				if (IsContainerManaged(resizingNode) && !resizePrepared)
+				{
+					// Deferred until the first real movement so a click on a handle without
+					// dragging never flips size flags or marks the scene dirty.
+					PrepareContainerResize(resizingNode, resizeHandle);
+					resizePrepared = true;
+					resizeStartLocation = resizingNode.Location;
+					resizeStartSize = resizingNode.Size;
+				}
 				Vector2 loc = resizeStartLocation;
 				Vector2 size = resizeStartSize;
 				if ((resizeHandle & 4) != 0) size.X = resizeStartSize.X + dx;
@@ -909,15 +1347,17 @@ namespace LibRender2.Primitives
 				if ((resizeHandle & 8) != 0) size.Y = resizeStartSize.Y + dy;
 				if ((resizeHandle & 2) != 0) { loc.Y = resizeStartLocation.Y + dy; size.Y = resizeStartSize.Y - dy; }
 				size = new Vector2(Math.Max(8.0, size.X), Math.Max(8.0, size.Y));
-				if (SnapToGrid)
-				{
-					loc = new Vector2(SnapValue(loc.X), SnapValue(loc.Y));
-					size = new Vector2(Math.Max(8.0, SnapValue(size.X)), Math.Max(8.0, SnapValue(size.Y)));
-				}
 				if (IsContainerManaged(resizingNode))
 				{
-					// Container owns the rect; its minimum is the one size knob it respects.
-					resizingNode.CustomMinimumSize = new Vector2(Math.Max(8.0, size.X), Math.Max(8.0, size.Y));
+					// Container owns the rect: update only the resized axes, and write both the
+					// minimum and the current size so the parent sort can also shrink the main axis
+					// (MainBase keeps max(current Size, bound)).
+					Vector2 min = resizingNode.CustomMinimumSize;
+					Vector2 cur = resizingNode.Size;
+					if ((resizeHandle & 5) != 0) { min.X = size.X; cur.X = size.X; }
+					if ((resizeHandle & 10) != 0) { min.Y = size.Y; cur.Y = size.Y; }
+					resizingNode.CustomMinimumSize = min;
+					resizingNode.Size = cur;
 				}
 				else
 				{
@@ -962,6 +1402,7 @@ namespace LibRender2.Primitives
 			if (rotatingNode != null)
 			{
 				rotatingNode = null;
+				CommitGestureHistory();
 				return;
 			}
 			if (panningByButton)
@@ -980,6 +1421,8 @@ namespace LibRender2.Primitives
 					previewRootSizeManual = true;
 				}
 				resizingNode = null;
+				resizePrepared = false;
+				CommitGestureHistory();
 				return;
 			}
 			if (panningCanvas)
@@ -992,6 +1435,7 @@ namespace LibRender2.Primitives
 				draggingPreviewNode = false;
 				draggingByOffset = false;
 				dragNode = null;
+				CommitGestureHistory();
 				return;
 			}
 			base.MouseUp(x, y);
@@ -1109,7 +1553,8 @@ namespace LibRender2.Primitives
 				for (int i = 0; i < centers.Length; i++)
 				{
 					Vector2 center = centers[i];
-					bool highlighted = (HandleFlags[i] & resizeHandleHover) != 0;
+					// Exact handle match: corner flags share bits with their two edge handles.
+					bool highlighted = resizeHandleHover != 0 && HandleFlags[i] == resizeHandleHover;
 					Renderer.Rectangle.Draw(null, new Vector2(center.X - 8f, center.Y - 8f), new Vector2(16f, 16f), highlighted ? hot : Color128.White);
 					Renderer.Rectangle.Draw(null, new Vector2(center.X - 6f, center.Y - 6f), new Vector2(12f, 12f), highlighted ? hot : color);
 				}
@@ -1170,16 +1615,70 @@ namespace LibRender2.Primitives
 			handle = 0;
 			if (SelectedNode == null || !CanDragOnCanvas(SelectedNode)) return false;
 			Vector2[] centers = GetHandleCenters(SelectedNode.GetDrawRect());
+			// Pick the nearest handle inside the grab radius: on small controls the edge and
+			// corner grab circles overlap, and corners must win when the pointer is on them.
+			double best = ResizeHandleHitRadius * ResizeHandleHitRadius;
+			int bestIndex = -1;
 			for (int i = 0; i < centers.Length; i++)
 			{
 				double dx = x - centers[i].X, dy = y - centers[i].Y;
-				if (dx * dx + dy * dy <= ResizeHandleHitRadius * ResizeHandleHitRadius)
+				double distance = dx * dx + dy * dy;
+				if (distance <= best)
 				{
-					handle = HandleFlags[i];
-					return true;
+					best = distance;
+					bestIndex = i;
 				}
 			}
-			return false;
+			if (bestIndex < 0) return false;
+			handle = HandleFlags[bestIndex];
+			return true;
+		}
+
+		/// <summary>Container children derive their rect from the parent sort: for the axes being
+		/// resized, take ownership of the current visual size (stop cross-axis Fill / main-axis
+		/// Expand and seed the minimum with the current rect) so dragging a corner or edge actually
+		/// changes width/height instead of being overwritten on the next layout.</summary>
+		private static void PrepareContainerResize(GLControl node, int handle)
+		{
+			GLContainer parent = node.Parent as GLContainer;
+			if (parent == null || !parent.IsSortingContainer) return;
+			bool horizontal = (handle & 5) != 0;
+			bool vertical = (handle & 10) != 0;
+			GLBoxContainer box = parent as GLBoxContainer;
+			bool horizontalIsCross = box == null || box.Direction == BoxDirection.Vertical;
+			bool verticalIsCross = box == null || box.Direction == BoxDirection.Horizontal;
+			Vector2 min = node.CustomMinimumSize;
+			Vector2 size = node.Size;
+			if (horizontal)
+			{
+				GLSizeFlags flags = node.SizeFlagsHorizontal;
+				if (horizontalIsCross)
+				{
+					if ((flags & GLSizeFlags.Fill) != 0) flags = GLSizeFlags.ShrinkBegin;
+				}
+				else if ((flags & GLSizeFlags.Expand) != 0)
+				{
+					flags &= ~GLSizeFlags.Expand;
+				}
+				node.SizeFlagsHorizontal = flags;
+				min.X = Math.Max(min.X, (float)size.X);
+			}
+			if (vertical)
+			{
+				GLSizeFlags flags = node.SizeFlagsVertical;
+				if (verticalIsCross)
+				{
+					if ((flags & GLSizeFlags.Fill) != 0) flags = GLSizeFlags.ShrinkBegin;
+				}
+				else if ((flags & GLSizeFlags.Expand) != 0)
+				{
+					flags &= ~GLSizeFlags.Expand;
+				}
+				node.SizeFlagsVertical = flags;
+				min.Y = Math.Max(min.Y, (float)size.Y);
+			}
+			node.CustomMinimumSize = min;
+			parent.PerformLayout();
 		}
 
 		private static double SnapValue(double value) => Math.Round(value / 10.0) * 10.0;
@@ -1402,6 +1901,7 @@ namespace LibRender2.Primitives
 			GLTreeItem item = FindTreeItem(nodeTree.Roots, selectedIndexPath);
 			if (item != null && !ReferenceEquals(nodeTree.SelectedItem, item)) nodeTree.SelectedItem = item;
 			RebuildPropertyList(node);
+			UpdateToolbarState();
 		}
 
 		/// <summary>When the selection is a tab page (or anything inside one), switch every
@@ -1497,6 +1997,7 @@ namespace LibRender2.Primitives
 			SelectedNode = node;
 			selectedIndexPath = item.Tag as string;
 			RebuildPropertyList(node);
+			UpdateToolbarState();
 		}
 
 		private void SetStatus(string text, bool isError)
@@ -1598,6 +2099,15 @@ namespace LibRender2.Primitives
 			{
 				row.AddChild(CreateNumericEditor(node, property.Name, value, type, null));
 			}
+			else if (type == typeof(Color128))
+			{
+				// Colours are edited as hex (#RRGGBB or #AARRGGBB, matching GLScene's parser); r,g,b,a also works.
+				Color128 color = value is Color128 ? (Color128)value : Color128.White;
+				var field = new GLTextField(Renderer) { Text = FormatColorHex(color) };
+				field.SizeFlagsHorizontal = GLSizeFlags.ExpandFill;
+				field.OnCommit += (s, e) => ApplyProperty(node, property.Name, field.Text ?? string.Empty);
+				row.AddChild(field);
+			}
 			else if (type == typeof(Vector2))
 			{
 				Vector2 vector = value is Vector2 ? (Vector2)value : new Vector2(0, 0);
@@ -1656,11 +2166,13 @@ namespace LibRender2.Primitives
 		{
 			try
 			{
+				string before = CaptureSnapshot();
 				GLContainer parent = node.Parent as GLContainer;
 				if (string.Equals(propertyName, "Position", StringComparison.OrdinalIgnoreCase))
 				{
 					SetVisualPosition(node, ParseVector2Text(textValue));
 					if (parent != null) parent.PerformLayout();
+					CommitDiscreteEdit(before);
 					SetStatus("Applied Position = " + textValue, false);
 					return;
 				}
@@ -1678,6 +2190,7 @@ namespace LibRender2.Primitives
 				}
 				node.MarkLayoutDirty();
 				if (parent != null) parent.PerformLayout();
+				CommitDiscreteEdit(before);
 				SetStatus("Applied " + propertyName + " = " + textValue, false);
 			}
 			catch (Exception ex)
@@ -1727,6 +2240,7 @@ namespace LibRender2.Primitives
 		{
 			if (value == null) return string.Empty;
 			if (value is bool) return (bool)value ? "true" : "false";
+			if (value is Color128) return FormatColorHex((Color128)value);
 			Vector2 vector;
 			if (value is Vector2)
 			{
@@ -1737,6 +2251,23 @@ namespace LibRender2.Primitives
 			return formattable != null
 				? formattable.ToString(null, CultureInfo.InvariantCulture)
 				: Convert.ToString(value, CultureInfo.InvariantCulture);
+		}
+
+		private static string FormatColorHex(Color128 color)
+		{
+			int r = ClampColorByte(color.R);
+			int g = ClampColorByte(color.G);
+			int b = ClampColorByte(color.B);
+			int a = ClampColorByte(color.A);
+			if (a >= 255) return "#" + r.ToString("X2") + g.ToString("X2") + b.ToString("X2");
+			// GLTextUtils.TryParseColorHex expects AARRGGBB.
+			return "#" + a.ToString("X2") + r.ToString("X2") + g.ToString("X2") + b.ToString("X2");
+		}
+
+		private static int ClampColorByte(float value)
+		{
+			int rounded = (int)Math.Round(value * 255f);
+			return Math.Max(0, Math.Min(255, rounded));
 		}
 
 		private static bool IsNumeric(Type type)
@@ -1766,6 +2297,7 @@ namespace LibRender2.Primitives
 		private static readonly HashSet<string> CuratedPropertyNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 		{
 			"Name", "Text", "TooltipText", "Placeholder", "Visible", "Enabled",
+			"BackgroundColor", "BorderColor", "TextColor", "BorderThickness", "CornerRadius", "ClipChildren",
 			"Size", "CustomMinimumSize", "CustomMaximumSize",
 			"AnchorLeft", "AnchorTop", "AnchorRight", "AnchorBottom",
 			"OffsetLeft", "OffsetTop", "OffsetRight", "OffsetBottom",
@@ -1781,7 +2313,7 @@ namespace LibRender2.Primitives
 		// --- Gum Variables-tab-style property categories ---
 
 		private static readonly HashSet<string> TransformPropertyNames = new HashSet<string> { "Position", "Rotation", "RotationDegrees", "Scale", "PivotOffset", "OffsetTransformEnabled", "OffsetTransformPivot" };
-		private static readonly HashSet<string> AppearancePropertyNames = new HashSet<string> { "BackgroundColor", "BorderColor", "BorderThickness", "CornerRadius", "Modulate", "TextColor", "Opacity" };
+		private static readonly HashSet<string> AppearancePropertyNames = new HashSet<string> { "BackgroundColor", "BorderColor", "BorderThickness", "CornerRadius", "Modulate", "TextColor", "Opacity", "ClipChildren" };
 		private static readonly HashSet<string> ContentPropertyNames = new HashSet<string> { "Text", "Source", "Texture", "Icon" };
 
 		private static string PropertyCategory(string name)

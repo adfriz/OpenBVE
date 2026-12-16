@@ -104,6 +104,12 @@ namespace LibRender2.Primitives
 			OnTextChanged?.Invoke(this, EventArgs.Empty);
 		}
 
+		/// <summary>Fires the commit handler (same as pressing Enter) without requiring the field to be focused.</summary>
+		public void Commit()
+		{
+			OnCommit?.Invoke(this, EventArgs.Empty);
+		}
+
 		public override void Draw()
 		{
 			if (!IsVisible) return;
