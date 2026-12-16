@@ -41,6 +41,8 @@ namespace LibRender2.Primitives
 		private readonly GLButton deleteButton;
 		private readonly GLButton resetViewButton;
 		private readonly GLButton snapButton;
+		private readonly GLButton gridButton;
+		private bool showGrid = true;
 		private readonly GLTextField propertySearch;
 		private readonly GLContextMenu contextMenu;
 		private string shelfPendingType;
@@ -154,6 +156,10 @@ namespace LibRender2.Primitives
 			snapButton.TooltipText = "Toggle 10px drag snap (G)";
 			snapButton.OnClick += (s, e) => ToggleSnap();
 			UpdateSnapButton();
+			gridButton = (GLButton)root.GetNode("%GridButton");
+			gridButton.TooltipText = "Toggle canvas grid lines";
+			gridButton.OnClick += (s, e) => ToggleGrid();
+			UpdateGridButton();
 			statusLabel = (GLLabel)root.GetNode("%StatusLabel");
 			// Unparented popup: drawn/hit-tested explicitly by this panel so the editor shell
 			// layout never reflows it.
@@ -178,6 +184,7 @@ namespace LibRender2.Primitives
 			previewScroll = (GLScrollContainer)root.GetNode("%PreviewScroll");
 			previewViewport = (CanvasViewport)root.GetNode("%PreviewViewport");
 			((CanvasViewport)previewViewport).CanvasAreaProvider = GetCanvasAreaRect;
+			((CanvasViewport)previewViewport).GridVisibleProvider = () => showGrid;
 
 			propertiesScroll = (GLScrollContainer)root.GetNode("%PropertiesScroll");
 			propertiesScroll.CustomMinimumSize = new Vector2(330f, 0f); // keep the pane usable (two-column rows need room for the caption and paired numeric editors); also set in EditorScene.xml, forced here so split clamps always see it
@@ -490,6 +497,64 @@ namespace LibRender2.Primitives
 			if (snapButton != null) snapButton.Text = "Snap: " + (SnapToGrid ? "on" : "off");
 		}
 
+		/// <summary>Toggles canvas grid lines without touching drag snap (toolbar button).</summary>
+		public void ToggleGrid()
+		{
+			showGrid = !showGrid;
+			UpdateGridButton();
+			SetStatus("Canvas grid " + (showGrid ? "on" : "off"), false);
+		}
+
+		private void UpdateGridButton()
+		{
+			if (gridButton != null) gridButton.Text = "Grid: " + (showGrid ? "on" : "off");
+		}
+
+		/// <summary>Hides or shows the selected node (H key / context menu).</summary>
+		public bool ToggleVisibilitySelected()
+		{
+			GLControl node = SelectedNode;
+			if (node == null || ReferenceEquals(node, previewRoot)) return false;
+			string before = CaptureSnapshot();
+			node.Visible = !node.Visible;
+			GLContainer parent = node.Parent as GLContainer;
+			if (parent != null) parent.PerformLayout();
+			CommitDiscreteEdit(before);
+			RebuildPropertyList(node);
+			SetStatus((node.Visible ? "Shown " : "Hidden ") + "\"" + node.Name + "\"", false);
+			return true;
+		}
+
+		/// <summary>Filters Properties to Name and focuses the Name field for a quick rename.</summary>
+		public bool RenameSelected()
+		{
+			if (SelectedNode == null) return false;
+			if (propertySearch == null) return false;
+			propertySearch.Text = "Name";
+			RebuildPropertyList(SelectedNode);
+			GLTextField nameField = FindFirstTextField(propertiesList);
+			if (nameField == null) return false;
+			nameField.GrabFocus();
+			nameField.SelectAll();
+			SetStatus("Rename \"" + SelectedNode.Name + "\" (Enter to commit)", false);
+			return true;
+		}
+
+		private static GLTextField FindFirstTextField(GLControl node)
+		{
+			GLTextField field = node as GLTextField;
+			if (field != null) return field;
+			GLContainer container = node as GLContainer;
+			if (container == null) return null;
+			List<GLControl> children = container.GetChildren();
+			for (int i = 0; i < children.Count; i++)
+			{
+				field = FindFirstTextField(children[i]);
+				if (field != null) return field;
+			}
+			return null;
+		}
+
 		/// <summary>Focuses the Properties filter field (Ctrl+F / F key).</summary>
 		public void FocusPropertySearch()
 		{
@@ -559,8 +624,10 @@ namespace LibRender2.Primitives
 			GLControl node = SelectedNode;
 			if (node != null && !ReferenceEquals(node, previewRoot))
 			{
+				contextMenu.Add("Rename", (s, e) => RenameSelected());
 				contextMenu.Add("Duplicate", (s, e) => DuplicateSelected());
 				contextMenu.Add("Delete", (s, e) => DeleteSelected());
+				contextMenu.Add(node.Visible ? "Hide" : "Show", (s, e) => ToggleVisibilitySelected());
 				contextMenu.Add("Reset transform", (s, e) => ResetTransformSelected());
 				contextMenu.Add("Select parent", (s, e) =>
 				{
@@ -613,6 +680,9 @@ namespace LibRender2.Primitives
 					return;
 				case OpenBveApi.Input.Key.G:
 					ToggleSnap();
+					return;
+				case OpenBveApi.Input.Key.H:
+					ToggleVisibilitySelected();
 					return;
 				case OpenBveApi.Input.Key.Delete:
 					DeleteSelected();
@@ -937,6 +1007,7 @@ namespace LibRender2.Primitives
 		{
 			/// <summary>Supplies the pane's canvas area (global rect); when null the viewport paints its own rect.</summary>
 			internal Func<GLRect> CanvasAreaProvider;
+			internal Func<bool> GridVisibleProvider;
 
 			internal CanvasViewport(BaseRenderer renderer) : base(renderer)
 			{
@@ -948,6 +1019,7 @@ namespace LibRender2.Primitives
 				GLRect area = CanvasAreaProvider != null ? CanvasAreaProvider() : new GLRect(GlobalLocation, Size);
 				if (area.Size.X <= 1.0 || area.Size.Y <= 1.0) return;
 				Renderer.Rectangle.Draw(null, area.Position, area.Size, CanvasColor());
+				if (GridVisibleProvider != null && !GridVisibleProvider()) return;
 				Vector2 origin = GlobalLocation;
 				Color128 minor = GLTheme.WithAlpha(GLTheme.Text, 0.07f);
 				Color128 major = GLTheme.WithAlpha(GLTheme.Text, 0.15f);
