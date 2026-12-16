@@ -73,6 +73,7 @@ namespace LibRender2.Primitives
 		private long lastWriteTicks;
 		private GLControl previewRoot;
 		private string selectedIndexPath;
+		private string nodeClipboard;
 		private const int MaxHistory = 100;
 		private readonly List<string> undoStack = new List<string>();
 		private readonly List<string> redoStack = new List<string>();
@@ -452,6 +453,96 @@ namespace LibRender2.Primitives
 			return true;
 		}
 
+		/// <summary>Copies the selected subtree as editable scene XML (Ctrl+C / context menu).</summary>
+		public bool CopySelected()
+		{
+			GLControl node = SelectedNode;
+			if (node == null || ReferenceEquals(node, previewRoot))
+			{
+				SetStatus("Select a non-root node to copy.", true);
+				return false;
+			}
+			try
+			{
+				nodeClipboard = GLScene.Save(node);
+				SetStatus("Copied \"" + node.Name + "\"", false);
+				return true;
+			}
+			catch (Exception ex)
+			{
+				SetStatus("Copy failed: " + ex.Message, true);
+				return false;
+			}
+		}
+
+		/// <summary>Copies then deletes the selected subtree (Ctrl+X / context menu).</summary>
+		public bool CutSelected()
+		{
+			if (!CopySelected()) return false;
+			return DeleteSelected();
+		}
+
+		/// <summary>Pastes the clipboard into the selected container, or as a sibling of the selected node (Ctrl+V / context menu).</summary>
+		public bool Paste()
+		{
+			if (string.IsNullOrEmpty(nodeClipboard))
+			{
+				SetStatus("Clipboard is empty.", true);
+				return false;
+			}
+			if (previewRoot == null)
+			{
+				SetStatus("Load a scene first.", true);
+				return false;
+			}
+			GLControl target = SelectedNode ?? previewRoot;
+			GLContainer parent = target as GLContainer;
+			bool siblingPaste = parent == null;
+			if (parent == null && target != null) parent = target.Parent as GLContainer;
+			if (parent == null) parent = previewRoot as GLContainer;
+			if (parent == null)
+			{
+				SetStatus("Select a container to paste into.", true);
+				return false;
+			}
+			GLControl clone;
+			try
+			{
+				clone = GLScene.Load(nodeClipboard).Instantiate(Renderer, SceneOwner, true);
+			}
+			catch (Exception ex)
+			{
+				SetStatus("Paste failed: " + ex.Message, true);
+				return false;
+			}
+			if (clone == null)
+			{
+				SetStatus("Paste failed.", true);
+				return false;
+			}
+			string before = CaptureSnapshot();
+			clone.Name = MakeUniqueName(clone.GetType().Name);
+			if (parent.IsSortingContainer)
+			{
+				Vector2 offset = clone.GetOffsetTransformPosition();
+				clone.OffsetTransformEnabled = true;
+				clone.OffsetTransformVisualOnly = false;
+				clone.OffsetTransformPosition = new Vector2(offset.X + 20f, offset.Y + 20f);
+			}
+			else
+			{
+				Vector2 baseLocation = siblingPaste && target != null ? target.Location : new Vector2(0f, 0f);
+				clone.Location = new Vector2(baseLocation.X + 20f, baseLocation.Y + 20f);
+			}
+			parent.AddChild(clone);
+			RebuildNodeTree();
+			SelectNode(clone);
+			PerformLayout();
+			CommitDiscreteEdit(before);
+			SetStatus("Pasted \"" + clone.Name + "\"", false);
+			return true;
+		}
+
 		/// <summary>Moves the selected node by a screen-space delta (arrow keys: 1px, Shift+arrows: 10px).</summary>
 		public bool NudgeSelected(float dx, float dy)
 		{
@@ -625,6 +716,9 @@ namespace LibRender2.Primitives
 			if (node != null && !ReferenceEquals(node, previewRoot))
 			{
 				contextMenu.Add("Rename", (s, e) => RenameSelected());
+				contextMenu.Add("Copy", (s, e) => CopySelected());
+				contextMenu.Add("Cut", (s, e) => CutSelected());
+				contextMenu.Add("Paste", (s, e) => Paste());
 				contextMenu.Add("Duplicate", (s, e) => DuplicateSelected());
 				contextMenu.Add("Delete", (s, e) => DeleteSelected());
 				contextMenu.Add(node.Visible ? "Hide" : "Show", (s, e) => ToggleVisibilitySelected());
@@ -636,6 +730,7 @@ namespace LibRender2.Primitives
 			}
 			else
 			{
+				contextMenu.Add("Paste", (s, e) => Paste());
 				contextMenu.Add("Reset view", (s, e) => ResetView());
 			}
 			contextMenu.Show(x, y);
@@ -2171,6 +2266,18 @@ namespace LibRender2.Primitives
 			return false;
 		}
 
+		private string GetNodePath(GLControl node)
+		{
+			var parts = new List<string>();
+			for (GLControl current = node; current != null && !ReferenceEquals(current, previewRoot); current = current.Parent)
+			{
+				parts.Add(string.IsNullOrEmpty(current.Name) ? current.GetType().Name : current.Name);
+			}
+			if (previewRoot != null) parts.Add(string.IsNullOrEmpty(previewRoot.Name) ? previewRoot.GetType().Name : previewRoot.Name);
+			parts.Reverse();
+			return string.Join(" / ", parts.ToArray());
+		}
+
 		private string GetIndexPath(GLControl node)
 		{
 			if (node == null || ReferenceEquals(node, previewRoot)) return string.Empty;
@@ -2226,6 +2333,9 @@ namespace LibRender2.Primitives
 			}
 			// Truncated to the pane width: long type+name labels otherwise overflow the Properties pane.
 			propertiesList.AddChild(GLUI.Label(Renderer, TruncateText(node.GetType().Name + (string.IsNullOrEmpty(node.Name) ? string.Empty : " \"" + node.Name + "\""), 36)));
+			GLLabel path = GLUI.Label(Renderer, TruncateText(GetNodePath(node), 52));
+			path.Modulate = GLTheme.WithAlpha(GLTheme.DimmedText, 0.85f);
+			propertiesList.AddChild(path);
 			List<EditableProperty> properties = GetEditableProperties(node.GetType());
 			string filter = propertySearch != null ? (propertySearch.Text ?? string.Empty).Trim() : string.Empty;
 			var visible = new List<EditableProperty>();

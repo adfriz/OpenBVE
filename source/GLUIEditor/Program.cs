@@ -465,6 +465,25 @@ namespace GLUIEditor
 					panel.Redo();
 					return;
 				}
+				bool inlineEdit = GLControl.FocusedControl is GLTextField || GLControl.FocusedControl is GLNumericUpDown;
+				if (!inlineEdit)
+				{
+					if (key == Silk.NET.Input.Key.C)
+					{
+						panel.CopySelected();
+						return;
+					}
+					if (key == Silk.NET.Input.Key.X)
+					{
+						panel.CutSelected();
+						return;
+					}
+					if (key == Silk.NET.Input.Key.V)
+					{
+						panel.Paste();
+						return;
+					}
+				}
 				if (key == Silk.NET.Input.Key.D)
 				{
 					panel.DuplicateSelected();
