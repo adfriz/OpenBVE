@@ -84,6 +84,9 @@ namespace LibRender2.Primitives
 		/// <summary>Whether canvas drags/resizes snap to the 10px grid (Gum-style snap-to-grid; canvas grid lines are every 20px).</summary>
 		public bool SnapToGrid = true;
 
+		/// <summary>Cursor shape requested by the editor at the last pointer position. The host maps these names to GLFW standard cursors; no cursor position is ever moved by the editor.</summary>
+		public string CursorHint { get; private set; } = "arrow";
+
 		public GLUIEditorPanel(BaseRenderer renderer) : base(renderer)
 		{
 			Padding = 8f;
@@ -765,6 +768,10 @@ namespace LibRender2.Primitives
 		private bool draggingPreviewNode;
 		private bool draggingByOffset;
 		private Vector2 dragStartOffset;
+		private GLControl rotatingNode;
+		private Vector2 rotatePivot;
+		private double rotateStartAngle;
+		private float rotateStartDegrees;
 		private GLControl resizingNode;
 		private int resizeHandle;
 		private Vector2 resizeStartPoint;
@@ -781,6 +788,11 @@ namespace LibRender2.Primitives
 		// corner; press-drag it to pan the canvas.
 		private const float PanButtonSize = 30f;
 		private const float PanButtonInset = 10f;
+		private static readonly Color128 SelectionColor = new Color128(1f, 0.58f, 0.15f, 1f);
+		private const float ResizeHandleHitRadius = 14f;
+		private const float RotateHandleHitRadius = 22f;
+		private bool rotateHandleHover;
+		private int resizeHandleHover;
 		private bool panButtonHover;
 		private bool panningByButton;
 
@@ -792,6 +804,17 @@ namespace LibRender2.Primitives
 				panButtonHover = true;
 				panStartPoint = new Vector2(x, y);
 				panStartCanvasPan = canvasPan;
+				return;
+			}
+			// Rotate gizmo wins over resize handles and selection.
+			Vector2 rotateHandlePivot;
+			double rotateHandleAngle;
+			if (TryHitRotateHandle(x, y, out rotateHandlePivot, out rotateHandleAngle))
+			{
+				rotatingNode = SelectedNode;
+				rotatePivot = rotateHandlePivot;
+				rotateStartAngle = rotateHandleAngle;
+				rotateStartDegrees = rotatingNode.RotationDegrees;
 				return;
 			}
 			// Gum-style resize handles on the current selection win over click-select/drag-move.
@@ -811,14 +834,24 @@ namespace LibRender2.Primitives
 				SelectNode(hit);
 				// Tab headers/bars switch pages in the preview instead of starting a drag.
 				if (TryActivatePreviewTab(hit, x, y)) return;
-				// Every child can be moved now. Container-managed nodes use offset_transform
-				// so the parent sort cannot snap them back; the root/empty canvas still pans.
-				draggingPreviewNode = true;
-				dragNode = hit;
-				dragStartPoint = new Vector2(x, y);
-				dragStartLocation = hit.Location;
-				draggingByOffset = IsContainerManaged(hit);
-				dragStartOffset = hit.OffsetTransformPosition;
+				if (CanDragOnCanvas(hit))
+				{
+					// Every child can be moved. Container-managed nodes use offset_transform
+					// so the parent sort cannot snap them back.
+					draggingPreviewNode = true;
+					dragNode = hit;
+					dragStartPoint = new Vector2(x, y);
+					dragStartLocation = hit.Location;
+					draggingByOffset = IsContainerManaged(hit);
+					dragStartOffset = hit.OffsetTransformPosition;
+				}
+				else
+				{
+					// Clicking the root / empty canvas pans; it must never move the scene root.
+					panningCanvas = true;
+					panStartPoint = new Vector2(x, y);
+					panStartCanvasPan = canvasPan;
+				}
 				return;
 			}
 			base.MouseDown(x, y);
@@ -827,12 +860,42 @@ namespace LibRender2.Primitives
 		public override void MouseMove(int x, int y)
 		{
 			panButtonHover = !panningByButton && IsOnPanButton(x, y);
+			if (rotatingNode != null) { CursorHint = "crosshair"; rotateHandleHover = true; resizeHandleHover = 0; }
+			else if (panningByButton || panningCanvas || panButtonHover) { CursorHint = "hand"; rotateHandleHover = false; resizeHandleHover = 0; }
+			else if (resizingNode != null) { CursorHint = ResizeCursorHint(resizeHandle); resizeHandleHover = resizeHandle; rotateHandleHover = false; }
+			else if (draggingPreviewNode) { CursorHint = "hand"; rotateHandleHover = false; resizeHandleHover = 0; }
+			else
+			{
+				Vector2 rotatePivot;
+				double rotateAngle;
+				int resizeHandleUnderPointer;
+				GLControl hovered;
+				rotateHandleHover = TryHitRotateHandle(x, y, out rotatePivot, out rotateAngle);
+				bool resizeHover = TryHitResizeHandle(x, y, out resizeHandleUnderPointer);
+				resizeHandleHover = resizeHover ? resizeHandleUnderPointer : 0;
+				if (rotateHandleHover) CursorHint = "crosshair";
+				else if (resizeHover) CursorHint = ResizeCursorHint(resizeHandleUnderPointer);
+				else if (TryHitPreview(x, y, out hovered) && hovered != null && !ReferenceEquals(hovered, previewRoot)) CursorHint = "hand";
+				else CursorHint = "arrow";
+			}
 			if (panningByButton)
 			{
 				canvasPan = new Vector2(
 					panStartCanvasPan.X + (x - panStartPoint.X),
 					panStartCanvasPan.Y + (y - panStartPoint.Y));
 				if (previewScroll != null) previewScroll.MarkLayoutDirty();
+				return;
+			}
+			if (rotatingNode != null)
+			{
+				double angle = System.Math.Atan2(y - rotatePivot.Y, x - rotatePivot.X);
+				double delta = (angle - rotateStartAngle) * 180.0 / System.Math.PI;
+				while (delta > 180.0) delta -= 360.0;
+				while (delta < -180.0) delta += 360.0;
+				float degrees = rotateStartDegrees + (float)delta;
+				rotatingNode.OffsetTransformEnabled = true;
+				rotatingNode.RotationDegrees = degrees;
+				SetStatus("Rotating " + degrees.ToString("0", CultureInfo.InvariantCulture) + " deg", false);
 				return;
 			}
 			if (resizingNode != null)
@@ -896,6 +959,11 @@ namespace LibRender2.Primitives
 
 		public override void MouseUp(int x, int y)
 		{
+			if (rotatingNode != null)
+			{
+				rotatingNode = null;
+				return;
+			}
 			if (panningByButton)
 			{
 				panningByButton = false;
@@ -939,6 +1007,17 @@ namespace LibRender2.Primitives
 			return true;
 		}
 
+		/// <summary>Offset transforms move the visual rect, so hit testing must use the drawn bounds too; a rotated/offset control stays selectable.</summary>
+		private static bool VisualHit(GLControl node, int x, int y)
+		{
+			if (node == null || !node.IsVisible) return false;
+			Vector2 point = new Vector2(x, y);
+			GLRect drawn = node.GetDrawRect();
+			if (point.X >= drawn.Position.X && point.X < drawn.Position.X + drawn.Size.X
+				&& point.Y >= drawn.Position.Y && point.Y < drawn.Position.Y + drawn.Size.Y) return true;
+			return node.HitTest(x, y);
+		}
+
 		private static GLControl HitTestPreview(GLControl node, int x, int y)
 		{
 			GLContainer container = node as GLContainer;
@@ -948,13 +1027,13 @@ namespace LibRender2.Primitives
 				for (int i = children.Count - 1; i >= 0; i--)
 				{
 					GLControl child = children[i];
-					if (child != null && child.IsVisible && child.HitTest(x, y))
+					if (VisualHit(child, x, y))
 					{
-						return HitTestPreview(child, x, y);
+						return HitTestPreview(child, x, y) ?? child;
 					}
 				}
 			}
-			return node;
+			return VisualHit(node, x, y) ? node : null;
 		}
 
 		private static bool IsContainerManaged(GLControl node)
@@ -1016,7 +1095,7 @@ namespace LibRender2.Primitives
 			Vector2 origin = previewScroll.GlobalLocation;
 			if (rect.Position.X + rect.Size.X < origin.X || rect.Position.X > origin.X + previewScroll.Size.X
 				|| rect.Position.Y + rect.Size.Y < origin.Y || rect.Position.Y > origin.Y + previewScroll.Size.Y) return;
-			Color128 color = GLTheme.Accent;
+			Color128 color = SelectionColor;
 			float t = 2f;
 			Renderer.Rectangle.Draw(null, rect.Position, new Vector2(rect.Size.X, t), color);
 			Renderer.Rectangle.Draw(null, new Vector2(rect.Position.X, rect.Position.Y + rect.Size.Y - t), new Vector2(rect.Size.X, t), color);
@@ -1025,12 +1104,37 @@ namespace LibRender2.Primitives
 			// Resize handles (Gum-style) for freely-positioned nodes.
 			if (CanDragOnCanvas(SelectedNode))
 			{
-				foreach (Vector2 center in GetHandleCenters(rect))
+				Color128 hot = new Color128(1f, 0.82f, 0.35f, 1f);
+				Vector2[] centers = GetHandleCenters(rect);
+				for (int i = 0; i < centers.Length; i++)
 				{
-					Renderer.Rectangle.Draw(null, new Vector2(center.X - 4f, center.Y - 4f), new Vector2(8f, 8f), Color128.White);
-					Renderer.Rectangle.Draw(null, new Vector2(center.X - 3f, center.Y - 3f), new Vector2(6f, 6f), color);
+					Vector2 center = centers[i];
+					bool highlighted = (HandleFlags[i] & resizeHandleHover) != 0;
+					Renderer.Rectangle.Draw(null, new Vector2(center.X - 8f, center.Y - 8f), new Vector2(16f, 16f), highlighted ? hot : Color128.White);
+					Renderer.Rectangle.Draw(null, new Vector2(center.X - 6f, center.Y - 6f), new Vector2(12f, 12f), highlighted ? hot : color);
 				}
+				// Rotate gizmo: generous round knob above the top edge, plus a visible stem.
+				Vector2 knob = GetRotateHandleCenter(rect);
+				Color128 knobColor = rotateHandleHover ? hot : color;
+				Renderer.Rectangle.Draw(null, new Vector2(knob.X - 1f, rect.Position.Y - 20f), new Vector2(2f, 20f), knobColor);
+				Renderer.Rectangle.DrawRounded(null, new Vector2(knob.X - 12f, knob.Y - 12f), new Vector2(24f, 24f), 12f, knobColor);
+				Renderer.Rectangle.DrawRounded(null, new Vector2(knob.X - 7f, knob.Y - 7f), new Vector2(14f, 14f), 7f, Color128.White);
 			}
+		}
+
+		private static Vector2 GetRotateHandleCenter(GLRect rect)
+		{
+			return new Vector2(rect.Position.X + rect.Size.X * 0.5f, rect.Position.Y - 32f);
+		}
+
+		private static string ResizeCursorHint(int handle)
+		{
+			bool west = (handle & 1) != 0, north = (handle & 2) != 0, east = (handle & 4) != 0, south = (handle & 8) != 0;
+			if ((west && north) || (east && south)) return "nwse-resize";
+			if ((east && north) || (west && south)) return "nesw-resize";
+			if (west || east) return "h-resize";
+			if (north || south) return "v-resize";
+			return "hand";
 		}
 
 		// Handle flags: 1=West, 2=North, 4=East, 8=South. Centers in NW,N,NE,E,SE,S,SW,W order.
@@ -1048,6 +1152,19 @@ namespace LibRender2.Primitives
 			};
 		}
 
+		private bool TryHitRotateHandle(int x, int y, out Vector2 pivot, out double angle)
+		{
+			pivot = new Vector2(0f, 0f);
+			angle = 0.0;
+			if (SelectedNode == null || !CanDragOnCanvas(SelectedNode)) return false;
+			Vector2 knob = GetRotateHandleCenter(SelectedNode.GetDrawRect());
+			double dx = x - knob.X, dy = y - knob.Y;
+			if (dx * dx + dy * dy > RotateHandleHitRadius * RotateHandleHitRadius) return false;
+			pivot = SelectedNode.GetGlobalPivot();
+			angle = System.Math.Atan2(y - pivot.Y, x - pivot.X);
+			return true;
+		}
+
 		private bool TryHitResizeHandle(int x, int y, out int handle)
 		{
 			handle = 0;
@@ -1055,7 +1172,8 @@ namespace LibRender2.Primitives
 			Vector2[] centers = GetHandleCenters(SelectedNode.GetDrawRect());
 			for (int i = 0; i < centers.Length; i++)
 			{
-				if (Math.Abs(x - centers[i].X) <= 6f && Math.Abs(y - centers[i].Y) <= 6f)
+				double dx = x - centers[i].X, dy = y - centers[i].Y;
+				if (dx * dx + dy * dy <= ResizeHandleHitRadius * ResizeHandleHitRadius)
 				{
 					handle = HandleFlags[i];
 					return true;
@@ -1539,19 +1657,11 @@ namespace LibRender2.Primitives
 			try
 			{
 				GLContainer parent = node.Parent as GLContainer;
-				bool containerManaged = parent != null && parent.IsSortingContainer;
-				// Containers own their children's rects: setting Location directly would be
-				// overwritten by the next sort. Godot's answer is offset_transform, so route
-				// location edits on container children through that visual offset instead.
-				if (containerManaged && string.Equals(propertyName, "Location", StringComparison.OrdinalIgnoreCase))
+				if (string.Equals(propertyName, "Position", StringComparison.OrdinalIgnoreCase))
 				{
-					parent.PerformLayout();
-					Vector2 requested = ParseVector2Text(textValue);
-					node.OffsetTransformEnabled = true;
-					node.OffsetTransformVisualOnly = false;
-					node.OffsetTransformPosition = new Vector2(requested.X - node.Location.X, requested.Y - node.Location.Y);
-					node.MarkLayoutDirty();
-					SetStatus("Applied Location (visual offset) = " + textValue, false);
+					SetVisualPosition(node, ParseVector2Text(textValue));
+					if (parent != null) parent.PerformLayout();
+					SetStatus("Applied Position = " + textValue, false);
 					return;
 				}
 				GLScene.SetProperty(node, propertyName, textValue, node.GetType().Name);
@@ -1575,6 +1685,34 @@ namespace LibRender2.Primitives
 				SetStatus("Error applying " + propertyName + ": " + ex.Message, true);
 				RebuildPropertyList(node);
 			}
+		}
+
+		/// <summary>Visual position relative to the parent: layout rect plus offset_transform, so
+		/// one inspector field stays truthful for free nodes and container-owned children alike.</summary>
+		private static Vector2 GetVisualPosition(GLControl node)
+		{
+			if (node == null) return new Vector2(0f, 0f);
+			Vector2 offset = node.GetOffsetTransformPosition();
+			return new Vector2(node.Location.X + offset.X, node.Location.Y + offset.Y);
+		}
+
+		private static void SetVisualPosition(GLControl node, Vector2 requested)
+		{
+			if (node == null) return;
+			GLContainer parent = node.Parent as GLContainer;
+			if (parent != null && parent.IsSortingContainer)
+			{
+				parent.PerformLayout();
+				node.OffsetTransformEnabled = true;
+				node.OffsetTransformVisualOnly = false;
+				node.OffsetTransformPosition = new Vector2(requested.X - node.Location.X, requested.Y - node.Location.Y);
+			}
+			else
+			{
+				if (node.OffsetTransformEnabled) node.OffsetTransformPosition = new Vector2(0f, 0f);
+				node.Location = requested;
+			}
+			node.MarkLayoutDirty();
 		}
 
 		private static Vector2 ParseVector2Text(string text)
@@ -1628,12 +1766,12 @@ namespace LibRender2.Primitives
 		private static readonly HashSet<string> CuratedPropertyNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 		{
 			"Name", "Text", "TooltipText", "Placeholder", "Visible", "Enabled",
-			"Location", "Size", "CustomMinimumSize", "CustomMaximumSize",
+			"Size", "CustomMinimumSize", "CustomMaximumSize",
 			"AnchorLeft", "AnchorTop", "AnchorRight", "AnchorBottom",
 			"OffsetLeft", "OffsetTop", "OffsetRight", "OffsetBottom",
 			"StretchRatio", "GrowHorizontal", "GrowVertical", "MouseFilter", "FocusMode", "LayoutDirection",
 			"RotationDegrees", "Scale", "PivotOffset", "SnapLayoutToPixels",
-			"OffsetTransformEnabled", "OffsetTransformPosition", "OffsetTransformPivot",
+			"OffsetTransformEnabled", "OffsetTransformPivot",
 			"X", "Y", "Width", "Height", "XUnits", "YUnits", "WidthUnits", "HeightUnits",
 			"Padding", "Spacing", "MarginLeft", "MarginTop", "MarginRight", "MarginBottom",
 			"CurrentTab", "Checked", "Value", "Minimum", "Maximum", "MinValue", "MaxValue",
@@ -1642,7 +1780,7 @@ namespace LibRender2.Primitives
 
 		// --- Gum Variables-tab-style property categories ---
 
-		private static readonly HashSet<string> TransformPropertyNames = new HashSet<string> { "Rotation", "RotationDegrees", "Scale", "PivotOffset", "OffsetTransformEnabled", "OffsetTransformPosition", "OffsetTransformPivot" };
+		private static readonly HashSet<string> TransformPropertyNames = new HashSet<string> { "Position", "Rotation", "RotationDegrees", "Scale", "PivotOffset", "OffsetTransformEnabled", "OffsetTransformPivot" };
 		private static readonly HashSet<string> AppearancePropertyNames = new HashSet<string> { "BackgroundColor", "BorderColor", "BorderThickness", "CornerRadius", "Modulate", "TextColor", "Opacity" };
 		private static readonly HashSet<string> ContentPropertyNames = new HashSet<string> { "Text", "Source", "Texture", "Icon" };
 
@@ -1699,6 +1837,9 @@ namespace LibRender2.Primitives
 				FieldInfo captured = field;
 				result.Add(new EditableProperty { Name = captured.Name, Type = captured.FieldType, Getter = target => captured.GetValue(target) });
 			}
+			// One intuitive position editor for every node: reads/writes the visual position,
+			// transparently using offset_transform when a container owns the layout rect.
+			result.Add(new EditableProperty { Name = "Position", Type = typeof(Vector2), Getter = target => GetVisualPosition(target as GLControl) });
 			result.Sort((a, b) =>
 			{
 				int byCategory = PropertyCategoryRank(PropertyCategory(a.Name)).CompareTo(PropertyCategoryRank(PropertyCategory(b.Name)));

@@ -166,6 +166,15 @@ namespace GLUIEditor
 		private IInputContext input;
 		private bool deinitialized;
 
+		[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+		private static extern IntPtr FindWindow(string className, string windowName);
+		[DllImport("user32.dll")]
+		private static extern IntPtr GetForegroundWindow();
+		[DllImport("user32.dll")]
+		private static extern IntPtr LoadCursor(IntPtr instance, int cursorId);
+		[DllImport("user32.dll")]
+		private static extern IntPtr SetCursor(IntPtr cursor);
+
 		internal EditorWindow(EditorRenderer renderer, FileSystem fileSystem, string initialFile, IWindow window)
 		{
 			this.renderer = renderer;
@@ -298,8 +307,34 @@ namespace GLUIEditor
 			if (panel != null)
 			{
 				panel.Draw();
+				UpdateCursor();
 			}
 			// ShouldSwapAutomatically (WindowOptions.Default) swaps after Render.
+		}
+
+		/// <summary>Shape-only cursor feedback from the editor's hover state. No cursor position is
+		/// ever changed, and the native cursor is left alone whenever this window is not foreground.</summary>
+		private void UpdateCursor()
+		{
+			IntPtr hwnd = FindWindow(null, window.Title);
+			if (hwnd == IntPtr.Zero || GetForegroundWindow() != hwnd) return;
+			string hint = panel.CursorHint ?? "arrow";
+			int idc;
+			switch (hint)
+			{
+				case "crosshair": idc = 32515; break; // IDC_CROSS
+				case "hand": idc = 32649; break; // IDC_HAND
+				case "nwse-resize": idc = 32642; break;
+				case "nesw-resize": idc = 32643; break;
+				case "h-resize": idc = 32644; break;
+				case "v-resize": idc = 32645; break;
+				case "ibeam": idc = 32513; break;
+				default: idc = 32512; break; // IDC_ARROW
+			}
+			// Re-apply every frame. Windows resets the cursor to the window class default
+			// on WM_SETCURSOR after mouse moves; a one-shot SetCursor would not persist.
+			// Only the shape changes, never the cursor position.
+			SetCursor(LoadCursor(IntPtr.Zero, idc));
 		}
 
 		private void OnResize(Vector2D<int> size)
