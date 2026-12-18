@@ -42,6 +42,7 @@ namespace LibRender2.Primitives
 		private readonly GLButton resetViewButton;
 		private readonly GLButton snapButton;
 		private readonly GLButton gridButton;
+		private readonly GLIconButton themeButton;
 		private bool showGrid = true;
 		private readonly GLTextField propertySearch;
 		private readonly GLContextMenu contextMenu;
@@ -56,6 +57,11 @@ namespace LibRender2.Primitives
 		private bool iconsProbed;
 		private readonly GLScrollContainer previewScroll;
 		private readonly GLPanel previewViewport;
+		private readonly GLContainer previewZoomLayer;
+		private float canvasZoom = 1f;
+		private const float MinCanvasZoom = 0.25f;
+		private const float MaxCanvasZoom = 4f;
+		private const float ZoomStep = 1.1f;
 		private readonly GLVBoxContainer propertiesList;
 		private GLScrollContainer propertiesScroll;
 		private int insertCounter;
@@ -122,6 +128,7 @@ namespace LibRender2.Primitives
 			// configures editor-specific pieces. Dynamic content (shelf entries, tree items,
 			// property rows) is still built in code.
 			GLScene.RegisterType("CanvasViewport", r => new CanvasViewport(r));
+			GLScene.RegisterType("ThemeButton", r => new ThemeToggleButton(r));
 			string editorScenePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GLUI", "EditorScene.xml");
 			GLControl root = GLScene.LoadFromFile(editorScenePath).Instantiate(Renderer, this, true);
 			AddChild(root);
@@ -161,6 +168,8 @@ namespace LibRender2.Primitives
 			gridButton.TooltipText = "Toggle canvas grid lines";
 			gridButton.OnClick += (s, e) => ToggleGrid();
 			UpdateGridButton();
+			themeButton = (GLIconButton)root.GetNode("%ThemeButton");
+			themeButton.OnClick += (s, e) => CycleTheme();
 			statusLabel = (GLLabel)root.GetNode("%StatusLabel");
 			// Unparented popup: drawn/hit-tested explicitly by this panel so the editor shell
 			// layout never reflows it.
@@ -186,6 +195,9 @@ namespace LibRender2.Primitives
 			previewViewport = (CanvasViewport)root.GetNode("%PreviewViewport");
 			((CanvasViewport)previewViewport).CanvasAreaProvider = GetCanvasAreaRect;
 			((CanvasViewport)previewViewport).GridVisibleProvider = () => showGrid;
+			((CanvasViewport)previewViewport).ZoomProvider = () => canvasZoom;
+			previewZoomLayer = new PreviewZoomLayer(Renderer);
+			previewViewport.AddChild(previewZoomLayer);
 
 			propertiesScroll = (GLScrollContainer)root.GetNode("%PropertiesScroll");
 			propertiesScroll.CustomMinimumSize = new Vector2(330f, 0f); // keep the pane usable (two-column rows need room for the caption and paired numeric editors); also set in EditorScene.xml, forced here so split clamps always see it
@@ -562,10 +574,12 @@ namespace LibRender2.Primitives
 			return true;
 		}
 
-		/// <summary>Resets canvas pan and scroll (Reset view button).</summary>
+		/// <summary>Resets canvas pan, zoom and scroll (Reset view button).</summary>
 		public void ResetView()
 		{
 			canvasPan = new Vector2(0.0, 0.0);
+			canvasZoom = 1f;
+			ApplyCanvasZoom();
 			if (previewScroll != null)
 			{
 				previewScroll.ScrollOffset = 0;
@@ -599,6 +613,18 @@ namespace LibRender2.Primitives
 		private void UpdateGridButton()
 		{
 			if (gridButton != null) gridButton.Text = "Grid: " + (showGrid ? "on" : "off");
+		}
+
+		/// <summary>Cycles the registered UI palettes (toolbar theme icon).</summary>
+		public void CycleTheme()
+		{
+			string[] names = GLTheme.AvailableNames;
+			if (names.Length == 0) return;
+			Array.Sort(names, StringComparer.OrdinalIgnoreCase);
+			int current = Array.FindIndex(names, n => string.Equals(n, GLTheme.CurrentName, StringComparison.OrdinalIgnoreCase));
+			string next = names[(current + 1) % names.Length];
+			if (!GLTheme.TryUse(next)) return;
+			SetStatus("Theme: " + GLTheme.CurrentName, false);
 		}
 
 		/// <summary>Hides or shows the selected node (H key / context menu).</summary>
@@ -979,17 +1005,44 @@ namespace LibRender2.Primitives
 			if (previewScroll != null && LastPointerX >= (int)previewScroll.GlobalLocation.X && LastPointerX <= (int)(previewScroll.GlobalLocation.X + previewScroll.Size.X)
 				&& LastPointerY >= (int)previewScroll.GlobalLocation.Y && LastPointerY <= (int)(previewScroll.GlobalLocation.Y + previewScroll.Size.Y))
 			{
-				if (previewScroll.MaxScroll > 0)
-				{
-					previewScroll.MouseWheel(delta);
-					return;
-				}
-				// No scroll overflow (viewport fills the pane): wheel pans the canvas instead.
-				canvasPan = new Vector2(canvasPan.X, canvasPan.Y - delta * 30.0);
-				previewScroll.MarkLayoutDirty();
+				// Canvas wheel is viewport zoom, not document scroll. Keep the canvas point under
+				// the pointer fixed while scaling so repeated notches feel like a normal editor.
+				// Silk reports Win32 wheel-up as a negative delta; wheel-up must zoom in.
+				ZoomCanvas(delta > 0 ? 1f / ZoomStep : ZoomStep);
 				return;
 			}
 			base.MouseWheel(delta);
+		}
+
+		/// <summary>Zooms the preview around the last pointer position without touching scene data.</summary>
+		public void ZoomCanvas(float factor)
+		{
+			if (previewScroll == null || previewViewport == null || previewZoomLayer == null || factor <= 0f) return;
+			float next = Math.Max(MinCanvasZoom, Math.Min(MaxCanvasZoom, canvasZoom * factor));
+			if (Math.Abs(next - canvasZoom) < 0.0001f) return;
+			Vector2 pointer = new Vector2(LastPointerX, LastPointerY);
+			Vector2 origin = previewZoomLayer.GlobalLocation;
+			double canvasX = (pointer.X - origin.X) / canvasZoom;
+			double canvasY = (pointer.Y - origin.Y) / canvasZoom;
+			canvasZoom = next;
+			// previewViewport's local rect is scroll padding plus pan; solve for the pan which
+			// puts the same canvas coordinate back under the pointer after scaling.
+			double baseX = previewScroll.Padding;
+			double baseY = previewScroll.Padding - previewScroll.ScrollOffset;
+			double localX = pointer.X - previewScroll.GlobalLocation.X - canvasX * canvasZoom;
+			double localY = pointer.Y - previewScroll.GlobalLocation.Y - canvasY * canvasZoom;
+			canvasPan = new Vector2((float)(localX - baseX), (float)(localY - baseY));
+			ApplyCanvasZoom();
+			ApplyCanvasPan();
+			previewScroll.MarkLayoutDirty();
+			SetStatus("Zoom " + Math.Round(canvasZoom * 100f, 0).ToString(CultureInfo.InvariantCulture) + "%", false);
+		}
+
+		private void ApplyCanvasZoom()
+		{
+			if (previewZoomLayer == null) return;
+			Vector2 scale = new Vector2(canvasZoom, canvasZoom);
+			if (previewZoomLayer.Scale != scale) previewZoomLayer.Scale = scale;
 		}
 
 		/// <summary>
@@ -1027,6 +1080,11 @@ namespace LibRender2.Primitives
 				return;
 			}
 			previewRoot.Size = rootSize;
+			if (previewZoomLayer != null)
+			{
+				previewZoomLayer.Size = rootSize;
+				previewZoomLayer.CustomMinimumSize = rootSize;
+			}
 			previewViewport.Size = size;
 			previewViewport.CustomMinimumSize = size;
 			fitViewportSize = size;
@@ -1097,12 +1155,61 @@ namespace LibRender2.Primitives
 					Math.Max(0.0, previewScroll.Size.Y - band - previewScroll.EffectivePaddingBottom)));
 		}
 
+		/// <summary>Toolbar icon which cycles the registered GLTheme palettes. A filled/outlined
+		/// split disc reads as "contrast" at toolbar size and works for any palette, including
+		/// custom ones.</summary>
+		private sealed class ThemeToggleButton : GLIconButton
+		{
+			internal ThemeToggleButton(BaseRenderer renderer) : base(renderer)
+			{
+				DrawHoverBackground = true;
+				MouseDefaultCursorShape = GLCursorShape.PointingHand;
+			}
+
+			public override string GetTooltip(Vector2 atPosition)
+			{
+				return "Theme: " + GLTheme.CurrentName + " (click to switch)";
+			}
+
+			public override void Draw()
+			{
+				if (!IsVisible || HideIcon || Renderer == null || Renderer.Rectangle == null) return;
+				base.Draw();
+				Vector2 center = GLTheme.Centered(GlobalLocation, Size, 16f, 16f, new Vector2(0f, 0f));
+				float cx = (float)(center.X + 8f), cy = (float)(center.Y + 8f);
+				Color128 color = Tint;
+				const float radius = 7f;
+				Renderer.Rectangle.DrawRounded(null, new Vector2(cx - radius, cy - radius), new Vector2(radius * 2f, radius * 2f), radius, color);
+				// Hollow out the disc, then refill its left half: filled vs outlined halves are
+				// the standard light/dark contrast glyph and stay legible without fine rays.
+				const float inner = 5.5f;
+				Color128 cutout = CurrentlySelected || IsPressed ? GLTheme.IconHoverBackground : GLTheme.PanelBackground;
+				Renderer.Rectangle.DrawRounded(null, new Vector2(cx - inner, cy - inner), new Vector2(inner * 2f, inner * 2f), inner, cutout);
+				for (float dy = -inner; dy <= inner; dy += 1f)
+				{
+					float half = (float)Math.Sqrt(Math.Max(0.0, inner * inner - dy * dy));
+					Renderer.Rectangle.Draw(null, new Vector2(cx - half, cy + dy - 0.5f), new Vector2(half, 1f), color);
+				}
+			}
+		}
+
+		/// <summary>View-only transform parent for the loaded scene. Zoom lives here so the
+		/// edited tree's Scale property and serialized XML stay untouched.</summary>
+		private sealed class PreviewZoomLayer : GLContainer
+		{
+			internal PreviewZoomLayer(BaseRenderer renderer) : base(renderer)
+			{
+				IsVisible = true;
+			}
+		}
+
 		/// <summary>The editor canvas surface: canvas colour plus a subtle measurement grid. Painted over the whole canvas area (anchored to the viewport origin) so panning slides the grid across the pane instead of uncovering the panel behind it.</summary>
 		private sealed class CanvasViewport : GLPanel
 		{
 			/// <summary>Supplies the pane's canvas area (global rect); when null the viewport paints its own rect.</summary>
 			internal Func<GLRect> CanvasAreaProvider;
 			internal Func<bool> GridVisibleProvider;
+			internal Func<float> ZoomProvider;
 
 			internal CanvasViewport(BaseRenderer renderer) : base(renderer)
 			{
@@ -1116,21 +1223,24 @@ namespace LibRender2.Primitives
 				Renderer.Rectangle.Draw(null, area.Position, area.Size, CanvasColor());
 				if (GridVisibleProvider != null && !GridVisibleProvider()) return;
 				Vector2 origin = GlobalLocation;
+				float zoom = ZoomProvider != null ? ZoomProvider() : 1f;
+				if (zoom <= 0f) zoom = 1f;
+				double gridStep = 20.0 / zoom;
 				Color128 minor = GLTheme.WithAlpha(GLTheme.Text, 0.07f);
 				Color128 major = GLTheme.WithAlpha(GLTheme.Text, 0.15f);
-				int firstCol = (int)Math.Floor((area.Position.X - origin.X) / 20.0);
+				int firstCol = (int)Math.Floor((area.Position.X - origin.X) / gridStep);
 				for (int k = firstCol; ; k++)
 				{
-					double gx = origin.X + k * 20.0;
+					double gx = origin.X + k * gridStep;
 					if (gx >= area.Position.X + area.Size.X - 1.0) break;
 					if (gx <= area.Position.X) continue;
 					bool isMajor = ((k % 5) + 5) % 5 == 0;
 					Renderer.Rectangle.Draw(null, new Vector2((float)gx, (float)area.Position.Y + 1f), new Vector2(1f, (float)area.Size.Y - 2f), isMajor ? major : minor);
 				}
-				int firstRow = (int)Math.Floor((area.Position.Y - origin.Y) / 20.0);
+				int firstRow = (int)Math.Floor((area.Position.Y - origin.Y) / gridStep);
 				for (int k = firstRow; ; k++)
 				{
-					double gy = origin.Y + k * 20.0;
+					double gy = origin.Y + k * gridStep;
 					if (gy >= area.Position.Y + area.Size.Y - 1.0) break;
 					if (gy <= area.Position.Y) continue;
 					bool isMajor = ((k % 5) + 5) % 5 == 0;
@@ -2020,21 +2130,23 @@ namespace LibRender2.Primitives
 			Color128 sepColor = GLTheme.WithAlpha(GLTheme.Icon, 0.35f);
 			Renderer.Rectangle.Draw(null, new Vector2(tlx, tly + band - 1f), new Vector2(w, 1f), sepColor);
 			Renderer.Rectangle.Draw(null, new Vector2(tlx + band - 1f, tly + band), new Vector2(1f, h - band), sepColor);
-			float originX = (float)previewViewport.GlobalLocation.X, originY = (float)previewViewport.GlobalLocation.Y;
+			float originX = (float)previewZoomLayer.GlobalLocation.X, originY = (float)previewZoomLayer.GlobalLocation.Y;
+			float zoom = canvasZoom > 0f ? canvasZoom : 1f;
+			double stepUnits = 20.0 / zoom;
 			bool hasFont = Renderer.Fonts != null && Renderer.Fonts.NormalFont != null;
-			// Horizontal ruler: ticks every 20px of canvas, labels every 100px. Negative steps
-			// are allowed so the ruler keeps measuring when the infinite canvas is panned past 0.
-			int firstStepX = (int)Math.Floor((tlx + band - originX) / 20.0);
+			// Horizontal ruler: ticks every 20px of canvas at 100%, labels every five ticks.
+			// Negative steps are allowed so the ruler keeps measuring when panned past 0.
+			int firstStepX = (int)Math.Floor((tlx + band - originX) / stepUnits);
 			for (int step = firstStepX; ; step++)
 			{
-				float sx = originX + step * 20f;
+				float sx = (float)(originX + step * stepUnits);
 				if (sx > tlx + w - 1f) break;
 				bool major = step % 5 == 0;
 				float tickH = major ? 9f : 5f;
 				Renderer.Rectangle.Draw(null, new Vector2(sx, tly + band - tickH), new Vector2(1f, tickH), tickColor);
 				if (major && hasFont)
 				{
-					string label = (step * 20).ToString();
+					string label = Math.Round(step * stepUnits, 0).ToString(CultureInfo.InvariantCulture);
 					float labelW = (float)Renderer.Fonts.NormalFont.MeasureString(label).X;
 					// Skip labels that would spill past the pane's right edge.
 					if (sx + 2f + labelW <= tlx + w - 2f)
@@ -2042,10 +2154,10 @@ namespace LibRender2.Primitives
 				}
 			}
 			// Vertical ruler.
-			int firstStepY = (int)Math.Floor((tly + band - originY) / 20.0);
+			int firstStepY = (int)Math.Floor((tly + band - originY) / stepUnits);
 			for (int step = firstStepY; ; step++)
 			{
-				float sy = originY + step * 20f;
+				float sy = (float)(originY + step * stepUnits);
 				if (sy > tly + h - 1f) break;
 				bool major = step % 5 == 0;
 				float tickW = major ? 9f : 5f;
@@ -2053,7 +2165,7 @@ namespace LibRender2.Primitives
 				if (major && hasFont)
 				{
 					// Right-align inside the band so multi-digit labels never spill into the canvas.
-					string label = (step * 20).ToString();
+					string label = Math.Round(step * stepUnits, 0).ToString(CultureInfo.InvariantCulture);
 					float labelW = (float)Renderer.Fonts.NormalFont.MeasureString(label).X;
 					float labelX = Math.Max(tlx + 1f, tlx + band - 3f - labelW);
 					Renderer.OpenGlString.Draw(Renderer.Fonts.NormalFont, label, new Vector2(labelX, sy + 2f), OpenBveApi.Graphics.TextAlignment.TopLeft, tickColor);
@@ -2118,11 +2230,11 @@ namespace LibRender2.Primitives
 
 		private void SetPreviewRoot(GLControl loaded)
 		{
-			while (previewViewport.GetChildren().Count > 0) previewViewport.RemoveChild(previewViewport.GetChildren()[0]);
+			while (previewZoomLayer.GetChildren().Count > 0) previewZoomLayer.RemoveChild(previewZoomLayer.GetChildren()[0]);
 			previewRoot = loaded;
 			if (previewRoot != null)
 			{
-				previewViewport.AddChild(previewRoot);
+				previewZoomLayer.AddChild(previewRoot);
 				// Canvas sizing lives in FitPreviewViewport (also run from PerformLayout): the root
 				// keeps its own size on a canvas surface filling the visible scroll area.
 				previewRootAuthoredSize = previewRoot.Size;

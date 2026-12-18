@@ -12,6 +12,7 @@
       <Button name="ResetViewButton" unique="true" text="Reset view"/>
       <Button name="SnapButton" unique="true" text="Snap: on"/>
       <Button name="GridButton" unique="true" text="Grid: on"/>
+      <ThemeButton name="ThemeButton" unique="true" custom_minimum_size="28,28"/>
       <Button name="ReloadButton" unique="true" text="Reload"/>
       <Button name="SaveButton" unique="true" text="Save"/>
     </HBoxContainer>
