@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -269,6 +269,25 @@ namespace LibRender2
 
 		/// <summary>Whether WireFrame rendering is enabled in the debug options</summary>
 		public bool OptionWireFrame = false;
+
+		// OpenGL polygon mode state tracked so it is only changed when needed instead of
+		// twice per face. GL_FRONT_AND_BACK (0x0408) is required: GL_FRONT (0x0404) leaves
+		// back faces filled, so back/double-sided faces were not wireframed.
+		private const uint GlPolygonFaceFrontAndBack = 0x0408;
+		private const uint GlPolygonLine = 0x1B01;
+		private const uint GlPolygonFill = 0x1B02;
+		private bool polygonModeLine;
+
+		/// <summary>Switches the GL polygon mode between wireframe (line) and filled, updating GL only on change.</summary>
+		public void SetWireFramePolygonMode(bool enabled)
+		{
+			if (polygonModeLine == enabled)
+			{
+				return;
+			}
+			polygonModeLine = enabled;
+			SilkNet.SilkGl.Context?.PolygonMode((Silk.NET.OpenGL.GLEnum)GlPolygonFaceFrontAndBack, (Silk.NET.OpenGL.GLEnum)(enabled ? GlPolygonLine : GlPolygonFill));
+		}
 
 		/// <summary>The current viewport mode</summary>
 		protected ViewportMode CurrentViewportMode = ViewportMode.Scenery;
@@ -2074,9 +2093,9 @@ namespace LibRender2
 				sendToShader = false;
 			}
 			
-			if (OptionWireFrame || debugTouchMode)
+			if (debugTouchMode)
 			{
-				SilkNet.SilkGl.Context?.PolygonMode((Silk.NET.OpenGL.GLEnum)0x0404, (Silk.NET.OpenGL.GLEnum)0x1B01); // GL_FRONT_AND_BACK / GL_LINE
+				SetWireFramePolygonMode(true);
 			}
 			
 			// lighting
@@ -2373,9 +2392,9 @@ namespace LibRender2
 				RestoreBlendFunc();
 				shader.SetFog(Fog.Enabled);
 			}
-			if (OptionWireFrame || debugTouchMode)
+			if (debugTouchMode)
 			{
-				SilkNet.SilkGl.Context?.PolygonMode((Silk.NET.OpenGL.GLEnum)0x0404, (Silk.NET.OpenGL.GLEnum)0x1B02); // GL_FRONT_AND_BACK / GL_FILL
+				SetWireFramePolygonMode(false);
 			}
 			lastObjectState = state;
 		}
@@ -2486,7 +2505,23 @@ namespace LibRender2
 				return;
 			}
 
-			if (OptionWireFrame || opaqueFaces.Count < 2)
+			// One polygon-mode switch per pass instead of two per face; instancing stays
+			// enabled in wireframe mode because GL line mode applies to instanced draws too.
+			bool previousWireFrame = polygonModeLine;
+			SetWireFramePolygonMode(OptionWireFrame);
+			try
+			{
+				RenderOpaqueFacesCore(opaqueFaces);
+			}
+			finally
+			{
+				SetWireFramePolygonMode(previousWireFrame);
+			}
+		}
+
+		private void RenderOpaqueFacesCore(IList<FaceState> opaqueFaces)
+		{
+			if (opaqueFaces.Count < 2)
 			{
 				foreach (FaceState face in opaqueFaces)
 				{
@@ -2643,7 +2678,7 @@ namespace LibRender2
 		{
 			IList<FaceState> faceList = faces is IList<FaceState> list ? list : new List<FaceState>(faces);
 
-			if (OptionWireFrame || faceList.Count < 2)
+			if (faceList.Count < 2)
 			{
 				RenderShadowFacesFallback(shader, faceList, maxDistanceSquared, ref lastVAO);
 				return;
@@ -3396,7 +3431,21 @@ namespace LibRender2
 				return;
 			}
 
-			if (OptionAlphaInstancing == 0 || OptionWireFrame || alphaFaces.Count < 2)
+			bool previousWireFrame = polygonModeLine;
+			SetWireFramePolygonMode(OptionWireFrame);
+			try
+			{
+				RenderAlphaFacesCore(alphaFaces, opaqueCutoutPass, qualityBlendPass);
+			}
+			finally
+			{
+				SetWireFramePolygonMode(previousWireFrame);
+			}
+		}
+
+		private void RenderAlphaFacesCore(List<FaceState> alphaFaces, bool opaqueCutoutPass, bool qualityBlendPass)
+		{
+			if (OptionAlphaInstancing == 0 || alphaFaces.Count < 2)
 			{
 				foreach (FaceState face in alphaFaces)
 				{
