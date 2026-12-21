@@ -70,7 +70,7 @@
   <!-- Condition on TargetFramework: in the multi-target outer build TargetDir is empty. -->
   <Target Name="CopyAssetsToData" AfterTargets="Build" Condition="'$(TargetFramework)' != ''">
     <ItemGroup>
-      <AssetFiles Include="$(MSBuildThisFileDirectory)..\..\assets\**\*.*" />
+      <AssetFiles Include="$(MSBuildThisFileDirectory)..\..\assets\**\*.*" Exclude="$(MSBuildThisFileDirectory)..\..\assets\Shaders\**\*.*;$(MSBuildThisFileDirectory)..\..\assets\Environments\*.hdr" />
     </ItemGroup>
     <Copy SkipUnchangedFiles="true" SourceFiles="@(AssetFiles)" DestinationFiles="@(AssetFiles->'$(TargetDir)Data\%(RecursiveDir)%(Filename)%(Extension)')" />
     <!-- The host links Formats.OpenBve directly; the plugin copy lives in Data\Formats. -->

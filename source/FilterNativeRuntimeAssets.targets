@@ -13,8 +13,10 @@
     <ItemGroup>
       <!-- Native debug symbols are never needed at runtime -->
       <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(RuntimeTargetsCopyLocalItems.Extension)' == '.pdb'" />
-      <!-- Drop non-desktop RIDs: mobile, musl/bionic, 32-bit ARM, riscv, loongarch, Windows ARM64 -->
-      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != '' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'win' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'win-x64' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'win-x86' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'linux-x64' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'linux-arm64' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'osx' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'osx-x64' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'osx-arm64'" />
+      <!-- Drop non-desktop RIDs: mobile, musl/bionic, 32-bit ARM, riscv, loongarch, Windows ARM64.
+           linux-arm64 is also dropped: desktop Linux is x64, and the ~12 MB libSkiaSharp.so is not
+           needed for the supported Windows/Linux x64/macOS targets. -->
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != '' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'win' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'win-x64' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'win-x86' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'linux-x64' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'osx' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'osx-x64' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'osx-arm64'" />
       <!-- The Windows TFM does not need Linux/macOS native libraries -->
       <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'$(TargetFramework)' == 'net10.0-windows' and ('%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' == 'linux-x64' or '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' == 'linux-arm64' or '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' == 'osx' or '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' == 'osx-x64' or '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' == 'osx-arm64')" />
     </ItemGroup>
@@ -28,12 +30,24 @@
   -->
   <Target Name="FilterLegacyNativeRuntimeItems" BeforeTargets="AssignTargetPaths" Condition="'$(TargetFramework)' == 'net48'">
     <ItemGroup>
-      <_LegacyNativeToDrop Include="@(None)" Condition="'%(None.Link)' != '' and ($([System.String]::Copy('%(None.Link)').StartsWith('arm\')) or $([System.String]::Copy('%(None.Link)').StartsWith('arm64\')) or $([System.String]::Copy('%(None.Link)').StartsWith('riscv64\')) or $([System.String]::Copy('%(None.Link)').StartsWith('loongarch64\')) or $([System.String]::Copy('%(None.Link)').StartsWith('musl-')) or $([System.String]::Copy('%(None.Link)').StartsWith('bionic-')))" />
-      <_LegacyNativeToDrop Include="@(Content)" Condition="'%(Content.Link)' != '' and ($([System.String]::Copy('%(Content.Link)').StartsWith('arm\')) or $([System.String]::Copy('%(Content.Link)').StartsWith('arm64\')) or $([System.String]::Copy('%(Content.Link)').StartsWith('riscv64\')) or $([System.String]::Copy('%(Content.Link)').StartsWith('loongarch64\')) or $([System.String]::Copy('%(Content.Link)').StartsWith('musl-')) or $([System.String]::Copy('%(Content.Link)').StartsWith('bionic-')))" />
+      <_LegacyNativeToDrop Include="@(None)" Condition="'%(None.Link)' != '' and ($([System.String]::Copy('%(None.Link)').StartsWith('arm\')) or $([System.String]::Copy('%(None.Link)').StartsWith('arm64\')) or $([System.String]::Copy('%(None.Link)').StartsWith('riscv64\')) or $([System.String]::Copy('%(None.Link)').StartsWith('loongarch64\')) or $([System.String]::Copy('%(None.Link)').StartsWith('musl-')) or $([System.String]::Copy('%(None.Link)').StartsWith('bionic-')) or $([System.String]::Copy('%(None.Link)').EndsWith('.so')) or $([System.String]::Copy('%(None.Link)').EndsWith('.dylib')))" />
+      <_LegacyNativeToDrop Include="@(Content)" Condition="'%(Content.Link)' != '' and ($([System.String]::Copy('%(Content.Link)').StartsWith('arm\')) or $([System.String]::Copy('%(Content.Link)').StartsWith('arm64\')) or $([System.String]::Copy('%(Content.Link)').StartsWith('riscv64\')) or $([System.String]::Copy('%(Content.Link)').StartsWith('loongarch64\')) or $([System.String]::Copy('%(Content.Link)').StartsWith('musl-')) or $([System.String]::Copy('%(Content.Link)').StartsWith('bionic-')) or $([System.String]::Copy('%(Content.Link)').EndsWith('.so')) or $([System.String]::Copy('%(Content.Link)').EndsWith('.dylib')))" />
+      <!-- macOS native libs are added as None without a Link; legacy net48 tools are Windows-only. -->
+      <_LegacyNativeToDrop Include="@(None)" Condition="'%(None.Filename)%(None.Extension)' == 'libSkiaSharp.dylib' or '%(None.Filename)%(None.Extension)' == 'libSkiaSharp.so'" />
     </ItemGroup>
     <ItemGroup>
       <None Remove="@(_LegacyNativeToDrop)" />
       <Content Remove="@(_LegacyNativeToDrop)" />
     </ItemGroup>
+  </Target>
+
+  <!-- XML doc files copied by legacy package references are not needed at runtime and
+       add ~8 MB in the shared output root. Only top-level files next to the binaries
+       are removed; Data/GLUI XML scenes etc. live in subfolders and are untouched. -->
+  <Target Name="RemoveXmlDocumentationFiles" AfterTargets="AfterBuild" Condition="'$(TargetDir)' != ''">
+    <ItemGroup>
+      <_XmlDocFiles Include="$(TargetDir)*.xml" />
+    </ItemGroup>
+    <Delete Files="@(_XmlDocFiles)" ContinueOnError="true" />
   </Target>
 </Project>
