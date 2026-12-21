@@ -1,0 +1,39 @@
+<!--
+  Keep the .NET 10 host output folders lean. NuGet native asset packages
+  (SkiaSharp, Silk.NET) bring binaries for mobile, musl, riscv, loongarch and
+  Windows ARM64, plus ~100 MB native PDBs per Windows RID. Only the desktop RIDs
+  needed at runtime are kept: Windows (win, win-x64, win-x86) everywhere, plus
+  Linux/macOS on the cross-platform net10.0 target. net10.0-windows is
+  Windows-only, so its Linux/macOS assets are dropped as well.
+  Filtering happens before the copy-local item list is built, so nothing is
+  copied and incremental builds stay fast.
+-->
+<Project>
+  <Target Name="FilterNativeRuntimeAssets" BeforeTargets="ResolveLockFileCopyLocalFiles" DependsOnTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <!-- Native debug symbols are never needed at runtime -->
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(RuntimeTargetsCopyLocalItems.Extension)' == '.pdb'" />
+      <!-- Drop non-desktop RIDs: mobile, musl/bionic, 32-bit ARM, riscv, loongarch, Windows ARM64 -->
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != '' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'win' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'win-x64' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'win-x86' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'linux-x64' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'linux-arm64' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'osx' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'osx-x64' and '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != 'osx-arm64'" />
+      <!-- The Windows TFM does not need Linux/macOS native libraries -->
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'$(TargetFramework)' == 'net10.0-windows' and ('%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' == 'linux-x64' or '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' == 'linux-arm64' or '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' == 'osx' or '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' == 'osx-x64' or '%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' == 'osx-arm64')" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    The legacy net48 SkiaSharp targets copy every Linux RID into flat folders in the
+    shared output (arm, arm64, musl-*, bionic-*, riscv64, loongarch64) plus win-arm64.
+    Those are mobile/embedded targets, useless for the desktop net48 tools; keep only
+    the desktop folders (x64, x86) and the root libSkiaSharp.dylib for macOS.
+  -->
+  <Target Name="FilterLegacyNativeRuntimeItems" BeforeTargets="AssignTargetPaths" Condition="'$(TargetFramework)' == 'net48'">
+    <ItemGroup>
+      <_LegacyNativeToDrop Include="@(None)" Condition="'%(None.Link)' != '' and ($([System.String]::Copy('%(None.Link)').StartsWith('arm\')) or $([System.String]::Copy('%(None.Link)').StartsWith('arm64\')) or $([System.String]::Copy('%(None.Link)').StartsWith('riscv64\')) or $([System.String]::Copy('%(None.Link)').StartsWith('loongarch64\')) or $([System.String]::Copy('%(None.Link)').StartsWith('musl-')) or $([System.String]::Copy('%(None.Link)').StartsWith('bionic-')))" />
+      <_LegacyNativeToDrop Include="@(Content)" Condition="'%(Content.Link)' != '' and ($([System.String]::Copy('%(Content.Link)').StartsWith('arm\')) or $([System.String]::Copy('%(Content.Link)').StartsWith('arm64\')) or $([System.String]::Copy('%(Content.Link)').StartsWith('riscv64\')) or $([System.String]::Copy('%(Content.Link)').StartsWith('loongarch64\')) or $([System.String]::Copy('%(Content.Link)').StartsWith('musl-')) or $([System.String]::Copy('%(Content.Link)').StartsWith('bionic-')))" />
+    </ItemGroup>
+    <ItemGroup>
+      <None Remove="@(_LegacyNativeToDrop)" />
+      <Content Remove="@(_LegacyNativeToDrop)" />
+    </ItemGroup>
+  </Target>
+</Project>

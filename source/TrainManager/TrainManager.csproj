@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <!--
     SDK-style conversion (Silk.NET / .NET 10 migration). TrainManager multi-targets:
@@ -52,5 +52,11 @@
     <ProjectReference Include="..\RouteManager2\RouteManager2.csproj" />
     <ProjectReference Include="..\SoundManager\SoundManager.csproj" />
   </ItemGroup>
+
+  <!-- Legacy net48 target keeps the flat root output layout (old tools/plugins reference it);
+       only the net10 targets live in per-TFM subfolders. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net48'">
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
 
 </Project>

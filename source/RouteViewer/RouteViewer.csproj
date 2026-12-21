@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <!--
     SDK-style conversion (Silk.NET / .NET 10 migration, same pattern as the OpenBVE host).
@@ -84,5 +84,6 @@
   </Target>
 
   <Import Project="..\PluginDependencyCopy.targets" />
+  <Import Project="..\FilterNativeRuntimeAssets.targets" />
 
 </Project>

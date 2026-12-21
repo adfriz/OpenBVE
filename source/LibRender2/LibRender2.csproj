@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <!--
     SDK-style conversion (Silk.NET / .NET 10 migration, phase 1 in
@@ -149,5 +149,13 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
+
+  <Import Project="..\FilterNativeRuntimeAssets.targets" />
+
+  <!-- Legacy net48 target keeps the flat root output layout (old tools/plugins reference it);
+       only the net10 targets live in per-TFM subfolders. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net48'">
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
 
 </Project>
