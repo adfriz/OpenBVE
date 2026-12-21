@@ -55,14 +55,30 @@
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Drawing" />
+    <Reference Include="System.Numerics" />
     <Reference Include="Silk.NET.Core">
       <HintPath>..\..\packages\Silk.NET.Core.2.23.0\lib\netstandard2.0\Silk.NET.Core.dll</HintPath>
     </Reference>
     <Reference Include="Silk.NET.Vulkan">
       <HintPath>..\..\packages\Silk.NET.Vulkan.2.23.0\lib\netstandard2.0\Silk.NET.Vulkan.dll</HintPath>
     </Reference>
+    <Reference Include="Silk.NET.OpenGL">
+      <HintPath>..\..\packages\Silk.NET.OpenGL.2.23.0\lib\netstandard2.0\Silk.NET.OpenGL.dll</HintPath>
+    </Reference>
+    <Reference Include="Silk.NET.OpenGL.Legacy">
+      <HintPath>..\..\packages\Silk.NET.OpenGL.Legacy.2.23.0\lib\netstandard2.0\Silk.NET.OpenGL.Legacy.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Memory">
+      <HintPath>..\..\packages\System.Memory.4.6.3\lib\net462\System.Memory.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Numerics.Vectors">
+      <HintPath>..\..\packages\System.Numerics.Vectors.4.6.1\lib\net462\System.Numerics.Vectors.dll</HintPath>
+    </Reference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="SilkNet\SilkGl.cs" />
+    <Compile Include="SilkNet\SilkGlFacade.g.cs" />
+    <Compile Include="SilkNet\SilkGlFacade.Manual.cs" />
     <Compile Include="SilkNet\VulkanProbe.cs" />
     <Compile Include="Backgrounds\Background.cs" />
     <Compile Include="BaseRenderer.cs" />

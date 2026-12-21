@@ -1,4 +1,5 @@
-﻿using System;
+﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using System;
 using OpenTK.Graphics.OpenGL;
 
 namespace LibRender2.MotionBlurs
