@@ -9,7 +9,7 @@ using OpenBveApi.Math;
 using OpenBveApi.Objects;
 using System;
 using System.Collections.Generic;
-using System.Drawing;
+using SkiaSharp;
 using System.IO;
 using TrainManager.Trains;
 using Path = OpenBveApi.Path;
@@ -88,7 +88,7 @@ namespace Train.OpenBve
 					List<int> SoundIndices = new List<int>();
 					List<CommandEntry> CommandEntries = new List<CommandEntry>();
 					CommandEntry CommandEntry = new CommandEntry();
-					Bitmap cursorTexture = null;
+					SKBitmap cursorTexture = null;
 					panelAnimatedBlock.TryGetVector3(Panel2Key.Position, ',', ref Position);
 					panelAnimatedBlock.TryGetVector3(Panel2Key.Size, ',', ref Size);
 					panelAnimatedBlock.TryGetValue(Panel2Key.JumpScreen, ref JumpScreen);
@@ -121,7 +121,7 @@ namespace Train.OpenBve
 
 					if (panelAnimatedBlock.GetPath(Panel2Key.Cursor, TrainPath, out string cursorFile))
 					{
-						cursorTexture = (Bitmap)Image.FromFile(cursorFile);
+						cursorTexture = SKBitmap.Decode(cursorFile);
 					}
 
 					CreateTouchElement(CarSection.Groups[GroupIndex], Position, Size, JumpScreen,

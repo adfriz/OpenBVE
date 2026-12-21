@@ -5,23 +5,49 @@
   HostInterface.RegisterPluginAssemblyResolving loads these from the host base directory.
   Not copied into Data\Plugins on purpose: the plugin scanner treats every DLL there as a
   plugin and would report "does not implement compatible interfaces".
+
+  Multi-target plugins bring their own NuGet dependencies into the host folder when they
+  build, so only copy a root dependency when the destination does not exist yet.
 -->
 <Project>
+  <!-- Plugins that are built for net10 and deployed into <host>\Data\Plugins by their own
+       build. Hosts must not overwrite those with the legacy net48 copies from root. -->
+  <ItemGroup>
+    <Net10PluginNames Include="Object.Animated" />
+    <Net10PluginNames Include="Object.CsvB3d" />
+    <Net10PluginNames Include="Object.Wavefront" />
+    <Net10PluginNames Include="Object.Gltf" />
+    <Net10PluginNames Include="Object.DirectX" />
+    <Net10PluginNames Include="Object.Msts" />
+    <Net10PluginNames Include="Route.Bve5" />
+    <Net10PluginNames Include="Route.CsvRw" />
+    <Net10PluginNames Include="Route.Mechanik" />
+    <Net10PluginNames Include="Sound.Flac" />
+    <Net10PluginNames Include="Sound.Vorbis" />
+    <Net10PluginNames Include="Sound.MP3" />
+    <Net10PluginNames Include="Sound.RiffWave" />
+    <Net10PluginNames Include="Texture.Ace" />
+    <Net10PluginNames Include="Texture.Dds" />
+    <Net10PluginNames Include="Texture.BmpGifJpegPngTiff" />
+    <Net10PluginNames Include="Train.OpenBve" />
+    <Net10PluginNames Include="OpenBveAts" />
+  </ItemGroup>
+
   <Target Name="CopyPluginDependencies" AfterTargets="Build" Condition="'$(TargetFramework)' != ''">
     <ItemGroup>
-      <PluginDependencyFiles Include="$(TargetDir)..\AssimpParser.dll" Condition="Exists('$(TargetDir)..\AssimpParser.dll')" />
-      <PluginDependencyFiles Include="$(TargetDir)..\Bve5_Parsing.dll" Condition="Exists('$(TargetDir)..\Bve5_Parsing.dll')" />
-      <PluginDependencyFiles Include="$(TargetDir)..\Antlr4.Runtime.dll" Condition="Exists('$(TargetDir)..\Antlr4.Runtime.dll')" />
-      <PluginDependencyFiles Include="$(TargetDir)..\DotNetZip.dll" Condition="Exists('$(TargetDir)..\DotNetZip.dll')" />
-      <PluginDependencyFiles Include="$(TargetDir)..\Newtonsoft.Json.dll" Condition="Exists('$(TargetDir)..\Newtonsoft.Json.dll')" />
-      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.dll" Condition="Exists('$(TargetDir)..\NAudio.dll')" />
-      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.Core.dll" Condition="Exists('$(TargetDir)..\NAudio.Core.dll')" />
-      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.Vorbis.dll" Condition="Exists('$(TargetDir)..\NAudio.Vorbis.dll')" />
-      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.Wasapi.dll" Condition="Exists('$(TargetDir)..\NAudio.Wasapi.dll')" />
-      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.WinMM.dll" Condition="Exists('$(TargetDir)..\NAudio.WinMM.dll')" />
-      <PluginDependencyFiles Include="$(TargetDir)..\NLayer.dll" Condition="Exists('$(TargetDir)..\NLayer.dll')" />
-      <PluginDependencyFiles Include="$(TargetDir)..\NLayer.NAudioSupport.dll" Condition="Exists('$(TargetDir)..\NLayer.NAudioSupport.dll')" />
-      <PluginDependencyFiles Include="$(TargetDir)..\NVorbis.dll" Condition="Exists('$(TargetDir)..\NVorbis.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\AssimpParser.dll" Condition="Exists('$(TargetDir)..\AssimpParser.dll') and !Exists('$(TargetDir)AssimpParser.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\Bve5_Parsing.dll" Condition="Exists('$(TargetDir)..\Bve5_Parsing.dll') and !Exists('$(TargetDir)Bve5_Parsing.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\Antlr4.Runtime.dll" Condition="Exists('$(TargetDir)..\Antlr4.Runtime.dll') and !Exists('$(TargetDir)Antlr4.Runtime.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\DotNetZip.dll" Condition="Exists('$(TargetDir)..\DotNetZip.dll') and !Exists('$(TargetDir)DotNetZip.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\Newtonsoft.Json.dll" Condition="Exists('$(TargetDir)..\Newtonsoft.Json.dll') and !Exists('$(TargetDir)Newtonsoft.Json.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.dll" Condition="Exists('$(TargetDir)..\NAudio.dll') and !Exists('$(TargetDir)NAudio.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.Core.dll" Condition="Exists('$(TargetDir)..\NAudio.Core.dll') and !Exists('$(TargetDir)NAudio.Core.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.Vorbis.dll" Condition="Exists('$(TargetDir)..\NAudio.Vorbis.dll') and !Exists('$(TargetDir)NAudio.Vorbis.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.Wasapi.dll" Condition="Exists('$(TargetDir)..\NAudio.Wasapi.dll') and !Exists('$(TargetDir)NAudio.Wasapi.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.WinMM.dll" Condition="Exists('$(TargetDir)..\NAudio.WinMM.dll') and !Exists('$(TargetDir)NAudio.WinMM.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NLayer.dll" Condition="Exists('$(TargetDir)..\NLayer.dll') and !Exists('$(TargetDir)NLayer.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NLayer.NAudioSupport.dll" Condition="Exists('$(TargetDir)..\NLayer.NAudioSupport.dll') and !Exists('$(TargetDir)NLayer.NAudioSupport.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NVorbis.dll" Condition="Exists('$(TargetDir)..\NVorbis.dll') and !Exists('$(TargetDir)NVorbis.dll')" />
     </ItemGroup>
     <Copy SkipUnchangedFiles="true" SourceFiles="@(PluginDependencyFiles)" DestinationFolder="$(TargetDir)" />
   </Target>

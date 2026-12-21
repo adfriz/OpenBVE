@@ -3,19 +3,35 @@
   bin_release\) and move their output into <root>\Data\Plugins via AfterBuild.
   The .NET 10 hosts (OpenBve, RouteViewer, ObjectViewer) live in per-TFM folders
   (<root>\net10.0-windows\, <root>\net10.0\) and resolve Data\Plugins relative to
-  their own assembly, so mirror each plugin there as well.
+  their own assembly, so mirror each legacy plugin there as well.
   The hosts also copy from the root Data\Plugins on build (CopyAssetsToData), which
   covers plugins that were built before this target existed.
+
+  Multi-target plugins (net48;net10.0;net10.0-windows) are excluded from the legacy
+  mirror: their net10 builds output straight into the per-TFM host folders and are
+  moved into that folder's Data\Plugins by MoveMultiTargetPluginToDataPlugins.
 -->
 <Project>
   <!-- Nearest Directory.Build.targets wins, so re-import the shared filter here. -->
   <Import Project="..\FilterNativeRuntimeAssets.targets" />
 
-  <Target Name="CopyPluginToNet10Hosts" AfterTargets="AfterBuild" Condition="'$(TargetDir)' != '' and Exists('$(TargetDir)Data\Plugins\$(TargetName).dll')">
+  <!-- Legacy (non-SDK / single-target net48) plugins only. -->
+  <Target Name="CopyPluginToNet10Hosts" AfterTargets="AfterBuild" Condition="'$(TargetFrameworks)' == '' and '$(TargetDir)' != '' and Exists('$(TargetDir)Data\Plugins\$(TargetName).dll')">
     <ItemGroup>
       <Net10PluginFiles Include="$(TargetDir)Data\Plugins\$(TargetName).dll" />
     </ItemGroup>
     <Copy SkipUnchangedFiles="true" SourceFiles="@(Net10PluginFiles)" DestinationFolder="$(TargetDir)net10.0-windows\Data\Plugins\" />
     <Copy SkipUnchangedFiles="true" SourceFiles="@(Net10PluginFiles)" DestinationFolder="$(TargetDir)net10.0\Data\Plugins\" />
+  </Target>
+
+  <!--
+    Multi-target content plugins: net48 builds into the shared root output (legacy
+    layout), net10 builds into <root>\net10.0-windows\ or <root>\net10.0\. Move the
+    plugin assembly into that TFM's Data\Plugins so both legacy and net10 hosts find
+    it. Formats.Msts / Formats.OpenBve do not set OpenBvePluginDeploy: hosts reference
+    them directly and expect them next to the host exe.
+  -->
+  <Target Name="MoveMultiTargetPluginToDataPlugins" AfterTargets="AfterBuild" Condition="'$(OpenBvePluginDeploy)' == 'true' and '$(TargetDir)' != '' and Exists('$(TargetDir)$(TargetName).dll')">
+    <Move SourceFiles="$(TargetDir)$(TargetName).dll" DestinationFolder="$(TargetDir)Data\Plugins\" />
   </Target>
 </Project>

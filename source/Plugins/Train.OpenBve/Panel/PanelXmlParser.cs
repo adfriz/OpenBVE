@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
+using SkiaSharp;
 using System.IO;
 using System.Linq;
 using System.Xml;
@@ -331,7 +331,7 @@ namespace Train.OpenBve
 							List<int> SoundIndices = new List<int>();
 							List<CommandEntry> CommandEntries = new List<CommandEntry>();
 							CommandEntry CommandEntry = new CommandEntry();
-							Bitmap cursorTexture = null;
+							SKBitmap cursorTexture = null;
 							int Layer = 0;
 
 							foreach (XElement KeyNode in SectionElement.Elements())
@@ -430,7 +430,7 @@ namespace Train.OpenBve
 										string File = Path.CombineFile(Train.TrainFolder, Value);
 										if (System.IO.File.Exists(File))
 										{
-											cursorTexture = (Bitmap)Image.FromFile(File);
+											cursorTexture = SKBitmap.Decode(File);
 										}
 										break;
 								}
