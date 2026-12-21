@@ -8,6 +8,9 @@
   covers plugins that were built before this target existed.
 -->
 <Project>
+  <!-- Nearest Directory.Build.targets wins, so re-import the shared filter here. -->
+  <Import Project="..\FilterNativeRuntimeAssets.targets" />
+
   <Target Name="CopyPluginToNet10Hosts" AfterTargets="AfterBuild" Condition="'$(TargetDir)' != '' and Exists('$(TargetDir)Data\Plugins\$(TargetName).dll')">
     <ItemGroup>
       <Net10PluginFiles Include="$(TargetDir)Data\Plugins\$(TargetName).dll" />

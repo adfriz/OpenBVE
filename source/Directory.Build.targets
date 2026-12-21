@@ -1,0 +1,8 @@
+<!--
+  Applied to every project under source\ (SDK-style and legacy old-style alike).
+  FilterNativeRuntimeAssets.targets only defines targets that no-op when their
+  expected properties/items are absent, so legacy projects are unaffected.
+-->
+<Project>
+  <Import Project="FilterNativeRuntimeAssets.targets" />
+</Project>

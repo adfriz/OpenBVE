@@ -114,7 +114,6 @@
   </Target>
 
   <Import Project="..\PluginDependencyCopy.targets" />
-  <Import Project="..\FilterNativeRuntimeAssets.targets" />
 
 </Project>
 
