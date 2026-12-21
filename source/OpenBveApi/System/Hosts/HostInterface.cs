@@ -240,7 +240,7 @@ namespace OpenBveApi.Hosts {
 			return false;
 		}
 
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 		/// <summary>Registers a texture and returns a handle to the texture.</summary>
 		/// <param name="texture">The texture data.</param>
 		/// <param name="parameters">The parameters that specify how to process the texture.</param>

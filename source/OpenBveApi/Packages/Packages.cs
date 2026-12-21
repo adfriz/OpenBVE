@@ -61,11 +61,14 @@ namespace OpenBveApi.Packages
 		public string PackageFile;
 		/// <summary>The package description</summary>
 		public string Description;
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 		/// <summary>The image for this package</summary>
 		[XmlIgnore]
 		public Image PackageImage;
 #endif
+		/// <summary>Raw bytes of the package image (package.png), or null when the package has none. Cross-platform.</summary>
+		[XmlIgnore]
+		public byte[] PackageImageData;
 		/// <summary>The list of dependancies for this package</summary>
 		public List<Package> Dependancies;
 		/// <summary>The list of packages that this package recommends you also install</summary>
@@ -450,9 +453,10 @@ namespace OpenBveApi.Packages
 			Package currentPackage = new Package();
 			Directory.CreateDirectory(TempDirectory);
 			//Load the selected package file into a stream
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 			Image packageImage = null;
 #endif
+			bool imageFound = false;
 			reset:
 			using (Stream stream = File.OpenRead(packageFile))
 			{
@@ -496,19 +500,31 @@ namespace OpenBveApi.Packages
 								return null;
 							}
 						}
-#if NETFRAMEWORK || WINDOWS
-						if (reader.Entry.Key.ToLowerInvariant() == ImageFile && currentPackage.PackageImage == null)
+#if NETFRAMEWORK
+						if (reader.Entry.Key.ToLowerInvariant() == ImageFile && !imageFound)
 						{
-							//Extract the package.png to the uniquely assigned temp directory
-							reader.WriteEntryToDirectory(TempDirectory, new ExtractionOptions(true, true));
+							// Read the package image bytes directly: works on every target without GDI.
 							try
 							{
-								packageImage = Image.FromFile(Path.CombineFile(TempDirectory, ImageFile));
+								using (Stream imageStream = reader.OpenEntryStream())
+								using (MemoryStream imageBuffer = new MemoryStream())
+								{
+									imageStream.CopyTo(imageBuffer);
+									currentPackage.PackageImageData = imageBuffer.ToArray();
+									imageFound = true;
+								}
+#if NETFRAMEWORK
+								// .NET Framework targets keep the GDI image for legacy callers.
+								packageImage = Image.FromStream(new MemoryStream(currentPackage.PackageImageData));
+#endif
 							}
 							catch
 							{
 								//Image loading failed
+								currentPackage.PackageImageData = null;
+#if NETFRAMEWORK
 								packageImage = null;
+#endif
 							}
 						}
 #endif
@@ -539,7 +555,7 @@ namespace OpenBveApi.Packages
 				return null;
 			}
 			//Read the info
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 			currentPackage.PackageImage = packageImage;
 #endif
 			if (currentPackage.Equals(new Package()))

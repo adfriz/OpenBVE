@@ -34,10 +34,13 @@ namespace LibRender2.Overlays
 				{
 					if (text != null)
 					{
-						renderer.Rectangle.Draw(null, new Vector2(px - 1, py - 1), new Vector2(Width + 1, 17), new Color128(0.25f, 0.25f, 0.25f, 0.5f));
-						renderer.Rectangle.Draw(null, new Vector2(px - 1, py - 1), new Vector2(Width - 1, 15), new Color128(0.75f, 0.75f, 0.75f, 0.5f));
-						renderer.Rectangle.Draw(null, new Vector2(px, py), new Vector2(Width, 16), Color128.SemiTransparentGrey);
-						renderer.OpenGlString.Draw(Font, text, new Vector2(px - 1 + Width / 2.0, py + 7), TextAlignment.CenterMiddle, Color128.White);
+						// Dark translucent keycap with a light bevel: white glyphs stay legible
+						// on light, mid-grey and dark scene backgrounds alike. The previous
+						// mid-grey fill (SemiTransparentGrey) washed the white text out.
+						renderer.Rectangle.Draw(null, new Vector2(px - 1, py - 1), new Vector2(Width + 1, 17), new Color128(0.0f, 0.0f, 0.0f, 0.55f));
+						renderer.Rectangle.Draw(null, new Vector2(px - 1, py - 1), new Vector2(Width - 1, 15), new Color128(0.85f, 0.85f, 0.85f, 0.55f));
+						renderer.Rectangle.Draw(null, new Vector2(px, py), new Vector2(Width, 16), new Color128(0.12f, 0.12f, 0.12f, 0.78f));
+						renderer.OpenGlString.Draw(Font, text, new Vector2(px - 1 + Width / 2.0, py + 7), TextAlignment.CenterMiddle, Color128.White, true);
 					}
 
 					px += Width + 4;

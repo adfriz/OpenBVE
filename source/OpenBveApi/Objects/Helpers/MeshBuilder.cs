@@ -124,7 +124,7 @@ namespace OpenBveApi.Objects
 					if (!string.IsNullOrWhiteSpace(Materials[i].DaytimeTexture) || Materials[i].Text != null)
 					{
 						Texture tday;
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 						if (Materials[i].Text != null)
 						{
 							Bitmap bitmap = null;

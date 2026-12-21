@@ -11,7 +11,7 @@ using System.Runtime;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading.Tasks;
-using System.Windows.Forms;
+using LibRender2;
 using LibRender2.Cameras;
 using OpenBveApi;
 using OpenBveApi.FunctionScripting;
@@ -141,7 +141,7 @@ namespace RouteViewer {
 				{
 					// Diagnostics must never break loading.
 				}
-				MessageBox.Show("The route loader encountered the following critical error (" + ex.GetType().Name + "): " + ex.Message, @"OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				PlatformCompat.ShowMessage("The route loader encountered the following critical error (" + ex.GetType().Name + "): " + ex.Message, @"OpenBVE");
 				Cancel = true;
 			}
 		}
@@ -165,7 +165,7 @@ namespace RouteViewer {
 		}
 
 		private static void LoadEverythingThreaded() {
-			string RailwayFolder = Program.FileSystem.GetRailwayFolder(CurrentRouteFile, Application.StartupPath);
+			string RailwayFolder = Program.FileSystem.GetRailwayFolder(CurrentRouteFile, PlatformCompat.StartupPath);
 			string ObjectFolder = Path.CombineDirectory(RailwayFolder, "Object");
 			string SoundFolder = Path.CombineDirectory(RailwayFolder, "Sound");
 			Program.Renderer.Camera.CurrentMode = CameraViewMode.Track;

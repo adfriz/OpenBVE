@@ -1,4 +1,4 @@
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 using Microsoft.Win32;
 #endif
 using OpenBveApi.Hosts;
@@ -114,7 +114,7 @@ namespace OpenBveApi.FileSystem {
 			LoksimPackageInstallationDirectory = Path.CombineDirectory(Path.CombineDirectory(userDataFolder, "ManagedContent"), "Loksim3D");
 			if (currentHost.Platform == HostPlatform.MicrosoftWindows)
 			{
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 				try
 				{
 					RegistryKey key = Registry.CurrentUser.OpenSubKey("SOFTWARE\\Loksim-Group\\Install");

@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
+using LibRender2;
 using LibRender2.Menu;
 using LibRender2.Primitives;
 using LibRender2.Screens;
@@ -115,6 +115,106 @@ namespace ObjectViewer {
 		/// <summary>Modeless GLUI window replacing the old WinForms message log dialog.</summary>
 		internal static GLMessageLog MessageLog;
 
+		/// <summary>Full-screen GLUI file picker replacing the WinForms OpenFileDialog (F7).</summary>
+		internal static GLFilePicker FilePicker;
+
+		/// <summary>Modal GLUI colour picker replacing the WinForms ColorDialog (Shift+B).</summary>
+		internal static GLColorDialog ColorDialog;
+
+		private static void ShowColorDialog()
+		{
+			if (ColorDialog == null)
+			{
+				ColorDialog = new GLColorDialog(Renderer);
+				ColorDialog.Result += OnColorDialogResult;
+			}
+			ColorDialog.Show("Background colour", Interface.CurrentOptions.BackgroundColor);
+		}
+
+		private static void OnColorDialogResult(object sender, GLDialogResultEventArgs e)
+		{
+			// The dialog had the input focus, so the shift key-up may never reach us.
+			ShiftPressed = false;
+			if (e.Result != GLDialogResult.Ok || ColorDialog == null)
+			{
+				return;
+			}
+			Color24 color = ColorDialog.SelectedColor;
+			Interface.CurrentOptions.BackgroundColor = color;
+			Renderer.ApplyBackgroundColor(color.R, color.G, color.B);
+		}
+
+		private static string lastPickerDirectory;
+
+		private static string ResolvePickerDirectory()
+		{
+			if (!string.IsNullOrEmpty(lastPickerDirectory) && System.IO.Directory.Exists(lastPickerDirectory))
+			{
+				return lastPickerDirectory;
+			}
+			string search = Interface.CurrentOptions?.ObjectSearchDirectory;
+			if (!string.IsNullOrEmpty(search) && System.IO.Directory.Exists(search))
+			{
+				return search;
+			}
+			string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+			if (!string.IsNullOrEmpty(documents) && System.IO.Directory.Exists(documents))
+			{
+				return documents;
+			}
+			return Environment.CurrentDirectory;
+		}
+
+		private static void ShowObjectFilePicker()
+		{
+			if (FilePicker == null)
+			{
+				FilePicker = new GLFilePicker(Renderer);
+				FilePicker.Result += OnFilePickerResult;
+			}
+			FilePicker.ShowFullScreen(ResolvePickerDirectory(), "Open object files", GLFileDialogMode.OpenFile,
+				"*.csv;*.b3d;*.x;*.animated;extensions.cfg;*.l3dobj;*.l3dgrp;*.obj;*.s;train.xml;*.con;*");
+			GLControl.FocusedControl = FilePicker.NameField;
+		}
+
+		private static void OnFilePickerResult(object sender, GLDialogResultEventArgs e)
+		{
+			GLControl.FocusedControl = null;
+			if (e.Result != GLDialogResult.Ok || FilePicker == null)
+			{
+				return;
+			}
+			string f = FilePicker.FileName;
+			if (string.IsNullOrEmpty(f))
+			{
+				return;
+			}
+			lastPickerDirectory = System.IO.Path.GetDirectoryName(f);
+			string currentTrain = string.Empty;
+			if (f.EndsWith(".dat", StringComparison.InvariantCultureIgnoreCase) || f.EndsWith(".xml", StringComparison.InvariantCultureIgnoreCase) || f.EndsWith(".cfg", StringComparison.InvariantCultureIgnoreCase) || f.EndsWith(".con", StringComparison.InvariantCultureIgnoreCase))
+			{
+				// only check to see if it's a train if this is a specified filetype, else we'll start loading the full train from an object in it's folder
+				currentTrain = f.EndsWith(".con", StringComparison.InvariantCultureIgnoreCase) ? f : System.IO.Path.GetDirectoryName(f);
+			}
+			for (int j = 0; j < CurrentHost.Plugins.Length; j++)
+			{
+				if (CurrentHost.Plugins[j].Route != null && CurrentHost.Plugins[j].Route.CanLoadRoute(f))
+				{
+					// oops, that's actually a routefile- Let's show Route Viewer
+					PlatformCompat.LaunchSiblingExecutable("RouteViewer", "\"" + f + "\"");
+				}
+				if (CurrentHost.Plugins[j].Object != null && CurrentHost.Plugins[j].Object.CanLoadObject(f))
+				{
+					AddFile(System.IO.Path.GetFullPath(f));
+				}
+				if (!string.IsNullOrEmpty(currentTrain) && CurrentHost.Plugins[j].Train != null && CurrentHost.Plugins[j].Train.CanLoadTrain(currentTrain))
+				{
+					AddFile(System.IO.Path.GetFullPath(f));
+				}
+			}
+			RefreshObjectsAsync();
+		}
+
 		/// <summary>Toggles the message log window, taking a fresh snapshot whenever it is opened.</summary>
 		internal static void ToggleMessageLog()
 		{
@@ -172,12 +272,12 @@ namespace ObjectViewer {
 	        // The GL window stays toolkit-independent; the host supplies its clipboard call.
 	        MessageLog.CopyHandler = text =>
 	        {
-	            try { Clipboard.SetText(text); }
+	            try { PlatformCompat.SetClipboardText(text); }
 	            catch { /* Clipboard is not available on every host; the log shows a status message. */ }
 	        };
 	        if (!CurrentHost.LoadPlugins(FileSystem, Interface.CurrentOptions, out string error, TrainManager, Renderer))
 	        {
-		        MessageBox.Show(error, @"OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
+		        PlatformCompat.ShowMessage(error, @"OpenBVE");
 		        return;
 	        }
 	        // command line arguments
@@ -195,11 +295,7 @@ namespace ObjectViewer {
 					        {
 						        if (CurrentHost.Plugins[j].Route != null && CurrentHost.Plugins[j].Route.CanLoadRoute(args[i]))
 						        {
-							        string routeViewer = System.IO.Path.Combine(Application.StartupPath, "RouteViewer.exe");
-							        if (System.IO.File.Exists(routeViewer))
-							        {
-								        System.Diagnostics.Process.Start(routeViewer, args[i]);
-							        }
+							        PlatformCompat.LaunchSiblingExecutable("RouteViewer", "\"" + args[i] + "\"");
 							        continue;
 						        }
 
@@ -271,6 +367,16 @@ namespace ObjectViewer {
 
 		internal static void MouseWheelEvent(int delta)
 		{
+			if (FilePicker != null && FilePicker.IsVisible)
+			{
+				FilePicker.MouseWheel(delta);
+				return;
+			}
+			if (ColorDialog != null && ColorDialog.IsVisible)
+			{
+				ColorDialog.MouseWheel(delta);
+				return;
+			}
 			var trainSettings = GLTrainSettingsWindow.Instance;
 			if (trainSettings != null && trainSettings.IsVisible && (trainSettings.IsPointerInside || trainSettings.IsDragging))
 			{
@@ -301,6 +407,16 @@ namespace ObjectViewer {
 
 		internal static void MouseMoveEvent(int x, int y)
 		{
+			if (FilePicker != null && FilePicker.IsVisible)
+			{
+				FilePicker.MouseMove(x, y);
+				return;
+			}
+			if (ColorDialog != null && ColorDialog.IsVisible)
+			{
+				ColorDialog.MouseMove(x, y);
+				return;
+			}
 			var trainSettings = GLTrainSettingsWindow.Instance;
 			if (trainSettings != null && trainSettings.IsVisible)
 			{
@@ -325,6 +441,20 @@ namespace ObjectViewer {
 	    {
 			CurrentMouseX = x;
 			CurrentMouseY = y;
+			if (FilePicker != null && FilePicker.IsVisible)
+			{
+				if (pressed) FilePicker.SyncPointer();
+				if (pressed) FilePicker.MouseDown(x, y);
+				else FilePicker.MouseUp(x, y);
+				return;
+			}
+			if (ColorDialog != null && ColorDialog.IsVisible)
+			{
+				if (pressed) ColorDialog.SyncPointer();
+				if (pressed) ColorDialog.MouseDown(x, y);
+				else ColorDialog.MouseUp(x, y);
+				return;
+			}
 			var trainSettings = GLTrainSettingsWindow.Instance;
 			if (trainSettings != null && trainSettings.IsVisible && pressed) trainSettings.SyncPointer();
 			if (trainSettings != null && trainSettings.IsVisible && (trainSettings.HitTest(x, y) || trainSettings.IsDragging))
@@ -1441,6 +1571,22 @@ namespace ObjectViewer {
 	    // process events
 	    internal static void KeyDown(OpenBveApi.Input.Key key)
 	    {
+			// A modal GL file picker owns the keyboard while it is up.
+			if (FilePicker != null && FilePicker.IsVisible)
+			{
+				FilePicker.KeyDown(key);
+				if (FilePicker.IsVisible)
+				{
+					GLControl.FocusedControl?.KeyDown(key);
+				}
+				return;
+			}
+			// The modal colour picker owns the keyboard while it is up.
+			if (ColorDialog != null && ColorDialog.IsVisible)
+			{
+				ColorDialog.KeyDown(key);
+				return;
+			}
 			// F8 toggles the GL options sidebar whether the menu is open or not.
 			// This must precede the menu-input guard below, which would swallow F8.
 			if (key == Key.F8)
@@ -1505,64 +1651,7 @@ namespace ObjectViewer {
 							Interface.AddMessage(MessageType.Information, false, "Still loading objects, ignoring file dialog until the current load finishes.");
 							break;
 						}
-						if (Program.CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4)
-						{
-							return;
-						}
-						OpenFileDialog Dialog = new OpenFileDialog
-					    {
-				            CheckFileExists = true,
-				            Multiselect = true,
-				            Filter = @"All supported object files|*.csv;*.b3d;*.x;*.animated;extensions.cfg;*.l3dobj;*.l3dgrp;*.obj;*.s;train.xml;*.con|openBVE Objects|*.csv;*.b3d;*.x;*.animated;extensions.cfg;train.xml|LokSim 3D Objects|*.l3dobj;*.l3dgrp|Wavefront Objects|*.obj|Microsoft Train Simulator Files|*.s;*.con|All files|*"
-			            };
-						if (Dialog.ShowDialog() == DialogResult.OK)
-						{
-							Application.DoEvents();
-							string[] f = Dialog.FileNames;
-							for (int i = 0; i < f.Length; i++)
-				            {
-								string currentTrain = string.Empty;
-								if(f[i].EndsWith(".dat", StringComparison.InvariantCultureIgnoreCase) || f[i].EndsWith(".xml", StringComparison.InvariantCultureIgnoreCase) || f[i].EndsWith(".cfg", StringComparison.InvariantCultureIgnoreCase) || f[i].EndsWith(".con", StringComparison.InvariantCultureIgnoreCase))
-								{
-									// only check to see if it's a train if this is a specified filetype, else we'll start loading the full train from an object in it's folder
-									currentTrain = f[i].EndsWith(".con", StringComparison.InvariantCultureIgnoreCase) ? f[i] : Path.GetDirectoryName(f[i]);
-								}
-								for (int j = 0; j < Program.CurrentHost.Plugins.Length; j++)
-					            {
-									if (Program.CurrentHost.Plugins[j].Route != null && Program.CurrentHost.Plugins[j].Route.CanLoadRoute(f[i]))
-						            {
-							            // oops, that's actually a routefile- Let's show Route Viewer
-							            string File = System.IO.Path.Combine(Application.StartupPath, "RouteViewer.exe");
-							            if (System.IO.File.Exists(File))
-							            {
-								            System.Diagnostics.Process.Start(File, "\"" + f[i] + "\"");
-							            }
-						            }
-
-					            if (Program.CurrentHost.Plugins[j].Object != null && Program.CurrentHost.Plugins[j].Object.CanLoadObject(f[i]))
-					            {
-						            AddFile(System.IO.Path.GetFullPath(f[i]));
-					            }
-					            if (!string.IsNullOrEmpty(currentTrain) && Program.CurrentHost.Plugins[j].Train != null && Program.CurrentHost.Plugins[j].Train.CanLoadTrain(currentTrain))
-					            {
-						            AddFile(System.IO.Path.GetFullPath(f[i]));
-					            }
-					            }
-					            
-				            }
-							
-						}
-						else
-						{
-					        if (Program.CurrentHost.MonoRuntime)
-				            {
-					            //HACK: Dialog doesn't close properly when pressing the ESC key under Mono
-					            //Avoid calling Application.DoEvents() unless absolutely necessary though!
-					            Application.DoEvents();
-							}
-						}
-						Dialog.Dispose();
-						RefreshObjectsAsync();
+						ShowObjectFilePicker();
 					} 
 					break;
 			case Key.BackSpace:
@@ -1666,17 +1755,7 @@ namespace ObjectViewer {
 	            case Key.B:
 	                if (ShiftPressed)
 	                {
-		                using (ColorDialog dialog = new ColorDialog())
-		                {
-			                dialog.FullOpen = true;
-			                if (dialog.ShowDialog() == DialogResult.OK)
-			                {
-				                Interface.CurrentOptions.BackgroundColor = new Color24(dialog.Color.R, dialog.Color.G, dialog.Color.B);
-				                Renderer.ApplyBackgroundColor(dialog.Color.R, dialog.Color.G, dialog.Color.B);
-			                }
-		                }
-		                //The dialog takes the focus, so the shift key-up never reaches us
-		                ShiftPressed = false;
+		                ShowColorDialog();
 	                }
 	                else
 	                {

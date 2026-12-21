@@ -1,5 +1,5 @@
 ﻿// System.Drawing (Bitmap/Graphics/Font) is Windows-only on modern .NET: compiled out on the plain net10.0 target.
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 using System;
 using System.Drawing;
 using OpenBveApi.Math;

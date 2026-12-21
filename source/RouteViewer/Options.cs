@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
-using System.Windows.Forms;
 using Formats.OpenBve;
+using LibRender2;
 using LibRender2.PostProcessing;
 using OpenBveApi;
 using OpenBveApi.Graphics;
@@ -167,7 +167,7 @@ namespace RouteViewer
 			}
 			catch
 			{
-				MessageBox.Show("An error occured whilst saving the options to disk." + Environment.NewLine +
+				PlatformCompat.ShowMessage("An error occured whilst saving the options to disk." + Environment.NewLine +
 								"Please check you have write permission.");
 			}
 		}

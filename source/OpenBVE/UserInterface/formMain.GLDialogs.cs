@@ -3,7 +3,6 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Windows.Forms;
 using LibRender2.Primitives;
 using OpenBve.Input;
 using OpenBveApi;
@@ -36,22 +35,18 @@ namespace OpenBve {
 		/// <summary>Shows a GL message dialog on the current page; the callback receives the result.</summary>
 		private void ShowGLMessageBox(string message, string caption = null, GLDialogButtons buttons = GLDialogButtons.Ok, Action<GLDialogResult> onResult = null) {
 			GLPageHost host = CurrentGLHost();
-			string title = caption ?? Application.ProductName;
+			string title = caption ?? PlatformCompat.ProductName;
 			if (host == null || !host.Ready) {
 				// The current page's GL context is unavailable (startup race);
-				// fall back to the native dialog rather than dropping the message.
-				DialogResult fallback;
-				if (buttons == GLDialogButtons.YesNo) {
-					fallback = MessageBox.Show(message, title, MessageBoxButtons.YesNo);
-				} else if (buttons == GLDialogButtons.OkCancel) {
-					fallback = MessageBox.Show(message, title, MessageBoxButtons.OKCancel);
-				} else {
-					fallback = MessageBox.Show(message, title, MessageBoxButtons.OK);
-				}
+				// fall back to the native platform dialog rather than dropping the message.
+				MessageButtons nativeButtons = buttons == GLDialogButtons.YesNo ? MessageButtons.YesNo
+					: buttons == GLDialogButtons.OkCancel ? MessageButtons.OkCancel
+					: MessageButtons.Ok;
+				MessageResult fallback = PlatformCompat.ShowMessage(message, title, nativeButtons);
 				GLDialogResult mapped = GLDialogResult.Ok;
-				if (fallback == DialogResult.Yes) mapped = GLDialogResult.Yes;
-				else if (fallback == DialogResult.No) mapped = GLDialogResult.No;
-				else if (fallback == DialogResult.Cancel) mapped = GLDialogResult.Cancel;
+				if (fallback == MessageResult.Yes) mapped = GLDialogResult.Yes;
+				else if (fallback == MessageResult.No) mapped = GLDialogResult.No;
+				else if (fallback == MessageResult.Cancel) mapped = GLDialogResult.Cancel;
 				onResult?.Invoke(mapped);
 				return;
 			}
@@ -84,7 +79,7 @@ namespace OpenBve {
 			}
 			panel.Closed += (sender, e) => host.HideOverlay(panel);
 			host.ShowOverlay(panel);
-			string title = GLDialogText("program", "title") + @" v" + Application.ProductVersion + Program.VersionSuffix;
+			string title = GLDialogText("program", "title") + @" v" + PlatformCompat.ProductVersion + Program.VersionSuffix;
 			panel.Show(title,
 				GLDialogText("about", "description"),
 				GLDialogText("about", "open_source_licenses_header"),
@@ -262,7 +257,7 @@ namespace OpenBve {
 
 		private void ShowGLRaildriverCalibration() {
 			if (Program.Joysticks.RailDriverCount == 0) {
-				ShowGLMessageBox(GLDialogText("raildriver", "notdetected"), Application.ProductName);
+				ShowGLMessageBox(GLDialogText("raildriver", "notdetected"), PlatformCompat.ProductName);
 				return;
 			}
 			GLPageHost host = CurrentGLHost();
@@ -452,7 +447,7 @@ namespace OpenBve {
 					picked = System.IO.Path.ChangeExtension(picked, defaultExtension);
 				}
 				if (mode == GLFileDialogMode.OpenFile && requireExistingFile && !File.Exists(picked)) {
-					ShowGLMessageBox(GLDialogText("errors", "filesystem_invalid") + Environment.NewLine + Environment.NewLine + picked, Application.ProductName);
+					ShowGLMessageBox(GLDialogText("errors", "filesystem_invalid") + Environment.NewLine + Environment.NewLine + picked, PlatformCompat.ProductName);
 					return;
 				}
 				if (mode == GLFileDialogMode.SaveFile && promptOverwrite && File.Exists(picked)) {

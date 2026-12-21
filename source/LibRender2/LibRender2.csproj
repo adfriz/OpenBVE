@@ -35,14 +35,6 @@
     <OutputPath>..\..\bin_debug\</OutputPath>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
-    <!-- System.Drawing (texture/font paths) lives in the Windows desktop shared framework. -->
-    <UseWindowsForms>true</UseWindowsForms>
-    <!-- This asset only ever loads on Windows (the plain net10.0 asset's windows-only
-         calls are guarded individually), so CA1416 reachability warnings are noise. -->
-    <NoWarn>$(NoWarn);CA1416</NoWarn>
-  </PropertyGroup>
-
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
     <Reference Include="Microsoft.CSharp" />
@@ -72,6 +64,13 @@
          those targets ship. Pinned to latest stable; 4.x still ships net48 assets. -->
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="4.159.0" />
+    <!-- Same SkiaSharp version, other desktop platforms (LibRender2 is 3-OS clean).
+         Linux uses the NoDependencies build (no system fontconfig requirement). -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.macOS" Version="4.159.0" />
+    <!-- Vulkan on macOS goes through MoltenVK (no system Vulkan loader/driver there).
+         Provides libMoltenVK.dylib next to the exe; Silk.NET.Vulkan loads it on osx. -->
+    <PackageReference Include="Silk.NET.MoltenVK.Native" Version="2.23.0" />
     <!-- No OpenTK reference: LibRender2 is Silk-only for GL/windowing/input
          (fallback polls in SilkInputState removed). See documentation/SilkNetMigration.md. -->
   </ItemGroup>

@@ -38,7 +38,7 @@ namespace OpenBveApi.Textures
 			{
 				return (StreamingGifOrigin)a == (StreamingGifOrigin)b;
 			}
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 			if (a is BitmapOrigin && b is BitmapOrigin)
 			{
 				return (BitmapOrigin)a == (BitmapOrigin)b;
@@ -78,7 +78,7 @@ namespace OpenBveApi.Textures
 			{
 				return (StreamingGifOrigin)a != (StreamingGifOrigin)b;
 			}
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 			if (a is BitmapOrigin && b is BitmapOrigin)
 			{
 				return (BitmapOrigin)a != (BitmapOrigin)b;
@@ -117,7 +117,7 @@ namespace OpenBveApi.Textures
 			{
 				return (StreamingGifOrigin)this == (StreamingGifOrigin)obj;
 			}
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 			if (this is BitmapOrigin && obj is BitmapOrigin)
 			{
 				return ReferenceEquals(this, obj);

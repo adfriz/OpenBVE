@@ -2,7 +2,6 @@ using System;
 using System.Drawing;
 using System.Globalization;
 using System.Reflection;
-using System.Windows.Forms;
 using LibRender2;
 using LibRender2.Primitives;
 using LibRender2.Textures;
@@ -178,7 +177,7 @@ namespace OpenBve {
 					try {
 						Interface.ExportScore(fileName);
 					} catch (Exception ex) {
-						ShowGLMessageBox(ex.Message, Application.ProductName);
+						ShowGLMessageBox(ex.Message, PlatformCompat.ProductName);
 					}
 				});
 		}
@@ -193,7 +192,7 @@ namespace OpenBve {
 				try {
 					Interface.ExportBlackBox(fileName, (Interface.BlackBoxFormat)formatIndex);
 				} catch (Exception ex) {
-					ShowGLMessageBox(ex.Message, Application.ProductName);
+					ShowGLMessageBox(ex.Message, PlatformCompat.ProductName);
 				}
 			});
 		}

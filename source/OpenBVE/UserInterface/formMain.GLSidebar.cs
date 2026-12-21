@@ -1,7 +1,6 @@
 using System;
 using System.Drawing;
 using System.Reflection;
-using System.Windows.Forms;
 using LibRender2;
 using LibRender2.Primitives;
 using LibRender2.Textures;
@@ -111,7 +110,7 @@ namespace OpenBve {
 			glSidebar.SetItemLabels(GetGLNavTexts());
 			glSidebar.SelectedIndex = glNavPage;
 			glSidebar.ItemEnabled = new[] {true, glNavReviewEnabled, true, true, true};
-			glSidebar.VersionText = $@"v{Application.ProductVersion}{Program.VersionSuffix}{(IntPtr.Size != 4 ? " 64-bit" : string.Empty)}";
+			glSidebar.VersionText = $@"v{PlatformCompat.ProductVersion}{Program.VersionSuffix}{(IntPtr.Size != 4 ? " 64-bit" : string.Empty)}";
 			glSidebar.SetLinkLabels(new[] {GLNavText("homepage"), GLNavText("updates"), GLNavText("reportbug"), GLNavText("about")});
 			glSidebar.CloseText = GLNavText("close");
 		}

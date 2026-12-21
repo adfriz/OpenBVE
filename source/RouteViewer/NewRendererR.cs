@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Windows.Forms;
 using LibRender2;
 using LibRender2.Objects;
 using LibRender2.Screens;
@@ -599,7 +598,7 @@ namespace RouteViewer
 						Keys.Render(4, 4, 20, Fonts.SmallFont, keys);
 						OpenGlString.Draw(Fonts.SmallFont, "Open route", new Vector2(32 * scaleFactor, 4), TextAlignment.TopLeft, Color128.White);
 						OpenGlString.Draw(Fonts.SmallFont, "Display the options window", new Vector2(32 * scaleFactor, 24), TextAlignment.TopLeft, Color128.White);
-						OpenGlString.Draw(Fonts.SmallFont, $"v{Application.ProductVersion}", new Vector2(Screen.Width - 8, Screen.Height - 20), TextAlignment.TopLeft, Color128.White);
+						OpenGlString.Draw(Fonts.SmallFont, $"v{PlatformCompat.ProductVersion}", new Vector2(Screen.Width - 8, Screen.Height - 20), TextAlignment.TopLeft, Color128.White);
 					}
 					
 				}
@@ -805,6 +804,8 @@ namespace RouteViewer
 			}
 			// The message log is a modeless overlay, so it draws on top of both the scene and the menu.
 			Program.MessageLog?.Draw();
+			// The modal file picker is the topmost overlay.
+			Program.FilePicker?.Draw();
 
 			// finalize
 			PopMatrix(MatrixMode.Projection);

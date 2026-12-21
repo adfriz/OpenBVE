@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.IO;
 using System.Linq;
 using OpenBveApi;
@@ -182,12 +181,6 @@ namespace ObjectViewer {
 			}
 			handle = null;
 			return false;
-		}
-
-		public override bool RegisterTexture(Bitmap texture, TextureParameters parameters, out Texture handle)
-		{
-			handle = new Texture(texture, parameters);
-			return true;
 		}
 
 		/// <summary>Registers a texture and returns a handle to the texture.</summary>

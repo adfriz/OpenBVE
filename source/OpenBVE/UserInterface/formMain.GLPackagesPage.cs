@@ -8,7 +8,6 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading;
-using System.Windows.Forms;
 using LibRender2;
 using LibRender2.Primitives;
 using LibRender2.Textures;
@@ -522,8 +521,10 @@ namespace OpenBve {
 				glPackageWebsite = null;
 				panel.WebsiteButton.Text = GLPackagesText("packages", "selection_none_website");
 			}
-			if (currentPackage.PackageImage != null) {
-				using (SKBitmap pkg = ImageExtensions.ImageToSKBitmap(currentPackage.PackageImage)) panel.PackageImage.Texture = glPackagesHost.GetTexture(pkg);
+			if (currentPackage.PackageImageData != null) {
+				using (SKBitmap pkg = SKBitmap.Decode(currentPackage.PackageImageData)) {
+					if (pkg != null) panel.PackageImage.Texture = glPackagesHost.GetTexture(pkg);
+				}
 			} else {
 				TryLoadGLImage(panel.PackageImage, currentPackage.PackageType == 0 ? "route_unknown.png" : "train_unknown.png");
 			}
@@ -729,7 +730,7 @@ namespace OpenBve {
 
 		private void Extract(Package packageToReplace = null) {
 			if (workerThread.IsBusy) {
-				ShowGLMessageBox(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "error_busy_thread"}), Application.ProductName);
+				ShowGLMessageBox(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "error_busy_thread"}), PlatformCompat.ProductName);
 				return;
 			}
 			ProblemEncountered = false;
@@ -1035,7 +1036,7 @@ namespace OpenBve {
 
 		private void OnGLCreatePackageClicked() {
 			if (workerThread.IsBusy) {
-				ShowGLMessageBox(GLPackagesText("packages", "error_busy_thread"), Application.ProductName);
+				ShowGLMessageBox(GLPackagesText("packages", "error_busy_thread"), PlatformCompat.ProductName);
 				return;
 			}
 			string directory = Path.GetDirectoryName(currentPackage.FileName);
@@ -1056,14 +1057,14 @@ namespace OpenBve {
 			} catch (Exception ex) {
 				if (ex is DirectoryNotFoundException) {
 					if (ex.Message == string.Empty) {
-						ShowGLMessageBox(GLPackagesText("packages", "filename_empty"), Application.ProductName);
+						ShowGLMessageBox(GLPackagesText("packages", "filename_empty"), PlatformCompat.ProductName);
 					} else {
-						ShowGLMessageBox(GLPackagesText("packages", "directory_missing") + ex.Message, Application.ProductName);
+						ShowGLMessageBox(GLPackagesText("packages", "directory_missing") + ex.Message, PlatformCompat.ProductName);
 					}
 				} else if (ex is UnauthorizedAccessException) {
-					ShowGLMessageBox(GLPackagesText("packages", "directory_nowrite") + directory, Application.ProductName);
+					ShowGLMessageBox(GLPackagesText("packages", "directory_nowrite") + directory, PlatformCompat.ProductName);
 				} else {
-					ShowGLMessageBox(GLPackagesText("packages", "file_generic") + currentPackage.FileName, Application.ProductName);
+					ShowGLMessageBox(GLPackagesText("packages", "file_generic") + currentPackage.FileName, PlatformCompat.ProductName);
 				}
 				return;
 			}

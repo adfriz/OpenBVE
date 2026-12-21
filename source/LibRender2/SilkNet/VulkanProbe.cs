@@ -116,13 +116,36 @@ namespace LibRender2.SilkNet
 						SType = StructureType.ApplicationInfo,
 						ApiVersion = requestedApi
 					};
+					// macOS/MoltenVK: portability drivers only enumerate when the instance
+					// opts in; the extension is absent on Windows/Linux so this is a no-op there.
+					var instanceExtensions = new List<string>();
+					bool portabilityEnumeration = HasInstanceExtension(vk, "VK_KHR_portability_enumeration");
+					if (portabilityEnumeration)
+					{
+						instanceExtensions.Add("VK_KHR_portability_enumeration");
+					}
+					if (HasInstanceExtension(vk, "VK_KHR_get_physical_device_properties2"))
+					{
+						instanceExtensions.Add("VK_KHR_get_physical_device_properties2");
+					}
+					string[] extensionArray = instanceExtensions.ToArray();
+					byte** extensionNames = extensionArray.Length > 0
+						? (byte**)Silk.NET.Core.Native.SilkMarshal.StringArrayToPtr(extensionArray)
+						: null;
 					var createInfo = new InstanceCreateInfo
 					{
 						SType = StructureType.InstanceCreateInfo,
-						PApplicationInfo = &applicationInfo
+						Flags = portabilityEnumeration ? InstanceCreateFlags.EnumeratePortabilityBitKhr : 0,
+						PApplicationInfo = &applicationInfo,
+						EnabledExtensionCount = (uint)extensionArray.Length,
+						PpEnabledExtensionNames = extensionNames
 					};
 					Instance instance;
 					Result createResult = vk.CreateInstance(&createInfo, null, &instance);
+					if (extensionNames != null)
+					{
+						Silk.NET.Core.Native.SilkMarshal.Free((nint)extensionNames);
+					}
 					if (createResult != Result.Success)
 					{
 						result.Error = "CreateInstance failed: " + createResult;
@@ -159,6 +182,34 @@ namespace LibRender2.SilkNet
 				}
 			}
 			return result;
+		}
+
+		/// <summary>True when the loader advertises the named instance extension.</summary>
+		private static unsafe bool HasInstanceExtension(Vk vk, string name)
+		{
+			uint count = 0;
+			Result result = vk.EnumerateInstanceExtensionProperties((byte*)null, &count, null);
+			if ((result != Result.Success && result != Result.Incomplete) || count == 0)
+			{
+				return false;
+			}
+			var properties = new ExtensionProperties[count];
+			fixed (ExtensionProperties* ptr = properties)
+			{
+				result = vk.EnumerateInstanceExtensionProperties((byte*)null, &count, ptr);
+				if (result != Result.Success && result != Result.Incomplete)
+				{
+					return false;
+				}
+			}
+			foreach (ExtensionProperties property in properties)
+			{
+				if (Silk.NET.Core.Native.SilkMarshal.PtrToString((IntPtr)property.ExtensionName) == name)
+				{
+					return true;
+				}
+			}
+			return false;
 		}
 
 		private static unsafe void EnumerateDevices(Vk vk, Instance instance, VulkanProbeResult result)

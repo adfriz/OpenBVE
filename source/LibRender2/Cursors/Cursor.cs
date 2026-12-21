@@ -47,7 +47,7 @@ namespace LibRender2
 			}
 		}
 
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 		/// <summary>Compatibility shim for callers still decoding with GDI: converts via PNG round-trip to Skia.</summary>
 		public static SKBitmap BitmapToSKBitmap(Bitmap bitmap)
 		{
@@ -60,7 +60,7 @@ namespace LibRender2
 		}
 #endif
 
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 		/// <summary>Copies a GDI bitmap into straight RGBA rows (compatibility shim; prefer <see cref="FromSKBitmap"/>).</summary>
 		internal static CursorImage FromBitmap(Bitmap bitmap, int hotspotX, int hotspotY)
 		{
@@ -79,7 +79,7 @@ namespace LibRender2
 		public readonly CursorImage MyCursor;
 		public readonly CursorImage MyCursorPlus;
 		public readonly CursorImage MyCursorMinus;
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 		/// <summary>The source GDI image (only set by the Bitmap compatibility ctor).</summary>
 		public readonly Image Image;
 #endif
@@ -110,7 +110,7 @@ namespace LibRender2
 			MyCursor = CursorImage.FromSKBitmap(image, 5, 0);
 		}
 
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 		/// <summary>Compatibility ctor for callers still decoding cursor images with GDI.</summary>
 		public MouseCursor(BaseRenderer renderer, string fileName, Bitmap image)
 			: this(renderer, fileName, CursorImage.BitmapToSKBitmap(image))

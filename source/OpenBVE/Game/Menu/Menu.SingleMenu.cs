@@ -200,23 +200,9 @@ namespace OpenBve
 							string ext = System.IO.Path.GetExtension(fileName);
 							if (!iconCache.TryGetValue(ext, out Items[totalEntries].Icon))
 							{
-								// As some people have used arbitrary extensions for packages, let's show all files
-								// Try and pull out the default icon from the cache for something a little nicer looking
-								try
-								{
-									Icon icon = Icon.ExtractAssociatedIcon(potentialFiles[j]);
-									if (icon != null)
-									{
-										Program.CurrentHost.RegisterTexture(icon.ToBitmap(), TextureParameters.NoChange, out Texture t);
-										iconCache.Add(ext, t);
-										Items[totalEntries].Icon = t;
-									}
-								}
-								catch
-								{
-									// Ignored
-								}
-								
+								// File icons used to come from the Windows shell (Icon.ExtractAssociatedIcon);
+								// that was GDI+/WinForms-only, so non-Windows and the WinForms-free host show
+								// the default menu icon for arbitrary file extensions.
 							}
 							totalEntries++;
 						}

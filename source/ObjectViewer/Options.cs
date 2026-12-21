@@ -2,8 +2,8 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
-using System.Windows.Forms;
 using Formats.OpenBve;
+using LibRender2;
 using ObjectViewer.Graphics;
 using OpenBveApi;
 using OpenBveApi.Colors;
@@ -177,8 +177,8 @@ namespace ObjectViewer
 			}
 			catch
 			{
-				MessageBox.Show("An error occured whilst saving the options to disk." + Environment.NewLine +
-								"Please ensure you have write permission.", Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+				PlatformCompat.ShowMessage("An error occured whilst saving the options to disk." + Environment.NewLine +
+								"Please ensure you have write permission.", PlatformCompat.ProductName);
 			}
 		}
 

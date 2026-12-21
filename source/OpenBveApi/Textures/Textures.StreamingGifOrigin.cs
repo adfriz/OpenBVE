@@ -1,6 +1,6 @@
 #pragma warning disable 0659,0661
 using System;
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 using System.Drawing;
 using System.Drawing.Imaging;
 #endif
@@ -81,7 +81,7 @@ namespace OpenBveApi.Textures
 					}
 					catch { }
 				}
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 				// Fallback System.Drawing (no Plugin reference)
 				try
 				{

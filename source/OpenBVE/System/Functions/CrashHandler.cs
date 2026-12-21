@@ -4,7 +4,6 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
-using System.Windows.Forms;
 using OpenBveApi.Hosts;
 using Path = OpenBveApi.Path;
 
@@ -47,16 +46,16 @@ namespace OpenBve
                 if (ex is ArgumentOutOfRangeException && ex.Message == "Specified argument was out of the range of valid values.\r\nParameter name: button")
                 {
                     //If a joystick with an excessive number of axis or buttons is connected, at the least show a nice error message, rather than simply disappearing
-                    Program.ShowMessageBox("An unsupported joystick is connected: \n \n Too many buttons. \n \n Please unplug all USB joysticks & gamepads and try again.", Application.ProductName);
+                    Program.ShowMessageBox("An unsupported joystick is connected: \n \n Too many buttons. \n \n Please unplug all USB joysticks & gamepads and try again.", PlatformCompat.ProductName);
                     Environment.Exit(0);
                 }
                 if (ex is ArgumentOutOfRangeException && ex.Message == "Specified argument was out of the range of valid values.\r\nParameter name: axis")
                 {
                     //If a joystick with an excessive number of axis or buttons is connected, at the least show a nice error message, rather than simply disappearing
-                    MessageBox.Show("An unsupported joystick is connected: \n \n Too many axis. \n \n Please unplug all USB joysticks & gamepads and try again.");
+                    Program.ShowMessageBox("An unsupported joystick is connected: \n \n Too many axis. \n \n Please unplug all USB joysticks & gamepads and try again.", PlatformCompat.ProductName);
                     Environment.Exit(0);
                 }
-                Program.ShowMessageBox("Unhandled exception:\n\n" + ex.Message, Application.ProductName);
+                Program.ShowMessageBox("Unhandled exception:\n\n" + ex.Message, PlatformCompat.ProductName);
                 LogCrash(ex + Environment.StackTrace);
 
             }
@@ -65,7 +64,7 @@ namespace OpenBve
                 try
                 {
                     Program.ShowMessageBox("A fatal exception occured inside the UnhandledExceptionHandler:" + Environment.NewLine + Environment.NewLine
-                        + exc.Message, Application.ProductName);
+                        + exc.Message, PlatformCompat.ProductName);
                         LogCrash(exc + Environment.StackTrace);
                 }
                 finally
@@ -75,35 +74,6 @@ namespace OpenBve
             }
         }
 
-        /// <summary>Catches all unhandled exceptions within the current UI thread</summary>
-        internal static void UIThreadException(object sender, ThreadExceptionEventArgs t)
-        {
-	        if (Program.CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size !=4)
-	        {
-		        Console.WriteLine("UNHANDLED EXCEPTION:");
-		        Console.WriteLine("--------------------");
-		        Console.WriteLine(t.Exception);
-		        Environment.Exit(0);
-	        }
-            try
-            {
-                MessageBox.Show("An unhandled Windows Forms Exception occured. \r\n\r\n OpenBVE will now exit. Please consider reporting this with the \"Report Problem\" button on the bottom left of the main menu.", "OpenBVE Crashed", MessageBoxButtons.OK, MessageBoxIcon.Stop);
-                LogCrash(t.Exception + Environment.NewLine + Environment.StackTrace);
-            }
-            catch (Exception exc)
-            {
-                try
-                {
-                    MessageBox.Show("Fatal Error: A fatal exception occured inside the UIThreadException handler");
-                        LogCrash(exc + Environment.StackTrace);
-                }
-                finally
-                {
-                    Environment.Exit(0);
-                }
-            }
-            Environment.Exit(0);
-        }
 
         /// <summary>This function logs an unhandled crash to disk</summary>
         internal static void LogCrash(string exceptionText)
@@ -113,7 +83,7 @@ namespace OpenBve
             {
                 //Basic information
                 outputFile.WriteLine(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-                outputFile.WriteLine("OpenBVE " + Application.ProductVersion + " Crash Log");
+                outputFile.WriteLine("OpenBVE " + PlatformCompat.ProductVersion + " Crash Log");
                 var Platform = "Unknown";
                 if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
                 {
@@ -195,8 +165,11 @@ namespace OpenBve
 		                MemoryUsed = proc.PrivateMemorySize64;
 	                }
 	                outputFile.WriteLine("Current program memory usage: " + Math.Round((MemoryUsed / 1024 / 1024), 2) + "mb");
-	                var freeRamCounter = new PerformanceCounter("Memory", "Available MBytes");
-	                outputFile.WriteLine("System memory free: " + freeRamCounter.NextValue() + "mb");
+	                double? freeRam = PlatformCompat.GetAvailableMemoryMb();
+	                if (freeRam.HasValue)
+	                {
+	                	outputFile.WriteLine("System memory free: " + Math.Round(freeRam.Value) + "mb");
+	                }
                 }
                 catch
                 {
@@ -216,7 +189,7 @@ namespace OpenBve
             {
                 //Basic information
                 outputFile.WriteLine(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-                outputFile.WriteLine("OpenBVE " + Application.ProductVersion + " Crash Log");
+                outputFile.WriteLine("OpenBVE " + PlatformCompat.ProductVersion + " Crash Log");
                 var Platform = "Unknown";
                 if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
                 {
@@ -272,8 +245,11 @@ namespace OpenBve
                 outputFile.WriteLine("Current program memory usage: " + Math.Round((MemoryUsed / 1024 / 1024),2) + "mb");
                 try
                 {
-	                var freeRamCounter = new PerformanceCounter("Memory", "Available MBytes");
-	                outputFile.WriteLine("System memory free: " + freeRamCounter.NextValue() + "mb");
+	                double? freeRam = PlatformCompat.GetAvailableMemoryMb();
+	                if (freeRam.HasValue)
+	                {
+	                	outputFile.WriteLine("System memory free: " + Math.Round(freeRam.Value) + "mb");
+	                }
                 }
                 catch
                 {

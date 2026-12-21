@@ -2,7 +2,6 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using System.Windows.Forms;
 using Formats.OpenBve;
 using LibRender2.MotionBlurs;
 using LibRender2.Overlays;
@@ -443,7 +442,7 @@ namespace OpenBve
 				}
 				catch
 				{
-					Program.ShowMessageBox(@"Failed to write to the Options folder.", Application.ProductName);
+					Program.ShowMessageBox(@"Failed to write to the Options folder.", PlatformCompat.ProductName);
 				}
 			}
 		}

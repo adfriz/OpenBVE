@@ -362,11 +362,11 @@ private void OnSilkKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scanc
 				// trace (mirrors OpenBVE/Program.cs).
 				if (ex.Message == "libopenal.so.1")
 				{
-					System.Windows.Forms.MessageBox.Show(@"openAL was not found on this system." + Environment.NewLine + @"Please install libopenal1 via your distribution's package management system.", @"OpenBVE", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
+					PlatformCompat.ShowMessage(@"openAL was not found on this system." + Environment.NewLine + @"Please install libopenal1 via your distribution's package management system.", @"OpenBVE");
 				}
 				else
 				{
-					System.Windows.Forms.MessageBox.Show(@"The required system library " + ex.Message + @" was not found on this system.", @"OpenBVE", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
+					PlatformCompat.ShowMessage(@"The required system library " + ex.Message + @" was not found on this system.", @"OpenBVE");
 				}
 				window.Close();
 				return;

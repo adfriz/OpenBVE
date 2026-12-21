@@ -107,7 +107,7 @@ namespace LibRender2
 					return _scaleFactor;
 				}
 				// guard against the fact that some systems return a scale factor of zero
-				double scale = SilkNet.DisplayMode.GetScaleFactor();
+				double scale = SilkNet.DisplayMode.GetScaleFactor(SilkWindow);
 				_scaleFactor = new Vector2(Math.Max(scale, 1), Math.Max(scale, 1));
 				return _scaleFactor;
 			}

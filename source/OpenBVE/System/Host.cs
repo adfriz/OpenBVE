@@ -15,7 +15,6 @@ using SoundManager;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing;
 using System.IO;
 using TrainManager.Trains;
 using Path = OpenBveApi.Path;
@@ -254,11 +253,6 @@ namespace OpenBve {
 			return true;
 		}
 		
-		public override bool RegisterTexture(Bitmap texture, TextureParameters parameters, out Texture handle)
-		{
-			handle = new Texture(texture, parameters);
-			return true;
-		}
 		
 		// --- sound ---
 		

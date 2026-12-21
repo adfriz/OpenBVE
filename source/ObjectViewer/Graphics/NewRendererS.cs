@@ -1,8 +1,7 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Windows.Forms;
 using LibRender2;
 using LibRender2.Objects;
 using LibRender2.Primitives;
@@ -253,18 +252,18 @@ namespace ObjectViewer.Graphics
 					{
 						keys = new[] { new[] { "esc" }};
 						Keys.Render(4, 4, 20, Fonts.SmallFont, keys);
-						OpenGlString.Draw(Fonts.SmallFont, "Display the menu", new Vector2(32 * scaleFactor, 4), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
-						OpenGlString.Draw(Fonts.SmallFont, $"v{Application.ProductVersion}", new Vector2(Screen.Width - 8, Screen.Height - 20), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
+						OpenGlString.Draw(Fonts.SmallFont, "Display the menu", new Vector2(32 * scaleFactor, 4), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
+						OpenGlString.Draw(Fonts.SmallFont, $"v{PlatformCompat.ProductVersion}", new Vector2(Screen.Width - 8, Screen.Height - 20), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
 						errorPos = 24;
 					}
 					else
 					{
 						keys = new[] { new[] { "F7" }, new[] { "F8" }, new[] { "F10" } };
 						Keys.Render(4, 4, 20, Fonts.SmallFont, keys);
-						OpenGlString.Draw(Fonts.SmallFont, "Open one or more objects", new Vector2(32 * scaleFactor, 4), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
-						OpenGlString.Draw(Fonts.SmallFont, "Display the options window", new Vector2(32 * scaleFactor, 24), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
-						OpenGlString.Draw(Fonts.SmallFont, "Display the train settings window", new Vector2(32 * scaleFactor, 44), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
-						OpenGlString.Draw(Fonts.SmallFont, $"v{Application.ProductVersion}", new Vector2(Screen.Width - 8, Screen.Height - 20), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
+						OpenGlString.Draw(Fonts.SmallFont, "Open one or more objects", new Vector2(32 * scaleFactor, 4), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
+						OpenGlString.Draw(Fonts.SmallFont, "Display the options window", new Vector2(32 * scaleFactor, 24), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
+						OpenGlString.Draw(Fonts.SmallFont, "Display the train settings window", new Vector2(32 * scaleFactor, 44), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
+						OpenGlString.Draw(Fonts.SmallFont, $"v{PlatformCompat.ProductVersion}", new Vector2(Screen.Width - 8, Screen.Height - 20), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
 						errorPos = 64;
 					}
 					
@@ -275,12 +274,12 @@ namespace ObjectViewer.Graphics
 
 						if (logSnapshot[0].Type != MessageType.Information)
 						{
-							OpenGlString.Draw(Fonts.SmallFont, "Display the 1 error message recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, new Color128(1.0f, 0.5f, 0.5f));
+							OpenGlString.Draw(Fonts.SmallFont, "Display the 1 error message recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, new Color128(1.0f, 0.5f, 0.5f), true);
 						}
 						else
 						{
 							//If all of our messages are information, then print the message text in grey
-							OpenGlString.Draw(Fonts.SmallFont, "Display the 1 message recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
+							OpenGlString.Draw(Fonts.SmallFont, "Display the 1 message recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
 						}
 					}
 					else if (logSnapshot.Count > 1)
@@ -290,40 +289,40 @@ namespace ObjectViewer.Graphics
 
 						if (error)
 						{
-							OpenGlString.Draw(Fonts.SmallFont, $"Display the {logSnapshot.Count.ToString(culture)} error messages recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, new Color128(1.0f, 0.5f, 0.5f));
+							OpenGlString.Draw(Fonts.SmallFont, $"Display the {logSnapshot.Count.ToString(culture)} error messages recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, new Color128(1.0f, 0.5f, 0.5f), true);
 						}
 						else
 						{
-							OpenGlString.Draw(Fonts.SmallFont, $"Display the {logSnapshot.Count.ToString(culture)} messages recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
+							OpenGlString.Draw(Fonts.SmallFont, $"Display the {logSnapshot.Count.ToString(culture)} messages recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
 						}
 					}
 				}
 				else
 				{
-					OpenGlString.Draw(Fonts.SmallFont, $"Position: {Camera.AbsolutePosition.X.ToString("0.00", culture)}, {Camera.AbsolutePosition.Y.ToString("0.00", culture)}, {Camera.AbsolutePosition.Z.ToString("0.00", culture)}", new Vector2((int)(0.5 * Screen.Width - 88), 4), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
-					OpenGlString.Draw(Fonts.SmallFont, "Renderer: New (GL 4)", new Vector2((int)(0.5 * Screen.Width - 88), 24), TextAlignment.TopLeft, Color128.White);
+					OpenGlString.Draw(Fonts.SmallFont, $"Position: {Camera.AbsolutePosition.X.ToString("0.00", culture)}, {Camera.AbsolutePosition.Y.ToString("0.00", culture)}, {Camera.AbsolutePosition.Z.ToString("0.00", culture)}", new Vector2((int)(0.5 * Screen.Width - 88), 4), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
+					OpenGlString.Draw(Fonts.SmallFont, "Renderer: New (GL 4)", new Vector2((int)(0.5 * Screen.Width - 88), 24), TextAlignment.TopLeft, Color128.White, true);
 
 					int errorPos;
 					if (Program.CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4)
 					{
 						keys = new[] { new[] { "F5" }, new[] { "esc" }, new[] { "del" }};
 						Keys.Render(4, 4, 24, Fonts.SmallFont, keys);
-						OpenGlString.Draw(Fonts.SmallFont, "Reload the currently open objects", new Vector2(32 * scaleFactor, 4), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
-						OpenGlString.Draw(Fonts.SmallFont, "Show the menu", new Vector2(32 * scaleFactor, 24), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
-						OpenGlString.Draw(Fonts.SmallFont, "Clear currently open objects", new Vector2(32 * scaleFactor, 44), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
+						OpenGlString.Draw(Fonts.SmallFont, "Reload the currently open objects", new Vector2(32 * scaleFactor, 4), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
+						OpenGlString.Draw(Fonts.SmallFont, "Show the menu", new Vector2(32 * scaleFactor, 24), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
+						OpenGlString.Draw(Fonts.SmallFont, "Clear currently open objects", new Vector2(32 * scaleFactor, 44), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
 						errorPos = 72;
 					}
 					else
 					{
-						OpenGlString.Draw(Fonts.SmallFont, $"Position: {Camera.AbsolutePosition.X.ToString("0.00", culture)}, {Camera.AbsolutePosition.Y.ToString("0.00", culture)}, {Camera.AbsolutePosition.Z.ToString("0.00", culture)}", new Vector2((int)(0.5 * Screen.Width - 88), 4), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
-						OpenGlString.Draw(Fonts.SmallFont, "Renderer: New (GL 4)", new Vector2((int)(0.5 * Screen.Width - 88), 24), TextAlignment.TopLeft, Color128.White);
+						OpenGlString.Draw(Fonts.SmallFont, $"Position: {Camera.AbsolutePosition.X.ToString("0.00", culture)}, {Camera.AbsolutePosition.Y.ToString("0.00", culture)}, {Camera.AbsolutePosition.Z.ToString("0.00", culture)}", new Vector2((int)(0.5 * Screen.Width - 88), 4), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
+						OpenGlString.Draw(Fonts.SmallFont, "Renderer: New (GL 4)", new Vector2((int)(0.5 * Screen.Width - 88), 24), TextAlignment.TopLeft, Color128.White, true);
 						keys = new[] { new[] { "F5" }, new[] { "F7" }, new[] { "del" }, new[] { "F8" }, new[] { "F10" } };
 						Keys.Render(4, 4, 24, Fonts.SmallFont, keys);
-						OpenGlString.Draw(Fonts.SmallFont, "Reload the currently open objects", new Vector2(32 * scaleFactor, 4), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
-						OpenGlString.Draw(Fonts.SmallFont, "Open additional objects", new Vector2(32 * scaleFactor, 24), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
-						OpenGlString.Draw(Fonts.SmallFont, "Clear currently open objects", new Vector2(32 * scaleFactor, 44), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
-						OpenGlString.Draw(Fonts.SmallFont, "Display the options window", new Vector2(32 * scaleFactor, 64), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
-						OpenGlString.Draw(Fonts.SmallFont, "Display the train settings window", new Vector2(32 * scaleFactor, 84), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
+						OpenGlString.Draw(Fonts.SmallFont, "Reload the currently open objects", new Vector2(32 * scaleFactor, 4), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
+						OpenGlString.Draw(Fonts.SmallFont, "Open additional objects", new Vector2(32 * scaleFactor, 24), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
+						OpenGlString.Draw(Fonts.SmallFont, "Clear currently open objects", new Vector2(32 * scaleFactor, 44), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
+						OpenGlString.Draw(Fonts.SmallFont, "Display the options window", new Vector2(32 * scaleFactor, 64), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
+						OpenGlString.Draw(Fonts.SmallFont, "Display the train settings window", new Vector2(32 * scaleFactor, 84), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
 						errorPos = 112;
 					}
 					
@@ -337,14 +336,14 @@ namespace ObjectViewer.Graphics
 					keys = new[] { new[] { "F11" } };
 					Keys.Render(Screen.Width - 36, 144, 32, Fonts.SmallFont, keys);
 					
-					OpenGlString.Draw(Fonts.SmallFont, $"WireFrame: {(OptionWireFrame ? "on" : "off")}", new Vector2(Screen.Width - (28 * scaleFactor), 4), TextAlignment.TopRight, Interface.CurrentOptions.TextColor);
-					OpenGlString.Draw(Fonts.SmallFont, $"Normals: {(OptionNormals ? "on" : "off")}", new Vector2(Screen.Width - (28 * scaleFactor), 24), TextAlignment.TopRight, Interface.CurrentOptions.TextColor);
-					OpenGlString.Draw(Fonts.SmallFont, $"Lighting: {(Program.LightingTarget == 0 ? "night" : "day")}", new Vector2(Screen.Width - (28 * scaleFactor), 44), TextAlignment.TopRight, Interface.CurrentOptions.TextColor);
-					OpenGlString.Draw(Fonts.SmallFont, $"Grid: {(OptionCoordinateSystem ? "on" : "off")}", new Vector2(Screen.Width - (28 * scaleFactor), 64), TextAlignment.TopRight, Interface.CurrentOptions.TextColor);
-					OpenGlString.Draw(Fonts.SmallFont, $"Background: {Interface.CurrentOptions.BackgroundColor}", new Vector2(Screen.Width - (28 * scaleFactor), 84), TextAlignment.TopRight, Interface.CurrentOptions.TextColor);
-					OpenGlString.Draw(Fonts.SmallFont, "Custom BG color", new Vector2(Screen.Width - (68 * scaleFactor), 104), TextAlignment.TopRight, Interface.CurrentOptions.TextColor);
-					OpenGlString.Draw(Fonts.SmallFont, "Hide interface:", new Vector2(Screen.Width - (28 * scaleFactor), 124), TextAlignment.TopRight, Interface.CurrentOptions.TextColor);
-					OpenGlString.Draw(Fonts.SmallFont, $"{(RenderStatsOverlay ? "Hide" : "Show")} renderer statistics", new Vector2(Screen.Width - (44 * scaleFactor), 144), TextAlignment.TopRight, Interface.CurrentOptions.TextColor);
+					OpenGlString.Draw(Fonts.SmallFont, $"WireFrame: {(OptionWireFrame ? "on" : "off")}", new Vector2(Screen.Width - (28 * scaleFactor), 4), TextAlignment.TopRight, Interface.CurrentOptions.TextColor, true);
+					OpenGlString.Draw(Fonts.SmallFont, $"Normals: {(OptionNormals ? "on" : "off")}", new Vector2(Screen.Width - (28 * scaleFactor), 24), TextAlignment.TopRight, Interface.CurrentOptions.TextColor, true);
+					OpenGlString.Draw(Fonts.SmallFont, $"Lighting: {(Program.LightingTarget == 0 ? "night" : "day")}", new Vector2(Screen.Width - (28 * scaleFactor), 44), TextAlignment.TopRight, Interface.CurrentOptions.TextColor, true);
+					OpenGlString.Draw(Fonts.SmallFont, $"Grid: {(OptionCoordinateSystem ? "on" : "off")}", new Vector2(Screen.Width - (28 * scaleFactor), 64), TextAlignment.TopRight, Interface.CurrentOptions.TextColor, true);
+					OpenGlString.Draw(Fonts.SmallFont, $"Background: {Interface.CurrentOptions.BackgroundColor}", new Vector2(Screen.Width - (28 * scaleFactor), 84), TextAlignment.TopRight, Interface.CurrentOptions.TextColor, true);
+					OpenGlString.Draw(Fonts.SmallFont, "Custom BG color", new Vector2(Screen.Width - (68 * scaleFactor), 104), TextAlignment.TopRight, Interface.CurrentOptions.TextColor, true);
+					OpenGlString.Draw(Fonts.SmallFont, "Hide interface:", new Vector2(Screen.Width - (28 * scaleFactor), 124), TextAlignment.TopRight, Interface.CurrentOptions.TextColor, true);
+					OpenGlString.Draw(Fonts.SmallFont, $"{(RenderStatsOverlay ? "Hide" : "Show")} renderer statistics", new Vector2(Screen.Width - (44 * scaleFactor), 144), TextAlignment.TopRight, Interface.CurrentOptions.TextColor, true);
 					
 					keys = new[] { new[] { null, "W", null }, new[] { "A", "S", "D" } };
 					Keys.Render(4, Screen.Height - 40, 16, Fonts.SmallFont, keys);
@@ -362,12 +361,12 @@ namespace ObjectViewer.Graphics
 
 						if (logSnapshot2[0].Type != MessageType.Information)
 						{
-							OpenGlString.Draw(Fonts.SmallFont, "Display the 1 error message recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, new Color128(1.0f, 0.5f, 0.5f));
+							OpenGlString.Draw(Fonts.SmallFont, "Display the 1 error message recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, new Color128(1.0f, 0.5f, 0.5f), true);
 						}
 						else
 						{
 							//If all of our messages are information, then print the message text in grey
-							OpenGlString.Draw(Fonts.SmallFont, "Display the 1 message recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
+							OpenGlString.Draw(Fonts.SmallFont, "Display the 1 message recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
 						}
 					}
 					else if (logSnapshot2.Count > 1)
@@ -377,11 +376,11 @@ namespace ObjectViewer.Graphics
 
 						if (error)
 						{
-							OpenGlString.Draw(Fonts.SmallFont, $"Display the {logSnapshot2.Count.ToString(culture)} error messages recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, new Color128(1.0f, 0.5f, 0.5f));
+							OpenGlString.Draw(Fonts.SmallFont, $"Display the {logSnapshot2.Count.ToString(culture)} error messages recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, new Color128(1.0f, 0.5f, 0.5f), true);
 						}
 						else
 						{
-							OpenGlString.Draw(Fonts.SmallFont, $"Display the {logSnapshot2.Count.ToString(culture)} messages recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor);
+							OpenGlString.Draw(Fonts.SmallFont, $"Display the {logSnapshot2.Count.ToString(culture)} messages recently generated.", new Vector2(32 * scaleFactor, errorPos), TextAlignment.TopLeft, Interface.CurrentOptions.TextColor, true);
 						}
 					}
 
@@ -407,6 +406,14 @@ namespace ObjectViewer.Graphics
 			// The message log is a modeless overlay, so it draws on top of both the scene and the menu.
 			Program.MessageLog?.Draw();
 			GLTrainSettingsWindow.Instance?.Draw();
+			// The modal file picker is the topmost overlay.
+			Program.FilePicker?.Draw();
+			Program.ColorDialog?.Draw();
+			// The colour dialog's wheel/stepper popup draws above the dialog itself.
+			if (Program.ColorDialog != null && Program.ColorDialog.IsVisible)
+			{
+				GLColorPicker.ActivePicker?.DrawOverlay();
+			}
 			// finalize
 			PopMatrix(MatrixMode.Projection);
 			PopMatrix(MatrixMode.Modelview);

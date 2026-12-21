@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using System.Windows.Forms;
 using System.Threading;
 using LibRender2.Trains;
 using OpenBveApi.FunctionScripting;
@@ -253,7 +252,7 @@ namespace OpenBve {
 		}
 		private static void LoadEverythingThreaded() {
 			
-			string railwayFolder = Program.FileSystem.GetRailwayFolder(CurrentRouteFile, Application.StartupPath);
+			string railwayFolder = Program.FileSystem.GetRailwayFolder(CurrentRouteFile, PlatformCompat.StartupPath);
 			string objectFolder = Path.CombineDirectory(railwayFolder, "Object");
 			string soundFolder = Path.CombineDirectory(railwayFolder, "Sound");
 			Game.Reset(true);

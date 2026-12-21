@@ -6,7 +6,6 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
-using System.Windows.Forms;
 using LibRender2;
 using LibRender2.Primitives;
 using LibRender2.Textures;
@@ -809,7 +808,7 @@ namespace OpenBve {
 					throw new Exception($"No plugins capable of loading route file {routeFile} were found.");
 				}
 				object route = (object)Program.CurrentRoute;
-				string railwayFolder = Program.FileSystem.GetRailwayFolder(routeFile, Application.StartupPath);
+				string railwayFolder = Program.FileSystem.GetRailwayFolder(routeFile, PlatformCompat.StartupPath);
 				string objectFolder = Path.CombineDirectory(railwayFolder, "Object");
 				string soundFolder = Path.CombineDirectory(railwayFolder, "Sound");
 				routeInterface.RouteVariantIndex = variant;
@@ -987,7 +986,7 @@ namespace OpenBve {
 					return i;
 				}
 			}
-			System.Media.SystemSounds.Hand.Play();
+			PlatformCompat.Beep();
 			return -1;
 		}
 
@@ -1167,11 +1166,11 @@ namespace OpenBve {
 
 		private void StartGLGame() {
 			if (glRouteFile == null || glTrainFile == null) {
-				System.Media.SystemSounds.Exclamation.Play();
+				PlatformCompat.Beep();
 				return;
 			}
 			if (!EnsureGLPlugins()) {
-				System.Media.SystemSounds.Exclamation.Play();
+				PlatformCompat.Beep();
 				return;
 			}
 			bool canLoadRoute = false, canLoadTrain = false;
@@ -1184,7 +1183,7 @@ namespace OpenBve {
 				}
 			}
 			if (!canLoadRoute || !canLoadTrain) {
-				System.Media.SystemSounds.Exclamation.Play();
+				PlatformCompat.Beep();
 				return;
 			}
 			Result.RouteFile = glRouteFile;

@@ -5,7 +5,6 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Windows.Forms;
 using System.Xml;
 using LibRender2.MotionBlurs;
 using LibRender2.Primitives;
@@ -19,8 +18,6 @@ using OpenBveApi.Interface;
 using OpenBveApi.Objects;
 
 
-using ContentAlignment = System.Drawing.ContentAlignment;
-using Control = System.Windows.Forms.Control;
 using Path = OpenBveApi.Path;
 using SkiaSharp;
 
@@ -111,7 +108,7 @@ namespace OpenBve {
 			// the native close is suppressed so saves/dialogs can finish.
 			launcherWindow.IsClosing = false;
 			if (workerThread.IsBusy) {
-				ShowGLMessageBox(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "error_busy_thread"}), Application.ProductName);
+				ShowGLMessageBox(Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"packages", "error_busy_thread"}), PlatformCompat.ProductName);
 				return;
 			}
 			buttonClose_Click(null, EventArgs.Empty);
@@ -427,8 +424,6 @@ namespace OpenBve {
 			}
 
 			workerThread.Dispose();
-			glConfigOwner?.Dispose();
-			glConfigOwner = null;
 			// finish (saves complete the close via RequestExit; GL error
 			// dialogs defer exit until dismissed)
 #if !DEBUG
@@ -473,7 +468,7 @@ namespace OpenBve {
 		// page selection
 
 		/// <summary>Launches a web-browser linked to the project homepage</summary>
-		private void linkHomepage_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
+		private void linkHomepage_LinkClicked(object sender, EventArgs e)
 		{
 			try
 			{
@@ -481,7 +476,7 @@ namespace OpenBve {
 			}
 			catch (Exception ex)
 			{
-				ShowGLMessageBox(ex.Message, Application.ProductName);
+				ShowGLMessageBox(ex.Message, PlatformCompat.ProductName);
 			}
 		}
 
@@ -657,7 +652,7 @@ namespace OpenBve {
 			
 		}
 
-		private void aboutLabel_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
+		private void aboutLabel_LinkClicked(object sender, EventArgs e)
 		{
 			ShowGLAbout();
 		}
@@ -672,18 +667,13 @@ namespace OpenBve {
 
 
 
-		private void linkLabelReportBug_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
+		private void linkLabelReportBug_LinkClicked(object sender, EventArgs e)
 		{
 			ShowGLBugReport();
 		}
 
 
 
-
-		private void textboxTrainDescription_LinkClicked(object sender, LinkClickedEventArgs e)
-		{
-			Process.Start(e.LinkText);
-		}
 
 	}
 }

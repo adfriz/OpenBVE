@@ -7,7 +7,6 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
-using System.Windows.Forms;
 using LibRender2;
 using LibRender2.Cameras;
 using LibRender2.Menu;
@@ -1409,7 +1408,7 @@ namespace OpenBve
 				{
 					string currentError = Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "errors", "critical_loading" });
 					currentError = currentError.Replace("[error]", logMessage.Text);
-					MessageBox.Show(currentError, Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "program", "title" }), MessageBoxButtons.OK, MessageBoxIcon.Hand);
+					Program.ShowMessageBox(currentError, Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "program", "title" }));
 					window.Close();
 				}
 			}

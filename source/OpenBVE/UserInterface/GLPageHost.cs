@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Threading;
-using System.Windows.Forms;
 using LibRender2;
 using LibRender2.Primitives;
 using LibRender2.Textures;
@@ -275,7 +274,7 @@ namespace OpenBve {
 				try {
 					// Self-test/automation runs must never block on a modal dialog.
 					if (!SuppressFailureDialog) {
-						MessageBox.Show($"The OpenGL launcher could not be initialised.\n\n{ex.Message}", "OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
+						Program.ShowMessageBox($"The OpenGL launcher could not be initialised.\n\n{ex.Message}", "OpenBVE");
 					}
 				} catch {
 					// ignored
@@ -583,7 +582,7 @@ namespace OpenBve {
 			// No WinForms fallback for pages: surface the failure. The GL
 			// surface itself failed, so the native dialog is the last resort.
 			try {
-				MessageBox.Show($"{failMessage}\n\n{ex.Message}", "OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
+				Program.ShowMessageBox($"{failMessage}\n\n{ex.Message}", "OpenBVE");
 			} catch {
 				// ignored
 			}

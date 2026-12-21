@@ -2,6 +2,7 @@ using OpenBveApi.Interface;
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using SkiaSharp;
 using System.IO;
 using System.Text;
 using LibRender2.Menu;
@@ -177,9 +178,15 @@ namespace OpenBve
 									return;
 								}
 								routeDescriptionBox.Text = currentPackage.Description;
-								if (currentPackage.PackageImage != null)
+								if (currentPackage.PackageImageData != null)
 								{
-									routePictureBox.Texture = new Texture(currentPackage.PackageImage as Bitmap);
+									using (SKBitmap packageBitmap = SKBitmap.Decode(currentPackage.PackageImageData))
+									{
+										if (packageBitmap != null)
+										{
+											routePictureBox.Texture = Program.Renderer.TextureManager.RegisterTextureSkia(packageBitmap);
+										}
+									}
 								}
 								else
 								{

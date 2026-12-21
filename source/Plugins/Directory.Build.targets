@@ -1,0 +1,18 @@
+<!--
+  Legacy net48 plugin projects all build into the shared root output (bin_debug\ or
+  bin_release\) and move their output into <root>\Data\Plugins via AfterBuild.
+  The .NET 10 hosts (OpenBve, RouteViewer, ObjectViewer) live in per-TFM folders
+  (<root>\net10.0-windows\, <root>\net10.0\) and resolve Data\Plugins relative to
+  their own assembly, so mirror each plugin there as well.
+  The hosts also copy from the root Data\Plugins on build (CopyAssetsToData), which
+  covers plugins that were built before this target existed.
+-->
+<Project>
+  <Target Name="CopyPluginToNet10Hosts" AfterTargets="AfterBuild" Condition="'$(TargetDir)' != '' and Exists('$(TargetDir)Data\Plugins\$(TargetName).dll')">
+    <ItemGroup>
+      <Net10PluginFiles Include="$(TargetDir)Data\Plugins\$(TargetName).dll" />
+    </ItemGroup>
+    <Copy SkipUnchangedFiles="true" SourceFiles="@(Net10PluginFiles)" DestinationFolder="$(TargetDir)net10.0-windows\Data\Plugins\" />
+    <Copy SkipUnchangedFiles="true" SourceFiles="@(Net10PluginFiles)" DestinationFolder="$(TargetDir)net10.0\Data\Plugins\" />
+  </Target>
+</Project>

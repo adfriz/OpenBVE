@@ -1,7 +1,6 @@
 using System;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 using OpenBve.Graphics;
 using OpenBve.Input;
 using OpenBveApi;
@@ -113,11 +112,6 @@ namespace OpenBve {
 			// windowing backend. PreferNativeBackend/FreeBSD SDL forcing are gone
 			// with OpenTK; the option is still parsed for config compatibility.)
 			
-			// Add handler for UI thread exceptions
-			Application.ThreadException += (CrashHandler.UIThreadException);
-
-			// Force all WinForms errors to go through handler
-			Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
 
 			// This handler is for catching non-UI thread exceptions
 			AppDomain.CurrentDomain.UnhandledException += (CrashHandler.CurrentDomain_UnhandledException);
@@ -130,20 +124,6 @@ namespace OpenBve {
 			// --- check the command-line arguments for route and train ---
 			LaunchParameters result = CommandLine.ParseArguments(args);
 			
-			try
-			{
-				Application.EnableVisualStyles();
-				Application.SetCompatibleTextRenderingDefault(false);
-			}
-			catch(Exception ex)
-			{
-				if (ex is TypeInitializationException)
-				{
-					// WinForms library is broken or not available; the
-					// launcher is an OpenTK window now, so this no longer
-					// affects menu availability.
-				}
-			}
 			
 			
 			
@@ -331,7 +311,7 @@ namespace OpenBve {
 							if (TrainManager.Trains[i] != null && TrainManager.Trains[i].Plugin != null) {
 								if (TrainManager.Trains[i].Plugin.LastException != null) {
 									CrashHandler.LoadingCrash(ex.Message, true);
-									Program.ShowMessageBox(@"The train plugin " + TrainManager.Trains[i].Plugin.PluginTitle + @" caused a runtime exception: " + TrainManager.Trains[i].Plugin.LastException.Message, Application.ProductName);
+									Program.ShowMessageBox(@"The train plugin " + TrainManager.Trains[i].Plugin.PluginTitle + @" caused a runtime exception: " + TrainManager.Trains[i].Plugin.LastException.Message, PlatformCompat.ProductName);
 									found = true;
 									RestartArguments = "";
 									break;
@@ -381,14 +361,14 @@ namespace OpenBve {
 					arguments = FileSystem.RestartArguments + RestartArguments;
 				}
 				try {
-					Process.Start(System.IO.File.Exists(FileSystem.RestartProcess) ? FileSystem.RestartProcess : Application.ExecutablePath, arguments);
+					Process.Start(System.IO.File.Exists(FileSystem.RestartProcess) ? FileSystem.RestartProcess : PlatformCompat.ExecutablePath, arguments);
 					if (CurrentHost.MonoRuntime)
 					{
 						// Forcefully terminate the original process once the new one has triggered, otherwise we hang around...
 						Environment.Exit(0);
 					}
 				} catch (Exception ex) {
-					ShowMessageBox(ex.Message + @"\n\nProcess = " + FileSystem.RestartProcess + @"\nArguments = " + arguments, Application.ProductName);
+					ShowMessageBox(ex.Message + @"\n\nProcess = " + FileSystem.RestartProcess + @"\nArguments = " + arguments, PlatformCompat.ProductName);
 				}
 			}
 			else
@@ -417,7 +397,7 @@ namespace OpenBve {
 			Renderer.Camera.BackwardViewingDistance = 0.0;
 			Program.CurrentRoute.CurrentBackground.BackgroundImageDistance = Interface.CurrentOptions.ViewingDistance;
 			// end HACK //
-			string programVersion = @"v" + Application.ProductVersion + OpenBve.Program.VersionSuffix;
+			string programVersion = @"v" + PlatformCompat.ProductVersion + OpenBve.Program.VersionSuffix;
 			FileSystem.ClearLogFile(programVersion);
 			return true;
 		}
@@ -432,28 +412,8 @@ namespace OpenBve {
 
 		internal static void ShowMessageBox(string messageText, string captionText)
 		{
-			if (CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4)
-			{
-				// MessageBox.Show does not work on OS-X 64-bit, so let's bodge the System Events dialog
-				var proc = new Process
-				{
-					StartInfo = new ProcessStartInfo
-					{
-						FileName = "/usr/bin/osascript",
-						Arguments = $"-e 'tell app \"System Events\" to display dialog \"{messageText}\"'",
-						UseShellExecute = false,
-						RedirectStandardOutput = true,
-						CreateNoWindow = true
-					}
-				};
-
-				proc.Start();
-				proc.WaitForExit();
-			}
-			else
-			{
-				MessageBox.Show(messageText, captionText, MessageBoxButtons.OK, MessageBoxIcon.Hand);
-			}
+			// Native dialog per platform (MessageBoxW / osascript / zenity), stderr fallback.
+			PlatformCompat.ShowMessage(messageText, captionText, MessageButtons.Ok);
 		}
 
 	}

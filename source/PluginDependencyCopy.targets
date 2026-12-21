@@ -1,0 +1,28 @@
+<!--
+  Legacy net48 content plugins depend on third-party assemblies that live in the shared
+  root output (bin_debug\ / bin_release\). The .NET 10 hosts run from per-TFM folders and
+  do not have those assemblies in their deps.json, so copy them next to the host exe.
+  HostInterface.RegisterPluginAssemblyResolving loads these from the host base directory.
+  Not copied into Data\Plugins on purpose: the plugin scanner treats every DLL there as a
+  plugin and would report "does not implement compatible interfaces".
+-->
+<Project>
+  <Target Name="CopyPluginDependencies" AfterTargets="Build" Condition="'$(TargetFramework)' != ''">
+    <ItemGroup>
+      <PluginDependencyFiles Include="$(TargetDir)..\AssimpParser.dll" Condition="Exists('$(TargetDir)..\AssimpParser.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\Bve5_Parsing.dll" Condition="Exists('$(TargetDir)..\Bve5_Parsing.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\Antlr4.Runtime.dll" Condition="Exists('$(TargetDir)..\Antlr4.Runtime.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\DotNetZip.dll" Condition="Exists('$(TargetDir)..\DotNetZip.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\Newtonsoft.Json.dll" Condition="Exists('$(TargetDir)..\Newtonsoft.Json.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.dll" Condition="Exists('$(TargetDir)..\NAudio.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.Core.dll" Condition="Exists('$(TargetDir)..\NAudio.Core.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.Vorbis.dll" Condition="Exists('$(TargetDir)..\NAudio.Vorbis.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.Wasapi.dll" Condition="Exists('$(TargetDir)..\NAudio.Wasapi.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NAudio.WinMM.dll" Condition="Exists('$(TargetDir)..\NAudio.WinMM.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NLayer.dll" Condition="Exists('$(TargetDir)..\NLayer.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NLayer.NAudioSupport.dll" Condition="Exists('$(TargetDir)..\NLayer.NAudioSupport.dll')" />
+      <PluginDependencyFiles Include="$(TargetDir)..\NVorbis.dll" Condition="Exists('$(TargetDir)..\NVorbis.dll')" />
+    </ItemGroup>
+    <Copy SkipUnchangedFiles="true" SourceFiles="@(PluginDependencyFiles)" DestinationFolder="$(TargetDir)" />
+  </Target>
+</Project>

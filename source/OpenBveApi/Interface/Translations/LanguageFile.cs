@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 using System.Windows.Forms;
 #endif
 
@@ -13,7 +13,7 @@ namespace OpenBveApi.Interface {
 		/// <summary>Reports a language loading error (dialog on Windows, console elsewhere).</summary>
 		private static void ShowLanguageError(string message)
 		{
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 			MessageBox.Show(message, "", MessageBoxButtons.OK, MessageBoxIcon.Warning);
 #else
 			Console.Error.WriteLine(message);
@@ -89,7 +89,7 @@ namespace OpenBveApi.Interface {
 			CurrentLanguageCode = "en-US";
 		}
 
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 		/// <summary>Populates a list of languages in a combobox</summary>
 		/// <param name="comboboxLanguages">The combobox to populate</param>
         public static void ListLanguages(ComboBox comboboxLanguages)

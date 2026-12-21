@@ -214,16 +214,34 @@ namespace LibRender2.Vulkan
 				ApiVersion = Vk.Version13
 			};
 			byte** extensionPtr = window.VkSurface.GetRequiredExtensions(out uint extensionCount);
-			string[] extensions = SilkMarshal.PtrToStringArray((nint)extensionPtr, (int)extensionCount);
+			List<string> extensions = new List<string>(SilkMarshal.PtrToStringArray((nint)extensionPtr, (int)extensionCount));
+			// macOS/MoltenVK: the loader hides portability drivers (MoltenVK) unless the
+			// instance opts in. Harmless on Windows/Linux, where the extension is absent.
+			bool portabilityEnumeration = HasInstanceExtension("VK_KHR_portability_enumeration");
+			if (portabilityEnumeration)
+			{
+				extensions.Add("VK_KHR_portability_enumeration");
+			}
+			// Required alongside portability enumeration on Vulkan 1.0 drivers (MoltenVK).
+			if (HasInstanceExtension("VK_KHR_get_physical_device_properties2"))
+			{
+				extensions.Add("VK_KHR_get_physical_device_properties2");
+			}
+			string[] extensionArray = extensions.ToArray();
 			InstanceCreateInfo createInfo = new InstanceCreateInfo
 			{
 				SType = StructureType.InstanceCreateInfo,
+				Flags = portabilityEnumeration ? InstanceCreateFlags.EnumeratePortabilityBitKhr : 0,
 				PApplicationInfo = &appInfo,
-				EnabledExtensionCount = extensionCount,
-				PpEnabledExtensionNames = extensionCount > 0 ? (byte**)SilkMarshal.StringArrayToPtr(extensions) : null
+				EnabledExtensionCount = (uint)extensionArray.Length,
+				PpEnabledExtensionNames = extensionArray.Length > 0 ? (byte**)SilkMarshal.StringArrayToPtr(extensionArray) : null
 			};
 			try
 			{
+				if (portabilityEnumeration)
+				{
+					Log("[Vulkan] portability enumeration enabled (MoltenVK/macOS path).");
+				}
 				uint[] versions = { Vk.Version13, Vk.Version12, Vk.Version11, Vk.Version10 };
 				uint granted = 0;
 				foreach (uint version in versions)
@@ -337,24 +355,65 @@ namespace LibRender2.Vulkan
 			return true;
 		}
 
-		private unsafe bool SupportsSwapchain(PhysicalDevice candidate)
+		/// <summary>True when the loader advertises the named instance extension.</summary>
+		private unsafe bool HasInstanceExtension(string name)
 		{
 			uint count = 0;
-			vk.EnumerateDeviceExtensionProperties(candidate, (byte*)null, &count, null);
-			ExtensionProperties[] extensions = new ExtensionProperties[count];
-			fixed (ExtensionProperties* ptr = extensions)
+			Result result = vk.EnumerateInstanceExtensionProperties((byte*)null, &count, null);
+			if ((result != Result.Success && result != Result.Incomplete) || count == 0)
 			{
-				vk.EnumerateDeviceExtensionProperties(candidate, (byte*)null, &count, ptr);
+				return false;
 			}
-			foreach (ExtensionProperties ext in extensions)
+			ExtensionProperties[] properties = new ExtensionProperties[count];
+			fixed (ExtensionProperties* ptr = properties)
 			{
-				string name = SilkMarshal.PtrToString((nint)ext.ExtensionName);
-				if (name == SwapchainExtensionName)
+				result = vk.EnumerateInstanceExtensionProperties((byte*)null, &count, ptr);
+				if (result != Result.Success && result != Result.Incomplete)
+				{
+					return false;
+				}
+			}
+			foreach (ExtensionProperties property in properties)
+			{
+				if (SilkMarshal.PtrToString((nint)property.ExtensionName) == name)
 				{
 					return true;
 				}
 			}
 			return false;
+		}
+
+		/// <summary>True when the physical device advertises the named device extension.</summary>
+		private unsafe bool HasDeviceExtension(PhysicalDevice candidate, string name)
+		{
+			uint count = 0;
+			Result result = vk.EnumerateDeviceExtensionProperties(candidate, (byte*)null, &count, null);
+			if ((result != Result.Success && result != Result.Incomplete) || count == 0)
+			{
+				return false;
+			}
+			ExtensionProperties[] extensions = new ExtensionProperties[count];
+			fixed (ExtensionProperties* ptr = extensions)
+			{
+				result = vk.EnumerateDeviceExtensionProperties(candidate, (byte*)null, &count, ptr);
+				if (result != Result.Success && result != Result.Incomplete)
+				{
+					return false;
+				}
+			}
+			foreach (ExtensionProperties extension in extensions)
+			{
+				if (SilkMarshal.PtrToString((nint)extension.ExtensionName) == name)
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		private unsafe bool SupportsSwapchain(PhysicalDevice candidate)
+		{
+			return HasDeviceExtension(candidate, SwapchainExtensionName);
 		}
 
 		private unsafe void CreateLogicalDevice()
@@ -370,7 +429,13 @@ namespace LibRender2.Vulkan
 				PQueuePriorities = &priority
 			};
 			PhysicalDeviceFeatures features = new PhysicalDeviceFeatures();
-			string[] extensions = { SwapchainExtensionName };
+			List<string> extensionList = new List<string> { SwapchainExtensionName };
+			// MoltenVK advertises portability_subset and requires it to be enabled when present.
+			if (HasDeviceExtension(physicalDevice, "VK_KHR_portability_subset"))
+			{
+				extensionList.Add("VK_KHR_portability_subset");
+			}
+			string[] extensions = extensionList.ToArray();
 			DeviceCreateInfo createInfo = new DeviceCreateInfo
 			{
 				SType = StructureType.DeviceCreateInfo,

@@ -156,9 +156,15 @@ namespace OpenBve
 		{
 			if (currentPackage != null)
 			{
-				using (SKBitmap packageImage = ImageExtensions.ImageToSKBitmap(currentPackage.PackageImage))
+				if (currentPackage.PackageImageData != null)
 				{
-					routePictureBox.Texture = Program.Renderer.TextureManager.RegisterTextureSkia(packageImage);
+					using (SKBitmap packageImage = SKBitmap.Decode(currentPackage.PackageImageData))
+					{
+						if (packageImage != null)
+						{
+							routePictureBox.Texture = Program.Renderer.TextureManager.RegisterTextureSkia(packageImage);
+						}
+					}
 				}
 				routeDescriptionBox.Text = currentPackage.Description;
 				packagePreview = false;
@@ -186,7 +192,7 @@ namespace OpenBve
 				{
 					// ReSharper disable once RedundantCast
 					object Route = (object)Program.CurrentRoute; // must cast to allow us to use the ref keyword correctly.
-					string RailwayFolder = Program.FileSystem.GetRailwayFolder(currentFile, System.Windows.Forms.Application.StartupPath);
+					string RailwayFolder = Program.FileSystem.GetRailwayFolder(currentFile, PlatformCompat.StartupPath);
 					string ObjectFolder = Path.CombineDirectory(RailwayFolder, "Object");
 					string SoundFolder = Path.CombineDirectory(RailwayFolder, "Sound");
 					if (Program.CurrentHost.Plugins[i].Route.LoadRoute(currentFile, RouteEncoding, null, ObjectFolder, SoundFolder, true, ref Route))

@@ -1,5 +1,4 @@
 using System;
-using System.Windows.Forms;
 using LibRender2;
 using LibRender2.Viewports;
 using OpenBveApi.Hosts;
@@ -33,7 +32,11 @@ namespace OpenBve
 			// the window is created for Vulkan (no GL context), and the game renders
 			// through VulkanBackend's scene path instead of BaseRenderer GL.
 			// Any failure here falls back to the normal GL window below.
-			if (LibRender2.Vulkan.VulkanBackend.IsRequested())
+			// macOS has no GL compatibility profile and its GL is capped at 4.1 core,
+			// so the legacy GL renderer cannot run there: default to Vulkan (MoltenVK).
+			bool preferVulkan = LibRender2.Vulkan.VulkanBackend.IsRequested()
+				|| Program.CurrentHost.Platform == HostPlatform.AppleOSX;
+			if (preferVulkan)
 			{
 				LibRender2.SilkNet.VulkanProbeResult probe = LibRender2.SilkNet.VulkanProbe.Probe();
 				if (probe.Usable)
@@ -44,7 +47,8 @@ namespace OpenBve
 						Program.MainWindow = vulkanHost;
 						Program.Renderer.SilkWindow = vulkanHost.Window;
 						Program.VulkanSceneMode = true;
-						Program.FileSystem.AppendToLogFile("[Vulkan] game window created Vulkan-first (OPENBVE_VULKAN=1, probe usable).");
+						Program.FileSystem.AppendToLogFile("[Vulkan] game window created Vulkan-first ("
+							+ (Program.CurrentHost.Platform == HostPlatform.AppleOSX ? "macOS default" : "OPENBVE_VULKAN=1") + ", probe usable).");
 						return vulkanHost;
 					}
 					catch (Exception ex)
@@ -80,7 +84,7 @@ namespace OpenBve
 						"The graphics card driver reported that the selected resolution was not supported:" + Environment.NewLine +
 						Interface.CurrentOptions.FullscreenWidth + @" x " + Interface.CurrentOptions.FullscreenHeight + " " +
 						Interface.CurrentOptions.FullscreenBits + "bit color" + Environment.NewLine +
-						"Please check your resolution settings.", Application.ProductName);
+						"Please check your resolution settings.", PlatformCompat.ProductName);
 					Program.RestartArguments = " ";
 					return;
 				}
@@ -97,7 +101,7 @@ namespace OpenBve
 					Program.ShowMessageBox("An error occured whilst trying to launch in windowed mode at resolution:" + Environment.NewLine +
 									Interface.CurrentOptions.WindowWidth + @" x " + Interface.CurrentOptions.WindowHeight + @" " +
 									Environment.NewLine +
-									"Please check your resolution settings.", Application.ProductName);
+									"Please check your resolution settings.", PlatformCompat.ProductName);
 					Program.RestartArguments = " ";
 					return;
 				}
@@ -106,7 +110,7 @@ namespace OpenBve
 			{
 				//We should never really get an unspecified error here, but it's good manners to handle all cases
 				Program.ShowMessageBox("An unspecified error occured whilst attempting to launch the graphics subsystem.",
-					Application.ProductName);
+					PlatformCompat.ProductName);
 				Program.RestartArguments = " ";
 				return;
 			}

@@ -46,6 +46,21 @@ namespace OpenBveApi.Hosts
 						}
 						return null;
 					default:
+						// Third-party dependencies of the net48 plugins (NAudio, AssimpParser,
+						// Bve5_Parsing, ...) are copied next to the host exe, but are not in the
+						// host's deps.json, so the default load context cannot find them on its own.
+						string candidate = Path.Combine(AppContext.BaseDirectory, name.Name + ".dll");
+						if (File.Exists(candidate))
+						{
+							try
+							{
+								return context.LoadFromAssemblyPath(candidate);
+							}
+							catch
+							{
+								return null;
+							}
+						}
 						return null;
 				}
 			};

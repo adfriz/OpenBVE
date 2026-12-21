@@ -247,7 +247,7 @@ namespace OpenBveApi.Textures {
 			DecodedTexture = PixelFormat == PixelFormat.Invalid ? null : t;
 		}
 
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 		/// <summary>Creates a new texture.</summary>
 		/// <param name="bitmap">The System.Drawing.Bitmap that contains the texture.</param>
 		public Texture(Bitmap bitmap)

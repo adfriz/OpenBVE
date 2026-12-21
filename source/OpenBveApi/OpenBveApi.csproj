@@ -35,13 +35,9 @@
     <OutputPath>..\..\bin_debug\</OutputPath>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
-    <UseWindowsForms>true</UseWindowsForms>
-    <!-- This asset only ever loads on Windows (Bitmap/WinForms surface; the plain
-         net10.0 asset excludes it via #if and its few windows-only calls are guarded
-         individually), so CA1416 reachability warnings here are noise. -->
-    <NoWarn>$(NoWarn);CA1416</NoWarn>
-  </PropertyGroup>
+  <!-- net10.0-windows no longer needs UseWindowsForms: the WinForms/GDI surface is
+       compiled only for NETFRAMEWORK (net48 plugins/tools). The net10 host uses the
+       same cross-platform surface on every OS. -->
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />

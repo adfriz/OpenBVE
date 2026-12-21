@@ -4,7 +4,6 @@ using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
-using System.Windows.Forms;
 using LibRender2;
 using LibRender2.MotionBlurs;
 using LibRender2.Overlays;
@@ -239,7 +238,7 @@ namespace OpenBve {
 			panel.InputDeviceEnableCheck.OnCheckedChanged += (s, e) => OnGLInputDeviceEnableChanged();
 			panel.InputDeviceConfigButton.OnClick += (s, e) => {
 				int idx = panel.InputTable.SelectedIndex;
-				if (idx >= 0) InputDevicePlugin.CallPluginConfig(GLConfigOwner, idx);
+				if (idx >= 0) InvokePluginConfig(idx);
 			};
 			panel.RouteDirectoryButton.OnClick += (s, e) => BrowseGLDirectory(path => { Program.FileSystem.RouteInstallationDirectory = path; panel.RouteDirectoryField.Text = path; });
 			panel.TrainDirectoryButton.OnClick += (s, e) => BrowseGLDirectory(path => { Program.FileSystem.TrainInstallationDirectory = path; panel.TrainDirectoryField.Text = path; });
@@ -848,34 +847,36 @@ namespace OpenBve {
 		}
 
 		private void PopulateGLFonts(GLOptionsPanel panel) {
-			List<FontFamily> fonts = FontFamily.Families.ToList();
+			// SkiaSharp enumerates installed families on every desktop platform;
+			// System.Drawing.FontFamily was GDI+ (Windows only).
+			List<string> fonts = SKFontManager.Default.FontFamilies.ToList();
 			List<string> addedFonts = new List<string>();
 			for (int i = fonts.Count - 1; i > 0; i--) {
-				if ((Program.CurrentHost.Platform == HostPlatform.WINE && Fonts.BlockedFonts.Any(f => fonts[i].Name.StartsWith(f))) || (Program.CurrentHost.Platform != HostPlatform.WINE && Fonts.BlockedFonts.Contains(fonts[i].Name))) {
+				if ((Program.CurrentHost.Platform == HostPlatform.WINE && Fonts.BlockedFonts.Any(f => fonts[i].StartsWith(f))) || (Program.CurrentHost.Platform != HostPlatform.WINE && Fonts.BlockedFonts.Contains(fonts[i]))) {
 					fonts.RemoveAt(i);
 					continue;
 				}
-				if (Program.CurrentHost.Platform == HostPlatform.WINE && fonts[i].Name.StartsWith("Noto") && !fonts[i].Name.EndsWith("Regular")) {
+				if (Program.CurrentHost.Platform == HostPlatform.WINE && fonts[i].StartsWith("Noto") && !fonts[i].EndsWith("Regular")) {
 					fonts.RemoveAt(i);
 					continue;
 				}
-				if (fonts[i].Name.IndexOf("MathJax", 0, StringComparison.OrdinalIgnoreCase) != -1) {
+				if (fonts[i].IndexOf("MathJax", 0, StringComparison.OrdinalIgnoreCase) != -1) {
 					fonts.RemoveAt(i);
 					continue;
 				}
-				if (addedFonts.Contains(fonts[i].Name)) {
+				if (addedFonts.Contains(fonts[i])) {
 					fonts.RemoveAt(i);
 					continue;
 				}
-				addedFonts.Add(fonts[i].Name);
+				addedFonts.Add(fonts[i]);
 			}
-			fonts.Sort((x, y) => string.Compare(x.Name.TrimStart('.'), y.Name.TrimStart('.'), StringComparison.InvariantCultureIgnoreCase));
+			fonts.Sort((x, y) => string.Compare(x.TrimStart('.'), y.TrimStart('.'), StringComparison.InvariantCultureIgnoreCase));
 			glFontNames.Clear();
 			panel.FontDropdown.Items.Clear();
 			for (int i = 0; i < fonts.Count; i++) {
-				glFontNames.Add(fonts[i].Name);
-				panel.FontDropdown.Items.Add(fonts[i].Name);
-				if (fonts[i].Name == Interface.CurrentOptions.Font) {
+				glFontNames.Add(fonts[i]);
+				panel.FontDropdown.Items.Add(fonts[i]);
+				if (fonts[i] == Interface.CurrentOptions.Font) {
 					panel.FontDropdown.SelectedIndex = i;
 				}
 			}

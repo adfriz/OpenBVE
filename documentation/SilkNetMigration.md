@@ -496,7 +496,12 @@ Parallel scene path (second slice, verified live):
   yet (hence the x-ray look); `Extensions.cfg` itself is train config, not
   loadable as an object — its referenced car files are the test inputs.
   Note: net10 output needs plugin DLLs copied into `Data/Plugins` for the
-  harness (pre-existing dev-packaging gap, not Vulkan-specific).
+  harness. Handled by the build: `source/Plugins/Directory.Build.targets` mirrors
+  each net48 plugin DLL into `<root>\net10.0-windows\Data\Plugins` and
+  `<root>\net10.0\Data\Plugins`, the host/tool `CopyAssetsToData` targets also copy
+  from the root `Data\Plugins`, and `source/PluginDependencyCopy.targets` copies the
+  plugins' third-party deps (NAudio, NLayer, AssimpParser, Bve5_Parsing, ...) next to
+  the host exe, where `RegisterPluginAssemblyResolving` loads them from.
 - Camera math note: Silk.NET.Maths matrix storage uploads to GLSL push
   constants untransposed (verified numerically — transposing was the bug);
   its perspective is LH while look-at is RH, handled by the harness-side

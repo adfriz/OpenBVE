@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 using System.Windows.Forms;
 #endif
 using OpenBveApi.Hosts;
@@ -78,7 +78,7 @@ namespace OpenBveApi.Interface
 		/// </summary>
 		void Unload();
 
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 		/// <summary>
 		/// A function called when the Config button is pressed
 		/// </summary>
@@ -306,7 +306,7 @@ namespace OpenBveApi.Interface
 			AvailablePluginInfos[index].Status = PluginInfo.PluginStatus.Disable;
 		}
 
-#if NETFRAMEWORK || WINDOWS
+#if NETFRAMEWORK
 		/// <summary>
 		/// The function that calls the plugin's configuration function
 		/// </summary>

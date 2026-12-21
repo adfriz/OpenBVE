@@ -4,7 +4,6 @@ using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
-using System.Windows.Forms;
 using LibRender2;
 using LibRender2.Primitives;
 using LibRender2.Textures;
@@ -466,7 +465,7 @@ namespace OpenBve {
 						CancelGLGrab(restoreText: true);
 						RebuildGLControlsTable();
 					} catch (Exception ex) {
-						ShowGLMessageBox(ex.Message, Application.ProductName);
+						ShowGLMessageBox(ex.Message, PlatformCompat.ProductName);
 					}
 				});
 		}
@@ -477,7 +476,7 @@ namespace OpenBve {
 				CancelGLGrab(restoreText: true);
 				RebuildGLControlsTable();
 			} catch (Exception ex) {
-				ShowGLMessageBox(ex.Message, Application.ProductName);
+				ShowGLMessageBox(ex.Message, PlatformCompat.ProductName);
 			}
 		}
 
@@ -488,7 +487,7 @@ namespace OpenBve {
 					try {
 						Interface.SaveControls(fileName, Interface.CurrentControls);
 					} catch (Exception ex) {
-						ShowGLMessageBox(ex.Message, Application.ProductName);
+						ShowGLMessageBox(ex.Message, PlatformCompat.ProductName);
 					}
 				});
 		}
@@ -663,26 +662,45 @@ namespace OpenBve {
 			}
 		}
 
-		// Input-device plugins show their own (WinForms) config dialogs and
-		// take an IWin32Window owner; the launcher is no longer a Form, so a
-		// hidden shim form serves purely as the dialog owner.
-		private Form glConfigOwner;
-		private Form GLConfigOwner => glConfigOwner ?? (glConfigOwner = new Form { Visible = false });
-
 		private void ConfigureInputPlugin(string fileName) {
 			for (int p = 0; p < InputDevicePlugin.AvailablePluginInfos.Count; p++) {
 				if (string.Equals(InputDevicePlugin.AvailablePluginInfos[p].FileName, fileName, StringComparison.InvariantCultureIgnoreCase)) {
 					if (InputDevicePlugin.AvailablePluginInfos[p].Status == InputDevicePlugin.PluginInfo.PluginStatus.Enable) {
-						InputDevicePlugin.AvailablePlugins[p].Config(GLConfigOwner);
+						InvokePluginConfig(p);
 					} else if (InputDevicePlugin.AvailablePluginInfos[p].Status == InputDevicePlugin.PluginInfo.PluginStatus.Disable) {
 						InputDevicePlugin.CallPluginLoad(p, Program.CurrentHost);
 						UpdateGLInputDeviceRow(p);
 						if (glOptionsPanel != null && glOptionsPanel.InputTable.SelectedIndex == p) {
 							UpdateGLInputDeviceComponent(InputDevicePlugin.AvailablePluginInfos[p].Status);
 						}
-						InputDevicePlugin.AvailablePlugins[p].Config(GLConfigOwner);
+						InvokePluginConfig(p);
 					}
 				}
+			}
+		}
+
+		/// <summary>Input-device plugins are net48 WinForms apps that open their own config
+		/// dialog from Config(IWin32Window). The host no longer references WinForms (and the
+		/// net10 OpenBveApi surface no longer exposes that method), so it is invoked
+		/// reflectively with a null owner: WinForms allows an unparented dialog. Plugins that
+		/// do not expose Config are ignored.</summary>
+		private static void InvokePluginConfig(int index) {
+			try {
+				if (index < 0 || index >= InputDevicePlugin.AvailablePlugins.Count) {
+					return;
+				}
+				object plugin = InputDevicePlugin.AvailablePlugins[index];
+				if (plugin == null) {
+					return;
+				}
+				MethodInfo config = plugin.GetType().GetMethod("Config", BindingFlags.Public | BindingFlags.Instance);
+				if (config == null) {
+					return;
+				}
+				object[] arguments = config.GetParameters().Length == 1 ? new object[] { null } : new object[0];
+				config.Invoke(plugin, arguments);
+			} catch (Exception ex) {
+				Program.FileSystem?.AppendToLogFile("Input plugin config dialog failed: " + ex.Message);
 			}
 		}
 

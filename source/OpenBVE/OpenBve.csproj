@@ -9,8 +9,11 @@
     OpenTK is not referenced; LibRender2 (Silk.NET.OpenGL) is the only GL binding.
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <OutputType>WinExe</OutputType>
+    <!-- No WinForms on either target: the launcher is GL/GLUI, dialogs use PlatformCompat.
+         net10.0-windows only differs by OutputType (WinExe) and the icon resource. -->
+    <TargetFrameworks>net10.0-windows;net10.0</TargetFrameworks>
+    <OutputType Condition="'$(TargetFramework)' == 'net10.0-windows'">WinExe</OutputType>
+    <OutputType Condition="'$(TargetFramework)' == 'net10.0'">Exe</OutputType>
     <RootNamespace>OpenBve</RootNamespace>
     <AssemblyName>OpenBve</AssemblyName>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
@@ -19,8 +22,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>7.3</LangVersion>
     <PlatformTarget>AnyCPU</PlatformTarget>
-    <UseWindowsForms>true</UseWindowsForms>
-    <ApplicationIcon>..\..\assets\icon.ico</ApplicationIcon>
+    <ApplicationIcon Condition="'$(TargetFramework)' == 'net10.0-windows'">..\..\assets\icon.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);IDE1006;CA1416</NoWarn>
   </PropertyGroup>
 
@@ -89,7 +91,9 @@
     <Exec Condition=" '$(OS)' == 'Unix' " WorkingDirectory="$(ProjectDir)" Command="mono $(ProjectDir)../DevTools/TextTransform/TextTransform.exe $(ProjectDir)Properties/AssemblyInfo.tt" />
   </Target>
 
-  <Target Name="CopyAssetsToData" AfterTargets="Build">
+  <!-- Condition on TargetFramework: in the multi-target outer build TargetDir is empty
+       and this target would try to copy Formats.OpenBve.dll from nowhere. -->
+  <Target Name="CopyAssetsToData" AfterTargets="Build" Condition="'$(TargetFramework)' != ''">
     <!-- Copy in dependencies/assets -->
     <!-- NOTE: Whilst AtsPluginProxy.dll is Windows specific, we still want to copy it in the auto-generated nightly builds -->
     <ItemGroup>
@@ -98,7 +102,15 @@
     <Copy SkipUnchangedFiles="true" SourceFiles="@(AssetFiles)" DestinationFiles="@(AssetFiles->'$(TargetDir)Data\%(RecursiveDir)%(Filename)%(Extension)')" />
     <!-- The host links Formats.OpenBve directly; the plugin copy lives in Data\Formats. -->
     <Copy SkipUnchangedFiles="false" SourceFiles="$(TargetDir)Formats.OpenBve.dll" DestinationFiles="$(TargetDir)Data\Formats\Formats.OpenBve.dll" />
+    <!-- The net48 plugins build into the shared root output's Data\Plugins; this TFM folder
+         needs its own copy because DataFolder is resolved next to the executable. -->
+    <ItemGroup>
+      <RootPluginFiles Include="$(TargetDir)..\Data\Plugins\*.dll" />
+    </ItemGroup>
+    <Copy SkipUnchangedFiles="true" SourceFiles="@(RootPluginFiles)" DestinationFolder="$(TargetDir)Data\Plugins\" />
   </Target>
+
+  <Import Project="..\PluginDependencyCopy.targets" />
 
 </Project>
 

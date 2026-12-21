@@ -70,9 +70,51 @@ namespace LibRender2.SilkNet
 		/// <summary>System DPI scale factor (1.0 = 96dpi), never below 1.0.</summary>
 		public static double GetScaleFactor()
 		{
+			return GetScaleFactor(null);
+		}
+
+		/// <summary>DPI/content scale factor for the given window, never below 1.0.
+		/// Windows uses the system DPI; Linux/macOS ask GLFW for the primary monitor's
+		/// content scale (the same value GLFW uses for HiDPI framebuffers).</summary>
+		public static double GetScaleFactor(Silk.NET.Windowing.IWindow window)
+		{
+			if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+			{
+				try
+				{
+					double scale = GetDpiForSystem() / 96.0;
+					return scale > 0 ? Math.Max(scale, 1.0) : 1.0;
+				}
+				catch
+				{
+					return 1.0;
+				}
+			}
+			return GetGlfwContentScale(window);
+		}
+
+		/// <summary>GLFW primary-monitor content scale (Linux/macOS). 1.0 when unavailable.</summary>
+		private static unsafe double GetGlfwContentScale(Silk.NET.Windowing.IWindow window)
+		{
+			if (window == null)
+			{
+				return 1.0;
+			}
 			try
 			{
-				double scale = GetDpiForSystem() / 96.0;
+				Silk.NET.GLFW.Glfw glfw = Silk.NET.Windowing.Glfw.GlfwWindowing.GetExistingApi(window);
+				if (glfw == null)
+				{
+					return 1.0;
+				}
+				Silk.NET.GLFW.Monitor* monitor = glfw.GetPrimaryMonitor();
+				if (monitor == null)
+				{
+					return 1.0;
+				}
+				float scaleX, scaleY;
+				glfw.GetMonitorContentScale(monitor, out scaleX, out scaleY);
+				double scale = Math.Max(scaleX, scaleY);
 				return scale > 0 ? Math.Max(scale, 1.0) : 1.0;
 			}
 			catch
@@ -84,6 +126,12 @@ namespace LibRender2.SilkNet
 		/// <summary>Switches the display to the given pixel size (fullscreen). False on failure.</summary>
 		public static bool TryChange(int width, int height)
 		{
+			if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+			{
+				// Non-Windows hosts switch fullscreen through GLFW (Silk windowing);
+				// there is no portable runtime display-mode API to call here.
+				return false;
+			}
 			try
 			{
 				DEVMODE mode = new DEVMODE();
@@ -106,6 +154,10 @@ namespace LibRender2.SilkNet
 		/// <summary>Restores the display to its default mode.</summary>
 		public static void Restore()
 		{
+			if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+			{
+				return;
+			}
 			try
 			{
 				ChangeDisplaySettingsEx(null, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero);

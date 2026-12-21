@@ -5,6 +5,7 @@
 // ║ The file from the openBVE main program cannot be used here. ║
 // ╚═════════════════════════════════════════════════════════════╝
 
+using LibRender2;
 using LibRender2.Cameras;
 using LibRender2.Menu;
 using LibRender2.Overlays;
@@ -27,7 +28,6 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime;
 using System.Text;
-using System.Windows.Forms;
 using Buffer = System.Buffer;
 
 namespace RouteViewer
@@ -128,6 +128,11 @@ namespace RouteViewer
 		/// <summary>Modeless GLUI window replacing the old WinForms message log dialog.</summary>
 		internal static GLMessageLog MessageLog;
 
+		/// <summary>Full-screen GLUI file picker replacing the WinForms OpenFileDialog (F7).</summary>
+		internal static GLFilePicker FilePicker;
+
+		private static string lastPickerDirectory;
+
 		/// <summary>Toggles the message log window, taking a fresh snapshot whenever it is opened.</summary>
 		internal static void ToggleMessageLog()
 		{
@@ -137,6 +142,107 @@ namespace RouteViewer
 				MessageLog.SetMessages(Interface.GetLogSnapshot());
 			}
 			MessageLog.Toggle();
+		}
+
+		private static string ResolvePickerDirectory()
+		{
+			if (!string.IsNullOrEmpty(lastPickerDirectory) && System.IO.Directory.Exists(lastPickerDirectory))
+			{
+				return lastPickerDirectory;
+			}
+			string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+			if (!string.IsNullOrEmpty(documents) && System.IO.Directory.Exists(documents))
+			{
+				return documents;
+			}
+			return Environment.CurrentDirectory;
+		}
+
+		private static void ShowRouteFilePicker()
+		{
+			if (FilePicker == null)
+			{
+				FilePicker = new GLFilePicker(Renderer);
+				FilePicker.Result += OnFilePickerResult;
+			}
+			FilePicker.ShowFullScreen(ResolvePickerDirectory(), "Open route", GLFileDialogMode.OpenFile, "*.csv;*.rw;*.dat;*.txt;*");
+			GLControl.FocusedControl = FilePicker.NameField;
+		}
+
+		private static void OnFilePickerResult(object sender, GLDialogResultEventArgs e)
+		{
+			GLControl.FocusedControl = null;
+			if (e.Result != GLDialogResult.Ok || FilePicker == null)
+			{
+				return;
+			}
+			string path = FilePicker.FileName;
+			if (string.IsNullOrEmpty(path))
+			{
+				return;
+			}
+			lastPickerDirectory = System.IO.Path.GetDirectoryName(path);
+			OpenRouteFile(path);
+		}
+
+		private static void OpenRouteFile(string path)
+		{
+			string previousRoute = CurrentRouteFile;
+			CurrentlyLoading = true;
+			CurrentRouteFile = path;
+			UpdateCaption();
+			bool canLoad = false;
+			for (int i = 0; i < CurrentHost.Plugins.Length; i++)
+			{
+				if (CurrentHost.Plugins[i].Route != null && CurrentHost.Plugins[i].Route.CanLoadRoute(CurrentRouteFile))
+				{
+					canLoad = true;
+					break;
+				}
+			}
+
+			lock (Renderer.VisibilityUpdateLock)
+			{
+				if (canLoad && LoadRoute())
+				{
+					ObjectManager.UpdateAnimatedWorldObjects(0.0, true);
+					Renderer.Camera.Reset(CurrentRoute.Tracks[0].Direction == TrackDirection.Reverse);
+					Renderer.UpdateViewport(ViewportChangeMode.NoChange);
+					World.UpdateAbsoluteCamera(0.0);
+					Renderer.UpdateViewingDistances(CurrentRoute.CurrentBackground.BackgroundImageDistance);
+				}
+				else
+				{
+					bool isObject = false;
+					for (int i = 0; i < CurrentHost.Plugins.Length; i++)
+					{
+						if (CurrentHost.Plugins[i].Object != null && CurrentHost.Plugins[i].Object.CanLoadObject(CurrentRouteFile))
+						{
+							isObject = true;
+							break;
+						}
+					}
+
+					if (isObject)
+					{
+						// oops, that's actually an object- Let's show Object Viewer
+						PlatformCompat.LaunchSiblingExecutable("ObjectViewer", "\"" + CurrentRouteFile + "\"");
+					}
+					else
+					{
+						PlatformCompat.ShowMessage("No plugins found capable of loading routefile: " + Environment.NewLine + CurrentRouteFile);
+					}
+
+					CurrentRouteFile = previousRoute;
+				}
+
+				Renderer.Camera.Reset(CurrentRoute.Tracks[0].Direction == TrackDirection.Reverse);
+				Renderer.UpdateViewport(ViewportChangeMode.NoChange);
+				World.UpdateAbsoluteCamera(0.0);
+				Renderer.UpdateViewingDistances(CurrentRoute.CurrentBackground.BackgroundImageDistance);
+			}
+			CurrentlyLoading = false;
+			UpdateCaption();
 		}
 
 
@@ -152,8 +258,6 @@ namespace RouteViewer
 			// nothing whatsoever written to disk. Catch everything and produce a
 			// crash log instead.
 			AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
-			Application.ThreadException += UIThreadException;
-			Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
 
 			CurrentHost = new Host();
 			// file system
@@ -172,7 +276,7 @@ namespace RouteViewer
 			// The GL window stays toolkit-independent; the host supplies its clipboard call.
 			MessageLog.CopyHandler = text =>
 			{
-				try { Clipboard.SetText(text); }
+				try { LibRender2.PlatformCompat.SetClipboardText(text); }
 				catch { /* Clipboard is not available on every host; the log shows a status message. */ }
 			};
 			CurrentRoute = new CurrentRoute(CurrentHost, Renderer);
@@ -193,7 +297,7 @@ namespace RouteViewer
 			TrainManager = new TrainManager(CurrentHost, Renderer, Interface.CurrentOptions, FileSystem);
 			if (!CurrentHost.LoadPlugins(FileSystem, Interface.CurrentOptions, out string error, TrainManager, Renderer))
 			{
-				MessageBox.Show(error, @"OpenBVE", MessageBoxButtons.OK, MessageBoxIcon.Error);
+				PlatformCompat.ShowMessage(error, @"OpenBVE");
 				return;
 			}
 			GameMenu.Instance = new GameMenu();
@@ -250,10 +354,8 @@ namespace RouteViewer
 
 			if (objectsToLoad.Length != 0)
 			{
-				string File = System.IO.Path.Combine(Application.StartupPath, "ObjectViewer.exe");
-				if (System.IO.File.Exists(File))
+				if (PlatformCompat.LaunchSiblingExecutable("ObjectViewer", objectsToLoad))
 				{
-					System.Diagnostics.Process.Start(File, objectsToLoad);
 					if (string.IsNullOrEmpty(CurrentRouteFile))
 					{
 						//We only supplied objects, so launch Object Viewer instead
@@ -328,27 +430,12 @@ namespace RouteViewer
 			try
 			{
 				LogCrash(e.ExceptionObject + Environment.StackTrace);
-				MessageBox.Show("RouteViewer has encountered an unhandled exception and will now close:" + Environment.NewLine + Environment.NewLine + e.ExceptionObject + Environment.NewLine + Environment.NewLine + "A crash log has been written to:" + Environment.NewLine + CrashLog, "Route Viewer", MessageBoxButtons.OK, MessageBoxIcon.Error);
+				PlatformCompat.ShowMessage("RouteViewer has encountered an unhandled exception and will now close:" + Environment.NewLine + Environment.NewLine + e.ExceptionObject + Environment.NewLine + Environment.NewLine + "A crash log has been written to:" + Environment.NewLine + CrashLog, "Route Viewer");
 			}
 			catch
 			{
 				// A crash has already occurred- never throw from within the handler
 			}
-		}
-
-		/// <summary>Catches all unhandled exceptions within the current UI thread</summary>
-		private static void UIThreadException(object sender, System.Threading.ThreadExceptionEventArgs t)
-		{
-			try
-			{
-				LogCrash(t.Exception + Environment.NewLine + Environment.StackTrace);
-				MessageBox.Show("RouteViewer has encountered an unhandled exception and will now close:" + Environment.NewLine + Environment.NewLine + t.Exception.Message + Environment.NewLine + Environment.NewLine + "A crash log has been written to:" + Environment.NewLine + CrashLog, "Route Viewer", MessageBoxButtons.OK, MessageBoxIcon.Error);
-			}
-			catch
-			{
-				// A crash has already occurred- never throw from within the handler
-			}
-			Environment.Exit(0);
 		}
 
 		/// <summary>Writes a crash log to disk</summary>
@@ -367,7 +454,7 @@ namespace RouteViewer
 			using (System.IO.StreamWriter outputFile = new System.IO.StreamWriter(path))
 			{
 				outputFile.WriteLine(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-				outputFile.WriteLine("OpenBVE Route Viewer " + Application.ProductVersion + " Crash Log");
+				outputFile.WriteLine("OpenBVE Route Viewer " + PlatformCompat.ProductVersion + " Crash Log");
 				outputFile.WriteLine("Currently loaded route: " + (CurrentRouteFile ?? "(none)"));
 				try
 				{
@@ -414,7 +501,7 @@ namespace RouteViewer
 				Loading.Load(CurrentRouteFile, encoding, textureBytes);
 				result = true;
 			} catch (Exception ex) {
-				MessageBox.Show(ex.Message, Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				PlatformCompat.ShowMessage(ex.Message, PlatformCompat.ProductName);
 				Game.Reset();
 				result = false;
 				CurrentRouteFile = null;
@@ -573,6 +660,11 @@ namespace RouteViewer
 
 		internal static void MouseWheelEvent(int delta)
 		{
+			if (FilePicker != null && FilePicker.IsVisible)
+			{
+				FilePicker.MouseWheel(delta);
+				return;
+			}
 			// The message log takes the wheel when the pointer is over it, otherwise the camera zooms.
 			if (MessageLog != null && MessageLog.IsVisible && (MessageLog.IsPointerInside || MessageLog.HasModalOverlay))
 			{
@@ -590,6 +682,11 @@ namespace RouteViewer
 
 		internal static void MouseMoveEvent(int x, int y)
 		{
+			if (FilePicker != null && FilePicker.IsVisible)
+			{
+				FilePicker.MouseMove(x, y);
+				return;
+			}
 			if (MessageLog != null && MessageLog.IsVisible)
 			{
 				MessageLog.MouseMove(x, y);
@@ -608,6 +705,13 @@ namespace RouteViewer
 		{
 			CurrentMouseX = x;
 			CurrentMouseY = y;
+			if (FilePicker != null && FilePicker.IsVisible)
+			{
+				if (pressed) FilePicker.SyncPointer();
+				if (pressed) FilePicker.MouseDown(x, y);
+				else FilePicker.MouseUp(x, y);
+				return;
+			}
 			if (MessageLog != null && MessageLog.IsVisible && pressed) MessageLog.SyncPointer();
 			// Clicks outside the log cannot reach it, so let it drop any stale keyboard focus
 			if (MessageLog != null && MessageLog.IsVisible && pressed) MessageLog.ClearFocusOutside(x, y);
@@ -721,8 +825,6 @@ namespace RouteViewer
 			{
 				return;
 			}
-			//Seem to need to flush the WM queue after dropping a file, else it crashes nastily after load on Mono
-			Application.DoEvents();
 			CurrentlyLoading = true;
 			CurrentRouteFile = files[0];
 			lock (Renderer.VisibilityUpdateLock)
@@ -740,6 +842,16 @@ namespace RouteViewer
 
 		internal static void KeyDownEvent(OpenBveApi.Input.Key key)
 		{
+			// A modal GL file picker owns the keyboard while it is up.
+			if (FilePicker != null && FilePicker.IsVisible)
+			{
+				FilePicker.KeyDown(key);
+				if (FilePicker.IsVisible)
+				{
+					GLControl.FocusedControl?.KeyDown(key);
+				}
+				return;
+			}
 			// F8 / O toggle the GL options sidebar whether the menu is open or not.
 			// This must precede the menu-input guard below, which would swallow F8.
 			if (key == Key.O || key == Key.F8)
@@ -881,11 +993,6 @@ namespace RouteViewer
 					}
 					break;
 				case Key.F7:
-					if (CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4)
-					{
-						return;
-					}
-					
 					if (CurrentlyLoading)
 					{
 						break;
@@ -897,83 +1004,7 @@ namespace RouteViewer
 						JumpToPositionValue = string.Empty;
 					}
 
-					string previousRoute = CurrentRouteFile;
-					OpenFileDialog Dialog = new OpenFileDialog();
-					Dialog.CheckFileExists = true;
-					Dialog.Filter = @"All Supported Routes|*.csv;*.rw;*.dat;*.txt|CSV/RW files|*.csv;*.rw|Mechanik Routes|*.dat|BVE5 Routes|*.txt|All files|*";
-					if (Dialog.ShowDialog() == DialogResult.OK)
-					{
-						Application.DoEvents();
-						CurrentlyLoading = true;
-						CurrentRouteFile = Dialog.FileName;
-						UpdateCaption();
-						bool canLoad = false;
-						for (int i = 0; i < CurrentHost.Plugins.Length; i++)
-						{
-							if (CurrentHost.Plugins[i].Route != null && CurrentHost.Plugins[i].Route.CanLoadRoute(CurrentRouteFile))
-							{
-								canLoad = true;
-								break;
-							}
-						}
-
-						lock (Renderer.VisibilityUpdateLock)
-						{
-							if (canLoad && LoadRoute())
-							{
-								ObjectManager.UpdateAnimatedWorldObjects(0.0, true);
-								Renderer.Camera.Reset(CurrentRoute.Tracks[0].Direction == TrackDirection.Reverse);
-								Renderer.UpdateViewport(ViewportChangeMode.NoChange);
-								World.UpdateAbsoluteCamera(0.0);
-								Renderer.UpdateViewingDistances(CurrentRoute.CurrentBackground.BackgroundImageDistance);
-							}
-							else
-							{
-								bool isObject = false;
-								for (int i = 0; i < CurrentHost.Plugins.Length; i++)
-								{
-									if (CurrentHost.Plugins[i].Object != null && CurrentHost.Plugins[i].Object.CanLoadObject(CurrentRouteFile))
-									{
-										isObject = true;
-										break;
-									}
-								}
-
-								if (isObject)
-								{
-									// oops, that's actually an object- Let's show Object Viewer
-									string File = System.IO.Path.Combine(Application.StartupPath, "ObjectViewer.exe");
-									if (System.IO.File.Exists(File))
-									{
-										System.Diagnostics.Process.Start(File, CurrentRouteFile);
-									}
-								}
-								else
-								{
-									MessageBox.Show("No plugins found capable of loading routefile: " + Environment.NewLine + CurrentRouteFile);
-								}
-
-								CurrentRouteFile = previousRoute;
-							}
-
-							Renderer.Camera.Reset(CurrentRoute.Tracks[0].Direction == TrackDirection.Reverse);
-							Renderer.UpdateViewport(ViewportChangeMode.NoChange);
-							World.UpdateAbsoluteCamera(0.0);
-							Renderer.UpdateViewingDistances(CurrentRoute.CurrentBackground.BackgroundImageDistance);
-						}
-						CurrentlyLoading = false;
-						UpdateCaption();
-					}
-					else
-					{
-						if (CurrentHost.MonoRuntime)
-						{
-							//HACK: Dialog doesn't close properly when pressing the ESC key under Mono
-							//Avoid calling Application.DoEvents() unless absolutely necessary though!
-							Application.DoEvents();
-						}
-					}
-					Dialog.Dispose();
+					ShowRouteFilePicker();
 					break;
 				case Key.F10:
 					Renderer.RenderStatsOverlay = !Renderer.RenderStatsOverlay;
@@ -1242,10 +1273,10 @@ namespace RouteViewer
 		internal static void UpdateCaption() {
 			if (CurrentRouteFile != null)
 			{
-				SetWindowTitle(CurrentlyLoading ? @"Loading: " + System.IO.Path.GetFileName(CurrentRouteFile) + " - " + Application.ProductName : System.IO.Path.GetFileName(CurrentRouteFile) + " - " + Application.ProductName);
+				SetWindowTitle(CurrentlyLoading ? @"Loading: " + System.IO.Path.GetFileName(CurrentRouteFile) + " - " + PlatformCompat.ProductName : System.IO.Path.GetFileName(CurrentRouteFile) + " - " + PlatformCompat.ProductName);
 			} else
 			{
-				SetWindowTitle(Application.ProductName);
+				SetWindowTitle(PlatformCompat.ProductName);
 			}
 		}
 	}
