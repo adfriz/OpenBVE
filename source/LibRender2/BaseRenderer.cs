@@ -400,6 +400,18 @@ namespace LibRender2
 		[HandleProcessCorruptedStateExceptions] //As some graphics cards crash really nastily if we request unsupported features
 		public virtual void Initialize()
 		{
+			// Silk.NET Vulkan capability probe. Headless and non-fatal: the GL renderer
+			// stays in charge until a Vulkan backend is wired in, but the loader and
+			// devices are known at startup and logged for the future backend.
+			try
+			{
+				SilkNet.VulkanProbeResult probe = SilkNet.VulkanProbe.Probe();
+				fileSystem?.AppendToLogFile("[Silk.NET.Vulkan] " + probe);
+			}
+			catch
+			{
+				// Vulkan is optional; missing loader/driver must never stop the GL renderer.
+			}
 			try
 			{
 				if (DefaultShader == null)
