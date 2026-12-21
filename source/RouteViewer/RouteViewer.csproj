@@ -27,11 +27,13 @@
     <PlatformTarget>AnyCPU</PlatformTarget>
     <ApplicationIcon Condition="'$(TargetFramework)' == 'net10.0-windows'">..\..\assets\icon.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);IDE1006;CA1416</NoWarn>
-    <!-- Runtime performance: dynamic PGO + loops through quick JIT for faster warm-up,
-         ReadyToRun for Release publishes. -->
+    <!-- Runtime performance: dynamic PGO + loops through quick JIT for faster warm-up.
+         Framework-dependent and never single-file: third-party DLLs stay side-by-side
+         in the output folder (license/replaceability), not bundled into the exe. -->
     <TieredPGO>true</TieredPGO>
     <TieredCompilationQuickJitForLoops>true</TieredCompilationQuickJitForLoops>
-    <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>false</PublishSingleFile>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">

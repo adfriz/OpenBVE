@@ -500,6 +500,9 @@ namespace OpenBveApi.FileSystem {
 			}
 		}
 
+		/// <summary>Upper bound for the text log; when exceeded it is rotated to log.txt.old.</summary>
+		private const long MaxLogFileBytes = 1024 * 1024;
+
 		/// <summary>Appends the specified text to the log file.</summary>
 		/// <param name="text">The text.</param>
 		/// <param name="addTimestamp">Whether a timestamp should be added to the log file</param>
@@ -507,6 +510,23 @@ namespace OpenBveApi.FileSystem {
 			try
 			{
 				string file = System.IO.Path.Combine(SettingsFolder, "log.txt");
+				try
+				{
+					// Keep disk usage bounded: one active log plus one previous log (max ~2 MB).
+					if (File.Exists(file) && new FileInfo(file).Length > MaxLogFileBytes)
+					{
+						string oldFile = file + ".old";
+						if (File.Exists(oldFile))
+						{
+							File.Delete(oldFile);
+						}
+						File.Move(file, oldFile);
+					}
+				}
+				catch
+				{
+					// Rotation is best-effort; never lose the message being appended.
+				}
 				if (addTimestamp)
 				{
 					File.AppendAllText(file, DateTime.Now.ToString("HH:mm:ss") + @"  " + text + Environment.NewLine, new UTF8Encoding(false));

@@ -24,6 +24,9 @@
     <PlatformTarget>AnyCPU</PlatformTarget>
     <ApplicationIcon Condition="'$(TargetFramework)' == 'net10.0-windows'">..\..\assets\icon.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);IDE1006;CA1416</NoWarn>
+    <!-- Framework-dependent, never single-file: third-party DLLs stay side-by-side. -->
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>false</PublishSingleFile>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
