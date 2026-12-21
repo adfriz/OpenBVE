@@ -1,7 +1,8 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using LibRender2;
 using LibRender2.Objects;
 using LibRender2.Screens;
@@ -17,13 +18,14 @@ using OpenBveApi.Routes;
 using OpenBveApi.Runtime;
 using OpenBveApi.Textures;
 using RouteManager2.Events;
+using RouteManager2.Stations;
 using RouteManager2.Tracks;
 using Vector2 = OpenBveApi.Math.Vector2;
 using Vector3 = OpenBveApi.Math.Vector3;
 
 namespace RouteViewer
 {
-	internal class NewRenderer : BaseRenderer
+	internal sealed class NewRenderer : BaseRenderer
 	{
 		// stats
 		internal bool RenderStatsOverlay = true;
@@ -35,6 +37,28 @@ namespace RouteViewer
 		/// <summary>The largest viewing distance the event markers are ever drawn at, in metres</summary>
 		private const double MaximumEventMarkerDistance = 1000.0;
 		internal bool OptionPaths = false;
+
+		// Per-frame HUD state: reusable buffers instead of allocating every frame.
+		private readonly List<FaceState> opaqueFaceSnapshot = new List<FaceState>();
+		private int cachedStationIndex = -1;
+		private string cachedStationText;
+		private RouteManager2.CurrentRoute cachedStationRoute;
+		private string cachedRendererLine;
+
+		// Key layout tables are static: the HUD draws them every frame, they never change.
+		private static readonly string[][] KeysMenuMac = { new[] { "esc" } };
+		private static readonly string[][] KeysOpenRoute = { new[] { "F7" }, new[] { "F8" } };
+		private static readonly string[][] KeysReloadMac = { new[] { "F5" }, new[] { "esc" } };
+		private static readonly string[][] KeysReload = { new[] { "F5" }, new[] { "F7" }, new[] { "F8" } };
+		private static readonly string[][] KeysToggles = { new[] { "F" }, new[] { "N" }, new[] { "E" }, new[] { "M" }, new[] { "I" } };
+		private static readonly string[][] KeysPaths = { new[] { "P" } };
+		private static readonly string[][] KeysStatistics = { new[] { "F10" } };
+		private static readonly string[][] KeysMove = { new[] { null, "W", null }, new[] { "A", "S", "D" } };
+		private static readonly string[][] KeysArrows = { new[] { null, "↑", null }, new[] { "←", "↓", "→" } };
+		private static readonly string[][] KeysPage = { new[] { "PgUp" }, new[] { "PgDn" } };
+		private static readonly string[][] KeysNumpad = { new[] { null, "/", "*" }, new[] { "7", "8", "9" }, new[] { "4", "5", "6" }, new[] { "1", "2", "3" }, new[] { null, "0", "." } };
+		private static readonly string[][] KeysErrors = { new[] { "F9" } };
+		private static readonly string[][] KeysStatsHeader = { new[] { "Renderer Statistics" } };
 
 		// textures
 		private Texture BrightnessChangeTexture;
@@ -209,10 +233,11 @@ namespace RouteViewer
             DefaultShader.SetTexture(0);
             DefaultShader.SetCurrentProjectionMatrix(CurrentProjectionMatrix);
             ResetOpenGlState();
-            List<FaceState> opaqueFaces, alphaFaces;
+            IList<FaceState> opaqueFaces;
+            List<FaceState> alphaFaces;
             lock (VisibleObjects.LockObject)
             {
-                opaqueFaces = VisibleObjects.OpaqueFaces.ToList();
+                opaqueFaces = VisibleObjects.GetOpaqueFacesSnapshot(opaqueFaceSnapshot);
                 alphaFaces = VisibleObjects.GetSortedPolygons();
             }
             
@@ -574,7 +599,6 @@ namespace RouteViewer
 
 			if (!Program.CurrentlyLoading)
 			{
-				string[][] keys;
 				int totalObjects = 0;
 				lock (VisibleObjects.LockObject)
 				{
@@ -588,14 +612,12 @@ namespace RouteViewer
 				{
 					if (Program.CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4)
 					{
-						keys = new[] { new[] { "esc" } };
-						Keys.Render(4, 4, 24, Fonts.SmallFont, keys);
+						Keys.Render(4, 4, 24, Fonts.SmallFont, KeysMenuMac);
 						OpenGlString.Draw(Fonts.SmallFont, "Display the menu", new Vector2(32 * scaleFactor, 4), TextAlignment.TopLeft, Color128.White, true);
 					}
 					else
 					{
-						keys = new[] { new[] { "F7" }, new[] { "F8" } };
-						Keys.Render(4, 4, 20, Fonts.SmallFont, keys);
+						Keys.Render(4, 4, 20, Fonts.SmallFont, KeysOpenRoute);
 						OpenGlString.Draw(Fonts.SmallFont, "Open route", new Vector2(32 * scaleFactor, 4), TextAlignment.TopLeft, Color128.White);
 						OpenGlString.Draw(Fonts.SmallFont, "Display the options window", new Vector2(32 * scaleFactor, 24), TextAlignment.TopLeft, Color128.White);
 						OpenGlString.Draw(Fonts.SmallFont, $"v{PlatformCompat.ProductVersion}", new Vector2(Screen.Width - 8, Screen.Height - 20), TextAlignment.TopLeft, Color128.White);
@@ -607,23 +629,20 @@ namespace RouteViewer
 					// keys
 					if (Program.CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4)
 					{
-						keys = new[] { new[] { "F5" }, new[] { "esc" } };
-						Keys.Render(4, 4, 24, Fonts.SmallFont, keys);
+						Keys.Render(4, 4, 24, Fonts.SmallFont, KeysReloadMac);
 						OpenGlString.Draw(Fonts.SmallFont, "Reload route", new Vector2(32 * scaleFactor, 4), TextAlignment.TopLeft, Color128.White, true);
 						OpenGlString.Draw(Fonts.SmallFont, "Display the menu", new Vector2(32 * scaleFactor, 24), TextAlignment.TopLeft, Color128.White, true);
 					}
 					else
 					{
-						keys = new[] { new[] { "F5" }, new[] { "F7" }, new[] { "F8" } };
-						Keys.Render(4, 4, 24, Fonts.SmallFont, keys);
+						Keys.Render(4, 4, 24, Fonts.SmallFont, KeysReload);
 						OpenGlString.Draw(Fonts.SmallFont, "Reload route", new Vector2(32 * scaleFactor, 4), TextAlignment.TopLeft, Color128.White, true);
 						OpenGlString.Draw(Fonts.SmallFont, "Open route", new Vector2(32 * scaleFactor, 24), TextAlignment.TopLeft, Color128.White, true);
 						OpenGlString.Draw(Fonts.SmallFont, "Display the options window", new Vector2(32 * scaleFactor, 44), TextAlignment.TopLeft, Color128.White, true);
 					}
 					
 
-					keys = new[] { new[] { "F" }, new[] { "N" }, new[] { "E" }, new[] { "M" }, new[] { "I" } };
-					Keys.Render(Screen.Width - (int)(20 * scaleFactor), 4, 16, Fonts.SmallFont, keys);
+					Keys.Render(Screen.Width - (int)(20 * scaleFactor), 4, 16, Fonts.SmallFont, KeysToggles);
 					OpenGlString.Draw(Fonts.SmallFont, "WireFrame:", new Vector2(Screen.Width - (32 * scaleFactor), 4), TextAlignment.TopRight, Color128.White, true);
 					OpenGlString.Draw(Fonts.SmallFont, "Normals:", new Vector2(Screen.Width - (32 * scaleFactor), 24), TextAlignment.TopRight, Color128.White, true);
 					OpenGlString.Draw(Fonts.SmallFont, "Events:", new Vector2(Screen.Width - (32 * scaleFactor), 44), TextAlignment.TopRight, Color128.White, true);
@@ -634,29 +653,23 @@ namespace RouteViewer
 					{
 						// only works on WinForms supporting systems
 						OpenGlString.Draw(Fonts.SmallFont, "Rail Paths:", new Vector2(Screen.Width - (32 * scaleFactor), 124), TextAlignment.TopRight, Color128.White, true);
-						keys = new[] { new[] { "P" } };
-						Keys.Render(Screen.Width - (int)(20 * scaleFactor), 124, 16, Fonts.SmallFont, keys);
+						Keys.Render(Screen.Width - (int)(20 * scaleFactor), 124, 16, Fonts.SmallFont, KeysPaths);
 					}
 
 
-                    keys = new[] { new[] { "F10" } };
-					Keys.Render(Screen.Width - (int)(32 * scaleFactor), 104, 30, Fonts.SmallFont, keys);
+					Keys.Render(Screen.Width - (int)(32 * scaleFactor), 104, 30, Fonts.SmallFont, KeysStatistics);
 					
-					keys = new[] { new[] { null, "W", null }, new[] { "A", "S", "D" } };
-					Keys.Render(4, Screen.Height - 40, 16, Fonts.SmallFont, keys);
+					Keys.Render(4, Screen.Height - 40, 16, Fonts.SmallFont, KeysMove);
 
-					keys = new[] { new[] { null, "↑", null }, new[] { "←", "↓", "→" } };
-					Keys.Render((int)(0.5 * Screen.Width - (48 * scaleFactor)), Screen.Height - 40, 16, Fonts.SmallFont, keys);
+					Keys.Render((int)(0.5 * Screen.Width - (48 * scaleFactor)), Screen.Height - 40, 16, Fonts.SmallFont, KeysArrows);
 
-					keys = new[] { new[] { "PgUp" }, new[] { "PgDn" } };
-					Keys.Render((int)(0.5 * Screen.Width + 32 - 8 * scaleFactor), Screen.Height - 40, 40, Fonts.SmallFont, keys);
+					Keys.Render((int)(0.5 * Screen.Width + 32 - 8 * scaleFactor), Screen.Height - 40, 40, Fonts.SmallFont, KeysPage);
 
-					keys = new[] { new[] { null, "/", "*" }, new[] { "7", "8", "9" }, new[] { "4", "5", "6" }, new[] { "1", "2", "3" }, new[] { null, "0", "." } };
-					Keys.Render(Screen.Width - (int)(60 * scaleFactor), Screen.Height - 100, 16, Fonts.SmallFont, keys);
+					Keys.Render(Screen.Width - (int)(60 * scaleFactor), Screen.Height - 100, 16, Fonts.SmallFont, KeysNumpad);
 
 					if (Program.JumpToPositionEnabled)
 					{
-						Vector2 jumpToPositionPos = new Vector2(4, Interface.GetLogSnapshot().Count == 0 ? 80 : 100);
+						Vector2 jumpToPositionPos = new Vector2(4, Interface.GetLogCount() == 0 ? 80 : 100);
 						OpenGlString.Draw(Fonts.SmallFont, "Jump to track position:", jumpToPositionPos, TextAlignment.TopLeft, Color128.White, true);
 						jumpToPositionPos.Y += 20;
 
@@ -679,81 +692,41 @@ namespace RouteViewer
 					double Yaw = Camera.Alignment.Yaw * 57.2957795130824;
 					OpenGlString.Draw(Fonts.SmallFont, $"Position: {GetLengthString(Camera.Alignment.TrackPosition)} (X={GetLengthString(Camera.Alignment.Position.X)}, Y={GetLengthString(Camera.Alignment.Position.Y)}), Orientation: (Yaw={Yaw.ToString("0.00", culture)}°, Pitch={(Camera.Alignment.Pitch * 57.2957795130824).ToString("0.00", culture)}°, Roll={(Camera.Alignment.Roll * 57.2957795130824).ToString("0.00", culture)}°)", new Vector2((int)x, 4), TextAlignment.TopLeft, Color128.White, true);
 					OpenGlString.Draw(Fonts.SmallFont, $"Radius: {GetLengthString(CameraTrackFollower.CurveRadius)}, Cant: {(1000.0 * CameraTrackFollower.CurveCant).ToString("0", culture)} mm, Pitch: {CameraTrackFollower.Pitch.ToString("0", culture)} ‰, Adhesion={(100.0 * CameraTrackFollower.AdhesionMultiplier).ToString("0", culture)}" + " , Rain intensity= " + CameraTrackFollower.RainIntensity +"%", new Vector2((int)x, 20), TextAlignment.TopLeft, Color128.White, true);
-					string glVersion = Capabilities == null ? "unknown" : Capabilities.Major + "." + Capabilities.Minor;
-					OpenGlString.Draw(Fonts.SmallFont, $"Renderer: New (GL {glVersion})", new Vector2((int)x, 40), TextAlignment.TopLeft, Color128.White, true);
+					if (cachedRendererLine == null)
+					{
+						string glVersion = Capabilities == null ? "unknown" : Capabilities.Major + "." + Capabilities.Minor;
+						cachedRendererLine = "Renderer: New (GL " + glVersion + ")";
+					}
+					OpenGlString.Draw(Fonts.SmallFont, cachedRendererLine, new Vector2((int)x, 40), TextAlignment.TopLeft, Color128.White, true);
 
 
 					int stationIndex = Program.Renderer.CameraTrackFollower.StationIndex;
 
 					if (stationIndex >= 0)
 					{
-						string s = Program.CurrentRoute.Stations[stationIndex].Name;
-
-						if (Program.CurrentRoute.Stations[stationIndex].ArrivalTime >= 0.0)
+						// Station data is static per route: build the info line once per station
+						// instead of concatenating a dozen strings every frame.
+						RouteManager2.CurrentRoute currentRoute = Program.CurrentRoute;
+						if (stationIndex != cachedStationIndex || cachedStationText == null || !ReferenceEquals(currentRoute, cachedStationRoute))
 						{
-							s+= $", Arrival: {GetTime(Program.CurrentRoute.Stations[stationIndex].ArrivalTime)}";
+							cachedStationIndex = stationIndex;
+							cachedStationRoute = currentRoute;
+							cachedStationText = BuildStationText(stationIndex, culture);
 						}
-
-						if (Program.CurrentRoute.Stations[stationIndex].DepartureTime >= 0.0)
-						{
-							s += $", Departure: {GetTime(Program.CurrentRoute.Stations[stationIndex].DepartureTime)}";
-						}
-
-						if (Program.CurrentRoute.Stations[stationIndex].OpenLeftDoors & Program.CurrentRoute.Stations[stationIndex].OpenRightDoors)
-						{
-							s += ", [L][R]";
-						}
-						else if (Program.CurrentRoute.Stations[stationIndex].OpenLeftDoors)
-						{
-							s += ", [L][-]";
-						}
-						else if (Program.CurrentRoute.Stations[stationIndex].OpenRightDoors)
-						{
-							s += ", [-][R]";
-						}
-						else
-						{
-							s += ", [-][-]";
-						}
-
-						switch (Program.CurrentRoute.Stations[stationIndex].StopMode)
-						{
-							case StationStopMode.AllStop:
-								s += ", Stop";
-								break;
-							case StationStopMode.AllPass:
-								s += ", Pass";
-								break;
-							case StationStopMode.PlayerStop:
-								s += ", Player stops - others pass";
-								break;
-							case StationStopMode.PlayerPass:
-								s += ", Player passes - others stop";
-								break;
-						}
-
-						switch (Program.CurrentRoute.Stations[stationIndex].Type)
-						{
-							case StationType.ChangeEnds:
-								s += ", Change ends";
-								break;
-							case StationType.Jump:
-								s += ", then Jumps to " + Program.CurrentRoute.Stations[Program.CurrentRoute.Stations[stationIndex].JumpIndex].Name;
-								break;
-						}
-
-						s += ", Ratio=" + (100.0 * Program.CurrentRoute.Stations[stationIndex].PassengerRatio).ToString("0", culture) + "%";
-
-						OpenGlString.Draw(Fonts.SmallFont, s, new Vector2((int)x, 60), TextAlignment.TopLeft, Color128.White, true);
+						OpenGlString.Draw(Fonts.SmallFont, cachedStationText, new Vector2((int)x, 60), TextAlignment.TopLeft, Color128.White, true);
+					}
+					else
+					{
+						cachedStationIndex = -1;
+						cachedStationText = null;
 					}
 
-					var logSnapshot = Interface.GetLogSnapshot();
-					if (logSnapshot.Count == 1)
+					Interface.GetLogSummary(out int logCount, out bool logHasError, out MessageType firstLogType);
+					if (logCount == 1)
 					{
-						keys = new[] { new[] { "F9" } };
-						Keys.Render(4, 72, 24, Fonts.SmallFont, keys);
+						Keys.Render(4, 72, 24, Fonts.SmallFont, KeysErrors);
 
-						if (logSnapshot[0].Type != MessageType.Information)
+						if (firstLogType != MessageType.Information)
 						{
 							OpenGlString.Draw(Fonts.SmallFont, "Display the 1 error message recently generated.", new Vector2(32 * scaleFactor, 72), TextAlignment.TopLeft, Color128.Red, true);
 						}
@@ -763,18 +736,17 @@ namespace RouteViewer
 							OpenGlString.Draw(Fonts.SmallFont, "Display the 1 message recently generated.", new Vector2(32 * scaleFactor, 72), TextAlignment.TopLeft, Color128.White, true);
 						}
 					}
-					else if (logSnapshot.Count > 1)
+					else if (logCount > 1)
 					{
-						Keys.Render(4, 72, 24, Fonts.SmallFont, new[] { new[] { "F9" } });
-						bool error = logSnapshot.Any(m => m.Type != MessageType.Information);
+						Keys.Render(4, 72, 24, Fonts.SmallFont, KeysErrors);
 
-						if (error)
+						if (logHasError)
 						{
-							OpenGlString.Draw(Fonts.SmallFont, $"Display the {logSnapshot.Count} error messages recently generated.", new Vector2(32 * scaleFactor, 72), TextAlignment.TopLeft, Color128.Red, true);
+							OpenGlString.Draw(Fonts.SmallFont, $"Display the {logCount} error messages recently generated.", new Vector2(32 * scaleFactor, 72), TextAlignment.TopLeft, Color128.Red, true);
 						}
 						else
 						{
-							OpenGlString.Draw(Fonts.SmallFont, $"Display the {logSnapshot.Count} messages recently generated.", new Vector2(32 * scaleFactor, 72), TextAlignment.TopLeft, Color128.White, true);
+							OpenGlString.Draw(Fonts.SmallFont, $"Display the {logCount} messages recently generated.", new Vector2(32 * scaleFactor, 72), TextAlignment.TopLeft, Color128.White, true);
 						}
 					}
 
@@ -782,7 +754,7 @@ namespace RouteViewer
 					{
 						string alphaInstancingMode = OptionAlphaInstancing == 0 ? "Off" : OptionAlphaInstancing == 1 ? "Order independent" : "All (approximate)";
 
-						Keys.Render(4, Screen.Height - 142, 188, Fonts.SmallFont, new[] { new[] { "Renderer Statistics" } });
+						Keys.Render(4, Screen.Height - 142, 188, Fonts.SmallFont, KeysStatsHeader);
 						lock (VisibleObjects.LockObject)
 						{
 							OpenGlString.Draw(Fonts.SmallFont, $"Total static objects: {VisibleObjects.Objects.Count}", new Vector2(4, Screen.Height - 128), TextAlignment.TopLeft, Color128.White, true);
@@ -812,6 +784,68 @@ namespace RouteViewer
 			PopMatrix(MatrixMode.Modelview);
 		}
 
+		private static string BuildStationText(int stationIndex, CultureInfo culture)
+		{
+			RouteStation station = Program.CurrentRoute.Stations[stationIndex];
+			StringBuilder builder = new StringBuilder(station.Name);
+
+			if (station.ArrivalTime >= 0.0)
+			{
+				builder.Append(", Arrival: ").Append(GetTime(station.ArrivalTime));
+			}
+
+			if (station.DepartureTime >= 0.0)
+			{
+				builder.Append(", Departure: ").Append(GetTime(station.DepartureTime));
+			}
+
+			if (station.OpenLeftDoors & station.OpenRightDoors)
+			{
+				builder.Append(", [L][R]");
+			}
+			else if (station.OpenLeftDoors)
+			{
+				builder.Append(", [L][-]");
+			}
+			else if (station.OpenRightDoors)
+			{
+				builder.Append(", [-][R]");
+			}
+			else
+			{
+				builder.Append(", [-][-]");
+			}
+
+			switch (station.StopMode)
+			{
+				case StationStopMode.AllStop:
+					builder.Append(", Stop");
+					break;
+				case StationStopMode.AllPass:
+					builder.Append(", Pass");
+					break;
+				case StationStopMode.PlayerStop:
+					builder.Append(", Player stops - others pass");
+					break;
+				case StationStopMode.PlayerPass:
+					builder.Append(", Player passes - others stop");
+					break;
+			}
+
+			switch (station.Type)
+			{
+				case StationType.ChangeEnds:
+					builder.Append(", Change ends");
+					break;
+				case StationType.Jump:
+					builder.Append(", then Jumps to ").Append(Program.CurrentRoute.Stations[station.JumpIndex].Name);
+					break;
+			}
+
+			builder.Append(", Ratio=").Append((100.0 * station.PassengerRatio).ToString("0", culture)).Append('%');
+			return builder.ToString();
+		}
+
 		private static string GetTime(double Time)
 		{
 			int h = (int)Math.Floor(Time / 3600.0);
@@ -826,29 +860,49 @@ namespace RouteViewer
 		private static string GetLengthString(double Value)
 		{
 			CultureInfo culture = CultureInfo.InvariantCulture;
+			double[] unit = Program.CurrentRoute.UnitOfLength;
 
-			if (Program.CurrentRoute.UnitOfLength.Length == 1 && Program.CurrentRoute.UnitOfLength[0] == 1.0)
+			if (unit.Length == 1 && unit[0] == 1.0)
 			{
 				return Value.ToString("0.00", culture);
 			}
 
-			double[] values = new double[Program.CurrentRoute.UnitOfLength.Length];
-
-			for (int i = 0; i < Program.CurrentRoute.UnitOfLength.Length - 1; i++)
+			// Stack buffer + TryFormat: no double[] allocation and no intermediate
+			// concatenation strings per HUD line.
+			Span<char> buffer = stackalloc char[128];
+			int pos = 0;
+			double remaining = Value;
+			for (int i = 0; i < unit.Length - 1; i++)
 			{
-				values[i] = Math.Floor(Value / Program.CurrentRoute.UnitOfLength[i]);
-				Value -= values[i] * Program.CurrentRoute.UnitOfLength[i];
+				double part = Math.Floor(remaining / unit[i]);
+				remaining -= part * unit[i];
+				if (!part.TryFormat(buffer.Slice(pos), out int written, default, culture) || pos + written + 1 >= buffer.Length)
+				{
+					return GetLengthStringFallback(Value, unit, culture);
+				}
+				pos += written;
+				buffer[pos++] = ':';
 			}
 
-			values[Program.CurrentRoute.UnitOfLength.Length - 1] = Value / Program.CurrentRoute.UnitOfLength[Program.CurrentRoute.UnitOfLength.Length - 1];
+			double last = remaining / unit[unit.Length - 1];
+			if (!last.TryFormat(buffer.Slice(pos), out int lastWritten, "0.00", culture))
+			{
+				return GetLengthStringFallback(Value, unit, culture);
+			}
+			pos += lastWritten;
+			return new string(buffer.Slice(0, pos));
+		}
+
+		private static string GetLengthStringFallback(double Value, double[] unit, CultureInfo culture)
+		{
 			string s = string.Empty;
-
-			for (int i = 0; i < values.Length - 1; i++)
+			for (int i = 0; i < unit.Length - 1; i++)
 			{
-				s += values[i].ToString(culture) + ":";
+				double part = Math.Floor(Value / unit[i]);
+				Value -= part * unit[i];
+				s += part.ToString(culture) + ":";
 			}
-
-			s += values[values.Length - 1].ToString("0.00", culture);
+			s += (Value / unit[unit.Length - 1]).ToString("0.00", culture);
 			return s;
 		}
 

@@ -47,8 +47,17 @@ namespace RouteViewer
         private static bool IsApple64 => Program.CurrentHost.Platform == HostPlatform.AppleOSX && IntPtr.Size != 4;
 
         // Average a short window of recent frame times so the overlay shows a steady rate.
-        private readonly Queue<double> frameTimes = new Queue<double>();
+        // Fixed ring buffer instead of a Queue: no per-frame bookkeeping beyond an index.
+        private const int FrameTimeWindow = 30;
+        private readonly double[] frameTimes = new double[FrameTimeWindow];
+        private int frameTimeCount;
+        private int frameTimeIndex;
         private double frameTimeSum;
+
+        // Wall-clock time of day, advanced monotonically from a single DateTime.Now sample
+        // instead of calling DateTime.Now every frame.
+        private static readonly TimeSpan routeClockStart = DateTime.Now.TimeOfDay;
+        private static readonly long routeClockTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
 
         // OS-X needs an explicit GL3 forward-compatible context, otherwise it falls back to GL 2.1 and the 410 shaders fail
         public static RouteViewer Create(int width, int height, string title)
@@ -259,14 +268,19 @@ private void OnSilkKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scanc
 			Program.MouseMovement();
 			if (delta > 0.0 && delta < 0.25)
 			{
-				frameTimes.Enqueue(delta);
-				frameTimeSum += delta;
-				if (frameTimes.Count > 30)
+				if (frameTimeCount < FrameTimeWindow)
 				{
-					frameTimeSum -= frameTimes.Dequeue();
+					frameTimes[frameTimeCount++] = delta;
 				}
-				Program.Renderer.FrameRate = frameTimes.Count / frameTimeSum;
-				Program.Renderer.FrameTimeMs = 1000.0 * frameTimeSum / frameTimes.Count;
+				else
+				{
+					frameTimeSum -= frameTimes[frameTimeIndex];
+					frameTimes[frameTimeIndex] = delta;
+					frameTimeIndex = (frameTimeIndex + 1) % FrameTimeWindow;
+				}
+				frameTimeSum += delta;
+				Program.Renderer.FrameRate = frameTimeCount / frameTimeSum;
+				Program.Renderer.FrameTimeMs = 1000.0 * frameTimeSum / frameTimeCount;
 			}
 
             if (Program.Renderer.RenderThreadJobWaiting)
@@ -288,8 +302,9 @@ private void OnSilkKeyDown(IKeyboard keyboard, Silk.NET.Input.Key key, int scanc
 
             if (Program.CurrentRouteFile != null)
             {
-	            DateTime d = DateTime.Now;
-	            Game.SecondsSinceMidnight = 3600 * d.Hour + 60 * d.Minute + d.Second + 0.001 * d.Millisecond;
+	            // Monotonic time-of-day: one Stopwatch read per frame, no DateTime.Now syscall.
+	            TimeSpan timeOfDay = routeClockStart + System.Diagnostics.Stopwatch.GetElapsedTime(routeClockTimestamp);
+	            Game.SecondsSinceMidnight = timeOfDay.TotalSeconds % 86400.0;
 	            ObjectManager.UpdateAnimatedWorldObjects(TimeElapsed, false);
 	            World.UpdateAbsoluteCamera(TimeElapsed);
 	            Program.Sounds.Update(TimeElapsed);

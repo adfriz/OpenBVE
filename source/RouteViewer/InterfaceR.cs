@@ -32,6 +32,39 @@ namespace RouteViewer {
 			}
 		}
 
+		/// <summary>Gets the number of messages currently in the log without copying the list.</summary>
+		internal static int GetLogCount()
+		{
+			lock (LogLock)
+			{
+				return LogMessages.Count;
+			}
+		}
+
+		/// <summary>Gets the message count, whether any message is an error, and the first message type,
+		/// in one lock acquisition and without allocating a snapshot list. Used by the per-frame HUD.</summary>
+		internal static void GetLogSummary(out int count, out bool hasError, out MessageType firstType)
+		{
+			lock (LogLock)
+			{
+				count = LogMessages.Count;
+				hasError = false;
+				firstType = MessageType.Information;
+				for (int i = 0; i < count; i++)
+				{
+					MessageType type = LogMessages[i].Type;
+					if (i == 0)
+					{
+						firstType = type;
+					}
+					if (type != MessageType.Information)
+					{
+						hasError = true;
+					}
+				}
+			}
+		}
+
 		internal static void ClearLog()
 		{
 			lock (LogLock)

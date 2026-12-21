@@ -21,10 +21,17 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <LangVersion>7.3</LangVersion>
+    <!-- Net10-only project: use the current C# compiler (interpolated string handlers,
+         spans, etc.) instead of the legacy 7.3 language level. -->
+    <LangVersion>latest</LangVersion>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <ApplicationIcon Condition="'$(TargetFramework)' == 'net10.0-windows'">..\..\assets\icon.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);IDE1006;CA1416</NoWarn>
+    <!-- Runtime performance: dynamic PGO + loops through quick JIT for faster warm-up,
+         ReadyToRun for Release publishes. -->
+    <TieredPGO>true</TieredPGO>
+    <TieredCompilationQuickJitForLoops>true</TieredCompilationQuickJitForLoops>
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">

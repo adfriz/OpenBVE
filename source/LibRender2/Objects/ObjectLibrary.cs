@@ -325,6 +325,16 @@ namespace LibRender2.Objects
 			return fresh;
 		}
 
+		/// <summary>Copies the currently visible opaque faces into <paramref name="destination"/> and returns it.</summary>
+		/// <remarks>Lets a renderer reuse one snapshot buffer per frame instead of allocating a new list.
+		/// The caller must hold <see cref="LockObject"/> while copying.</remarks>
+		public List<FaceState> GetOpaqueFacesSnapshot(List<FaceState> destination)
+		{
+			destination.Clear();
+			destination.AddRange(myOpaqueFaces);
+			return destination;
+		}
+
 		public List<FaceState> GetSortedPolygons(bool overlay = false)
 		{
 			if (overlay)
