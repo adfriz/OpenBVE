@@ -381,6 +381,29 @@ namespace LibRender2.SilkNet
 			return SilkGl.Context.GetInteger((GLEnum)(int)pname);
 		}
 
+		/// <summary>
+		/// Enumerates supported GL extensions. Core-profile contexts (OpenGL 3.2+) removed
+		/// glGetString(GL_EXTENSIONS), so use glGetStringi with GL_NUM_EXTENSIONS there;
+		/// Silk.NET returns null for the deprecated call, which must not be dereferenced.
+		/// </summary>
+		public static string[] GetExtensions()
+		{
+			int count = SilkGl.Context.GetInteger(GLEnum.NumExtensions);
+			if (count > 0)
+			{
+				string[] result = new string[count];
+				for (uint i = 0; i < (uint)count; i++)
+				{
+					result[i] = SilkGl.Context.GetStringS(GLEnum.Extensions, i) ?? string.Empty;
+				}
+				return result;
+			}
+			string raw = SilkGl.Context.GetStringS(GLEnum.Extensions);
+			return string.IsNullOrEmpty(raw)
+				? Array.Empty<string>()
+				: raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+		}
+
 		public static unsafe void LoadMatrix(double* m)
 		{
 			SilkGl.LegacyContext.LoadMatrix(m);

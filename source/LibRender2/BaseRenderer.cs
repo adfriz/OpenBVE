@@ -2193,7 +2193,7 @@ namespace LibRender2
 
 			{
 
-				Extensions = GL.GetString(StringName.Extensions).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+				Extensions = GL.GetExtensions();
 
 				GLEnum error = GL.GetError();
 
