@@ -3,7 +3,6 @@ using OpenBveApi;
 using OpenBveApi.Graphics;
 using OpenBveApi.Interface;
 using OpenBveApi.Objects;
-using OpenTK.Graphics;
 using System;
 using System.ComponentModel;
 using System.Windows.Forms;
@@ -404,16 +403,16 @@ namespace RouteViewer
             // is safe; any failure silently falls back to the flag path.
             try
             {
-                if (Program.Renderer == null || Program.Renderer.GameWindow == null || Program.CurrentlyLoading)
+                if (Program.Renderer == null || Program.MainWindow == null || Program.CurrentlyLoading)
                 {
                     return;
                 }
-                if (!Program.Renderer.GameWindow.Exists || Program.Renderer.GameWindow.IsExiting)
+                if (Program.MainWindow.Window.IsClosing)
                 {
                     return;
                 }
                 Program.Renderer.RenderScene(0.0);
-                Program.Renderer.GameWindow.SwapBuffers();
+                Program.SwapBuffers();
             }
             catch
             {
@@ -546,7 +545,6 @@ namespace RouteViewer
             Interface.CurrentOptions.AntiAliasingLevel = (int)AntialiasingLevel.Value;
             if (Interface.CurrentOptions.AntiAliasingLevel != previousAntialiasingLevel)
             {
-                Program.Renderer.GraphicsMode = new GraphicsMode(new ColorFormat(8, 8, 8, 8), 24, 8, Interface.CurrentOptions.AntiAliasingLevel);
 	            GraphicsModeChanged = true;
             }
             //Transparency quality
@@ -636,8 +634,7 @@ namespace RouteViewer
 			// Map combo index to FPSLimit value
 			int[] fpsPresets = { 0, 30, 60, 120, 240 };
 			Interface.CurrentOptions.FPSLimit = comboBoxFPSLimit.SelectedIndex >= 0 ? fpsPresets[comboBoxFPSLimit.SelectedIndex] : 0;
-			Program.Renderer.GameWindow.VSync = Interface.CurrentOptions.VerticalSynchronization ? OpenTK.VSyncMode.On : OpenTK.VSyncMode.Off;
-			Program.Renderer.GameWindow.TargetRenderFrequency = Interface.CurrentOptions.FPSLimit > 0 ? Interface.CurrentOptions.FPSLimit : 0;
+			Program.ApplyVSyncAndFpsLimit();
 
             // Sun direction is already updated in real-time via slider events
 
