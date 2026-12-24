@@ -2175,7 +2175,7 @@ namespace LibRender2
 
 			{
 
-				// Calling GL.GetString in this manner seems to be crashing the OS-X driver (No idea, but probably OpenTK....)
+				// Calling GL.GetString in this manner seems to be crashing the OS-X driver
 
 				// As we only support newer Intel Macs, 16x AF is safe
 
