@@ -1,4 +1,4 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 //Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2025, The OpenBVE Project
@@ -32,7 +32,8 @@ using OpenBveApi.Math;
 using OpenBveApi.Textures;
 using OpenBveApi.Trains;
 using OpenBveApi.World;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
+using Texture = OpenBveApi.Textures.Texture;
 
 namespace LibRender2.Smoke
 {

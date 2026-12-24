@@ -1,4 +1,4 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 using System;
 using LibRender2.Screens;
 using LibRender2.Text;
@@ -9,7 +9,8 @@ using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
+using Texture = OpenBveApi.Textures.Texture;
 
 namespace LibRender2.Loadings
 {

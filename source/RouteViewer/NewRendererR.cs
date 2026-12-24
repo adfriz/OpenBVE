@@ -1,4 +1,4 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -18,7 +18,8 @@ using OpenBveApi.Objects;
 using OpenBveApi.Routes;
 using OpenBveApi.Runtime;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
+using Texture = OpenBveApi.Textures.Texture;
 using RouteManager2.Events;
 using RouteManager2.SignalManager;
 using RouteManager2.Tracks;

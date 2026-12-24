@@ -1,5 +1,6 @@
-﻿// Generated compatibility facade. OpenTK call sites keep their enum names; GL work goes through Silk.NET.
+// Generated compatibility facade. OpenTK call sites keep their enum names; GL work goes through Silk.NET.
 using System;
+using Silk.NET.OpenGL.Legacy;
 namespace LibRender2.SilkNet
 {
 	public static partial class SilkGlFacade
@@ -12,7 +13,7 @@ namespace LibRender2.SilkNet
 			return result;
 		}
 
-		public static void ActiveTexture(OpenTK.Graphics.OpenGL.TextureUnit texture)
+		public static void ActiveTexture(TextureUnit texture)
 		{
 			SilkGl.Context.ActiveTexture((Silk.NET.OpenGL.GLEnum)(int)texture);
 		}
@@ -22,17 +23,17 @@ namespace LibRender2.SilkNet
 			SilkGl.Context.AttachShader((uint)program, (uint)shader);
 		}
 
-		public static void Begin(OpenTK.Graphics.OpenGL.BeginMode mode)
+		public static void Begin(PrimitiveType mode)
 		{
 			SilkGl.LegacyContext.Begin((Silk.NET.OpenGL.Legacy.GLEnum)(int)mode);
 		}
 
-		public static void BindBuffer(OpenTK.Graphics.OpenGL.BufferTarget target, System.Int32 buffer)
+		public static void BindBuffer(BufferTargetARB target, System.Int32 buffer)
 		{
 			SilkGl.Context.BindBuffer((Silk.NET.OpenGL.GLEnum)(int)target, (uint)buffer);
 		}
 
-		public static void BindBufferBase(OpenTK.Graphics.OpenGL.BufferRangeTarget target, System.Int32 index, System.Int32 buffer)
+		public static void BindBufferBase(BufferTargetARB target, System.Int32 index, System.Int32 buffer)
 		{
 			SilkGl.Context.BindBufferBase((Silk.NET.OpenGL.GLEnum)(int)target, (uint)index, (uint)buffer);
 		}
@@ -42,17 +43,17 @@ namespace LibRender2.SilkNet
 			SilkGl.Context.BindFragDataLocation((uint)program, (uint)color, name);
 		}
 
-		public static void BindFramebuffer(OpenTK.Graphics.OpenGL.FramebufferTarget target, System.Int32 framebuffer)
+		public static void BindFramebuffer(FramebufferTarget target, System.Int32 framebuffer)
 		{
 			SilkGl.Context.BindFramebuffer((Silk.NET.OpenGL.GLEnum)(int)target, (uint)framebuffer);
 		}
 
-		public static void BindRenderbuffer(OpenTK.Graphics.OpenGL.RenderbufferTarget target, System.Int32 renderbuffer)
+		public static void BindRenderbuffer(RenderbufferTarget target, System.Int32 renderbuffer)
 		{
 			SilkGl.Context.BindRenderbuffer((Silk.NET.OpenGL.GLEnum)(int)target, (uint)renderbuffer);
 		}
 
-		public static void BindTexture(OpenTK.Graphics.OpenGL.TextureTarget target, System.Int32 texture)
+		public static void BindTexture(TextureTarget target, System.Int32 texture)
 		{
 			SilkGl.Context.BindTexture((Silk.NET.OpenGL.GLEnum)(int)target, (uint)texture);
 		}
@@ -62,17 +63,17 @@ namespace LibRender2.SilkNet
 			SilkGl.Context.BindVertexArray((uint)array);
 		}
 
-		public static void BlendFunc(OpenTK.Graphics.OpenGL.BlendingFactor sfactor, OpenTK.Graphics.OpenGL.BlendingFactor dfactor)
+		public static void BlendFunc(BlendingFactor sfactor, BlendingFactor dfactor)
 		{
 			SilkGl.Context.BlendFunc((Silk.NET.OpenGL.GLEnum)(int)sfactor, (Silk.NET.OpenGL.GLEnum)(int)dfactor);
 		}
 
-		public static OpenTK.Graphics.OpenGL.FramebufferErrorCode CheckFramebufferStatus(OpenTK.Graphics.OpenGL.FramebufferTarget target)
+		public static GLEnum CheckFramebufferStatus(FramebufferTarget target)
 		{
-			return (OpenTK.Graphics.OpenGL.FramebufferErrorCode)SilkGl.Context.CheckFramebufferStatus((Silk.NET.OpenGL.GLEnum)(int)target);
+			return (GLEnum)SilkGl.Context.CheckFramebufferStatus((Silk.NET.OpenGL.GLEnum)(int)target);
 		}
 
-		public static void Clear(OpenTK.Graphics.OpenGL.ClearBufferMask mask)
+		public static void Clear(ClearBufferMask mask)
 		{
 			SilkGl.Context.Clear((uint)(int)mask);
 		}
@@ -92,7 +93,7 @@ namespace LibRender2.SilkNet
 			SilkGl.Context.CompileShader((uint)shader);
 		}
 
-		public static void CopyTexImage2D(OpenTK.Graphics.OpenGL.TextureTarget target, System.Int32 level, OpenTK.Graphics.OpenGL.InternalFormat internalformat, System.Int32 x, System.Int32 y, System.Int32 width, System.Int32 height, System.Int32 border)
+		public static void CopyTexImage2D(TextureTarget target, System.Int32 level, InternalFormat internalformat, System.Int32 x, System.Int32 y, System.Int32 width, System.Int32 height, System.Int32 border)
 		{
 			SilkGl.Context.CopyTexImage2D((Silk.NET.OpenGL.GLEnum)(int)target, level, (Silk.NET.OpenGL.GLEnum)(int)internalformat, x, y, (uint)width, (uint)height, border);
 		}
@@ -102,12 +103,12 @@ namespace LibRender2.SilkNet
 			return (System.Int32)SilkGl.Context.CreateProgram();
 		}
 
-		public static System.Int32 CreateShader(OpenTK.Graphics.OpenGL.ShaderType type)
+		public static System.Int32 CreateShader(ShaderType type)
 		{
 			return (System.Int32)SilkGl.Context.CreateShader((Silk.NET.OpenGL.GLEnum)(int)type);
 		}
 
-		public static void CullFace(OpenTK.Graphics.OpenGL.CullFaceMode mode)
+		public static void CullFace(TriangleFace mode)
 		{
 			SilkGl.Context.CullFace((Silk.NET.OpenGL.GLEnum)(int)mode);
 		}
@@ -147,7 +148,7 @@ namespace LibRender2.SilkNet
 			SilkGl.Context.DeleteVertexArray((uint)arrays);
 		}
 
-		public static void DepthFunc(OpenTK.Graphics.OpenGL.DepthFunction func)
+		public static void DepthFunc(DepthFunction func)
 		{
 			SilkGl.Context.DepthFunc((Silk.NET.OpenGL.GLEnum)(int)func);
 		}
@@ -157,7 +158,7 @@ namespace LibRender2.SilkNet
 			SilkGl.Context.DepthMask(flag);
 		}
 
-		public static void Disable(OpenTK.Graphics.OpenGL.EnableCap cap)
+		public static void Disable(EnableCap cap)
 		{
 			SilkGl.Context.Disable((Silk.NET.OpenGL.GLEnum)(int)cap);
 		}
@@ -167,22 +168,22 @@ namespace LibRender2.SilkNet
 			SilkGl.Context.DisableVertexAttribArray((uint)index);
 		}
 
-		public static void DrawArrays(OpenTK.Graphics.OpenGL.BeginMode mode, System.Int32 first, System.Int32 count)
+		public static void DrawArrays(PrimitiveType mode, System.Int32 first, System.Int32 count)
 		{
 			SilkGl.Context.DrawArrays((Silk.NET.OpenGL.GLEnum)(int)mode, first, (uint)count);
 		}
 
-		public static void DrawArraysInstanced(OpenTK.Graphics.OpenGL.BeginMode mode, System.Int32 first, System.Int32 count, System.Int32 instancecount)
+		public static void DrawArraysInstanced(PrimitiveType mode, System.Int32 first, System.Int32 count, System.Int32 instancecount)
 		{
 			SilkGl.Context.DrawArraysInstanced((Silk.NET.OpenGL.GLEnum)(int)mode, first, (uint)count, (uint)instancecount);
 		}
 
-		public static void DrawBuffer(OpenTK.Graphics.OpenGL.DrawBufferMode buf)
+		public static void DrawBuffer(DrawBufferMode buf)
 		{
 			SilkGl.Context.DrawBuffer((Silk.NET.OpenGL.GLEnum)(int)buf);
 		}
 
-		public static void Enable(OpenTK.Graphics.OpenGL.EnableCap cap)
+		public static void Enable(EnableCap cap)
 		{
 			SilkGl.Context.Enable((Silk.NET.OpenGL.GLEnum)(int)cap);
 		}
@@ -197,12 +198,12 @@ namespace LibRender2.SilkNet
 			SilkGl.LegacyContext.End();
 		}
 
-		public static void FramebufferRenderbuffer(OpenTK.Graphics.OpenGL.FramebufferTarget target, OpenTK.Graphics.OpenGL.FramebufferAttachment attachment, OpenTK.Graphics.OpenGL.RenderbufferTarget renderbuffertarget, System.Int32 renderbuffer)
+		public static void FramebufferRenderbuffer(FramebufferTarget target, FramebufferAttachment attachment, RenderbufferTarget renderbuffertarget, System.Int32 renderbuffer)
 		{
 			SilkGl.Context.FramebufferRenderbuffer((Silk.NET.OpenGL.GLEnum)(int)target, (Silk.NET.OpenGL.GLEnum)(int)attachment, (Silk.NET.OpenGL.GLEnum)(int)renderbuffertarget, (uint)renderbuffer);
 		}
 
-		public static void FramebufferTexture2D(OpenTK.Graphics.OpenGL.FramebufferTarget target, OpenTK.Graphics.OpenGL.FramebufferAttachment attachment, OpenTK.Graphics.OpenGL.TextureTarget textarget, System.Int32 texture, System.Int32 level)
+		public static void FramebufferTexture2D(FramebufferTarget target, FramebufferAttachment attachment, TextureTarget textarget, System.Int32 texture, System.Int32 level)
 		{
 			SilkGl.Context.FramebufferTexture2D((Silk.NET.OpenGL.GLEnum)(int)target, (Silk.NET.OpenGL.GLEnum)(int)attachment, (Silk.NET.OpenGL.GLEnum)(int)textarget, (uint)texture, level);
 		}
@@ -212,7 +213,7 @@ namespace LibRender2.SilkNet
 			return (System.Int32)SilkGl.Context.GenBuffer();
 		}
 
-		public static void GenerateMipmap(OpenTK.Graphics.OpenGL.GenerateMipmapTarget target)
+		public static void GenerateMipmap(TextureTarget target)
 		{
 			SilkGl.Context.GenerateMipmap((Silk.NET.OpenGL.GLEnum)(int)target);
 		}
@@ -232,12 +233,12 @@ namespace LibRender2.SilkNet
 			return (System.Int32)SilkGl.Context.GetAttribLocation((uint)program, name);
 		}
 
-		public static OpenTK.Graphics.OpenGL.ErrorCode GetError()
+		public static GLEnum GetError()
 		{
-			return (OpenTK.Graphics.OpenGL.ErrorCode)SilkGl.Context.GetError();
+			return (GLEnum)SilkGl.Context.GetError();
 		}
 
-		public static System.String GetString(OpenTK.Graphics.OpenGL.StringName name)
+		public static System.String GetString(StringName name)
 		{
 			return SilkGl.Context.GetStringS((Silk.NET.OpenGL.GLEnum)(int)name);
 		}
@@ -252,7 +253,7 @@ namespace LibRender2.SilkNet
 			return (System.Int32)SilkGl.Context.GetUniformLocation((uint)program, name);
 		}
 
-		public static void Hint(OpenTK.Graphics.OpenGL.HintTarget target, OpenTK.Graphics.OpenGL.HintMode mode)
+		public static void Hint(HintTarget target, HintMode mode)
 		{
 			SilkGl.Context.Hint((Silk.NET.OpenGL.GLEnum)(int)target, (Silk.NET.OpenGL.GLEnum)(int)mode);
 		}
@@ -272,7 +273,7 @@ namespace LibRender2.SilkNet
 			SilkGl.LegacyContext.LoadIdentity();
 		}
 
-		public static void MatrixMode(OpenTK.Graphics.OpenGL.MatrixMode mode)
+		public static void MatrixMode(MatrixMode mode)
 		{
 			SilkGl.LegacyContext.MatrixMode((Silk.NET.OpenGL.Legacy.GLEnum)(int)mode);
 		}
@@ -282,7 +283,7 @@ namespace LibRender2.SilkNet
 			SilkGl.LegacyContext.Ortho(left, right, bottom, top, zNear, zFar);
 		}
 
-		public static void PixelStore(OpenTK.Graphics.OpenGL.PixelStoreParameter pname, System.Single param)
+		public static void PixelStore(PixelStoreParameter pname, System.Single param)
 		{
 			SilkGl.Context.PixelStore((Silk.NET.OpenGL.GLEnum)(int)pname, param);
 		}
@@ -292,7 +293,7 @@ namespace LibRender2.SilkNet
 			SilkGl.LegacyContext.PointSize(size);
 		}
 
-		public static void PolygonMode(OpenTK.Graphics.OpenGL.MaterialFace face, OpenTK.Graphics.OpenGL.PolygonMode mode)
+		public static void PolygonMode(TriangleFace face, PolygonMode mode)
 		{
 			SilkGl.Context.PolygonMode((Silk.NET.OpenGL.GLEnum)(int)face, (Silk.NET.OpenGL.GLEnum)(int)mode);
 		}
@@ -327,12 +328,12 @@ namespace LibRender2.SilkNet
 			SilkGl.LegacyContext.PushMatrix();
 		}
 
-		public static void ReadBuffer(OpenTK.Graphics.OpenGL.ReadBufferMode src)
+		public static void ReadBuffer(ReadBufferMode src)
 		{
 			SilkGl.Context.ReadBuffer((Silk.NET.OpenGL.GLEnum)(int)src);
 		}
 
-		public static void RenderbufferStorage(OpenTK.Graphics.OpenGL.RenderbufferTarget target, OpenTK.Graphics.OpenGL.RenderbufferStorage internalformat, System.Int32 width, System.Int32 height)
+		public static void RenderbufferStorage(RenderbufferTarget target, InternalFormat internalformat, System.Int32 width, System.Int32 height)
 		{
 			SilkGl.Context.RenderbufferStorage((Silk.NET.OpenGL.GLEnum)(int)target, (Silk.NET.OpenGL.GLEnum)(int)internalformat, (uint)width, (uint)height);
 		}
@@ -342,7 +343,7 @@ namespace LibRender2.SilkNet
 			SilkGl.LegacyContext.TexCoord2(s, t);
 		}
 
-		public static void TexParameter(OpenTK.Graphics.OpenGL.TextureTarget target, OpenTK.Graphics.OpenGL.TextureParameterName pname, System.Single param)
+		public static void TexParameter(TextureTarget target, TextureParameterName pname, System.Single param)
 		{
 			SilkGl.Context.TexParameter((Silk.NET.OpenGL.GLEnum)(int)target, (Silk.NET.OpenGL.GLEnum)(int)pname, param);
 		}
@@ -367,12 +368,12 @@ namespace LibRender2.SilkNet
 			SilkGl.LegacyContext.Vertex2(x, y);
 		}
 
-		public static void VertexAttribIPointer(System.Int32 index, System.Int32 size, OpenTK.Graphics.OpenGL.VertexAttribIntegerType type, System.Int32 stride, System.IntPtr pointer)
+		public static void VertexAttribIPointer(System.Int32 index, System.Int32 size, VertexAttribIType type, System.Int32 stride, System.IntPtr pointer)
 		{
 			SilkGl.Context.VertexAttribIPointer((uint)index, size, (Silk.NET.OpenGL.GLEnum)(int)type, (uint)stride, pointer);
 		}
 
-		public static void VertexAttribPointer(System.Int32 index, System.Int32 size, OpenTK.Graphics.OpenGL.VertexAttribPointerType type, System.Boolean normalized, System.Int32 stride, System.IntPtr pointer)
+		public static void VertexAttribPointer(System.Int32 index, System.Int32 size, VertexAttribPointerType type, System.Boolean normalized, System.Int32 stride, System.IntPtr pointer)
 		{
 			SilkGl.Context.VertexAttribPointer((uint)index, size, (Silk.NET.OpenGL.GLEnum)(int)type, normalized, (uint)stride, pointer);
 		}

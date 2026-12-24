@@ -1,9 +1,10 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 using OpenBveApi.Math;
 using OpenBveApi.Objects;
 using OpenBveApi.Routes;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
+using Texture = OpenBveApi.Textures.Texture;
 
 namespace LibRender2.Backgrounds
 {

@@ -7,10 +7,7 @@ using OpenBveApi.Objects;
 using OpenBveApi.Runtime;
 using TrainManager.Car;
 using Vector2 = OpenBveApi.Math.Vector2;
-using PixelInternalFormat = OpenTK.Graphics.OpenGL.PixelInternalFormat;
-using PixelFormat = OpenTK.Graphics.OpenGL.PixelFormat;
-using PixelType = OpenTK.Graphics.OpenGL.PixelType;
-using DrawBuffersEnum = OpenTK.Graphics.OpenGL.DrawBuffersEnum;
+using Silk.NET.OpenGL.Legacy;
 
 namespace OpenBve.Graphics.Renderers
 {
@@ -27,16 +24,16 @@ namespace OpenBve.Graphics.Renderers
             touchableObject = new List<ObjectState>();
             fbo = new FrameBufferObject();
             fbo.Bind();
-            fbo.SetTextureBuffer(FrameBufferObject.TargetBuffer.Color, PixelInternalFormat.R32f, PixelFormat.Red, PixelType.Float, renderer.Screen.Width, renderer.Screen.Height);
-            fbo.DrawBuffers(new[] { DrawBuffersEnum.ColorAttachment0 });
+            fbo.SetTextureBuffer(FrameBufferObject.TargetBuffer.Color, InternalFormat.R32f, PixelFormat.Red, PixelType.Float, renderer.Screen.Width, renderer.Screen.Height);
+            fbo.DrawBuffers(new[] { DrawBufferMode.ColorAttachment0 });
             fbo.UnBind();
         }
 
         internal void UpdateViewport()
         {
             fbo.Bind();
-            fbo.SetTextureBuffer(FrameBufferObject.TargetBuffer.Color, PixelInternalFormat.R32f, PixelFormat.Red, PixelType.Float, renderer.Screen.Width, renderer.Screen.Height);
-            fbo.DrawBuffers(new[] { DrawBuffersEnum.ColorAttachment0 });
+            fbo.SetTextureBuffer(FrameBufferObject.TargetBuffer.Color, InternalFormat.R32f, PixelFormat.Red, PixelType.Float, renderer.Screen.Width, renderer.Screen.Height);
+            fbo.DrawBuffers(new[] { DrawBufferMode.ColorAttachment0 });
             fbo.UnBind();
         }
 

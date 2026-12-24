@@ -1,7 +1,7 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 using System;
 using System.Collections.Generic;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
 
 namespace LibRender2
 {
@@ -28,7 +28,7 @@ namespace LibRender2
 			GL.BindFramebuffer(FramebufferTarget.Framebuffer, handle);
 		}
 
-		public void SetTextureBuffer(TargetBuffer Target, PixelInternalFormat InternalFormat, PixelFormat Format, PixelType Type, int Width, int Height, int Number = 0)
+		public void SetTextureBuffer(TargetBuffer Target, InternalFormat InternalFormat, PixelFormat Format, PixelType Type, int Width, int Height, int Number = 0)
 		{
 			TextureBuffer buffer = new TextureBuffer(InternalFormat, Format, Type, Width, Height);
 
@@ -67,7 +67,7 @@ namespace LibRender2
 			}
 		}
 
-		public void SetRenderBuffer(TargetBuffer Target, RenderbufferStorage Format, int Width, int Height, int Number = 0)
+		public void SetRenderBuffer(TargetBuffer Target, InternalFormat Format, int Width, int Height, int Number = 0)
 		{
 			RenderBuffer buffer = new RenderBuffer(Format, Width, Height);
 
@@ -106,7 +106,7 @@ namespace LibRender2
 			}
 		}
 
-		public void DrawBuffers(DrawBuffersEnum[] Targets)
+		public void DrawBuffers(DrawBufferMode[] Targets)
 		{
 			GL.DrawBuffers(Targets.Length, Targets);
 		}
@@ -186,7 +186,7 @@ namespace LibRender2
 		{
 			internal readonly int handle;
 
-			internal TextureBuffer(PixelInternalFormat InternalFormat, PixelFormat Format, PixelType Type, int Width, int Height)
+			internal TextureBuffer(InternalFormat InternalFormat, PixelFormat Format, PixelType Type, int Width, int Height)
 			{
 				GL.GenTextures(1, out handle);
 				GL.BindTexture(TextureTarget.Texture2D, handle);
@@ -223,7 +223,7 @@ namespace LibRender2
 		{
 			internal readonly int handle;
 
-			internal RenderBuffer(RenderbufferStorage Format, int Width, int Height)
+			internal RenderBuffer(InternalFormat Format, int Width, int Height)
 			{
 				GL.GenRenderbuffers(1, out handle);
 				GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, handle);

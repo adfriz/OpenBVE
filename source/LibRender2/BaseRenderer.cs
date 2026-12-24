@@ -33,7 +33,10 @@ using OpenBveApi.Objects;
 using OpenBveApi.Routes;
 using OpenBveApi.Textures;
 using OpenBveApi.World;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
+using GLPixelFormat = Silk.NET.OpenGL.Legacy.PixelFormat;
+using Shader = LibRender2.Shaders.Shader;
+using Texture = OpenBveApi.Textures.Texture;
 using Path = OpenBveApi.Path;
 using PixelFormat = OpenBveApi.Textures.PixelFormat;
 using Vector2 = OpenBveApi.Math.Vector2;
@@ -150,9 +153,9 @@ namespace LibRender2
 #endif
 		/// <summary>Holds the last openGL error</summary>
 		/// <remarks>Is only used in debug builds, hence the pragma</remarks>
-		private ErrorCode lastError;
+		private GLEnum lastError;
 		/// <summary>The last openGL error which was reported to the user / log</summary>
-		private ErrorCode lastReportedError = ErrorCode.NoError;
+		private GLEnum lastReportedError = GLEnum.NoError;
 #if RELEASE
 #pragma warning restore 0219, CS0169
 #endif
@@ -474,7 +477,7 @@ namespace LibRender2
 			whitePixel = new Texture(new Texture(1, 1, PixelFormat.RGBAlpha, new byte[] {255, 255, 255, 255}, (Color24[])null));
 			nullDepthMap = GL.GenTexture();
 			GL.BindTexture(TextureTarget.Texture2D, nullDepthMap);
-			GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.DepthComponent16, 1, 1, 0, OpenTK.Graphics.OpenGL.PixelFormat.DepthComponent, PixelType.UnsignedShort, IntPtr.Zero);
+			GL.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.DepthComponent16, 1, 1, 0, GLPixelFormat.DepthComponent, PixelType.UnsignedShort, IntPtr.Zero);
 			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareMode, (int)TextureCompareMode.CompareRefToTexture);
 			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
 			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
@@ -498,7 +501,7 @@ namespace LibRender2
 			}
 
 			GL.Enable(EnableCap.CullFace);
-			GL.CullFace(CullFaceMode.Front);
+			GL.CullFace(TriangleFace.Front);
 			GL.Disable(EnableCap.Dither);
 
 			if (currentHost.Platform == HostPlatform.MicrosoftWindows || currentHost.Platform == HostPlatform.WINE)
@@ -631,7 +634,7 @@ namespace LibRender2
 		public virtual void ResetOpenGlState()
 		{
 			GL.Enable(EnableCap.CullFace);
-			GL.CullFace(CullFaceMode.Front);
+			GL.CullFace(TriangleFace.Front);
 			SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
 			UnsetBlendFunc();
 			GL.Enable(EnableCap.DepthTest);
@@ -1095,8 +1098,8 @@ namespace LibRender2
 			try
 			{
 				Extensions = GL.GetString(StringName.Extensions).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-				ErrorCode error = GL.GetError();
-				if (error == ErrorCode.InvalidEnum)
+				GLEnum error = GL.GetError();
+				if (error == GLEnum.InvalidEnum)
 				{
 					// Doing this on a forward compatible GL context fails with invalid enum
 					currentOptions.AnisotropicFilteringMaximum = 16;
@@ -1115,7 +1118,7 @@ namespace LibRender2
 			{
 				if (string.Compare(extension, "GL_EXT_texture_filter_anisotropic", StringComparison.OrdinalIgnoreCase) == 0)
 				{
-					float n = GL.GetFloat((GetPName)ExtTextureFilterAnisotropic.MaxTextureMaxAnisotropyExt);
+					float n = GL.GetFloat((GetPName)GLEnum.MaxTextureMaxAnisotropy);
 					int MaxAF = (int)Math.Round(n);
 
 					if (MaxAF != currentOptions.AnisotropicFilteringMaximum)
@@ -1177,7 +1180,7 @@ namespace LibRender2
 			{
 				lastError = GL.GetError();
 
-				if (lastError != ErrorCode.NoError && lastError != lastReportedError)
+				if (lastError != GLEnum.NoError && lastError != lastReportedError)
 				{
 					// Report the error once per distinct code instead of throwing:
 					// throwing here killed the process with nothing at all written to
@@ -1632,7 +1635,7 @@ namespace LibRender2
 				// n.b. if buffer has no data in it (matricies are of zero length), attempting to bind generates an InvalidValue
 				shader.SetCurrentAnimationMatricies(state);
 #pragma warning disable CS0618
-				GL.BindBufferBase(BufferTarget.UniformBuffer, 0, state.MatrixBufferIndex);
+				GL.BindBufferBase(BufferTargetARB.UniformBuffer, 0, state.MatrixBufferIndex);
 #pragma warning restore CS0618
 			}
 
@@ -1646,7 +1649,7 @@ namespace LibRender2
 			
 			if (OptionWireFrame || debugTouchMode)
 			{
-				GL.PolygonMode(MaterialFace.FrontAndBack, PolygonMode.Line);
+				GL.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Line);
 			}
 			
 			// lighting
@@ -1869,7 +1872,7 @@ namespace LibRender2
 			}
 			if (OptionWireFrame || debugTouchMode)
 			{
-				GL.PolygonMode(MaterialFace.FrontAndBack, PolygonMode.Fill);
+				GL.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Fill);
 			}
 			lastObjectState = state;
 		}
@@ -2386,7 +2389,7 @@ namespace LibRender2
 				if (st.Matricies != null && st.Matricies.Length > 0)
 				{
 					shader.SetCurrentAnimationMatricies(st);
-					GL.BindBufferBase(BufferTarget.UniformBuffer, 0, st.MatrixBufferIndex);
+					GL.BindBufferBase(BufferTargetARB.UniformBuffer, 0, st.MatrixBufferIndex);
 				}
 
 				VertexArrayObject vao = (VertexArrayObject)mesh.VAO;
@@ -2461,9 +2464,9 @@ namespace LibRender2
 				instanceMatrixData[offset + 15] = (float)world.Row3.W;
 			}
 
-			GL.BindBuffer(BufferTarget.UniformBuffer, instanceMatrixBuffer);
-			GL.BufferSubData(BufferTarget.UniformBuffer, IntPtr.Zero, new IntPtr(count * 16 * sizeof(float)), instanceMatrixData);
-			GL.BindBufferBase(BufferTarget.UniformBuffer, 1, instanceMatrixBuffer);
+			GL.BindBuffer(BufferTargetARB.UniformBuffer, instanceMatrixBuffer);
+			GL.BufferSubData(BufferTargetARB.UniformBuffer, IntPtr.Zero, new IntPtr(count * 16 * sizeof(float)), instanceMatrixData);
+			GL.BindBufferBase(BufferTargetARB.UniformBuffer, 1, instanceMatrixBuffer);
 		}
 
 		/// <summary>Checks whether every animation matrix of an object is identity</summary>
@@ -2490,13 +2493,13 @@ namespace LibRender2
 					identity[i] = OpenTK.Matrix4.Identity;
 				}
 				identityMatrixBuffer = GL.GenBuffer();
-				GL.BindBuffer(BufferTarget.UniformBuffer, identityMatrixBuffer);
+				GL.BindBuffer(BufferTargetARB.UniformBuffer, identityMatrixBuffer);
 				unsafe
 				{
-					GL.BufferData(BufferTarget.UniformBuffer, sizeof(OpenTK.Matrix4) * identity.Length, identity, BufferUsageHint.StaticDraw);
+					GL.BufferData(BufferTargetARB.UniformBuffer, sizeof(OpenTK.Matrix4) * identity.Length, identity, BufferUsageARB.StaticDraw);
 				}
 			}
-			GL.BindBufferBase(BufferTarget.UniformBuffer, 0, identityMatrixBuffer);
+			GL.BindBufferBase(BufferTargetARB.UniformBuffer, 0, identityMatrixBuffer);
 		}
 
 		/// <summary>Checks whether a matrix is exactly the identity matrix</summary>
@@ -2530,9 +2533,9 @@ namespace LibRender2
 			}
 
 			instanceMatrixBuffer = GL.GenBuffer();
-			GL.BindBuffer(BufferTarget.UniformBuffer, instanceMatrixBuffer);
-			GL.BufferData(BufferTarget.UniformBuffer, new IntPtr(MaxInstancesPerBatch * 16 * sizeof(float)), IntPtr.Zero, BufferUsageHint.DynamicDraw);
-			GL.BindBuffer(BufferTarget.UniformBuffer, 0);
+			GL.BindBuffer(BufferTargetARB.UniformBuffer, instanceMatrixBuffer);
+			GL.BufferData(BufferTargetARB.UniformBuffer, new IntPtr(MaxInstancesPerBatch * 16 * sizeof(float)), IntPtr.Zero, BufferUsageARB.DynamicDraw);
+			GL.BindBuffer(BufferTargetARB.UniformBuffer, 0);
 		}
 
 		/// <summary>Packs and uploads the modelview matrices for a range of instances to the instance matrix buffer</summary>
@@ -2568,10 +2571,10 @@ namespace LibRender2
 		/// <param name="count">The number of matrices to upload</param>
 		private void UploadInstanceMatrices(int count)
 		{
-			GL.BindBuffer(BufferTarget.UniformBuffer, instanceMatrixBuffer);
-			GL.BufferSubData(BufferTarget.UniformBuffer, IntPtr.Zero, new IntPtr(count * 16 * sizeof(float)), instanceMatrixData);
+			GL.BindBuffer(BufferTargetARB.UniformBuffer, instanceMatrixBuffer);
+			GL.BufferSubData(BufferTargetARB.UniformBuffer, IntPtr.Zero, new IntPtr(count * 16 * sizeof(float)), instanceMatrixData);
 #pragma warning disable CS0618
-			GL.BindBufferBase(BufferTarget.UniformBuffer, 1, instanceMatrixBuffer);
+			GL.BindBufferBase(BufferTargetARB.UniformBuffer, 1, instanceMatrixBuffer);
 #pragma warning restore CS0618
 		}
 

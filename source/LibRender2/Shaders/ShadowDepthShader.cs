@@ -1,4 +1,4 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 //Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2024, Aditiya Afrizal, The OpenBVE Project
@@ -24,7 +24,8 @@
 //SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 using OpenBveApi.Objects;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
+using Shader = LibRender2.Shaders.Shader;
 
 namespace LibRender2.Shaders
 {
@@ -140,8 +141,8 @@ namespace LibRender2.Shaders
 					objectState.MatrixBufferIndex = GL.GenBuffer();
 				}
 
-				GL.BindBuffer(BufferTarget.UniformBuffer, objectState.MatrixBufferIndex);
-				GL.BufferData(BufferTarget.UniformBuffer, sizeof(OpenTK.Matrix4) * matriciesToShader.Length, matriciesToShader, BufferUsageHint.StaticDraw);
+				GL.BindBuffer(BufferTargetARB.UniformBuffer, objectState.MatrixBufferIndex);
+				GL.BufferData(BufferTargetARB.UniformBuffer, sizeof(OpenTK.Matrix4) * matriciesToShader.Length, matriciesToShader, BufferUsageARB.StaticDraw);
 			}
 		}
 

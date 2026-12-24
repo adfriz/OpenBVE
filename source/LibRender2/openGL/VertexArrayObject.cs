@@ -1,10 +1,11 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 using OpenBveApi.Colors;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Objects;
 using OpenBveApi.Routes;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
+using Texture = OpenBveApi.Textures.Texture;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -157,8 +158,8 @@ namespace LibRender2
 		public void UnBind()
 		{
 			GL.BindVertexArray(0);
-			GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
-			GL.BindBuffer(BufferTarget.ElementArrayBuffer, 0);
+			GL.BindBuffer(BufferTargetARB.ArrayBuffer, 0);
+			GL.BindBuffer(BufferTargetARB.ElementArrayBuffer, 0);
 		}
 
 		/// <summary>
@@ -227,7 +228,7 @@ namespace LibRender2
 			}
 			try
 			{ 
-				BufferUsageHint hint = isDynamic ? BufferUsageHint.DynamicDraw : BufferUsageHint.StaticDraw;
+				BufferUsageARB hint = isDynamic ? BufferUsageARB.DynamicDraw : BufferUsageARB.StaticDraw;
 
 				/* n.b. Initial length should be at least number of vertices in mesh. (may be greater if some are re-used with different UV)
 				 *      This marginally helps loading very large objects (as default C# list starts at a capacity of 4 then doubles exponentially)     
@@ -337,7 +338,7 @@ namespace LibRender2
 
 			try
 			{
-				var hint = isDynamic ? BufferUsageHint.DynamicDraw : BufferUsageHint.StaticDraw;
+				var hint = isDynamic ? BufferUsageARB.DynamicDraw : BufferUsageARB.StaticDraw;
 
 				int totalFaceVertices = 0;
 				for (int i = 0; i < mesh.Faces.Length; i++)
@@ -532,8 +533,8 @@ namespace LibRender2
 
 				VAO = new VertexArrayObject();
 				VAO.Bind();
-				VAO.SetVBO(new VertexBufferObject(vertexData.ToArray(), BufferUsageHint.StaticDraw));
-				VAO.SetIBO(new IndexBufferObjectUS(indexData.ToArray(), BufferUsageHint.StaticDraw));
+				VAO.SetVBO(new VertexBufferObject(vertexData.ToArray(), BufferUsageARB.StaticDraw));
+				VAO.SetIBO(new IndexBufferObjectUS(indexData.ToArray(), BufferUsageARB.StaticDraw));
 				VAO.SetAttributes(vertexLayout);
 				VAO.UnBind();
 				background.VAO = VAO;

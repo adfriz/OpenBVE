@@ -1,4 +1,4 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 using System;
 using System.Collections.Generic;
 using LibRender2.Objects;
@@ -7,7 +7,8 @@ using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Objects;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
+using Shader = LibRender2.Shaders.Shader;
 
 namespace LibRender2.ShadowMapping
 {
@@ -154,7 +155,7 @@ namespace LibRender2.ShadowMapping
 			if (renderer.OptionBackFaceCulling)
 			{
 				GL.Enable(EnableCap.CullFace);
-				GL.CullFace(CullFaceMode.Front); // OpenBVE culls Front faces by default
+				GL.CullFace(TriangleFace.Front); // OpenBVE culls Front faces by default
 			}
 			else
 			{
@@ -188,7 +189,7 @@ namespace LibRender2.ShadowMapping
 
 			// 4. Restore state
 			GL.DepthFunc(DepthFunction.Lequal);
-			GL.CullFace(CullFaceMode.Front);
+			GL.CullFace(TriangleFace.Front);
 			GL.Viewport(0, 0, renderer.Screen.Width, renderer.Screen.Height);
 			// Shadow pass corrupts the GL texture state, so ensure we null it out
 			// so the next render pass re-binds what it needs.
@@ -263,7 +264,7 @@ namespace LibRender2.ShadowMapping
 				if (state.Matricies != null && state.Matricies.Length > 0)
 				{
 					DepthShader.SetCurrentAnimationMatricies(state);
-					GL.BindBufferBase(BufferTarget.UniformBuffer, 0, state.MatrixBufferIndex);
+					GL.BindBufferBase(BufferTargetARB.UniformBuffer, 0, state.MatrixBufferIndex);
 				}
 
 				VertexArrayObject vao = (VertexArrayObject)face.Object.Prototype.Mesh.VAO;

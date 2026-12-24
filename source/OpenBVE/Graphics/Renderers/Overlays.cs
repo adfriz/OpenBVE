@@ -1,4 +1,4 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 using System;
 using DavyKager;
 using LibRender2.Overlays;
@@ -12,7 +12,7 @@ using OpenBveApi.Math;
 using OpenBveApi.Runtime;
 using OpenBveApi.Textures;
 using OpenBveApi.Trains;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
 using Vector2 = OpenBveApi.Math.Vector2;
 
 namespace OpenBve.Graphics.Renderers

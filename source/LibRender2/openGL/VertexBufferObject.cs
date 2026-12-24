@@ -1,7 +1,7 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 using System;
 using OpenTK;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
 
 namespace LibRender2
 {
@@ -12,7 +12,7 @@ namespace LibRender2
 	{
 		private readonly int handle;
 		private readonly LibRenderVertex[] vertexData;
-		private readonly BufferUsageHint drawType;
+		private readonly BufferUsageARB drawType;
 		private bool disposed;
 		private readonly int vertexSize;
 
@@ -21,7 +21,7 @@ namespace LibRender2
 		/// </summary>
 		/// <param name="VertexData">An array containing the actual vertex coordinates and texture coordinates as X, Y, Z, U, V</param>
 		/// <param name="DrawType">The hint representing how the object is to be used and therefore guides OpenGL's optimization of the object</param>
-		public VertexBufferObject(LibRenderVertex[] VertexData, BufferUsageHint DrawType)
+		public VertexBufferObject(LibRenderVertex[] VertexData, BufferUsageARB DrawType)
 		{
 			GL.GenBuffers(1, out handle);
 			vertexData = VertexData;
@@ -38,20 +38,20 @@ namespace LibRender2
 		/// </summary>
 		internal void Bind()
 		{
-			GL.BindBuffer(BufferTarget.ArrayBuffer, handle);
+			GL.BindBuffer(BufferTargetARB.ArrayBuffer, handle);
 		}
 
 		/// <summary>Copies the VertexData into the the VBO</summary>
 		/// <remarks>This method must be called before attempting to use the VBO</remarks>
 		internal void BufferData()
 		{
-			GL.BufferData(BufferTarget.ArrayBuffer, new IntPtr(vertexData.Length * vertexSize), vertexData, drawType);
+			GL.BufferData(BufferTargetARB.ArrayBuffer, new IntPtr(vertexData.Length * vertexSize), vertexData, drawType);
 		}
 
 		/// <summary>Updates the VertexData contained within the VBO</summary>
 		internal void BufferSubData(LibRenderVertex[] VertexData, int Offset = 0)
 		{
-			GL.BufferSubData(BufferTarget.ArrayBuffer, new IntPtr(Offset * vertexSize), new IntPtr(VertexData.Length * vertexSize), VertexData);
+			GL.BufferSubData(BufferTargetARB.ArrayBuffer, new IntPtr(Offset * vertexSize), new IntPtr(VertexData.Length * vertexSize), VertexData);
 		}
 
 		/// <summary>Enables a specific vertex attribute array</summary>
@@ -116,7 +116,7 @@ namespace LibRender2
 			if (VertexLayout.MatrixChain >= 0)
 			{
 				// NOTE: Must use VertexAttribIPointer here, as VertexAttribPointer actually converts to float and normalizes.....
-				GL.VertexAttribIPointer(VertexLayout.MatrixChain, 3, VertexAttribIntegerType.Int, vertexSize, (IntPtr)offset);
+				GL.VertexAttribIPointer(VertexLayout.MatrixChain, 3, VertexAttribIType.Int, vertexSize, (IntPtr)offset);
 			}
 		}
 

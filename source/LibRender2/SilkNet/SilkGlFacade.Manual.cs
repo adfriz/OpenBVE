@@ -1,7 +1,6 @@
-﻿using System;
+using System;
+using Silk.NET.OpenGL.Legacy;
 using System.Runtime.InteropServices;
-using OpenTK;
-using OpenTK.Graphics.OpenGL;
 using GLEnum = Silk.NET.OpenGL.GLEnum;
 
 namespace LibRender2.SilkNet
@@ -21,16 +20,16 @@ namespace LibRender2.SilkNet
 			}
 		}
 
-		public static unsafe void ProgramUniformMatrix4(int program, int location, bool transpose, ref Matrix4 matrix)
+		public static unsafe void ProgramUniformMatrix4(int program, int location, bool transpose, ref OpenTK.Matrix4 matrix)
 		{
-			Matrix4 copy = matrix;
+			OpenTK.Matrix4 copy = matrix;
 			float* p = &copy.Row0.X;
 			SilkGl.Context.ProgramUniformMatrix4((uint)program, location, 1, transpose, p);
 		}
 
-		public static unsafe void UniformMatrix4(int location, bool transpose, ref Matrix4 matrix)
+		public static unsafe void UniformMatrix4(int location, bool transpose, ref OpenTK.Matrix4 matrix)
 		{
-			Matrix4 copy = matrix;
+			OpenTK.Matrix4 copy = matrix;
 			float* p = &copy.Row0.X;
 			SilkGl.Context.UniformMatrix4(location, 1, transpose, p);
 		}
@@ -51,27 +50,27 @@ namespace LibRender2.SilkNet
 			}
 		}
 
-		public static unsafe void BufferData(BufferTarget target, int size, IntPtr data, BufferUsageHint usage)
+		public static unsafe void BufferData(BufferTargetARB target, int size, IntPtr data, BufferUsageARB usage)
 		{
 			SilkGl.Context.BufferData((GLEnum)(int)target, new UIntPtr((uint)size), (void*)data, (GLEnum)(int)usage);
 		}
 
-		public static unsafe void BufferData(BufferTarget target, IntPtr size, IntPtr data, BufferUsageHint usage)
+		public static unsafe void BufferData(BufferTargetARB target, IntPtr size, IntPtr data, BufferUsageARB usage)
 		{
 			SilkGl.Context.BufferData((GLEnum)(int)target, new UIntPtr((ulong)size.ToInt64()), (void*)data, (GLEnum)(int)usage);
 		}
 
-		public static unsafe void BufferSubData(BufferTarget target, IntPtr offset, int size, IntPtr data)
+		public static unsafe void BufferSubData(BufferTargetARB target, IntPtr offset, int size, IntPtr data)
 		{
 			SilkGl.Context.BufferSubData((GLEnum)(int)target, offset, new UIntPtr((uint)size), (void*)data);
 		}
 
-		public static unsafe void BufferSubData(BufferTarget target, IntPtr offset, IntPtr size, IntPtr data)
+		public static unsafe void BufferSubData(BufferTargetARB target, IntPtr offset, IntPtr size, IntPtr data)
 		{
 			SilkGl.Context.BufferSubData((GLEnum)(int)target, offset, new UIntPtr((ulong)size.ToInt64()), (void*)data);
 		}
 
-		public static unsafe void TexImage2D(TextureTarget target, int level, PixelInternalFormat internalformat, int width, int height, int border, PixelFormat format, PixelType type, IntPtr pixels)
+		public static unsafe void TexImage2D(TextureTarget target, int level, InternalFormat internalformat, int width, int height, int border, PixelFormat format, PixelType type, IntPtr pixels)
 		{
 			SilkGl.Context.TexImage2D((GLEnum)(int)target, level, (int)internalformat, (uint)width, (uint)height, border, (GLEnum)(int)format, (GLEnum)(int)type, (void*)pixels);
 		}
@@ -110,17 +109,17 @@ namespace LibRender2.SilkNet
 			}
 		}
 
-		public static unsafe void DrawElements(BeginMode mode, int count, DrawElementsType type, int indices)
+		public static unsafe void DrawElements(PrimitiveType mode, int count, DrawElementsType type, int indices)
 		{
 			SilkGl.Context.DrawElements((GLEnum)(int)mode, (uint)count, (GLEnum)(int)type, (void*)indices);
 		}
 
-		public static unsafe void DrawElementsInstanced(BeginMode mode, int count, DrawElementsType type, IntPtr indices, int instancecount)
+		public static unsafe void DrawElementsInstanced(PrimitiveType mode, int count, DrawElementsType type, IntPtr indices, int instancecount)
 		{
 			SilkGl.Context.DrawElementsInstanced((GLEnum)(int)mode, (uint)count, (GLEnum)(int)type, (void*)indices, (uint)instancecount);
 		}
 
-		public static unsafe void DrawBuffers(int n, DrawBuffersEnum[] targets)
+		public static unsafe void DrawBuffers(int n, DrawBufferMode[] targets)
 		{
 			GLEnum[] values = new GLEnum[targets.Length];
 			for (int i = 0; i < targets.Length; i++) values[i] = (GLEnum)(int)targets[i];
@@ -155,22 +154,22 @@ namespace LibRender2.SilkNet
 			length = infoLog == null ? 0 : infoLog.Length;
 		}
 
-		public static void GetShader(int shader, ShaderParameter pname, int[] parameters)
+		public static void GetShader(int shader, ShaderParameterName pname, int[] parameters)
 		{
 			parameters[0] = SilkGl.Context.GetShader((uint)shader, (GLEnum)(int)pname);
 		}
 
-		public static void GetProgram(int program, GetProgramParameterName pname, int[] parameters)
+		public static void GetProgram(int program, ProgramPropertyARB pname, int[] parameters)
 		{
 			parameters[0] = SilkGl.Context.GetProgram((uint)program, (GLEnum)(int)pname);
 		}
 
-		public static void GetInteger(GetIndexedPName target, int index, int[] data)
+		public static void GetInteger(GetPName target, int index, int[] data)
 		{
 			data[0] = SilkGl.Context.GetInteger((GLEnum)(int)target, (uint)index);
 		}
 
-		public static unsafe void GetFloat(GetIndexedPName target, int index, float[] data)
+		public static unsafe void GetFloat(GetPName target, int index, float[] data)
 		{
 			fixed (float* p = data)
 			{
@@ -238,31 +237,6 @@ namespace LibRender2.SilkNet
 			framebuffer = (int)SilkGl.Context.GenFramebuffer();
 		}
 
-		public static void Begin(PrimitiveType mode)
-		{
-			Begin((BeginMode)(int)mode);
-		}
-
-		public static void DrawElements(PrimitiveType mode, int count, DrawElementsType type, int indices)
-		{
-			DrawElements((BeginMode)(int)mode, count, type, indices);
-		}
-
-		public static void DrawElementsInstanced(PrimitiveType mode, int count, DrawElementsType type, IntPtr indices, int instancecount)
-		{
-			DrawElementsInstanced((BeginMode)(int)mode, count, type, indices, instancecount);
-		}
-
-		public static void DrawArrays(PrimitiveType mode, int first, int count)
-		{
-			DrawArrays((BeginMode)(int)mode, first, count);
-		}
-
-		public static void DrawArraysInstanced(PrimitiveType mode, int first, int count, int instancecount)
-		{
-			DrawArraysInstanced((BeginMode)(int)mode, first, count, instancecount);
-		}
-
 		public static void Color4(float r, float g, float b, float a)
 		{
 			SilkGl.LegacyContext.Color4((byte)(r * 255), (byte)(g * 255), (byte)(b * 255), (byte)(a * 255));
@@ -283,7 +257,7 @@ namespace LibRender2.SilkNet
 			ClearColor(color.R / 255.0f, color.G / 255.0f, color.B / 255.0f, color.A / 255.0f);
 		}
 
-		public static unsafe void TexImage2D(TextureTarget target, int level, PixelInternalFormat internalformat, int width, int height, int border, PixelFormat format, PixelType type, byte[] pixels)
+		public static unsafe void TexImage2D(TextureTarget target, int level, InternalFormat internalformat, int width, int height, int border, PixelFormat format, PixelType type, byte[] pixels)
 		{
 			fixed (byte* p = pixels)
 			{
@@ -315,17 +289,12 @@ namespace LibRender2.SilkNet
 			}
 		}
 
-		public static void BindBufferBase(BufferTarget target, int index, int buffer)
-		{
-			SilkGl.Context.BindBufferBase((GLEnum)(int)target, (uint)index, (uint)buffer);
-		}
-
 		public static unsafe void VertexAttribPointer(int index, int size, VertexAttribPointerType type, bool normalized, int stride, int offset)
 		{
 			SilkGl.Context.VertexAttribPointer((uint)index, size, (GLEnum)(int)type, normalized, (uint)stride, (void*)offset);
 		}
 
-		public static void BufferData<T>(BufferTarget target, int size, T[] data, BufferUsageHint usage) where T : struct
+		public static void BufferData<T>(BufferTargetARB target, int size, T[] data, BufferUsageARB usage) where T : struct
 		{
 			GCHandle handle = GCHandle.Alloc(data, GCHandleType.Pinned);
 			try
@@ -338,7 +307,7 @@ namespace LibRender2.SilkNet
 			}
 		}
 
-		public static void BufferData<T>(BufferTarget target, IntPtr size, T[] data, BufferUsageHint usage) where T : struct
+		public static void BufferData<T>(BufferTargetARB target, IntPtr size, T[] data, BufferUsageARB usage) where T : struct
 		{
 			GCHandle handle = GCHandle.Alloc(data, GCHandleType.Pinned);
 			try
@@ -351,7 +320,7 @@ namespace LibRender2.SilkNet
 			}
 		}
 
-		public static void BufferSubData<T>(BufferTarget target, IntPtr offset, int size, T[] data) where T : struct
+		public static void BufferSubData<T>(BufferTargetARB target, IntPtr offset, int size, T[] data) where T : struct
 		{
 			GCHandle handle = GCHandle.Alloc(data, GCHandleType.Pinned);
 			try
@@ -364,7 +333,7 @@ namespace LibRender2.SilkNet
 			}
 		}
 
-		public static void BufferSubData<T>(BufferTarget target, IntPtr offset, IntPtr size, T[] data) where T : struct
+		public static void BufferSubData<T>(BufferTargetARB target, IntPtr offset, IntPtr size, T[] data) where T : struct
 		{
 			GCHandle handle = GCHandle.Alloc(data, GCHandleType.Pinned);
 			try
@@ -382,12 +351,12 @@ namespace LibRender2.SilkNet
 			SilkGl.Context.ShaderSource((uint)shader, source);
 		}
 
-		public static void GetProgram(int program, GetProgramParameterName pname, out int value)
+		public static void GetProgram(int program, ProgramPropertyARB pname, out int value)
 		{
 			value = SilkGl.Context.GetProgram((uint)program, (GLEnum)(int)pname);
 		}
 
-		public static void GetShader(int shader, ShaderParameter pname, out int value)
+		public static void GetShader(int shader, ShaderParameterName pname, out int value)
 		{
 			value = SilkGl.Context.GetShader((uint)shader, (GLEnum)(int)pname);
 		}

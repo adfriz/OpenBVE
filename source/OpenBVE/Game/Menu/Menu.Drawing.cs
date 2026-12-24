@@ -6,7 +6,8 @@ using LibRender2.Menu;
 using LibRender2.Text;
 using OpenBveApi.Hosts;
 using OpenBveApi.Math;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
+using Texture = OpenBveApi.Textures.Texture;
 using TrainManager;
 using Vector2 = OpenBveApi.Math.Vector2;
 

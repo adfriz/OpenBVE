@@ -1,6 +1,6 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 using System;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
 
 namespace LibRender2
 {
@@ -11,14 +11,14 @@ namespace LibRender2
 	{
 		/// <summary>The openGL buffer name</summary>
 		private readonly int handle;
-		protected readonly BufferUsageHint drawType;
+		protected readonly BufferUsageARB drawType;
 		private bool disposed;
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="DrawType">The hint representing how the object is to be used and therefore guides OpenGL's optimization of the object</param>
-		protected IndexBufferObject(BufferUsageHint DrawType)
+		protected IndexBufferObject(BufferUsageARB DrawType)
 		{
 			GL.GenBuffers(1, out handle);
 			drawType = DrawType;
@@ -29,7 +29,7 @@ namespace LibRender2
 		/// </summary>
 		internal void Bind()
 		{
-			GL.BindBuffer(BufferTarget.ElementArrayBuffer, handle);
+			GL.BindBuffer(BufferTargetARB.ElementArrayBuffer, handle);
 		}
 
 		/// <summary>Copies the Indices into the IBO/EBO</summary>
@@ -97,7 +97,7 @@ namespace LibRender2
 		/// </summary>
 		/// <param name="IndexData">An int array of vertex indices that make the object</param>
 		/// <param name="DrawType">The hint representing how the object is to be used and therefore guides OpenGL's optimization of the object</param>
-		protected IndexBufferObject(T[] IndexData, BufferUsageHint DrawType) : base(DrawType)
+		protected IndexBufferObject(T[] IndexData, BufferUsageARB DrawType) : base(DrawType)
 		{
 			indexData = IndexData;
 		}
@@ -105,13 +105,13 @@ namespace LibRender2
 
 	public class IndexBufferObjectUS : IndexBufferObject<ushort>
 	{
-		public IndexBufferObjectUS(ushort[] IndexData, BufferUsageHint DrawType) : base(IndexData, DrawType)
+		public IndexBufferObjectUS(ushort[] IndexData, BufferUsageARB DrawType) : base(IndexData, DrawType)
 		{
 		}
 
 		internal override void BufferData()
 		{
-			GL.BufferData(BufferTarget.ElementArrayBuffer, indexData.Length * sizeof(ushort), indexData, drawType);
+			GL.BufferData(BufferTargetARB.ElementArrayBuffer, indexData.Length * sizeof(ushort), indexData, drawType);
 		}
 
 		internal override void Draw(PrimitiveType DrawMode)
@@ -132,13 +132,13 @@ namespace LibRender2
 
 	public class IndexBufferObjectUI : IndexBufferObject<uint>
 	{
-		public IndexBufferObjectUI(uint[] IndexData, BufferUsageHint DrawType) : base(IndexData, DrawType)
+		public IndexBufferObjectUI(uint[] IndexData, BufferUsageARB DrawType) : base(IndexData, DrawType)
 		{
 		}
 
 		internal override void BufferData()
 		{
-			GL.BufferData(BufferTarget.ElementArrayBuffer, indexData.Length * sizeof(uint), indexData, drawType);
+			GL.BufferData(BufferTargetARB.ElementArrayBuffer, indexData.Length * sizeof(uint), indexData, drawType);
 		}
 
 		internal override void Draw(PrimitiveType DrawMode)

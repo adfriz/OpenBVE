@@ -13,7 +13,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Threading;
 using Vector3 = OpenBveApi.Math.Vector3;
-using MatrixMode = OpenTK.Graphics.OpenGL.MatrixMode;
+using MatrixMode = Silk.NET.OpenGL.Legacy.MatrixMode;
 
 namespace RouteViewer
 {

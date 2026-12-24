@@ -1,4 +1,4 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 //Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2025, The OpenBVE Project
@@ -29,7 +29,8 @@ using OpenBveApi.Colors;
 using System.Linq;
 using OpenBveApi.Objects;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
+using Texture = OpenBveApi.Textures.Texture;
 using OpenBveApi.World;
 
 namespace LibRender2.Primitives
@@ -79,8 +80,8 @@ namespace LibRender2.Primitives
 
 						particlesVAO[i * 4 + j] = new VertexArrayObject();
 						particlesVAO[i * 4 + j].Bind();
-						particlesVAO[i * 4 + j].SetVBO(new VertexBufferObject(vertexData, BufferUsageHint.StaticDraw));
-						particlesVAO[i * 4 + j].SetIBO(new IndexBufferObjectUS(Enumerable.Range(0, vertexData.Length).Select(x => (ushort)x).ToArray(), BufferUsageHint.StaticDraw));
+						particlesVAO[i * 4 + j].SetVBO(new VertexBufferObject(vertexData, BufferUsageARB.StaticDraw));
+						particlesVAO[i * 4 + j].SetIBO(new IndexBufferObjectUS(Enumerable.Range(0, vertexData.Length).Select(x => (ushort)x).ToArray(), BufferUsageARB.StaticDraw));
 						particlesVAO[i * 4 + j].SetAttributes(renderer.DefaultShader.VertexLayout);
 						particlesVAO[i * 4 + j].UnBind();
 					}

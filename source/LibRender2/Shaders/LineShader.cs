@@ -1,4 +1,4 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 //Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2026, The OpenBVE Project
@@ -26,7 +26,8 @@
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
 using OpenTK;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
+using Shader = LibRender2.Shaders.Shader;
 
 namespace LibRender2.Shaders
 {

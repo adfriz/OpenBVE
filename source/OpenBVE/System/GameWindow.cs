@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -34,7 +34,7 @@ using TrainManager.Car;
 using TrainManager.Trains;
 using Path = System.IO.Path;
 using Control = OpenBveApi.Interface.Control;
-using MatrixMode = OpenTK.Graphics.OpenGL.MatrixMode;
+using MatrixMode = Silk.NET.OpenGL.Legacy.MatrixMode;
 using MouseCursor = LibRender2.MouseCursor;
 
 namespace OpenBve

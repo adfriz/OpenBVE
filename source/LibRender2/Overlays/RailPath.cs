@@ -1,11 +1,11 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenBveApi.Colors;
 using OpenBveApi.Hosts;
 using OpenBveApi.Math;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
 
 namespace LibRender2.Overlays
 {
@@ -182,7 +182,7 @@ namespace LibRender2.Overlays
 			pathVertices = new LibRenderVertex[pathVaoCapacity];
 			pathVao = new VertexArrayObject();
 			pathVao.Bind();
-			pathVao.SetVBO(new VertexBufferObject(pathVertices, BufferUsageHint.DynamicDraw));
+			pathVao.SetVBO(new VertexBufferObject(pathVertices, BufferUsageARB.DynamicDraw));
 			pathVao.SetAttributes(Renderer.LineShader.VertexLayout);
 			Renderer.lastVAO = -1;
 		}

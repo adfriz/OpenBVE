@@ -1,4 +1,4 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -9,7 +9,9 @@ using LibRender2.Screens;
 using OpenBveApi;
 using OpenBveApi.Hosts;
 using OpenBveApi.Textures;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
+using GLPixelFormat = Silk.NET.OpenGL.Legacy.PixelFormat;
+using Texture = OpenBveApi.Textures.Texture;
 using InterpolationMode = OpenBveApi.Graphics.InterpolationMode;
 using PixelFormat = OpenBveApi.Textures.PixelFormat;
 
@@ -400,7 +402,7 @@ namespace LibRender2.Textures
 									}
 
 									GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
-									GL.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, texture.Width, texture.Height, OpenTK.Graphics.OpenGL.PixelFormat.Rgb, PixelType.UnsignedByte, pooled);
+									GL.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, texture.Width, texture.Height, GLPixelFormat.Rgb, PixelType.UnsignedByte, pooled);
 								}
 								else
 								{
@@ -416,11 +418,11 @@ namespace LibRender2.Textures
 
 									GL.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
 									GL.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, texture.Width, texture.Height,
-										OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, pooled);
+										GLPixelFormat.Rgba, PixelType.UnsignedByte, pooled);
 								}
 							}
 
-							GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+							GL.GenerateMipmap(TextureTarget.Texture2D);
 						}
 						else
 						{
@@ -428,20 +430,20 @@ namespace LibRender2.Textures
 							if (texture.PixelFormat == PixelFormat.RGBAlpha || texture.GetTransparencyType() != TextureTransparencyType.Opaque)
 							{
 								GL.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
-								GL.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, texture.Width, texture.Height, OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, subBytes);
+								GL.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, texture.Width, texture.Height, GLPixelFormat.Rgba, PixelType.UnsignedByte, subBytes);
 							}
 							else if (texture.PixelFormat == PixelFormat.RGB)
 							{
 								GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
-								GL.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, texture.Width, texture.Height, OpenTK.Graphics.OpenGL.PixelFormat.Rgb, PixelType.UnsignedByte, subBytes);
+								GL.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, texture.Width, texture.Height, GLPixelFormat.Rgb, PixelType.UnsignedByte, subBytes);
 							}
 							else
 							{
 								GL.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
-								GL.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, texture.Width, texture.Height, OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, subBytes);
+								GL.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, texture.Width, texture.Height, GLPixelFormat.Rgba, PixelType.UnsignedByte, subBytes);
 							}
 
-							GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+							GL.GenerateMipmap(TextureTarget.Texture2D);
 						}
 
 						// Keep the stable handle in sync without swapping identity: the handle keeps
@@ -628,7 +630,7 @@ namespace LibRender2.Textures
 
 					if (Interpolation == InterpolationMode.AnisotropicFiltering && AnisotropicFilteringLevel > 0)
 					{
-						GL.TexParameter(TextureTarget.Texture2D, (TextureParameterName)ExtTextureFilterAnisotropic.TextureMaxAnisotropyExt, AnisotropicFilteringLevel);
+						GL.TexParameter(TextureTarget.Texture2D, (TextureParameterName)GLEnum.TextureMaxAnisotropy, AnisotropicFilteringLevel);
 					}
 					
 					if (handle.Transparency == TextureTransparencyType.Opaque)
@@ -647,7 +649,7 @@ namespace LibRender2.Textures
 										expanded[p*3] = c.R; expanded[p*3+1] = c.G; expanded[p*3+2] = c.B;
 									}
 									GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
-									GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgb8, texture.Width, texture.Height, 0, OpenTK.Graphics.OpenGL.PixelFormat.Rgb, PixelType.UnsignedByte, expanded);
+									GL.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgb8, texture.Width, texture.Height, 0, GLPixelFormat.Rgb, PixelType.UnsignedByte, expanded);
 									break;
 								}
 						case PixelFormat.Grayscale:
@@ -656,15 +658,15 @@ namespace LibRender2.Textures
 							// n.b. Make sure to set the unpack alignment as otherwise we corrupt textures where stride > width
 							GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
 							GL.TexImage2D(TextureTarget.Texture2D, 0,
-								PixelInternalFormat.R8,
+								InternalFormat.R8,
 								texture.Width, texture.Height, 0,
-								OpenTK.Graphics.OpenGL.PixelFormat.Red,
+								GLPixelFormat.Red,
 								PixelType.UnsignedByte, textureBytes);
 
 							// Replicate the single red channel into RGB and force alpha to 1 (opaque).
 							// TEXTURE_SWIZZLE_* only accepts the symbolic values ZERO/ONE/RED/GREEN/BLUE/ALPHA
 							// (see the glTexParameter reference); All.Red is 0x1903 (was hardcoded as 6403) and All.One is 1.
-							GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureSwizzleRgba, new[] { (int)All.Red, (int)All.Red, (int)All.Red, (int)All.One });
+							GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureSwizzleRgba, new[] { (int)GLEnum.Red, (int)GLEnum.Red, (int)GLEnum.Red, (int)GLEnum.One });
 							break;
 						case PixelFormat.GrayscaleAlpha:
 							// Opaque use: alpha channel is discarded, upload the gray bytes via the Red channel
@@ -676,11 +678,11 @@ namespace LibRender2.Textures
 								}
 								GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
 								GL.TexImage2D(TextureTarget.Texture2D, 0,
-									PixelInternalFormat.R8,
+									InternalFormat.R8,
 									texture.Width, texture.Height, 0,
-									OpenTK.Graphics.OpenGL.PixelFormat.Red,
+									GLPixelFormat.Red,
 									PixelType.UnsignedByte, gray);
-								GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureSwizzleRgba, new[] { (int)All.Red, (int)All.Red, (int)All.Red, (int)All.One });
+								GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureSwizzleRgba, new[] { (int)GLEnum.Red, (int)GLEnum.Red, (int)GLEnum.Red, (int)GLEnum.One });
 								break;
 							}
 							case PixelFormat.RGB:
@@ -688,9 +690,9 @@ namespace LibRender2.Textures
 								// n.b. Make sure to set the unpack alignment as otherwise we corrupt textures where stride > width
 								GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
 								GL.TexImage2D(TextureTarget.Texture2D, 0,
-									PixelInternalFormat.Rgb8,
+									InternalFormat.Rgb8,
 									texture.Width, texture.Height, 0,
-									OpenTK.Graphics.OpenGL.PixelFormat.Rgb,
+									GLPixelFormat.Rgb,
 									PixelType.UnsignedByte, textureBytes);
 								break;
 							case PixelFormat.RGBAlpha:
@@ -700,9 +702,9 @@ namespace LibRender2.Textures
 								 */
 								GL.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
 								GL.TexImage2D(TextureTarget.Texture2D, 0,
-									PixelInternalFormat.Rgb8,
+									InternalFormat.Rgb8,
 									texture.Width, texture.Height, 0,
-									OpenTK.Graphics.OpenGL.PixelFormat.Rgba,
+									GLPixelFormat.Rgba,
 									PixelType.UnsignedByte, textureBytes);
 								break;
 							default:
@@ -728,7 +730,7 @@ namespace LibRender2.Textures
 									expanded[p*4] = c.R; expanded[p*4+1] = c.G; expanded[p*4+2] = c.B; expanded[p*4+3] = c.A;
 								}
 								GL.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
-								GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, texture.Width, texture.Height, 0, OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, expanded);
+								GL.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, texture.Width, texture.Height, 0, GLPixelFormat.Rgba, PixelType.UnsignedByte, expanded);
 								break;
 							}
 					case PixelFormat.GrayscaleAlpha:
@@ -754,9 +756,9 @@ namespace LibRender2.Textures
 							}
 							GL.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
 							GL.TexImage2D(TextureTarget.Texture2D, 0,
-								PixelInternalFormat.Rgba8,
+								InternalFormat.Rgba8,
 								texture.Width, texture.Height, 0,
-								OpenTK.Graphics.OpenGL.PixelFormat.Rgba,
+								GLPixelFormat.Rgba,
 								PixelType.UnsignedByte, newBytes);
 						}
 						break;
@@ -772,7 +774,7 @@ namespace LibRender2.Textures
 									expanded[p * 4 + 3] = 255;
 								}
 								GL.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
-								GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, texture.Width, texture.Height, 0, OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, expanded);
+								GL.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, texture.Width, texture.Height, 0, GLPixelFormat.Rgba, PixelType.UnsignedByte, expanded);
 								break;
 							}
 						case PixelFormat.RGB:
@@ -787,7 +789,7 @@ namespace LibRender2.Textures
 									expanded[p * 4 + 3] = 255;
 								}
 								GL.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
-								GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, texture.Width, texture.Height, 0, OpenTK.Graphics.OpenGL.PixelFormat.Rgba, PixelType.UnsignedByte, expanded);
+								GL.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, texture.Width, texture.Height, 0, GLPixelFormat.Rgba, PixelType.UnsignedByte, expanded);
 								break;
 							}
 							case PixelFormat.RGBAlpha:
@@ -798,9 +800,9 @@ namespace LibRender2.Textures
 								// n.b. Must reset the unpack alignment in case of changes
 								GL.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
 								GL.TexImage2D(TextureTarget.Texture2D, 0,
-									PixelInternalFormat.Rgba8,
+									InternalFormat.Rgba8,
 									texture.Width, texture.Height, 0,
-									OpenTK.Graphics.OpenGL.PixelFormat.Rgba,
+									GLPixelFormat.Rgba,
 									PixelType.UnsignedByte, textureBytes);
 								break;
 							default:
@@ -812,7 +814,7 @@ namespace LibRender2.Textures
 						}
 						
 					}
-					GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+					GL.GenerateMipmap(TextureTarget.Texture2D);
                     handle.OpenGlTextures[(int)wrap].Valid = true;
 					if (texture.MultipleFrames)
 					{

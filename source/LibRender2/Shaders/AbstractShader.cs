@@ -1,4 +1,4 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 //Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2024, Christopher Lees, S520, Aditiya Afrizal, The OpenBVE Project
@@ -24,7 +24,8 @@
 //SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 using LibRender2.Fogs;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
+using Shader = LibRender2.Shaders.Shader;
 using System;
 using System.IO;
 using System.Reflection;
@@ -88,7 +89,7 @@ namespace LibRender2.Shaders
 			}
 			GL.LinkProgram(Handle);
 
-			GL.GetProgram(Handle, GetProgramParameterName.LinkStatus, out int success);
+			GL.GetProgram(Handle, ProgramPropertyARB.LinkStatus, out int success);
 			if (success == 0)
 			{
 				string infoLog = GL.GetProgramInfoLog(Handle);
@@ -109,7 +110,7 @@ namespace LibRender2.Shaders
 					VertexShader = GL.CreateShader(shaderType);
 					GL.ShaderSource(VertexShader, shaderSource);
 					GL.CompileShader(VertexShader);
-					GL.GetShader(VertexShader, ShaderParameter.CompileStatus, out status);
+					GL.GetShader(VertexShader, ShaderParameterName.CompileStatus, out status);
 					if (status == 0)
 					{
 						throw new ApplicationException(GL.GetShaderInfoLog(VertexShader));
@@ -120,7 +121,7 @@ namespace LibRender2.Shaders
 					FragmentShader = GL.CreateShader(shaderType);
 					GL.ShaderSource(FragmentShader, shaderSource);
 					GL.CompileShader(FragmentShader);
-					GL.GetShader(FragmentShader, ShaderParameter.CompileStatus, out status);
+					GL.GetShader(FragmentShader, ShaderParameterName.CompileStatus, out status);
 
 					if (status == 0)
 					{

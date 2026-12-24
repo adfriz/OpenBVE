@@ -1,4 +1,4 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 //Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2022, The OpenBVE Project
@@ -31,7 +31,9 @@ using OpenBveApi.Math;
 using OpenBveApi.Objects;
 using OpenBveApi.Textures;
 using OpenBveApi.World;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
+using Shader = LibRender2.Shaders.Shader;
+using Texture = OpenBveApi.Textures.Texture;
 
 namespace LibRender2.Primitives
 {
@@ -323,8 +325,8 @@ namespace LibRender2.Primitives
 			vertexCount = vertexData.Length;
 			defaultVAO = new VertexArrayObject();
 			defaultVAO.Bind();
-			defaultVAO.SetVBO(new VertexBufferObject(vertexData, BufferUsageHint.StaticDraw));
-			defaultVAO.SetIBO(new IndexBufferObjectUS(Enumerable.Range(0, vertexData.Length).Select(x => (ushort)x).ToArray(), BufferUsageHint.StaticDraw));
+			defaultVAO.SetVBO(new VertexBufferObject(vertexData, BufferUsageARB.StaticDraw));
+			defaultVAO.SetIBO(new IndexBufferObjectUS(Enumerable.Range(0, vertexData.Length).Select(x => (ushort)x).ToArray(), BufferUsageARB.StaticDraw));
 			defaultVAO.SetAttributes(renderer.DefaultShader.VertexLayout);
 			defaultVAO.UnBind();
         }

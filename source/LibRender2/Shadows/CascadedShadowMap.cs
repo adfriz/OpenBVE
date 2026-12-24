@@ -1,6 +1,6 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 using System;
-using OpenTK.Graphics.OpenGL;
+using Silk.NET.OpenGL.Legacy;
 
 namespace LibRender2.ShadowMapping
 {
@@ -80,7 +80,7 @@ namespace LibRender2.ShadowMapping
             GL.BindTexture(TextureTarget.Texture2D, DepthTextures[index]);
             int cascadeResolution = Resolutions[index];
             GL.TexImage2D(TextureTarget.Texture2D, 0,
-                PixelInternalFormat.DepthComponent24,
+                InternalFormat.DepthComponent24,
                 cascadeResolution, cascadeResolution, 0,
                 PixelFormat.DepthComponent, PixelType.UnsignedInt, IntPtr.Zero);
             GL.TexParameter(TextureTarget.Texture2D,
@@ -101,7 +101,7 @@ namespace LibRender2.ShadowMapping
                 (int)TextureCompareMode.CompareRefToTexture);
             GL.TexParameter(TextureTarget.Texture2D,
                 TextureParameterName.TextureCompareFunc,
-                (int)All.Lequal);
+                (int)GLEnum.Lequal);
             GL.BindTexture(TextureTarget.Texture2D, 0);
 
             // Generate FBO
@@ -114,7 +114,7 @@ namespace LibRender2.ShadowMapping
             GL.ReadBuffer(ReadBufferMode.None);
 
             var status = GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
-            if (status != FramebufferErrorCode.FramebufferComplete)
+            if (status != GLEnum.FramebufferComplete)
             {
                 Console.Error.WriteLine(
                     $"[CSM] Cascade {index} FBO incomplete: {status}");
