@@ -47,7 +47,7 @@ namespace OpenBve {
 				//Dispose of the worker thread when closing the form
 				//If it's still running, it attempts to update a non-existent form and crashes nastily
 				mainDialog.DisposePreviewRouteThread();
-				if (!OpenTK.Configuration.RunningOnMacOS)
+				if (!Program.RunningOnMacOS)
 				{
 					mainDialog.trainWatcher?.Dispose();
 					mainDialog.routeWatcher?.Dispose();

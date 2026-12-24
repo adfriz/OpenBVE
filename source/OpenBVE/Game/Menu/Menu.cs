@@ -7,7 +7,6 @@ using LibRender2.Primitives;
 using LibRender2.Screens;
 using OpenBve.Input;
 using OpenBveApi.Input;
-using OpenTK;
 using TrainManager;
 using Path = OpenBveApi.Path;
 using Vector2 = OpenBveApi.Math.Vector2;

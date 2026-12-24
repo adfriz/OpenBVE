@@ -662,7 +662,7 @@ namespace OpenBve {
 					configureLinkLocations[i] = new[] {new Vector2(x + w + 8.0f + joystickSize.Width - configureSize.Width, y + numberSize.Height), new Vector2(x + w + 8.0f + joystickSize.Width + configureSize.Width, y + numberSize.Height + configureSize.Height)};
 				}
 				
-				if (OpenTK.Configuration.RunningOnSdl2)
+				if (Program.RunningOnSdl2)
 				{
 					//HACK: Control configuration doesn't work in-form on SDL2
 					string error = Translations.GetInterfaceString(HostApplication.OpenBve, new[] {"errors","controls_ingame"});

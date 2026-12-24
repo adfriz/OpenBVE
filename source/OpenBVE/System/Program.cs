@@ -59,6 +59,18 @@ namespace OpenBve {
 		/// <summary>Live joystick list from the Silk input context, for JoystickManager64.</summary>
 		internal static System.Collections.Generic.IReadOnlyList<Silk.NET.Input.IJoystick> SilkJoysticks;
 
+		/// <summary>True when running on Windows (replaces OpenTK.Configuration.RunningOnWindows).</summary>
+		internal static bool RunningOnWindows => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+
+		/// <summary>True when running on Linux.</summary>
+		internal static bool RunningOnLinux => RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
+
+		/// <summary>True when running on macOS.</summary>
+		internal static bool RunningOnMacOS => RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+
+		/// <summary>Always false: the host uses the GLFW backend via Silk.NET.Windowing.</summary>
+		internal static bool RunningOnSdl2 => false;
+
 		/// <summary>Presents the game window back buffer now (explicit present sites).</summary>
 		internal static void SwapBuffers()
 		{
