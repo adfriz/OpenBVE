@@ -548,7 +548,7 @@ namespace OpenBve {
 
 		private void textboxJoystickGrab_KeyDown(object sender, KeyEventArgs e)
 		{
-			//Required to avoid race condition with openTK recieving the same event internally
+			//Required to avoid race condition with the Silk.NET input context receiving the same event internally
 			blockComboBoxIndexEvent = true;
 			System.Threading.Thread.Sleep(1);
 			if (KeyGrab == false)

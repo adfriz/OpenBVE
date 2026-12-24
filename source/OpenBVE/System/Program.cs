@@ -368,9 +368,9 @@ namespace OpenBve {
 									case "openal32.dll assembly:<unknown assembly> type:<unknown type> member:(null)":
 										if (CurrentHost.Platform != HostPlatform.MicrosoftWindows)
 										{
-											// if building from scratch, the compilation process has failed to copy this file correctly-
-											// place in the application root directory (JetBrains Rider)
-											Program.ShowMessageBox(@"This installation of OpenBVE is corrupt (OpenTk.dll.config could not be found). \n Please reinstall OpenBVE.", Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "program", "title" }));
+											// If building from scratch, the native OpenAL library was not copied correctly-
+											// place OpenAL32.dll in the application root directory (JetBrains Rider)
+											Program.ShowMessageBox(@"This installation of OpenBVE is corrupt (the native OpenAL library could not be loaded). \n Please reinstall OpenBVE.", Translations.GetInterfaceString(HostApplication.OpenBve, new[] { "program", "title" }));
 										}
 										break;
 									default:

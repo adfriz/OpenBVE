@@ -48,14 +48,14 @@ namespace SanYingInput {
 		{
 			for (int i = 0; i < 10; i++)
 			{
-				//Load the list of attached openTK joysticks
+				//Load the list of attached joysticks
 				var state = OpenBveApi.Input.Joystick.GetState(i);
 				var description = OpenBveApi.Input.Joystick.GetCapabilities(i).ToString();
 				if (description == "{Axes: 0; Buttons: 0; Hats: 0; IsConnected: True}")
 				{
 					break;
 				}
-				//A joystick with 56 buttons and zero axis is likely the RailDriver, which is bugged in openTK
+				//A joystick with 56 buttons and zero axis is likely the RailDriver, which is not reported reliably by the input backend
 				if (state.IsConnected && description != "{Axes: 0; Buttons: 56; Hats: 0; IsConnected: True}")
 				{
 					StandardJoystick newJoystick = new StandardJoystick

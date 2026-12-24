@@ -197,7 +197,7 @@ namespace LibRender2.Shaders
 
 		private bool disposed;
 
-		/// <summary>Cleans up, releasing the underlying openTK/OpenGL shader program</summary>
+		/// <summary>Cleans up, releasing the underlying OpenGL shader program</summary>
 		public void Dispose()
 		{
 			if (!disposed)
