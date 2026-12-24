@@ -203,7 +203,7 @@ namespace LibRender2
 		public static void CreateOrUpdateVAO(Mesh mesh, bool isDynamic, VertexLayout vertexLayout, BaseRenderer renderer)
 		{
 			
-			if (!renderer.GameWindow.Context.IsCurrent)
+			if (!renderer.IsGLContextCurrent)
 			{
 				renderer.RunInRenderThread(() =>
 				{
@@ -314,7 +314,7 @@ namespace LibRender2
 			{
 				return;
 			}
-			if (!renderer.GameWindow.Context.IsCurrent)
+			if (!renderer.IsGLContextCurrent)
 			{
 				renderer.RunInRenderThread(() =>
 				{

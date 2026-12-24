@@ -1,4 +1,4 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
+using GL = LibRender2.SilkNet.SilkGlFacade;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -33,8 +33,6 @@ using OpenBveApi.Objects;
 using OpenBveApi.Routes;
 using OpenBveApi.Textures;
 using OpenBveApi.World;
-using OpenTK;
-using OpenTK.Graphics;
 using OpenTK.Graphics.OpenGL;
 using Path = OpenBveApi.Path;
 using PixelFormat = OpenBveApi.Textures.PixelFormat;
@@ -107,7 +105,8 @@ namespace LibRender2
 					return _scaleFactor;
 				}
 				// guard against the fact that some systems return a scale factor of zero
-				_scaleFactor = new Vector2(Math.Max(DisplayDevice.Default.ScaleFactor.X, 1), Math.Max(DisplayDevice.Default.ScaleFactor.Y, 1));
+				double scale = SilkNet.DisplayMode.GetScaleFactor(SilkWindow);
+				_scaleFactor = new Vector2(Math.Max(scale, 1), Math.Max(scale, 1));
 				return _scaleFactor;
 			}
 		}
@@ -356,10 +355,14 @@ namespace LibRender2
 		public Texture MasconTexture;
 		/// <summary>A raildriver icon</summary>
 		public Texture RailDriverTexture;
-		/// <summary>The game window</summary>
-		public GameWindow GameWindow;
-		/// <summary>The graphics mode in use</summary>
-		public GraphicsMode GraphicsMode;
+		/// <summary>The Silk.NET window, set by Silk hosts.</summary>
+		public Silk.NET.Windowing.IWindow SilkWindow;
+
+		/// <summary>Whether the GL context is current on this thread (for VAO creation routing).</summary>
+		public bool IsGLContextCurrent
+		{
+			get { return SilkWindow != null && SilkWindow.GLContext.IsCurrent; }
+		}
 		public bool LoadLogo()
 		{
 			return currentHost.LoadTexture(ref _programLogo, OpenGlTextureWrapMode.ClampClamp);
@@ -540,8 +543,7 @@ namespace LibRender2
 		/// <summary>Deinitializes the renderer</summary>
 		public void DeInitialize()
 		{
-			// Flush caches while the GL context is alive. Don't dispose GameWindow here: this runs from
-			// OnClosing inside Run(), and disposing it mid-loop throws ObjectDisposedException.
+			// Flush caches while the GL context is alive.
 			try
 			{
 				TextureManager?.UnloadAllTextures(false);
@@ -3119,24 +3121,69 @@ namespace LibRender2
 			return material.BlendMode == MeshMaterialBlendMode.Normal && material.GlowAttenuationData == 0 && material.Color.A == 255;
 		}
 
-		/// <summary>Sets the current MouseCursor</summary>
-		/// <param name="newCursor">The new cursor</param>
-		public void SetCursor(OpenTK.MouseCursor newCursor)
+		/// <summary>Sets the current cursor (applied via the Silk mouse, when a Silk host is reporting one)</summary>
+		/// <param name="newCursor">The new cursor; null resets to the OS default arrow</param>
+		public void SetCursor(CursorImage newCursor)
 		{
-			GameWindow.Cursor = newCursor;
+			SilkNet.SilkInputState.ApplyCursor(newCursor);
 		}
 
 		/// <summary>Sets the window state</summary>
 		/// <param name="windowState">The new window state</param>
-		public void SetWindowState(WindowState windowState)
+		public void SetWindowState(Silk.NET.Windowing.WindowState windowState)
 		{
-			GameWindow.WindowState = windowState;
-			if (windowState == WindowState.Fullscreen)
+			if (SilkWindow != null)
 			{
-				// move origin appropriately
-				GameWindow.X = 0;
-				GameWindow.Y = 0;
+				SilkWindow.WindowState = windowState;
+				if (windowState == Silk.NET.Windowing.WindowState.Fullscreen)
+				{
+					SilkWindow.Position = new Silk.NET.Maths.Vector2D<int>(0, 0);
+				}
+				return;
 			}
+		}
+
+		/// <summary>All distinct resolutions offered by the Silk window's monitor (refresh rates collapsed)</summary>
+		public System.Collections.Generic.List<Screens.ScreenResolution> GetAvailableResolutions()
+		{
+			System.Collections.Generic.List<Screens.ScreenResolution> resolutions = new System.Collections.Generic.List<Screens.ScreenResolution>();
+			try
+			{
+				if (SilkWindow != null && SilkWindow.Monitor != null)
+				{
+					System.Collections.Generic.HashSet<long> seen = new System.Collections.Generic.HashSet<long>();
+					foreach (Silk.NET.Windowing.VideoMode mode in SilkWindow.Monitor.GetAllVideoModes())
+					{
+						if (!mode.Resolution.HasValue)
+						{
+							continue;
+						}
+						Silk.NET.Maths.Vector2D<int> r = mode.Resolution.Value;
+						long key = ((long)r.X << 32) | (uint)r.Y;
+						if (seen.Add(key))
+						{
+							resolutions.Add(new Screens.ScreenResolution(r.X, r.Y));
+						}
+					}
+				}
+			}
+			catch
+			{
+				// No monitor info (headless hosts): empty list.
+			}
+			return resolutions;
+		}
+
+		/// <summary>Switches the display mode to the given size (Win32; Silk has no runtime equivalent). False on failure.</summary>
+		public bool TryChangeDisplayResolution(int width, int height)
+		{
+			return SilkNet.DisplayMode.TryChange(width, height);
+		}
+
+		/// <summary>Restores the display to its default mode</summary>
+		public void RestoreDisplayResolution()
+		{
+			SilkNet.DisplayMode.Restore();
 		}
 
 		/// <summary>Sets the size of the window</summary>
@@ -3144,14 +3191,27 @@ namespace LibRender2
 		/// <param name="height">The new height</param>
 		public void SetWindowSize(int width, int height)
 		{
-			GameWindow.Width = width;
-			GameWindow.Height = height;
+			if (SilkWindow != null)
+			{
+				SilkWindow.Size = new Silk.NET.Maths.Vector2D<int>(width, height);
+			}
 			Screen.Width = width;
 			Screen.Height = height;
 
-			if (width == DisplayDevice.Default.Width && height == DisplayDevice.Default.Height)
+			if (SilkWindow != null)
 			{
-				SetWindowState(WindowState.Maximized);
+				try
+				{
+					Silk.NET.Windowing.VideoMode mode = SilkWindow.Monitor.VideoMode;
+					if (mode.Resolution.HasValue && width == mode.Resolution.Value.X && height == mode.Resolution.Value.Y)
+					{
+						SetWindowState(Silk.NET.Windowing.WindowState.Maximized);
+					}
+				}
+				catch
+				{
+					// No monitor info: windowed size stands.
+				}
 			}
 		}
 
