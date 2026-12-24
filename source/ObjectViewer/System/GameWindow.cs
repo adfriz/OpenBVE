@@ -161,6 +161,7 @@ namespace ObjectViewer
 
         private double RenderRealTimeElapsed;
         private double TotalTimeElapsedForInfo;
+        private int frameCountForInfo;
 
         private static double RotateXSpeed = 0.0;
         private static double RotateYSpeed = 0.0;
@@ -199,10 +200,14 @@ namespace ObjectViewer
             }
             double timeElapsed = RenderRealTimeElapsed;
 
+            frameCountForInfo++;
             if (TotalTimeElapsedForInfo >= 0.2)
             {
-                Program.Renderer.FrameRate = delta > 0.0 ? 1.0 / delta : 1.0;
+                // Average over the info window (like OpenTK's RenderFrequency) instead of a
+                // single frame's delta, which jitters wildly when VSync holds a steady cadence.
+                Program.Renderer.FrameRate = TotalTimeElapsedForInfo > 0.0 ? frameCountForInfo / TotalTimeElapsedForInfo : 0.0;
                 TotalTimeElapsedForInfo = 0.0;
+                frameCountForInfo = 0;
             }
 
             Program.MouseMovement();

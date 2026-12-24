@@ -166,6 +166,8 @@ namespace RouteViewer
         //Default Properties
         private static bool currentlyLoading;
         private bool pendingInitialRouteLoad;
+        private double totalTimeElapsedForInfo;
+        private int frameCountForInfo;
 
         private void OnUpdate(double delta)
         {
@@ -214,9 +216,15 @@ namespace RouteViewer
             }
             Program.ApplyPendingTitle(window);
             Program.MouseMovement();
-            if (delta > 0.0)
+            frameCountForInfo++;
+            totalTimeElapsedForInfo += delta;
+            if (totalTimeElapsedForInfo >= 0.2)
             {
-                Program.Renderer.FrameRate = 1.0 / delta;
+                // Average over the info window (like OpenTK's RenderFrequency) instead of a
+                // single frame's delta, which jitters wildly when VSync holds a steady cadence.
+                Program.Renderer.FrameRate = totalTimeElapsedForInfo > 0.0 ? frameCountForInfo / totalTimeElapsedForInfo : 0.0;
+                totalTimeElapsedForInfo = 0.0;
+                frameCountForInfo = 0;
             }
 
             if (Program.Renderer.RenderThreadJobWaiting)

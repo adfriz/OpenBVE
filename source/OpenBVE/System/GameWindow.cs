@@ -47,10 +47,10 @@ namespace OpenBve
 	{
 		private readonly IWindow window;
 		private IInputContext inputContext;
-		private double lastRenderDelta;
 		/// <summary>The current time acceleration factor</summary>
 		private int TimeFactor = 1;
 		private double TotalTimeElapsedForInfo;
+		private int frameCountForInfo;
 		private double TotalTimeElapsedForSectionUpdate;
 		private bool loadComplete;
 		private bool firstFrame;
@@ -256,8 +256,6 @@ namespace OpenBve
 		//This renders the frame
 		private void OnRender(double delta)
 		{
-			lastRenderDelta = delta;
-
 			if (!firstFrame)
 			{
 				//If the load is not complete, then we shouldn't be running the mainloop
@@ -305,10 +303,14 @@ namespace OpenBve
 				return;
 			}
 			
+			frameCountForInfo++;
 			if (TotalTimeElapsedForInfo >= 0.2)
 			{
-				Program.Renderer.FrameRate = lastRenderDelta > 0.0 ? 1.0 / lastRenderDelta : 0.0;
+				// Average over the info window (like OpenTK's RenderFrequency) instead of a
+				// single frame's delta, which jitters wildly when VSync holds a steady cadence.
+				Program.Renderer.FrameRate = TotalTimeElapsedForInfo > 0.0 ? frameCountForInfo / TotalTimeElapsedForInfo : 0.0;
 				TotalTimeElapsedForInfo = 0.0;
+				frameCountForInfo = 0;
 			}
 			
 			
