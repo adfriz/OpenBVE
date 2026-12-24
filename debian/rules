@@ -14,10 +14,6 @@ override_dh_auto_build:
 	xbuild /p:TargetFrameworkVersion="v4.6.1" OpenBVE.sln /p:Configuration=$(DEBUG_CONFIGURATION)
 	#This is Windows only, so can be removed
 	rm bin_release/AtsPluginProxy.*
-	# As we reference this, it gets copied to this directory too
-	# It can safely be deleted, and the one in the main directory
-	# will be used instead
-	rm bin_release/Data/Formats/OpenTK.dll
 	mv bin_release openbve
 	
 override_dh_auto_clean:
