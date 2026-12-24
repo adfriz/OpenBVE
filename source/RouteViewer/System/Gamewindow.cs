@@ -66,7 +66,10 @@ namespace RouteViewer
             windowOptions.FramesPerSecond = IsApple64 ? 5.0 : (!Interface.CurrentOptions.VerticalSynchronization && Interface.CurrentOptions.FPSLimit > 0 ? Interface.CurrentOptions.FPSLimit : 0);
             windowOptions.UpdatesPerSecond = 0;
             windowOptions.ShouldSwapAutomatically = false;
-            windowOptions.API = new GraphicsAPI(ContextAPI.OpenGL, ContextProfile.Core,
+            // Compatibility 3.3 keeps the renderer's fixed-function matrix stack and state
+            // calls valid; a forward-compatible (Apple 64-bit) context requires Core.
+            ContextProfile profile = forwardCompatible ? ContextProfile.Core : ContextProfile.Compatability;
+            windowOptions.API = new GraphicsAPI(ContextAPI.OpenGL, profile,
                 forwardCompatible ? ContextFlags.ForwardCompatible : (ContextFlags)0,
                 new APIVersion(3, 3));
             windowOptions.PreferredBitDepth = new Vector4D<int>(8, 8, 8, 8);

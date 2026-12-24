@@ -415,9 +415,7 @@ namespace LibRender2.SilkNet
 		/// </summary>
 		public static bool IsCoreProfile()
 		{
-			const int contextProfileMask = 0x9126; // GL_CONTEXT_PROFILE_MASK
-			const int coreProfileBit = 0x00000001; // GL_CORE_PROFILE_BIT
-			return (SilkGl.Context.GetInteger((GLEnum)contextProfileMask) & coreProfileBit) != 0;
+			return (SilkGl.Context.GetInteger(GLEnum.ContextProfileMask) & (int)GLEnum.ContextCoreProfileBit) != 0;
 		}
 	}
 }
