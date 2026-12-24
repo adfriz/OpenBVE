@@ -1,4 +1,4 @@
-﻿//Simplified BSD License (BSD-2-Clause)
+//Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2023, Christopher Lees, The OpenBVE Project
 //
@@ -40,7 +40,7 @@ using OpenBveApi.Textures;
 using OpenTK.Graphics.OpenGL;
 using RouteManager2;
 using TrainManager;
-using MouseCursor = OpenTK.MouseCursor;
+using MouseCursor = LibRender2.CursorImage;
 using Vector2 = OpenBveApi.Math.Vector2;
 
 namespace OpenBve
@@ -78,7 +78,7 @@ namespace OpenBve
 		{
 			trackFollower = Program.Renderer.Camera.CurrentMode <= CameraViewMode.Exterior ? TrainManager.PlayerTrain.Cars[0].FrontAxle.Follower : Program.Renderer.CameraTrackFollower;
 			drawRadius = 500;
-			Program.Renderer.GameWindow.CursorVisible = true;
+			Program.SetCursorVisible(true);
 			Program.Renderer.SetCursor(MouseCursor.Default); // as we may have hidden the cursor through inactivity or be over a touch control when triggering
 			Program.Renderer.CurrentOutputMode = OutputMode.None;
 			MapPicturebox.Size = new Vector2(Program.Renderer.Screen.Width, Program.Renderer.Screen.Height); // as size may have changed between fullscreen etc.
@@ -154,7 +154,7 @@ namespace OpenBve
 			if (selectedSwitch == Guid.Empty || Program.CurrentRoute.Switches[selectedSwitch].FixedRoute)
 			{
 				// Not found an appropriate switch, so set back to default
-				Program.Renderer.GameWindow.Cursor = MouseCursor.Default;
+				Program.Renderer.SetCursor(MouseCursor.Default);
 			}
 			ZoomInButton.MouseMove(x, y);
 			ZoomOutButton.MouseMove(x, y);
@@ -165,7 +165,7 @@ namespace OpenBve
 		/// <param name="y">The screen-relative y coordinate of the down event</param>
 		internal void ProcessMouseDown(int x, int y)
 		{
-			Program.Renderer.GameWindow.CursorVisible = true;
+			Program.SetCursorVisible(true);
 			ProcessMouseMove(x, y);
 			if (selectedSwitch != Guid.Empty)
 			{

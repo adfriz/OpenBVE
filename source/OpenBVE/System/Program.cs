@@ -5,7 +5,6 @@ using System.Windows.Forms;
 using OpenBve.Graphics;
 using OpenBve.Input;
 using OpenBveApi;
-using OpenTK;
 using OpenBveApi.FileSystem;
 using OpenBveApi.Hosts;
 using OpenBveApi.Interface;
@@ -48,6 +47,38 @@ namespace OpenBve {
 
 		internal static JoystickManager Joysticks;
 
+		// --- Silk windowing/input state ---
+		/// <summary>The Silk game window host, once Screen.Initialize has created it.</summary>
+		internal static OpenBVEGame MainWindow;
+		/// <summary>The game window's Silk input context (joysticks enumerate from here).</summary>
+		internal static Silk.NET.Input.IInputContext SilkInput;
+		/// <summary>The game window's Silk mouse (cursor visibility).</summary>
+		internal static Silk.NET.Input.IMouse SilkMouse;
+		/// <summary>The game window's Silk keyboard (controls grab polling).</summary>
+		internal static Silk.NET.Input.IKeyboard SilkKeyboard;
+		/// <summary>Live joystick list from the Silk input context, for JoystickManager64.</summary>
+		internal static System.Collections.Generic.IReadOnlyList<Silk.NET.Input.IJoystick> SilkJoysticks;
+
+		/// <summary>Presents the game window back buffer now (explicit present sites).</summary>
+		internal static void SwapBuffers()
+		{
+			if (MainWindow != null)
+			{
+				try { MainWindow.Window.GLContext.SwapBuffers(); }
+				catch (ObjectDisposedException) { }
+				catch (InvalidOperationException) { }
+			}
+		}
+
+		/// <summary>Shows/hides the OS cursor on the Silk mouse.</summary>
+		internal static void SetCursorVisible(bool visible)
+		{
+			if (SilkMouse != null)
+			{
+				SilkMouse.Cursor.CursorMode = visible ? Silk.NET.Input.CursorMode.Normal : Silk.NET.Input.CursorMode.Hidden;
+			}
+		}
+
 		internal static NewRenderer Renderer;
 
 		internal static Sounds Sounds;
@@ -74,19 +105,8 @@ namespace OpenBve {
 			{
 				// ignored
 			}
-			//Switch between SDL2 and native backends; use native backend by default
-			var options = new ToolkitOptions();
-			
-			if (CurrentHost.Platform == HostPlatform.FreeBSD)
-			{
-				// The OpenTK X11 backend is broken on FreeBSD, so force SDL2
-				options.Backend = PlatformBackend.Default;
-			}
-			else if (Interface.CurrentOptions.PreferNativeBackend)
-			{
-				options.Backend = PlatformBackend.PreferNative;
-			}
-			Toolkit.Init(options);
+			// Toolkit.Init removed: GLFW is now the only windowing backend.
+			// PreferNativeBackend is still parsed for config compatibility.
 			
 			// Add handler for UI thread exceptions
 			Application.ThreadException += (CrashHandler.UIThreadException);

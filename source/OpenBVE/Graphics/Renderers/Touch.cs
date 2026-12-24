@@ -1,4 +1,3 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
 using System.Collections.Generic;
 using System.Linq;
 using LibRender2;
@@ -6,9 +5,12 @@ using LibRender2.Trains;
 using OpenBveApi.Interface;
 using OpenBveApi.Objects;
 using OpenBveApi.Runtime;
-using OpenTK.Graphics.OpenGL;
 using TrainManager.Car;
-using Vector2 = OpenTK.Vector2;
+using Vector2 = OpenBveApi.Math.Vector2;
+using PixelInternalFormat = OpenTK.Graphics.OpenGL.PixelInternalFormat;
+using PixelFormat = OpenTK.Graphics.OpenGL.PixelFormat;
+using PixelType = OpenTK.Graphics.OpenGL.PixelType;
+using DrawBuffersEnum = OpenTK.Graphics.OpenGL.DrawBuffersEnum;
 
 namespace OpenBve.Graphics.Renderers
 {
@@ -93,8 +95,8 @@ namespace OpenBve.Graphics.Renderers
             renderer.ResetOpenGlState();
 
             fbo.Bind();
-            GL.ClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-            GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+            LibRender2.SilkNet.SilkGl.Context?.ClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+            LibRender2.SilkNet.SilkGl.Context?.Clear(Silk.NET.OpenGL.ClearBufferMask.ColorBufferBit | Silk.NET.OpenGL.ClearBufferMask.DepthBufferBit);
             renderer.pickingShader.Activate();
             renderer.pickingShader.SetCurrentProjectionMatrix(renderer.CurrentProjectionMatrix);
 
@@ -115,8 +117,8 @@ namespace OpenBve.Graphics.Renderers
             // for debug
             if (renderer.DebugTouchMode)
             {
-                GL.DepthMask(false);
-                GL.Disable(EnableCap.DepthTest);
+                LibRender2.SilkNet.SilkGl.Context?.DepthMask(false);
+                LibRender2.SilkNet.SilkGl.Context?.Disable(Silk.NET.OpenGL.EnableCap.DepthTest);
 
                 renderer.DefaultShader.Activate();
                 renderer.ResetShader(renderer.DefaultShader);
@@ -139,9 +141,19 @@ namespace OpenBve.Graphics.Renderers
             float[,] objectIndices = new float[deltaX, deltaY];
 
             fbo.Bind();
-            GL.ReadBuffer(ReadBufferMode.ColorAttachment0);
-            GL.ReadPixels((int)topLeft.X, renderer.Screen.Height - (int)topLeft.Y, deltaX, deltaY, PixelFormat.Red, PixelType.Float, objectIndices);
-            GL.ReadBuffer(ReadBufferMode.None);
+            Silk.NET.OpenGL.GL gl = LibRender2.SilkNet.SilkGl.Context;
+            if (gl != null)
+            {
+                gl.ReadBuffer(Silk.NET.OpenGL.ReadBufferMode.ColorAttachment0);
+                unsafe
+                {
+                    fixed (float* pin = objectIndices)
+                    {
+                        gl.ReadPixels((int)topLeft.X, renderer.Screen.Height - (int)topLeft.Y, (uint)deltaX, (uint)deltaY, (Silk.NET.OpenGL.GLEnum)(int)Silk.NET.OpenGL.PixelFormat.Red, (Silk.NET.OpenGL.GLEnum)(int)Silk.NET.OpenGL.PixelType.Float, pin);
+                    }
+                }
+                gl.ReadBuffer(Silk.NET.OpenGL.ReadBufferMode.None);
+            }
             fbo.UnBind();
 
             foreach (float objectIndex in objectIndices)
