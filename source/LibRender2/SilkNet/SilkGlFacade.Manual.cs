@@ -408,5 +408,16 @@ namespace LibRender2.SilkNet
 		{
 			SilkGl.LegacyContext.LoadMatrix(m);
 		}
+
+		/// <summary>
+		/// True when the current GL context uses a Core profile (OpenGL 3.2+), where
+		/// legacy fixed-function enums such as GL_LIGHTING, GL_FOG and GL_FOG_HINT are invalid.
+		/// </summary>
+		public static bool IsCoreProfile()
+		{
+			const int contextProfileMask = 0x9126; // GL_CONTEXT_PROFILE_MASK
+			const int coreProfileBit = 0x00000001; // GL_CORE_PROFILE_BIT
+			return (SilkGl.Context.GetInteger((GLEnum)contextProfileMask) & coreProfileBit) != 0;
+		}
 	}
 }

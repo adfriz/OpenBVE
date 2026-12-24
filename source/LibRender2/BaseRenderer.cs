@@ -973,11 +973,11 @@ namespace LibRender2
 
 			SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
 
-			if (currentOptions.ForceForwardsCompatibleContext == false)
+			if (currentOptions.ForceForwardsCompatibleContext == false && !GL.IsCoreProfile())
 
 			{
 
-				// not valid with a forwards compatible context, so don't generate spurious error
+				// not valid with a forwards compatible or core profile context, so don't generate spurious error
 
 				GL.Hint(HintTarget.FogHint, HintMode.Fastest);
 
