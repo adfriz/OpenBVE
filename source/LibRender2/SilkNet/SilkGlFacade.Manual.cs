@@ -6,7 +6,7 @@ using GLEnum = Silk.NET.OpenGL.GLEnum;
 namespace LibRender2.SilkNet
 {
 	/// <summary>
-	/// Hand-written overloads for GL entry points whose OpenTK signature uses out/ref,
+	/// Hand-written overloads for GL entry points whose legacy signature uses out/ref,
 	/// int handles in arrays, pointer-sized counts, or matrix structs. Generated simple
 	/// forwards live in SilkGlFacade.g.cs. All calls go through Silk.NET.OpenGL.
 	/// </summary>
@@ -20,17 +20,17 @@ namespace LibRender2.SilkNet
 			}
 		}
 
-		public static unsafe void ProgramUniformMatrix4(int program, int location, bool transpose, ref OpenTK.Matrix4 matrix)
+		public static unsafe void ProgramUniformMatrix4(int program, int location, bool transpose, ref Silk.NET.Maths.Matrix4X4<float> matrix)
 		{
-			OpenTK.Matrix4 copy = matrix;
-			float* p = &copy.Row0.X;
+			Silk.NET.Maths.Matrix4X4<float> copy = matrix;
+			float* p = &copy.Row1.X;
 			SilkGl.Context.ProgramUniformMatrix4((uint)program, location, 1, transpose, p);
 		}
 
-		public static unsafe void UniformMatrix4(int location, bool transpose, ref OpenTK.Matrix4 matrix)
+		public static unsafe void UniformMatrix4(int location, bool transpose, ref Silk.NET.Maths.Matrix4X4<float> matrix)
 		{
-			OpenTK.Matrix4 copy = matrix;
-			float* p = &copy.Row0.X;
+			Silk.NET.Maths.Matrix4X4<float> copy = matrix;
+			float* p = &copy.Row1.X;
 			SilkGl.Context.UniformMatrix4(location, 1, transpose, p);
 		}
 

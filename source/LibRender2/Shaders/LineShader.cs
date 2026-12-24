@@ -25,7 +25,7 @@ using GL = LibRender2.SilkNet.SilkGlFacade;
 
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
-using OpenTK;
+using Matrix4 = Silk.NET.Maths.Matrix4X4<float>;
 using Silk.NET.OpenGL.Legacy;
 using Shader = LibRender2.Shaders.Shader;
 

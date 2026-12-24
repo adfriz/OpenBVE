@@ -21,12 +21,8 @@ namespace LibRender2.SilkNet
 	/// direction widens exactly. Matrix element order is preserved one-to-one: row <c>i</c>
 	/// of the Matrix4D becomes row <c>i</c> (M<i>i</i>1..M<i>i</i>4) of the Silk matrix.
 	/// OpenBVE uploads matrices column-major (<c>transpose: false</c> - see
-	/// <c>Shader.ConvertToMatrix4</c>, which maps Matrix4D rows onto OpenTK Matrix4 rows
-	/// 1:1 and relies on GL reading the uploaded memory as columns); this conversion does
-	/// the identical row mapping onto Silk's matrix, whose memory layout matches, so
-	/// shader-visible results are bit-identical under either binding.
-	/// The OpenTK float-vector overloads exist only while renderer code still produces
-	/// OpenTK vectors; they go away with the last OpenTK math user.
+	/// <c>Shader.ConvertToMatrix4</c>, which maps Matrix4D rows onto Silk Matrix4X4 rows
+	/// 1:1 and relies on GL reading the uploaded memory as columns).
 	/// </remarks>
 	public static class SilkMathConversions
 	{

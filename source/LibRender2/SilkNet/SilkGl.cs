@@ -1,6 +1,5 @@
 using System;
 using System.Threading;
-using OpenTK.Graphics;
 using SilkGL = Silk.NET.OpenGL.GL;
 using SilkLegacy = Silk.NET.OpenGL.Legacy.GL;
 
@@ -8,13 +7,11 @@ namespace LibRender2.SilkNet
 {
 	/// <summary>
 	/// Lazily creates Silk.NET OpenGL bindings over the host's GL context.
-	/// Silk windowing hosts bind via <see cref="BindToWindow"/> (GLFW's loader over window.GLContext);
-	/// OpenTK-windowed hosts keep working through the OpenTK context resolver until they migrate.
-	/// The OpenTK binding is refreshed when the current context or render thread changes.
+	/// Silk windowing hosts bind via <see cref="BindToWindow"/> (GLFW's loader over window.GLContext).
+	/// The binding is refreshed when the current context or render thread changes.
 	/// </summary>
 	public static class SilkGl
 	{
-		private static object boundContext;
 		private static Silk.NET.Core.Contexts.IGLContextSource boundSource;
 		private static int boundThread;
 		private static SilkGL context;
@@ -42,7 +39,6 @@ namespace LibRender2.SilkNet
 		public static void MarkUnavailable(string reason)
 		{
 			boundSource = null;
-			boundContext = null;
 			boundThread = -1;
 			context = null;
 			legacyContext = null;
@@ -103,7 +99,6 @@ namespace LibRender2.SilkNet
 		/// <summary>Forces a rebind on the next access, e.g. after recreating a GL context.</summary>
 		public static void Invalidate()
 		{
-			boundContext = null;
 			boundSource = null;
 			boundThread = -1;
 			context = null;
@@ -114,66 +109,18 @@ namespace LibRender2.SilkNet
 
 		private static void Ensure()
 		{
-			// Silk windowing host mode: one-shot sticky binding over window.GLContext.
-			if (boundSource != null)
-			{
-				if (context != null || initError != null)
-				{
-					return;
-				}
-				try
-				{
-					context = SilkGL.GetApi(boundSource);
-					legacyContext = SilkLegacy.GetApi(boundSource);
-					if (context == null)
-					{
-						initError = "Silk.NET.OpenGL.GL.GetApi returned null";
-						return;
-					}
-					try
-					{
-						versionString = context.GetStringS(Silk.NET.OpenGL.StringName.Version);
-					}
-					catch
-					{
-						versionString = null;
-					}
-				}
-				catch (Exception ex)
-				{
-					context = null;
-					legacyContext = null;
-					initError = ex.GetType().Name + ": " + ex.Message;
-				}
-				return;
-			}
-
-			// Legacy OpenTK-windowed host fallback.
-			int thread = Thread.CurrentThread.ManagedThreadId;
-			IGraphicsContextInternal otk = GraphicsContext.CurrentContext as IGraphicsContextInternal;
-			if (otk == null)
-			{
-				if (!ReferenceEquals(boundContext, null) || boundThread != thread)
-				{
-					Invalidate();
-					initError = "No current OpenTK GL context";
-				}
-				return;
-			}
-
-			if (context != null && ReferenceEquals(boundContext, otk) && boundThread == thread)
+			if (boundSource == null)
 			{
 				return;
 			}
-
-			Invalidate();
-			boundContext = otk;
-			boundThread = thread;
+			if (context != null || initError != null)
+			{
+				return;
+			}
 			try
 			{
-				Func<string, IntPtr> loader = otk.GetAddress;
-				context = SilkGL.GetApi(loader);
-				legacyContext = SilkLegacy.GetApi(loader);
+				context = SilkGL.GetApi(boundSource);
+				legacyContext = SilkLegacy.GetApi(boundSource);
 				if (context == null)
 				{
 					initError = "Silk.NET.OpenGL.GL.GetApi returned null";

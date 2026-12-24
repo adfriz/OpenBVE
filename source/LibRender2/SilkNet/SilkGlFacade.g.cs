@@ -1,4 +1,4 @@
-// Generated compatibility facade. OpenTK call sites keep their enum names; GL work goes through Silk.NET.
+// Generated compatibility facade forwarding legacy GL entry points to Silk.NET.OpenGL / Silk.NET.OpenGL.Legacy.
 using System;
 using Silk.NET.OpenGL.Legacy;
 namespace LibRender2.SilkNet
