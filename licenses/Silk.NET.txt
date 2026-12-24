@@ -20,5 +20,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Packages used (see documentation/SilkNetMigration.md):
-Silk.NET.Core, Silk.NET.Maths, Silk.NET.OpenGL, Silk.NET.Vulkan 2.23.0 (MIT).
+Silk.NET 2.23.0 packages used (MIT):
+Silk.NET.Core, Silk.NET.Maths, Silk.NET.OpenGL, Silk.NET.OpenGL.Legacy,
+Silk.NET.GLFW, Silk.NET.Input.Common, Silk.NET.Input.Glfw,
+Silk.NET.Windowing.Common, Silk.NET.Windowing.Glfw, Silk.NET.Vulkan.
