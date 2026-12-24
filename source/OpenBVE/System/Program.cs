@@ -59,7 +59,7 @@ namespace OpenBve {
 		/// <summary>Live joystick list from the Silk input context, for JoystickManager64.</summary>
 		internal static System.Collections.Generic.IReadOnlyList<Silk.NET.Input.IJoystick> SilkJoysticks;
 
-		/// <summary>True when running on Windows (replaces OpenTK.Configuration.RunningOnWindows).</summary>
+		/// <summary>True when running on Windows.</summary>
 		internal static bool RunningOnWindows => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 
 		/// <summary>True when running on Linux.</summary>
