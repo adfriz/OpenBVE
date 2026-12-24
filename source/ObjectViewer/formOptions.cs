@@ -9,7 +9,6 @@ using OpenBveApi.Interface;
 using OpenBveApi.Input;
 using OpenBveApi.Math;
 using OpenBveApi.Objects;
-using OpenTK.Graphics;
 
 namespace ObjectViewer
 {
@@ -587,7 +586,6 @@ namespace ObjectViewer
 			Interface.CurrentOptions.AntiAliasingLevel = (int) AntialiasingLevel.Value;
 			if (Interface.CurrentOptions.AntiAliasingLevel != previousAntialiasingLevel)
 			{
-				Program.Renderer.GraphicsMode = new GraphicsMode(new ColorFormat(8, 8, 8, 8), 24, 8, Interface.CurrentOptions.AntiAliasingLevel);
 			}
 
 			//Transparency quality
@@ -662,8 +660,7 @@ namespace ObjectViewer
 			// Map combo index to FPSLimit value
 			int[] fpsPresets = { 0, 30, 60, 120, 240 };
 			Interface.CurrentOptions.FPSLimit = comboBoxFPSLimit.SelectedIndex >= 0 ? fpsPresets[comboBoxFPSLimit.SelectedIndex] : 0;
-			Program.Renderer.GameWindow.VSync = Interface.CurrentOptions.VerticalSynchronization ? OpenTK.VSyncMode.On : OpenTK.VSyncMode.Off;
-			Program.Renderer.GameWindow.TargetRenderFrequency = Interface.CurrentOptions.FPSLimit > 0 ? Interface.CurrentOptions.FPSLimit : 0;
+			Program.ApplyVSyncAndFpsLimit();
 
 			// Saving shadow settings
 			switch (comboBoxShadowResolution.SelectedIndex)
