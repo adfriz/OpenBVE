@@ -150,6 +150,9 @@
     <Reference Include="TolkDotNet">
       <HintPath>..\..\dependencies\TolkDotNet.dll</HintPath>
     </Reference>
+    <Reference Include="Silk.NET.OpenAL">
+      <HintPath>..\..\packages\Silk.NET.OpenAL.2.23.0\lib\netstandard2.0\Silk.NET.OpenAL.dll</HintPath>
+    </Reference>
     <Reference Include="Silk.NET.Core">
       <HintPath>..\..\packages\Silk.NET.Core.2.23.0\lib\netstandard2.0\Silk.NET.Core.dll</HintPath>
     </Reference>
