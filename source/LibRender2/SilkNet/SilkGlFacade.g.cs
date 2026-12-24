@@ -303,9 +303,24 @@ namespace LibRender2.SilkNet
 			SilkGl.LegacyContext.PopMatrix();
 		}
 
+		public static void ProgramUniform1(System.Int32 program, System.Int32 location, System.Int32 v0)
+		{
+			SilkGl.Context.ProgramUniform1((uint)program, location, v0);
+		}
+
+		public static void ProgramUniform1(System.Int32 program, System.Int32 location, System.UInt32 v0)
+		{
+			SilkGl.Context.ProgramUniform1((uint)program, location, v0);
+		}
+
+		public static void ProgramUniform1(System.Int32 program, System.Int32 location, System.Single v0)
+		{
+			SilkGl.Context.ProgramUniform1((uint)program, location, v0);
+		}
+
 		public static void ProgramUniform1(System.Int32 program, System.Int32 location, System.Double v0)
 		{
-			SilkGl.Context.ProgramUniform1((uint)program, location, (float)v0);
+			SilkGl.Context.ProgramUniform1((uint)program, location, v0);
 		}
 
 		public static void ProgramUniform2(System.Int32 program, System.Int32 location, System.Double v0, System.Double v1)
@@ -346,6 +361,21 @@ namespace LibRender2.SilkNet
 		public static void TexParameter(TextureTarget target, TextureParameterName pname, System.Single param)
 		{
 			SilkGl.Context.TexParameter((Silk.NET.OpenGL.GLEnum)(int)target, (Silk.NET.OpenGL.GLEnum)(int)pname, param);
+		}
+
+		public static void Uniform1(System.Int32 location, System.Int32 x)
+		{
+			SilkGl.Context.Uniform1(location, x);
+		}
+
+		public static void Uniform1(System.Int32 location, System.UInt32 x)
+		{
+			SilkGl.Context.Uniform1(location, x);
+		}
+
+		public static void Uniform1(System.Int32 location, System.Single x)
+		{
+			SilkGl.Context.Uniform1(location, x);
 		}
 
 		public static void Uniform1(System.Int32 location, System.Double x)
