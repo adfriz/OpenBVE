@@ -120,6 +120,7 @@ namespace OpenBve
 			inputContext = window.CreateInput();
 			Program.SilkInput = inputContext;
 			Program.SilkJoysticks = inputContext.Joysticks;
+			OpenBveApi.Input.Joystick.SetProvider(new SilkJoystickProvider());
 			if (inputContext.Keyboards.Count > 0)
 			{
 				Program.SilkKeyboard = inputContext.Keyboards[0];

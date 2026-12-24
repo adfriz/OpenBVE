@@ -1,5 +1,5 @@
 using System;
-using OpenTK.Input;
+using OpenBveApi.Input;
 
 namespace SanYingInput {
 	/// <summary>Provides functions for dealing with joysticks.</summary>
@@ -49,8 +49,8 @@ namespace SanYingInput {
 			for (int i = 0; i < 10; i++)
 			{
 				//Load the list of attached openTK joysticks
-				var state = OpenTK.Input.Joystick.GetState(i);
-				var description = OpenTK.Input.Joystick.GetCapabilities(i).ToString();
+				var state = OpenBveApi.Input.Joystick.GetState(i);
+				var description = OpenBveApi.Input.Joystick.GetCapabilities(i).ToString();
 				if (description == "{Axes: 0; Buttons: 0; Hats: 0; IsConnected: True}")
 				{
 					break;
@@ -62,7 +62,7 @@ namespace SanYingInput {
 					{
 						Name = "Joystick" + i,
 						Handle = i,
-                        Guid = OpenTK.Input.Joystick.GetGuid(i)
+                        Guid = OpenBveApi.Input.Joystick.GetGuid(i)
 					};
 
 					bool alreadyFound = false;
