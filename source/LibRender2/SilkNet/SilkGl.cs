@@ -1,7 +1,6 @@
-using System;
+﻿using System;
 using System.Threading;
 using SilkGL = Silk.NET.OpenGL.GL;
-using SilkLegacy = Silk.NET.OpenGL.Legacy.GL;
 
 namespace LibRender2.SilkNet
 {
@@ -15,7 +14,6 @@ namespace LibRender2.SilkNet
 		private static Silk.NET.Core.Contexts.IGLContextSource boundSource;
 		private static int boundThread;
 		private static SilkGL context;
-		private static SilkLegacy legacyContext;
 		private static string initError;
 		private static string versionString;
 
@@ -41,7 +39,6 @@ namespace LibRender2.SilkNet
 			boundSource = null;
 			boundThread = -1;
 			context = null;
-			legacyContext = null;
 			versionString = null;
 			initError = reason ?? "GL context unavailable";
 		}
@@ -53,16 +50,6 @@ namespace LibRender2.SilkNet
 			{
 				Ensure();
 				return context;
-			}
-		}
-
-		/// <summary>The Silk.NET OpenGL Legacy binding for immediate-mode entry points.</summary>
-		public static SilkLegacy LegacyContext
-		{
-			get
-			{
-				Ensure();
-				return legacyContext;
 			}
 		}
 
@@ -102,7 +89,6 @@ namespace LibRender2.SilkNet
 			boundSource = null;
 			boundThread = -1;
 			context = null;
-			legacyContext = null;
 			initError = null;
 			versionString = null;
 		}
@@ -120,7 +106,6 @@ namespace LibRender2.SilkNet
 			try
 			{
 				context = SilkGL.GetApi(boundSource);
-				legacyContext = SilkLegacy.GetApi(boundSource);
 				if (context == null)
 				{
 					initError = "Silk.NET.OpenGL.GL.GetApi returned null";
@@ -138,7 +123,6 @@ namespace LibRender2.SilkNet
 			catch (Exception ex)
 			{
 				context = null;
-				legacyContext = null;
 				initError = ex.GetType().Name + ": " + ex.Message;
 			}
 		}

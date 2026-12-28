@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Silk.NET.OpenGL.Legacy;
 using System.Runtime.InteropServices;
 using GLEnum = Silk.NET.OpenGL.GLEnum;
@@ -12,14 +12,6 @@ namespace LibRender2.SilkNet
 	/// </summary>
 	public static partial class SilkGlFacade
 	{
-		public static unsafe void LoadMatrix(double[] m)
-		{
-			fixed (double* p = m)
-			{
-				SilkGl.LegacyContext.LoadMatrix(p);
-			}
-		}
-
 		public static unsafe void ProgramUniformMatrix4(int program, int location, bool transpose, ref Silk.NET.Maths.Matrix4X4<float> matrix)
 		{
 			Silk.NET.Maths.Matrix4X4<float> copy = matrix;
@@ -237,21 +229,6 @@ namespace LibRender2.SilkNet
 			framebuffer = (int)SilkGl.Context.GenFramebuffer();
 		}
 
-		public static void Color4(float r, float g, float b, float a)
-		{
-			SilkGl.LegacyContext.Color4((byte)(r * 255), (byte)(g * 255), (byte)(b * 255), (byte)(a * 255));
-		}
-
-		public static void Color4(double r, double g, double b, double a)
-		{
-			Color4((float)r, (float)g, (float)b, (float)a);
-		}
-
-		public static void Color4(System.Drawing.Color color)
-		{
-			Color4(color.R / 255.0f, color.G / 255.0f, color.B / 255.0f, color.A / 255.0f);
-		}
-
 		public static void ClearColor(System.Drawing.Color color)
 		{
 			ClearColor(color.R / 255.0f, color.G / 255.0f, color.B / 255.0f, color.A / 255.0f);
@@ -402,11 +379,6 @@ namespace LibRender2.SilkNet
 			return string.IsNullOrEmpty(raw)
 				? Array.Empty<string>()
 				: raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-		}
-
-		public static unsafe void LoadMatrix(double* m)
-		{
-			SilkGl.LegacyContext.LoadMatrix(m);
 		}
 
 		/// <summary>

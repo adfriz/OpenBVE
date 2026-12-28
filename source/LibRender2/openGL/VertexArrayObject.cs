@@ -1,4 +1,4 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
+﻿using GL = LibRender2.SilkNet.SilkGlFacade;
 
 using OpenBveApi.Colors;
 
@@ -441,6 +441,82 @@ namespace LibRender2
 
 		
 
+		/// <summary>
+		/// Appends triangle indices for a face, converting legacy quad/strip/polygon face types
+		/// into a core-profile triangle list. Vertex data stays in original face-vertex order,
+		/// so indices are relative to the face's start index.
+		/// </summary>
+		private static void AppendFaceTriangles(List<uint> indices, FaceFlags flags, int count, uint start)
+		{
+			if (count < 3)
+			{
+				return;
+			}
+			FaceFlags type = flags & FaceFlags.FaceTypeMask;
+			switch (type)
+			{
+				case FaceFlags.Triangles:
+					for (int i = 0; i < count; i++)
+					{
+						indices.Add(start + (uint)i);
+					}
+					break;
+				case FaceFlags.TriangleStrip:
+					for (int i = 0; i + 2 < count; i++)
+					{
+						if ((i & 1) == 0)
+						{
+							indices.Add(start + (uint)i);
+							indices.Add(start + (uint)(i + 1));
+							indices.Add(start + (uint)(i + 2));
+						}
+						else
+						{
+							indices.Add(start + (uint)(i + 1));
+							indices.Add(start + (uint)i);
+							indices.Add(start + (uint)(i + 2));
+						}
+					}
+					break;
+				case FaceFlags.Quads:
+					for (int q = 0; q + 3 < count; q += 4)
+					{
+						uint b = start + (uint)q;
+						indices.Add(b);
+						indices.Add(b + 1);
+						indices.Add(b + 2);
+						indices.Add(b);
+						indices.Add(b + 2);
+						indices.Add(b + 3);
+					}
+					break;
+				case FaceFlags.QuadStrip:
+					for (int i = 0; i + 3 < count; i += 2)
+					{
+						uint a = start + (uint)i;
+						uint b = start + (uint)(i + 1);
+						uint c = start + (uint)(i + 2);
+						uint d = start + (uint)(i + 3);
+						indices.Add(a);
+						indices.Add(b);
+						indices.Add(d);
+						indices.Add(a);
+						indices.Add(d);
+						indices.Add(c);
+					}
+					break;
+				default:
+					// Polygon / NotSet: triangle fan
+					for (int i = 1; i + 1 < count; i++)
+					{
+						indices.Add(start);
+						indices.Add(start + (uint)i);
+						indices.Add(start + (uint)(i + 1));
+					}
+					break;
+			}
+		}
+
 		private static void createOrUpdateVAO(Mesh mesh, bool isDynamic, VertexLayout vertexLayout, BaseRenderer renderer)
 
 		{
@@ -505,7 +581,9 @@ namespace LibRender2
 
 
 
-				indexData.AddRange(Enumerable.Range(mesh.Faces[i].IboStartIndex, mesh.Faces[i].Vertices.Length).Select(x => (uint)x));
+				AppendFaceTriangles(indexData, mesh.Faces[i].Flags, mesh.Faces[i].Vertices.Length, (uint)mesh.Faces[i].IboStartIndex);
+
+				mesh.Faces[i].IboCount = indexData.Count - mesh.Faces[i].IboStartIndex;
 
 			}
 

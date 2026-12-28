@@ -1,12 +1,17 @@
 using GL = LibRender2.SilkNet.SilkGlFacade;
 using System;
+using LibRender2.Shaders;
+using OpenBveApi.Colors;
+using OpenBveApi.Math;
 using Silk.NET.OpenGL.Legacy;
+using Shader = LibRender2.Shaders.Shader;
 
 namespace LibRender2.MotionBlurs
 {
 	public class MotionBlur
 	{
 		private readonly BaseRenderer renderer;
+		private readonly Shader blurShader;
 
 		/// <summary>The pixel buffer used for rendering the motion blur</summary>
 		/// <remarks>Must be static to avoid re-allocating the array memory every frame</remarks>
@@ -17,6 +22,14 @@ namespace LibRender2.MotionBlurs
 		internal MotionBlur(BaseRenderer renderer)
 		{
 			this.renderer = renderer;
+			try
+			{
+				blurShader = new Shader(renderer, "rectangle", "rectangle", true);
+			}
+			catch
+			{
+				blurShader = null;
+			}
 		}
 
 		/// <summary>Initializes motion blur</summary>
@@ -56,7 +69,6 @@ namespace LibRender2.MotionBlurs
 				return;
 			}
 			renderer.LastBoundTexture = null;
-			GL.Enable(EnableCap.Texture2D);
 
 			// render
 			if (PixelBufferOpenGlTextureIndex >= 0)
@@ -86,34 +98,22 @@ namespace LibRender2.MotionBlurs
 				// initialize
 				renderer.SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
 
-				GL.MatrixMode(MatrixMode.Projection);
-				GL.PushMatrix();
-				GL.LoadIdentity();
-				GL.Ortho(0.0f, renderer.Screen.Width, 0.0f, renderer.Screen.Height, -1.0f, 1.0f);
-
-				GL.MatrixMode(MatrixMode.Modelview);
-				GL.PushMatrix();
-				GL.LoadIdentity();
-
 				// render
-				GL.BindTexture(TextureTarget.Texture2D, PixelBufferOpenGlTextureIndex);
-				GL.Color4(1.0f, 1.0f, 1.0f, factor);
-				GL.Begin(PrimitiveType.Polygon);
-				GL.TexCoord2(0.0f, 0.0f);
-				GL.Vertex2(0.0f, 0.0f);
-				GL.TexCoord2(0.0f, 1.0f);
-				GL.Vertex2(0.0f, renderer.Screen.Height);
-				GL.TexCoord2(1.0f, 1.0f);
-				GL.Vertex2(renderer.Screen.Width, renderer.Screen.Height);
-				GL.TexCoord2(1.0f, 0.0f);
-				GL.Vertex2(renderer.Screen.Width, 0.0f);
-				GL.End();
-
-				// finalize
-				GL.PopMatrix();
-
-				GL.MatrixMode(MatrixMode.Projection);
-				GL.PopMatrix();
+				if (blurShader != null)
+				{
+					Matrix4D.CreateOrthographicOffCenter(0.0f, renderer.Screen.Width, 0.0f, renderer.Screen.Height, -1.0f, 1.0f, out Matrix4D projection);
+					blurShader.Activate();
+					blurShader.SetCurrentProjectionMatrix(projection);
+					blurShader.SetCurrentModelViewMatrix(Matrix4D.Identity);
+					blurShader.SetColor(new Color128(1.0f, 1.0f, 1.0f, factor));
+					blurShader.SetPoint(new Vector2(0.0f, 0.0f));
+					blurShader.SetSize(new Vector2(renderer.Screen.Width, renderer.Screen.Height));
+					blurShader.SetCoordinates(Vector2.One);
+					GL.ActiveTexture(TextureUnit.Texture0);
+					GL.BindTexture(TextureTarget.Texture2D, PixelBufferOpenGlTextureIndex);
+					renderer.dummyVao.Bind();
+					GL.DrawArrays(PrimitiveType.TriangleStrip, 0, 6);
+				}
 			}
 
 			// retrieve buffer
@@ -121,7 +121,6 @@ namespace LibRender2.MotionBlurs
 				GL.BindTexture(TextureTarget.Texture2D, PixelBufferOpenGlTextureIndex);
 				GL.CopyTexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgb8, 0, 0, renderer.Screen.Width, renderer.Screen.Height, 0);
 			}
-			GL.Disable(EnableCap.Texture2D);
 		}
 	}
 }

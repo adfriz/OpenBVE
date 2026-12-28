@@ -1,4 +1,4 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
+﻿using GL = LibRender2.SilkNet.SilkGlFacade;
 
 using System;
 
@@ -973,32 +973,6 @@ namespace LibRender2
 
 			SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
 
-			if (currentOptions.ForceForwardsCompatibleContext == false && !GL.IsCoreProfile())
-
-			{
-
-				// not valid with a forwards compatible or core profile context, so don't generate spurious error
-
-				GL.Hint(HintTarget.FogHint, HintMode.Fastest);
-
-				GL.Hint(HintTarget.PerspectiveCorrectionHint, HintMode.Fastest);
-
-				GL.Hint(HintTarget.GenerateMipmapHint, HintMode.Nicest);
-
-				GL.Disable(EnableCap.Lighting);
-
-				GL.Disable(EnableCap.Fog);
-
-				GL.Hint(HintTarget.LineSmoothHint, HintMode.Fastest);
-
-				GL.Hint(HintTarget.PointSmoothHint, HintMode.Fastest);
-
-				GL.Hint(HintTarget.PolygonSmoothHint, HintMode.Fastest);
-
-			}
-
-
-
 			GL.Enable(EnableCap.CullFace);
 
 			GL.CullFace(TriangleFace.Front);
@@ -1177,13 +1151,13 @@ namespace LibRender2
 
 				case FaceFlags.Triangles: return PrimitiveType.Triangles;
 
-				case FaceFlags.TriangleStrip: return PrimitiveType.TriangleStrip;
+				case FaceFlags.TriangleStrip: return PrimitiveType.Triangles;
 
-				case FaceFlags.Quads: return PrimitiveType.Quads;
+				case FaceFlags.Quads: return PrimitiveType.Triangles;
 
-				case FaceFlags.QuadStrip: return PrimitiveType.QuadStrip;
+				case FaceFlags.QuadStrip: return PrimitiveType.Triangles;
 
-				default: return PrimitiveType.Polygon;
+				default: return PrimitiveType.Triangles;
 
 			}
 
@@ -3045,11 +3019,9 @@ namespace LibRender2
 
 				}
 
-				// Only independent primitives (triangles/quads) can share a range.
+				// All faces are triangulated on upload, so contiguous faces can share a range.
 
-				FaceFlags type = face.Flags & FaceFlags.FaceTypeMask;
-
-				bool mergeable = type == FaceFlags.Triangles || type == FaceFlags.Quads;
+				bool mergeable = true;
 
 				MeshMaterial material = mesh.Materials[face.Material];
 
@@ -3061,9 +3033,9 @@ namespace LibRender2
 
 				OpenGlTextureWrapMode wrap = material.WrapMode ?? OpenGlTextureWrapMode.ClampClamp;
 
-				int end = face.IboStartIndex + face.Vertices.Length;
+				int end = face.IboStartIndex + face.IboCount;
 
-				if (haveCurrent && currentMergeable && mergeable && current.Flags == face.Flags
+				if (haveCurrent && currentMergeable && mergeable && (current.Flags & FaceFlags.Face2Mask) == (face.Flags & FaceFlags.Face2Mask)
 
 					&& current.Alpha == alpha && current.MaterialFlags == matFlags
 
@@ -3095,7 +3067,7 @@ namespace LibRender2
 
 						Start = face.IboStartIndex,
 
-						Count = face.Vertices.Length,
+						Count = face.IboCount,
 
 						Material = face.Material,
 
@@ -3355,45 +3327,7 @@ namespace LibRender2
 
 			lastColor = material.Color;
 
-			PrimitiveType drawMode;
-
-
-
-			switch (face.Flags & FaceFlags.FaceTypeMask)
-
-			{
-
-				case FaceFlags.Triangles:
-
-					drawMode = PrimitiveType.Triangles;
-
-					break;
-
-				case FaceFlags.TriangleStrip:
-
-					drawMode = PrimitiveType.TriangleStrip;
-
-					break;
-
-				case FaceFlags.Quads:
-
-					drawMode = PrimitiveType.Quads;
-
-					break;
-
-				case FaceFlags.QuadStrip:
-
-					drawMode = PrimitiveType.QuadStrip;
-
-					break;
-
-				default:
-
-					drawMode = PrimitiveType.Polygon;
-
-					break;
-
-			}
+			PrimitiveType drawMode = PrimitiveType.Triangles;
 
 
 
@@ -3569,7 +3503,7 @@ namespace LibRender2
 
 				// render polygon
 
-				VAO.Draw(drawMode, face.IboStartIndex, face.Vertices.Length);
+				VAO.Draw(drawMode, face.IboStartIndex, face.IboCount);
 
 
 
@@ -3647,7 +3581,7 @@ namespace LibRender2
 
 				// render polygon
 
-				VAO.Draw(drawMode, face.IboStartIndex, face.Vertices.Length);
+				VAO.Draw(drawMode, face.IboStartIndex, face.IboCount);
 
 				RestoreBlendFunc();
 
@@ -5203,8 +5137,6 @@ namespace LibRender2
 
 			{
 
-				GL.Enable(EnableCap.Texture2D);
-
 				GL.BindTexture(TextureTarget.Texture2D, texture.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
 
 			}
@@ -5213,7 +5145,7 @@ namespace LibRender2
 
 			{
 
-				GL.Disable(EnableCap.Texture2D);
+				DefaultShader.DisableTexturing();
 
 			}
 
@@ -5314,10 +5246,6 @@ namespace LibRender2
 				lastObjectState = null;
 
 			}
-
-
-
-			GL.Disable(EnableCap.Texture2D);
 
 
 
@@ -5433,45 +5361,7 @@ namespace LibRender2
 
 			lastColor = material.Color;
 
-			PrimitiveType drawMode;
-
-
-
-			switch (face.Flags & FaceFlags.FaceTypeMask)
-
-			{
-
-				case FaceFlags.Triangles:
-
-					drawMode = PrimitiveType.Triangles;
-
-					break;
-
-				case FaceFlags.TriangleStrip:
-
-					drawMode = PrimitiveType.TriangleStrip;
-
-					break;
-
-				case FaceFlags.Quads:
-
-					drawMode = PrimitiveType.Quads;
-
-					break;
-
-				case FaceFlags.QuadStrip:
-
-					drawMode = PrimitiveType.QuadStrip;
-
-					break;
-
-				default:
-
-					drawMode = PrimitiveType.Polygon;
-
-					break;
-
-			}
+			PrimitiveType drawMode = PrimitiveType.Triangles;
 
 
 
@@ -5573,7 +5463,7 @@ namespace LibRender2
 
 				drawCalls++;
 
-				VAO.DrawInstanced(drawMode, face.IboStartIndex, face.Vertices.Length, instanceCount);
+				VAO.DrawInstanced(drawMode, face.IboStartIndex, face.IboCount, instanceCount);
 
 			}
 
@@ -5609,7 +5499,7 @@ namespace LibRender2
 
 				drawCalls++;
 
-				VAO.DrawInstanced(drawMode, face.IboStartIndex, face.Vertices.Length, instanceCount);
+				VAO.DrawInstanced(drawMode, face.IboStartIndex, face.IboCount, instanceCount);
 
 				RestoreBlendFunc();
 

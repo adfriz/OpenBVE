@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -99,9 +99,9 @@ namespace OpenBve
 			// branch, loading loop); auto-swap would double-present the cleared
 			// back buffer as black frames between real frames (visible flicker).
 			windowOptions.ShouldSwapAutomatically = false;
-			// Compatibility 3.3 keeps the renderer's fixed-function matrix stack and state
-			// calls valid; a forward-compatible (Apple 64-bit) context requires Core.
-			ContextProfile profile = forwardCompatible ? ContextProfile.Core : ContextProfile.Compatability;
+			// Core profile 3.3: the renderer no longer uses fixed-function state or immediate mode.
+			// A forward-compatible flag is still requested where the platform requires it (Apple 64-bit).
+			ContextProfile profile = ContextProfile.Core;
 			windowOptions.API = new GraphicsAPI(ContextAPI.OpenGL, profile,
 				forwardCompatible ? ContextFlags.ForwardCompatible : (ContextFlags)0,
 				new APIVersion(3, 3));

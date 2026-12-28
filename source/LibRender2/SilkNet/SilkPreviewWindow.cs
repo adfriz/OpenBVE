@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading;
 using Silk.NET.Input;
 using Silk.NET.Maths;
@@ -170,6 +170,7 @@ namespace LibRender2.SilkNet
 				options.Size = new Vector2D<int>(width, height);
 				options.IsVisible = true;
 				options.ShouldSwapAutomatically = false;
+				options.API = new GraphicsAPI(ContextAPI.OpenGL, ContextProfile.Core, ContextFlags.ForwardCompatible, new APIVersion(3, 3));
 				window = Window.Create(options);
 				window.Initialize();
 				SilkGl.BindToWindow(window);

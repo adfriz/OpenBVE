@@ -1,4 +1,4 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
+﻿using GL = LibRender2.SilkNet.SilkGlFacade;
 using System;
 using System.Collections.Generic;
 using LibRender2.Objects;
@@ -286,7 +286,7 @@ namespace LibRender2.ShadowMapping
 					}
 				}
 				PrimitiveType drawMode = renderer.GetPrimitiveType(face.Face.Flags);
-				vao.Draw(drawMode, face.Face.IboStartIndex, face.Face.Vertices.Length);
+				vao.Draw(drawMode, face.Face.IboStartIndex, face.Face.IboCount);
 			}
 		}
 

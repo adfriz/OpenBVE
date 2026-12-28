@@ -1,6 +1,4 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
 using OpenBveApi.Colors;
-using Silk.NET.OpenGL.Legacy;
 using Texture = OpenBveApi.Textures.Texture;
 using OpenBveApi.Textures;
 using OpenBveApi.Interface;
@@ -62,10 +60,6 @@ namespace OpenBve
 				return;
 			Vector2 Pos = Vector2.Null;
 			Vector2	origin = Vector2.Null;
-			if (!Interface.CurrentOptions.ForceForwardsCompatibleContext)
-			{
-				GL.Color4(1.0f, 1.0f, 1.0f, 1.0f);
-			}
 			// draw the relevant image
 			switch (currentState)
 			{

@@ -1,4 +1,4 @@
-// Generated compatibility facade forwarding legacy GL entry points to Silk.NET.OpenGL / Silk.NET.OpenGL.Legacy.
+﻿// Generated compatibility facade forwarding legacy GL entry points to Silk.NET.OpenGL / Silk.NET.OpenGL.Legacy.
 using System;
 using Silk.NET.OpenGL.Legacy;
 namespace LibRender2.SilkNet
@@ -21,11 +21,6 @@ namespace LibRender2.SilkNet
 		public static void AttachShader(System.Int32 program, System.Int32 shader)
 		{
 			SilkGl.Context.AttachShader((uint)program, (uint)shader);
-		}
-
-		public static void Begin(PrimitiveType mode)
-		{
-			SilkGl.LegacyContext.Begin((Silk.NET.OpenGL.Legacy.GLEnum)(int)mode);
 		}
 
 		public static void BindBuffer(BufferTargetARB target, System.Int32 buffer)
@@ -81,11 +76,6 @@ namespace LibRender2.SilkNet
 		public static void ClearColor(System.Single red, System.Single green, System.Single blue, System.Single alpha)
 		{
 			SilkGl.Context.ClearColor(red, green, blue, alpha);
-		}
-
-		public static void Color4(System.SByte red, System.SByte green, System.SByte blue, System.SByte alpha)
-		{
-			SilkGl.LegacyContext.Color4(red, green, blue, alpha);
 		}
 
 		public static void CompileShader(System.Int32 shader)
@@ -193,11 +183,6 @@ namespace LibRender2.SilkNet
 			SilkGl.Context.EnableVertexAttribArray((uint)index);
 		}
 
-		public static void End()
-		{
-			SilkGl.LegacyContext.End();
-		}
-
 		public static void FramebufferRenderbuffer(FramebufferTarget target, FramebufferAttachment attachment, RenderbufferTarget renderbuffertarget, System.Int32 renderbuffer)
 		{
 			SilkGl.Context.FramebufferRenderbuffer((Silk.NET.OpenGL.GLEnum)(int)target, (Silk.NET.OpenGL.GLEnum)(int)attachment, (Silk.NET.OpenGL.GLEnum)(int)renderbuffertarget, (uint)renderbuffer);
@@ -260,7 +245,7 @@ namespace LibRender2.SilkNet
 
 		public static void LineWidth(System.Single width)
 		{
-			SilkGl.LegacyContext.LineWidth(width);
+			SilkGl.Context.LineWidth(width);
 		}
 
 		public static void LinkProgram(System.Int32 program)
@@ -268,39 +253,14 @@ namespace LibRender2.SilkNet
 			SilkGl.Context.LinkProgram((uint)program);
 		}
 
-		public static void LoadIdentity()
-		{
-			SilkGl.LegacyContext.LoadIdentity();
-		}
-
-		public static void MatrixMode(MatrixMode mode)
-		{
-			SilkGl.LegacyContext.MatrixMode((Silk.NET.OpenGL.Legacy.GLEnum)(int)mode);
-		}
-
-		public static void Ortho(System.Double left, System.Double right, System.Double bottom, System.Double top, System.Double zNear, System.Double zFar)
-		{
-			SilkGl.LegacyContext.Ortho(left, right, bottom, top, zNear, zFar);
-		}
-
 		public static void PixelStore(PixelStoreParameter pname, System.Single param)
 		{
 			SilkGl.Context.PixelStore((Silk.NET.OpenGL.GLEnum)(int)pname, param);
 		}
 
-		public static void PointSize(System.Single size)
-		{
-			SilkGl.LegacyContext.PointSize(size);
-		}
-
 		public static void PolygonMode(TriangleFace face, PolygonMode mode)
 		{
 			SilkGl.Context.PolygonMode((Silk.NET.OpenGL.GLEnum)(int)face, (Silk.NET.OpenGL.GLEnum)(int)mode);
-		}
-
-		public static void PopMatrix()
-		{
-			SilkGl.LegacyContext.PopMatrix();
 		}
 
 		public static void ProgramUniform1(System.Int32 program, System.Int32 location, System.Int32 v0)
@@ -338,11 +298,6 @@ namespace LibRender2.SilkNet
 			SilkGl.Context.ProgramUniform4((uint)program, location, (float)v0, (float)v1, (float)v2, (float)v3);
 		}
 
-		public static void PushMatrix()
-		{
-			SilkGl.LegacyContext.PushMatrix();
-		}
-
 		public static void ReadBuffer(ReadBufferMode src)
 		{
 			SilkGl.Context.ReadBuffer((Silk.NET.OpenGL.GLEnum)(int)src);
@@ -351,11 +306,6 @@ namespace LibRender2.SilkNet
 		public static void RenderbufferStorage(RenderbufferTarget target, InternalFormat internalformat, System.Int32 width, System.Int32 height)
 		{
 			SilkGl.Context.RenderbufferStorage((Silk.NET.OpenGL.GLEnum)(int)target, (Silk.NET.OpenGL.GLEnum)(int)internalformat, (uint)width, (uint)height);
-		}
-
-		public static void TexCoord2(System.Double s, System.Double t)
-		{
-			SilkGl.LegacyContext.TexCoord2(s, t);
 		}
 
 		public static void TexParameter(TextureTarget target, TextureParameterName pname, System.Single param)
@@ -391,11 +341,6 @@ namespace LibRender2.SilkNet
 		public static void UseProgram(System.Int32 program)
 		{
 			SilkGl.Context.UseProgram((uint)program);
-		}
-
-		public static void Vertex2(System.Double x, System.Double y)
-		{
-			SilkGl.LegacyContext.Vertex2(x, y);
 		}
 
 		public static void VertexAttribIPointer(System.Int32 index, System.Int32 size, VertexAttribIType type, System.Int32 stride, System.IntPtr pointer)

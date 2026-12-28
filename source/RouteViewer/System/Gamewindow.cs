@@ -1,4 +1,4 @@
-using LibRender2;
+﻿using LibRender2;
 using LibRender2.Viewports;
 using OpenBveApi;
 using OpenBveApi.Hosts;
@@ -66,9 +66,9 @@ namespace RouteViewer
             windowOptions.FramesPerSecond = IsApple64 ? 5.0 : (!Interface.CurrentOptions.VerticalSynchronization && Interface.CurrentOptions.FPSLimit > 0 ? Interface.CurrentOptions.FPSLimit : 0);
             windowOptions.UpdatesPerSecond = 0;
             windowOptions.ShouldSwapAutomatically = false;
-            // Compatibility 3.3 keeps the renderer's fixed-function matrix stack and state
-            // calls valid; a forward-compatible (Apple 64-bit) context requires Core.
-            ContextProfile profile = forwardCompatible ? ContextProfile.Core : ContextProfile.Compatability;
+            // Core profile 3.3: the renderer no longer uses fixed-function state or immediate mode.
+            // A forward-compatible flag is still requested where the platform requires it (Apple 64-bit).
+            ContextProfile profile = ContextProfile.Core;
             windowOptions.API = new GraphicsAPI(ContextAPI.OpenGL, profile,
                 forwardCompatible ? ContextFlags.ForwardCompatible : (ContextFlags)0,
                 new APIVersion(3, 3));

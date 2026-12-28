@@ -434,18 +434,16 @@ namespace LibRender2.Primitives
 			// texture
 			if (TextureIndex != null && renderer.currentHost.LoadTexture(ref TextureIndex, OpenGlTextureWrapMode.ClampClamp))
 			{
-				GL.Enable(EnableCap.Texture2D);
 				GL.BindTexture(TextureTarget.Texture2D, TextureIndex.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
 			}
 			else
 			{
-				GL.Disable(EnableCap.Texture2D);
+				renderer.DefaultShader.DisableTexturing();
 			}
 
 			// render polygon
 			VAO.Bind();
 			VAO.Draw(PrimitiveType.Triangles);
-			GL.Disable(EnableCap.Texture2D);
 		}
 	}
 }

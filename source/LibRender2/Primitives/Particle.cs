@@ -81,7 +81,7 @@ namespace LibRender2.Primitives
 						particlesVAO[i * 4 + j] = new VertexArrayObject();
 						particlesVAO[i * 4 + j].Bind();
 						particlesVAO[i * 4 + j].SetVBO(new VertexBufferObject(vertexData, BufferUsageARB.StaticDraw));
-						particlesVAO[i * 4 + j].SetIBO(new IndexBufferObjectUS(Enumerable.Range(0, vertexData.Length).Select(x => (ushort)x).ToArray(), BufferUsageARB.StaticDraw));
+						particlesVAO[i * 4 + j].SetIBO(new IndexBufferObjectUS(new ushort[] { 0, 1, 2, 0, 2, 3 }, BufferUsageARB.StaticDraw));
 						particlesVAO[i * 4 + j].SetAttributes(renderer.DefaultShader.VertexLayout);
 						particlesVAO[i * 4 + j].UnBind();
 					}
@@ -124,17 +124,15 @@ namespace LibRender2.Primitives
 			// texture
 			if (texture != null && renderer.currentHost.LoadTexture(ref texture, OpenGlTextureWrapMode.ClampClamp))
 			{
-				GL.Enable(EnableCap.Texture2D);
 				GL.BindTexture(TextureTarget.Texture2D, texture.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
 			}
 			else
 			{
-				GL.Disable(EnableCap.Texture2D);
+				renderer.DefaultShader.DisableTexturing();
 			}
 
 			particlesVAO[particleIndex].Bind();
-			particlesVAO[particleIndex].Draw(PrimitiveType.Quads);
-			GL.Disable(EnableCap.Texture2D);
+			particlesVAO[particleIndex].Draw(PrimitiveType.Triangles);
 
 		}
 	}
