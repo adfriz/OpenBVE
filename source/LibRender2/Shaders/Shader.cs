@@ -1,6 +1,4 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
-
-//Simplified BSD License (BSD-2-Clause)
+﻿//Simplified BSD License (BSD-2-Clause)
 
 //
 
@@ -46,31 +44,19 @@ using GL = LibRender2.SilkNet.SilkGlFacade;
 
 //SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-
-
 using LibRender2.Fogs;
-
+using LibRender2.SilkNet;
 using OpenBveApi.Colors;
-
 using OpenBveApi.Math;
-
 using OpenBveApi.Objects;
-
 using OpenBveApi.Textures;
-
+using Silk.NET.OpenGL;
 using Matrix4 = Silk.NET.Maths.Matrix4X4<float>;
-
-using Silk.NET.OpenGL.Legacy;
 using Shader = LibRender2.Shaders.Shader;
 using Texture = OpenBveApi.Textures.Texture;
-
 using Vector2 = OpenBveApi.Math.Vector2;
-
 using Vector3 = OpenBveApi.Math.Vector3;
-
 using Vector4 = OpenBveApi.Math.Vector4;
-
-
 
 namespace LibRender2.Shaders
 
@@ -138,67 +124,67 @@ namespace LibRender2.Shaders
 
 		{
 
-			uShadowEnabledLocation = GL.GetUniformLocation(Handle, "uShadowEnabled");
+			uShadowEnabledLocation = SilkGl.Context.GetUniformLocation(Handle, "uShadowEnabled");
 
-			uShadowStrengthLocation = GL.GetUniformLocation(Handle, "uShadowStrength");
+			uShadowStrengthLocation = SilkGl.Context.GetUniformLocation(Handle, "uShadowStrength");
 
-			uShadowCascadeCountLocation = GL.GetUniformLocation(Handle, "uShadowCascadeCount");
+			uShadowCascadeCountLocation = SilkGl.Context.GetUniformLocation(Handle, "uShadowCascadeCount");
 
-			uShadowSmoothLocation = GL.GetUniformLocation(Handle, "uShadowSmooth");
+			uShadowSmoothLocation = SilkGl.Context.GetUniformLocation(Handle, "uShadowSmooth");
 
-			uShadowFilterRadiusLocation = GL.GetUniformLocation(Handle, "uShadowFilterRadius");
+			uShadowFilterRadiusLocation = SilkGl.Context.GetUniformLocation(Handle, "uShadowFilterRadius");
 
-			int uShadowMap0Location1 = GL.GetUniformLocation(Handle, "uShadowMap0");
+			int uShadowMap0Location1 = SilkGl.Context.GetUniformLocation(Handle, "uShadowMap0");
 
-			int uShadowMap1Location1 = GL.GetUniformLocation(Handle, "uShadowMap1");
+			int uShadowMap1Location1 = SilkGl.Context.GetUniformLocation(Handle, "uShadowMap1");
 
-			int uShadowMap2Location1 = GL.GetUniformLocation(Handle, "uShadowMap2");
+			int uShadowMap2Location1 = SilkGl.Context.GetUniformLocation(Handle, "uShadowMap2");
 
-			int uShadowMap3Location1 = GL.GetUniformLocation(Handle, "uShadowMap3");
+			int uShadowMap3Location1 = SilkGl.Context.GetUniformLocation(Handle, "uShadowMap3");
 
-			int uShadowSplit0Location1 = GL.GetUniformLocation(Handle, "uShadowSplit0");
+			int uShadowSplit0Location1 = SilkGl.Context.GetUniformLocation(Handle, "uShadowSplit0");
 
-			int uShadowSplit1Location1 = GL.GetUniformLocation(Handle, "uShadowSplit1");
+			int uShadowSplit1Location1 = SilkGl.Context.GetUniformLocation(Handle, "uShadowSplit1");
 
-			int uShadowSplit2Location1 = GL.GetUniformLocation(Handle, "uShadowSplit2");
+			int uShadowSplit2Location1 = SilkGl.Context.GetUniformLocation(Handle, "uShadowSplit2");
 
-			int uShadowSplit3Location = GL.GetUniformLocation(Handle, "uShadowSplit3");
+			int uShadowSplit3Location = SilkGl.Context.GetUniformLocation(Handle, "uShadowSplit3");
 
-			int uShadowBias0Location = GL.GetUniformLocation(Handle, "uShadowBias0");
+			int uShadowBias0Location = SilkGl.Context.GetUniformLocation(Handle, "uShadowBias0");
 
-			int uShadowBias1Location = GL.GetUniformLocation(Handle, "uShadowBias1");
+			int uShadowBias1Location = SilkGl.Context.GetUniformLocation(Handle, "uShadowBias1");
 
-			int uShadowBias2Location = GL.GetUniformLocation(Handle, "uShadowBias2");
+			int uShadowBias2Location = SilkGl.Context.GetUniformLocation(Handle, "uShadowBias2");
 
-			int uShadowBias3Location = GL.GetUniformLocation(Handle, "uShadowBias3");
+			int uShadowBias3Location = SilkGl.Context.GetUniformLocation(Handle, "uShadowBias3");
 
-			int uShadowNormalBias0Location = GL.GetUniformLocation(Handle, "uShadowNormalBias0");
+			int uShadowNormalBias0Location = SilkGl.Context.GetUniformLocation(Handle, "uShadowNormalBias0");
 
-			int uShadowNormalBias1Location = GL.GetUniformLocation(Handle, "uShadowNormalBias1");
+			int uShadowNormalBias1Location = SilkGl.Context.GetUniformLocation(Handle, "uShadowNormalBias1");
 
-			int uShadowNormalBias2Location = GL.GetUniformLocation(Handle, "uShadowNormalBias2");
+			int uShadowNormalBias2Location = SilkGl.Context.GetUniformLocation(Handle, "uShadowNormalBias2");
 
-			int uShadowNormalBias3Location = GL.GetUniformLocation(Handle, "uShadowNormalBias3");
+			int uShadowNormalBias3Location = SilkGl.Context.GetUniformLocation(Handle, "uShadowNormalBias3");
 
-			int uShadowTexelWorldSize0Location = GL.GetUniformLocation(Handle, "uShadowTexelWorldSize0");
+			int uShadowTexelWorldSize0Location = SilkGl.Context.GetUniformLocation(Handle, "uShadowTexelWorldSize0");
 
-			int uShadowTexelWorldSize1Location = GL.GetUniformLocation(Handle, "uShadowTexelWorldSize1");
+			int uShadowTexelWorldSize1Location = SilkGl.Context.GetUniformLocation(Handle, "uShadowTexelWorldSize1");
 
-			int uShadowTexelWorldSize2Location = GL.GetUniformLocation(Handle, "uShadowTexelWorldSize2");
+			int uShadowTexelWorldSize2Location = SilkGl.Context.GetUniformLocation(Handle, "uShadowTexelWorldSize2");
 
-			int uShadowTexelWorldSize3Location = GL.GetUniformLocation(Handle, "uShadowTexelWorldSize3");
+			int uShadowTexelWorldSize3Location = SilkGl.Context.GetUniformLocation(Handle, "uShadowTexelWorldSize3");
 
-			int uLightSpaceMatrix0Location = GL.GetUniformLocation(Handle, "uLightSpaceMatrix0");
+			int uLightSpaceMatrix0Location = SilkGl.Context.GetUniformLocation(Handle, "uLightSpaceMatrix0");
 
-			int uLightSpaceMatrix1Location = GL.GetUniformLocation(Handle, "uLightSpaceMatrix1");
+			int uLightSpaceMatrix1Location = SilkGl.Context.GetUniformLocation(Handle, "uLightSpaceMatrix1");
 
-			int uLightSpaceMatrix2Location = GL.GetUniformLocation(Handle, "uLightSpaceMatrix2");
+			int uLightSpaceMatrix2Location = SilkGl.Context.GetUniformLocation(Handle, "uLightSpaceMatrix2");
 
-			int uLightSpaceMatrix3Location = GL.GetUniformLocation(Handle, "uLightSpaceMatrix3");
+			int uLightSpaceMatrix3Location = SilkGl.Context.GetUniformLocation(Handle, "uLightSpaceMatrix3");
 
-			uCurrentViewMatrixLocation = GL.GetUniformLocation(Handle, "uCurrentViewMatrix");
+			uCurrentViewMatrixLocation = SilkGl.Context.GetUniformLocation(Handle, "uCurrentViewMatrix");
 
-			uInstancedLocation = GL.GetUniformLocation(Handle, "uInstanced");
+			uInstancedLocation = SilkGl.Context.GetUniformLocation(Handle, "uInstanced");
 
 			/*
 
@@ -212,13 +198,13 @@ namespace LibRender2.Shaders
 
 			 */
 
-			int instanceMatrixBlockIndex = GL.GetUniformBlockIndex(Handle, "uInstanceMatricies");
+			int instanceMatrixBlockIndex = SilkGl.Context.GetUniformBlockIndex(Handle, "uInstanceMatricies");
 
 			if (instanceMatrixBlockIndex != -1)
 
 			{
 
-				GL.UniformBlockBinding(Handle, instanceMatrixBlockIndex, 1);
+				SilkGl.Context.UniformBlockBinding(Handle, instanceMatrixBlockIndex, 1);
 
 			}
 
@@ -246,33 +232,33 @@ namespace LibRender2.Shaders
 
 			// Note: GL spec forbids different sampler types (sampler2D and sampler2DShadow) targeting the same unit
 
-			GL.ProgramUniform1(Handle, uShadowMap0Location1, 4);
+			SilkGl.Context.ProgramUniform1(Handle, uShadowMap0Location1, 4);
 
-			GL.ProgramUniform1(Handle, uShadowMap1Location1, 5);
+			SilkGl.Context.ProgramUniform1(Handle, uShadowMap1Location1, 5);
 
-			GL.ProgramUniform1(Handle, uShadowMap2Location1, 6);
+			SilkGl.Context.ProgramUniform1(Handle, uShadowMap2Location1, 6);
 
-			GL.ProgramUniform1(Handle, uShadowMap3Location1, 7);
+			SilkGl.Context.ProgramUniform1(Handle, uShadowMap3Location1, 7);
 
 			// Also ensure shadow is disabled by default
 
-			GL.ProgramUniform1(Handle, uShadowEnabledLocation, 0);
+			SilkGl.Context.ProgramUniform1(Handle, uShadowEnabledLocation, 0);
 
-			GL.ProgramUniform1(Handle, uShadowCascadeCountLocation, 0);
+			SilkGl.Context.ProgramUniform1(Handle, uShadowCascadeCountLocation, 0);
 
-			GL.ProgramUniform1(Handle, uShadowStrengthLocation, 1.0f);
+			SilkGl.Context.ProgramUniform1(Handle, uShadowStrengthLocation, 1.0f);
 
-			if (uShadowTexelWorldSize0Location != -1) GL.ProgramUniform1(Handle, uShadowTexelWorldSize0Location, 0.05f);
+			if (uShadowTexelWorldSize0Location != -1) SilkGl.Context.ProgramUniform1(Handle, uShadowTexelWorldSize0Location, 0.05f);
 
-			if (uShadowTexelWorldSize1Location != -1) GL.ProgramUniform1(Handle, uShadowTexelWorldSize1Location, 0.05f);
+			if (uShadowTexelWorldSize1Location != -1) SilkGl.Context.ProgramUniform1(Handle, uShadowTexelWorldSize1Location, 0.05f);
 
-			if (uShadowTexelWorldSize2Location != -1) GL.ProgramUniform1(Handle, uShadowTexelWorldSize2Location, 0.05f);
+			if (uShadowTexelWorldSize2Location != -1) SilkGl.Context.ProgramUniform1(Handle, uShadowTexelWorldSize2Location, 0.05f);
 
-			if (uShadowTexelWorldSize3Location != -1) GL.ProgramUniform1(Handle, uShadowTexelWorldSize3Location, 0.05f);
+			if (uShadowTexelWorldSize3Location != -1) SilkGl.Context.ProgramUniform1(Handle, uShadowTexelWorldSize3Location, 0.05f);
 
-			if (uShadowSmoothLocation != -1) GL.ProgramUniform1(Handle, uShadowSmoothLocation, 1);
+			if (uShadowSmoothLocation != -1) SilkGl.Context.ProgramUniform1(Handle, uShadowSmoothLocation, 1);
 
-			if (uShadowFilterRadiusLocation != -1) GL.ProgramUniform1(Handle, uShadowFilterRadiusLocation, 1.5f);
+			if (uShadowFilterRadiusLocation != -1) SilkGl.Context.ProgramUniform1(Handle, uShadowFilterRadiusLocation, 1.5f);
 
 		}
 
@@ -286,15 +272,15 @@ namespace LibRender2.Shaders
 
 			{
 
-				Position = (short)GL.GetAttribLocation(Handle, "iPosition"),
+				Position = (short)SilkGl.Context.GetAttribLocation(Handle, "iPosition"),
 
-				Normal = (short)GL.GetAttribLocation(Handle, "iNormal"),
+				Normal = (short)SilkGl.Context.GetAttribLocation(Handle, "iNormal"),
 
-				UV = (short)GL.GetAttribLocation(Handle, "iUv"),
+				UV = (short)SilkGl.Context.GetAttribLocation(Handle, "iUv"),
 
-				Color = (short)GL.GetAttribLocation(Handle, "iColor"),
+				Color = (short)SilkGl.Context.GetAttribLocation(Handle, "iColor"),
 
-				MatrixChain = (short)GL.GetAttribLocation(Handle, "iMatrixChain")
+				MatrixChain = (short)SilkGl.Context.GetAttribLocation(Handle, "iMatrixChain")
 
 			};
 
@@ -312,87 +298,87 @@ namespace LibRender2.Shaders
 
 			{
 
-				CurrentAnimationMatricies = (short)GL.GetUniformBlockIndex(Handle, "uAnimationMatricies"),
+				CurrentAnimationMatricies = (short)SilkGl.Context.GetUniformBlockIndex(Handle, "uAnimationMatricies"),
 
-				CurrentProjectionMatrix = (short)GL.GetUniformLocation(Handle, "uCurrentProjectionMatrix"),
+				CurrentProjectionMatrix = (short)SilkGl.Context.GetUniformLocation(Handle, "uCurrentProjectionMatrix"),
 
-				CurrentModelViewMatrix = (short)GL.GetUniformLocation(Handle, "uCurrentModelViewMatrix"),
+				CurrentModelViewMatrix = (short)SilkGl.Context.GetUniformLocation(Handle, "uCurrentModelViewMatrix"),
 
-				CurrentTextureMatrix = (short)GL.GetUniformLocation(Handle, "uCurrentTextureMatrix"),
+				CurrentTextureMatrix = (short)SilkGl.Context.GetUniformLocation(Handle, "uCurrentTextureMatrix"),
 
-				IsLight = (short)GL.GetUniformLocation(Handle, "uIsLight"),
+				IsLight = (short)SilkGl.Context.GetUniformLocation(Handle, "uIsLight"),
 
-				LightPosition = (short)GL.GetUniformLocation(Handle, "uLight.position"),
+				LightPosition = (short)SilkGl.Context.GetUniformLocation(Handle, "uLight.position"),
 
-				LightAmbient = (short)GL.GetUniformLocation(Handle, "uLight.ambient"),
+				LightAmbient = (short)SilkGl.Context.GetUniformLocation(Handle, "uLight.ambient"),
 
-				LightDiffuse = (short)GL.GetUniformLocation(Handle, "uLight.diffuse"),
+				LightDiffuse = (short)SilkGl.Context.GetUniformLocation(Handle, "uLight.diffuse"),
 
-				LightSpecular = (short)GL.GetUniformLocation(Handle, "uLight.specular"),
+				LightSpecular = (short)SilkGl.Context.GetUniformLocation(Handle, "uLight.specular"),
 
-				LightModel = (short)GL.GetUniformLocation(Handle, "uLight.lightModel"),
+				LightModel = (short)SilkGl.Context.GetUniformLocation(Handle, "uLight.lightModel"),
 
-				MaterialAmbient = (short)GL.GetUniformLocation(Handle, "uMaterial.ambient"),
+				MaterialAmbient = (short)SilkGl.Context.GetUniformLocation(Handle, "uMaterial.ambient"),
 
-				MaterialDiffuse = (short)GL.GetUniformLocation(Handle, "uMaterial.diffuse"),
+				MaterialDiffuse = (short)SilkGl.Context.GetUniformLocation(Handle, "uMaterial.diffuse"),
 
-				MaterialSpecular = (short)GL.GetUniformLocation(Handle, "uMaterial.specular"),
+				MaterialSpecular = (short)SilkGl.Context.GetUniformLocation(Handle, "uMaterial.specular"),
 
-				MaterialEmission = (short)GL.GetUniformLocation(Handle, "uMaterial.emission"),
+				MaterialEmission = (short)SilkGl.Context.GetUniformLocation(Handle, "uMaterial.emission"),
 
-				MaterialShininess = (short)GL.GetUniformLocation(Handle, "uMaterial.shininess"),
+				MaterialShininess = (short)SilkGl.Context.GetUniformLocation(Handle, "uMaterial.shininess"),
 
-				MaterialFlags = (short)GL.GetUniformLocation(Handle, "uMaterialFlags"),
+				MaterialFlags = (short)SilkGl.Context.GetUniformLocation(Handle, "uMaterialFlags"),
 
-				MaterialIsAdditive = (short)GL.GetUniformLocation(Handle, "uIsAdditive"),
+				MaterialIsAdditive = (short)SilkGl.Context.GetUniformLocation(Handle, "uIsAdditive"),
 
-				IsFog = (short)GL.GetUniformLocation(Handle, "uIsFog"),
+				IsFog = (short)SilkGl.Context.GetUniformLocation(Handle, "uIsFog"),
 
-				FogStart = (short)GL.GetUniformLocation(Handle, "uFogStart"),
+				FogStart = (short)SilkGl.Context.GetUniformLocation(Handle, "uFogStart"),
 
-				FogEnd = (short)GL.GetUniformLocation(Handle, "uFogEnd"),
+				FogEnd = (short)SilkGl.Context.GetUniformLocation(Handle, "uFogEnd"),
 
-				FogColor = (short)GL.GetUniformLocation(Handle, "uFogColor"),
+				FogColor = (short)SilkGl.Context.GetUniformLocation(Handle, "uFogColor"),
 
-				FogIsLinear = (short)GL.GetUniformLocation(Handle, "uFogIsLinear"),
+				FogIsLinear = (short)SilkGl.Context.GetUniformLocation(Handle, "uFogIsLinear"),
 
-				FogDensity = (short)GL.GetUniformLocation(Handle, "uFogDensity"),
+				FogDensity = (short)SilkGl.Context.GetUniformLocation(Handle, "uFogDensity"),
 
-				Texture = (short)GL.GetUniformLocation(Handle, "uTexture"),
+				Texture = (short)SilkGl.Context.GetUniformLocation(Handle, "uTexture"),
 
-				Brightness = (short)GL.GetUniformLocation(Handle, "uBrightness"),
+				Brightness = (short)SilkGl.Context.GetUniformLocation(Handle, "uBrightness"),
 
-				Opacity = (short)GL.GetUniformLocation(Handle, "uOpacity"),
+				Opacity = (short)SilkGl.Context.GetUniformLocation(Handle, "uOpacity"),
 
-				ObjectIndex = (short)GL.GetUniformLocation(Handle, "uObjectIndex"),
+				ObjectIndex = (short)SilkGl.Context.GetUniformLocation(Handle, "uObjectIndex"),
 
-				Point = (short)GL.GetUniformLocation(Handle, "uPoint"),
+				Point = (short)SilkGl.Context.GetUniformLocation(Handle, "uPoint"),
 
-				Size = (short)GL.GetUniformLocation(Handle, "uSize"),
+				Size = (short)SilkGl.Context.GetUniformLocation(Handle, "uSize"),
 
-				Color = (short)GL.GetUniformLocation(Handle, "uColor"),
+				Color = (short)SilkGl.Context.GetUniformLocation(Handle, "uColor"),
 
-				Coordinates = (short)GL.GetUniformLocation(Handle, "uCoordinates"),
+				Coordinates = (short)SilkGl.Context.GetUniformLocation(Handle, "uCoordinates"),
 
-				AtlasLocation = (short)GL.GetUniformLocation(Handle, "uAtlasLocation"),
+				AtlasLocation = (short)SilkGl.Context.GetUniformLocation(Handle, "uAtlasLocation"),
 
-				AlphaFunction = (short)GL.GetUniformLocation(Handle, "uAlphaTest"),
+				AlphaFunction = (short)SilkGl.Context.GetUniformLocation(Handle, "uAlphaTest"),
 
-				AlphaToCoverage = (short)GL.GetUniformLocation(Handle, "uAlphaToCoverage"),
+				AlphaToCoverage = (short)SilkGl.Context.GetUniformLocation(Handle, "uAlphaToCoverage"),
 
-				LightSpaceMatrix0 = (short)GL.GetUniformLocation(Handle, "uLightSpaceMatrix0"),
+				LightSpaceMatrix0 = (short)SilkGl.Context.GetUniformLocation(Handle, "uLightSpaceMatrix0"),
 
-				LightSpaceMatrix1 = (short)GL.GetUniformLocation(Handle, "uLightSpaceMatrix1"),
+				LightSpaceMatrix1 = (short)SilkGl.Context.GetUniformLocation(Handle, "uLightSpaceMatrix1"),
 
-				LightSpaceMatrix2 = (short)GL.GetUniformLocation(Handle, "uLightSpaceMatrix2"),
+				LightSpaceMatrix2 = (short)SilkGl.Context.GetUniformLocation(Handle, "uLightSpaceMatrix2"),
 
-				ShadowMap0 = (short)GL.GetUniformLocation(Handle, "uShadowMap0"),
+				ShadowMap0 = (short)SilkGl.Context.GetUniformLocation(Handle, "uShadowMap0"),
 
-				ShadowMap1 = (short)GL.GetUniformLocation(Handle, "uShadowMap1"),
+				ShadowMap1 = (short)SilkGl.Context.GetUniformLocation(Handle, "uShadowMap1"),
 
-				ShadowMap2 = (short)GL.GetUniformLocation(Handle, "uShadowMap2"),
+				ShadowMap2 = (short)SilkGl.Context.GetUniformLocation(Handle, "uShadowMap2"),
 
-				CurrentViewMatrix = (short)GL.GetUniformLocation(Handle, "uCurrentViewMatrix")
+				CurrentViewMatrix = (short)SilkGl.Context.GetUniformLocation(Handle, "uCurrentViewMatrix")
 
 			};
 
@@ -442,7 +428,7 @@ namespace LibRender2.Shaders
 
 			Matrix4 matrix = ConvertToMatrix4(ProjectionMatrix);
 
-			GL.ProgramUniformMatrix4(Handle, UniformLayout.CurrentProjectionMatrix, false, ref matrix);
+			SilkGl.Context.ProgramUniformMatrix4(Handle, UniformLayout.CurrentProjectionMatrix, false, ref matrix);
 
 		}
 
@@ -482,15 +468,15 @@ namespace LibRender2.Shaders
 
 				{
 
-					objectState.MatrixBufferIndex = GL.GenBuffer();
+					objectState.MatrixBufferIndex = (int)SilkGl.Context.GenBuffer();
 
 				}
 
 
 
-				GL.BindBuffer(BufferTargetARB.UniformBuffer, objectState.MatrixBufferIndex);
+				SilkGl.Context.BindBuffer(BufferTargetARB.UniformBuffer, objectState.MatrixBufferIndex);
 
-				GL.BufferData(BufferTargetARB.UniformBuffer, sizeof(Matrix4) * matriciesToShader.Length, matriciesToShader, BufferUsageARB.StaticDraw);
+				SilkGl.Context.BufferData(BufferTargetARB.UniformBuffer, sizeof(Matrix4) * matriciesToShader.Length, matriciesToShader, BufferUsageARB.StaticDraw);
 
 			}
 
@@ -562,7 +548,7 @@ namespace LibRender2.Shaders
 
 			// | m14 m24 m34 m44 |
 
-			GL.ProgramUniformMatrix4(Handle, UniformLayout.CurrentModelViewMatrix, false, ref matrix);
+			SilkGl.Context.ProgramUniformMatrix4(Handle, UniformLayout.CurrentModelViewMatrix, false, ref matrix);
 
 		}
 
@@ -582,7 +568,7 @@ namespace LibRender2.Shaders
 
 			Matrix4 matrix = ConvertToMatrix4(TextureMatrix);
 
-			GL.ProgramUniformMatrix4(Handle, UniformLayout.CurrentTextureMatrix, false, ref matrix);
+			SilkGl.Context.ProgramUniformMatrix4(Handle, UniformLayout.CurrentTextureMatrix, false, ref matrix);
 
 		}
 
@@ -592,7 +578,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform1(Handle, UniformLayout.IsLight, IsLight ? 1 : 0);
+			SilkGl.Context.ProgramUniform1(Handle, UniformLayout.IsLight, IsLight ? 1 : 0);
 
 		}
 
@@ -608,7 +594,7 @@ namespace LibRender2.Shaders
 
 			LightPosition.Normalize();
 
-			GL.ProgramUniform3(Handle, UniformLayout.LightPosition, (float)LightPosition.X, (float)LightPosition.Y, (float)LightPosition.Z);
+			SilkGl.Context.ProgramUniform3(Handle, UniformLayout.LightPosition, (float)LightPosition.X, (float)LightPosition.Y, (float)LightPosition.Z);
 
 		}
 
@@ -618,7 +604,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform3(Handle, UniformLayout.LightAmbient, LightAmbient.R / 255.0f, LightAmbient.G / 255.0f, LightAmbient.B / 255.0f);
+			SilkGl.Context.ProgramUniform3(Handle, UniformLayout.LightAmbient, LightAmbient.R / 255.0f, LightAmbient.G / 255.0f, LightAmbient.B / 255.0f);
 
 		}
 
@@ -628,7 +614,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform3(Handle, UniformLayout.LightDiffuse, LightDiffuse.R / 255.0f, LightDiffuse.G / 255.0f, LightDiffuse.B / 255.0f);
+			SilkGl.Context.ProgramUniform3(Handle, UniformLayout.LightDiffuse, LightDiffuse.R / 255.0f, LightDiffuse.G / 255.0f, LightDiffuse.B / 255.0f);
 
 		}
 
@@ -638,7 +624,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform3(Handle, UniformLayout.LightSpecular, LightSpecular.R / 255.0f, LightSpecular.G / 255.0f, LightSpecular.B / 255.0f);
+			SilkGl.Context.ProgramUniform3(Handle, UniformLayout.LightSpecular, LightSpecular.R / 255.0f, LightSpecular.G / 255.0f, LightSpecular.B / 255.0f);
 
 		}
 
@@ -648,7 +634,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform4(Handle, UniformLayout.LightModel, (float)LightModel.X, (float)LightModel.Y, (float)LightModel.Z, (float)LightModel.W);
+			SilkGl.Context.ProgramUniform4(Handle, UniformLayout.LightModel, (float)LightModel.X, (float)LightModel.Y, (float)LightModel.Z, (float)LightModel.W);
 
 		}
 
@@ -658,7 +644,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform4(Handle, UniformLayout.MaterialAmbient, MaterialAmbient.R / 255.0f, MaterialAmbient.G / 255.0f, MaterialAmbient.B / 255.0f, MaterialAmbient.A / 255.0f);
+			SilkGl.Context.ProgramUniform4(Handle, UniformLayout.MaterialAmbient, MaterialAmbient.R / 255.0f, MaterialAmbient.G / 255.0f, MaterialAmbient.B / 255.0f, MaterialAmbient.A / 255.0f);
 
 		}
 
@@ -668,7 +654,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform4(Handle, UniformLayout.MaterialDiffuse, MaterialDiffuse.R / 255.0f, MaterialDiffuse.G / 255.0f, MaterialDiffuse.B / 255.0f, MaterialDiffuse.A / 255.0f);
+			SilkGl.Context.ProgramUniform4(Handle, UniformLayout.MaterialDiffuse, MaterialDiffuse.R / 255.0f, MaterialDiffuse.G / 255.0f, MaterialDiffuse.B / 255.0f, MaterialDiffuse.A / 255.0f);
 
 		}
 
@@ -678,7 +664,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform4(Handle, UniformLayout.MaterialSpecular, MaterialSpecular.R / 255.0f, MaterialSpecular.G / 255.0f, MaterialSpecular.B / 255.0f, MaterialSpecular.A / 255.0f);
+			SilkGl.Context.ProgramUniform4(Handle, UniformLayout.MaterialSpecular, MaterialSpecular.R / 255.0f, MaterialSpecular.G / 255.0f, MaterialSpecular.B / 255.0f, MaterialSpecular.A / 255.0f);
 
 		}
 
@@ -690,7 +676,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform3(Handle, UniformLayout.MaterialEmission, MaterialEmission.R / 255.0f, MaterialEmission.G / 255.0f, MaterialEmission.B / 255.0f);
+			SilkGl.Context.ProgramUniform3(Handle, UniformLayout.MaterialEmission, MaterialEmission.R / 255.0f, MaterialEmission.G / 255.0f, MaterialEmission.B / 255.0f);
 
 		}
 
@@ -700,7 +686,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform1(Handle, UniformLayout.MaterialShininess, materialShininess);
+			SilkGl.Context.ProgramUniform1(Handle, UniformLayout.MaterialShininess, materialShininess);
 
 		}
 
@@ -710,7 +696,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform1(Handle, UniformLayout.MaterialFlags, (int)Flags);
+			SilkGl.Context.ProgramUniform1(Handle, UniformLayout.MaterialFlags, (int)Flags);
 
 		}
 
@@ -720,7 +706,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform1(Handle, UniformLayout.IsFog, enabled ? 1 : 0);
+			SilkGl.Context.ProgramUniform1(Handle, UniformLayout.IsFog, enabled ? 1 : 0);
 
 		}
 
@@ -730,15 +716,15 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform1(Handle, UniformLayout.FogStart, Fog.Start);
+			SilkGl.Context.ProgramUniform1(Handle, UniformLayout.FogStart, Fog.Start);
 
-			GL.ProgramUniform1(Handle, UniformLayout.FogEnd, Fog.End);
+			SilkGl.Context.ProgramUniform1(Handle, UniformLayout.FogEnd, Fog.End);
 
-			GL.ProgramUniform3(Handle, UniformLayout.FogColor, Fog.Color.R / 255.0f, Fog.Color.G / 255.0f, Fog.Color.B / 255.0f);
+			SilkGl.Context.ProgramUniform3(Handle, UniformLayout.FogColor, Fog.Color.R / 255.0f, Fog.Color.G / 255.0f, Fog.Color.B / 255.0f);
 
-			GL.ProgramUniform1(Handle, UniformLayout.FogIsLinear, Fog.IsLinear ? 1 : 0);
+			SilkGl.Context.ProgramUniform1(Handle, UniformLayout.FogIsLinear, Fog.IsLinear ? 1 : 0);
 
-			GL.ProgramUniform1(Handle, UniformLayout.FogDensity, Fog.Density);
+			SilkGl.Context.ProgramUniform1(Handle, UniformLayout.FogDensity, Fog.Density);
 
 		}
 
@@ -762,7 +748,7 @@ namespace LibRender2.Shaders
 
 				Renderer.currentHost.LoadTexture(ref Renderer.whitePixel, OpenGlTextureWrapMode.ClampClamp);
 
-				GL.BindTexture(TextureTarget.Texture2D, Renderer.whitePixel.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
+				SilkGl.Context.BindTexture(TextureTarget.Texture2D, Renderer.whitePixel.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
 
 				Renderer.LastBoundTexture = Renderer.whitePixel.OpenGlTextures[(int) OpenGlTextureWrapMode.ClampClamp];
 
@@ -776,7 +762,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform1(Handle, UniformLayout.Texture, textureUnit);
+			SilkGl.Context.ProgramUniform1(Handle, UniformLayout.Texture, textureUnit);
 
 		}
 
@@ -800,7 +786,7 @@ namespace LibRender2.Shaders
 
 			lastBrightness = brightness;
 
-			GL.ProgramUniform1(Handle, UniformLayout.Brightness, brightness);
+			SilkGl.Context.ProgramUniform1(Handle, UniformLayout.Brightness, brightness);
 
 		}
 
@@ -810,7 +796,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform1(Handle, UniformLayout.Opacity, opacity);
+			SilkGl.Context.ProgramUniform1(Handle, UniformLayout.Opacity, opacity);
 
 		}
 
@@ -820,7 +806,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform1(Handle, UniformLayout.ObjectIndex, objectIndex);
+			SilkGl.Context.ProgramUniform1(Handle, UniformLayout.ObjectIndex, objectIndex);
 
 		}
 
@@ -830,7 +816,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform2(Handle, UniformLayout.Point, (float)point.X, (float)point.Y);
+			SilkGl.Context.ProgramUniform2(Handle, UniformLayout.Point, (float)point.X, (float)point.Y);
 
 		}
 
@@ -840,7 +826,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform2(Handle, UniformLayout.Size, (float)size.X, (float) size.Y);
+			SilkGl.Context.ProgramUniform2(Handle, UniformLayout.Size, (float)size.X, (float) size.Y);
 
 		}
 
@@ -850,7 +836,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform4(Handle, UniformLayout.Color, color.R, color.G, color.B, color.A);
+			SilkGl.Context.ProgramUniform4(Handle, UniformLayout.Color, color.R, color.G, color.B, color.A);
 
 		}
 
@@ -860,7 +846,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform2(Handle, UniformLayout.Coordinates, (float)coordinates.X, (float)coordinates.Y);
+			SilkGl.Context.ProgramUniform2(Handle, UniformLayout.Coordinates, (float)coordinates.X, (float)coordinates.Y);
 
 		}
 
@@ -870,7 +856,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform4(Handle, UniformLayout.AtlasLocation, (float)atlasLocation.X, (float)atlasLocation.Y, (float)atlasLocation.Z, (float)atlasLocation.W);
+			SilkGl.Context.ProgramUniform4(Handle, UniformLayout.AtlasLocation, (float)atlasLocation.X, (float)atlasLocation.Y, (float)atlasLocation.Z, (float)atlasLocation.W);
 
 		}
 
@@ -880,7 +866,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform2(Handle, UniformLayout.AlphaFunction, (int)alphaFunction, alphaComparison);
+			SilkGl.Context.ProgramUniform2(Handle, UniformLayout.AlphaFunction, (int)alphaFunction, alphaComparison);
 
 			
 
@@ -896,7 +882,7 @@ namespace LibRender2.Shaders
 
 			{
 
-				GL.ProgramUniform2(Handle, UniformLayout.AlphaFunction, (int)AlphaFunction.Never, 1.0f);
+				SilkGl.Context.ProgramUniform2(Handle, UniformLayout.AlphaFunction, (int)AlphaFunction.Never, 1.0f);
 
 			}
 
@@ -908,7 +894,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform1(Handle, UniformLayout.AlphaToCoverage, enabled ? 1 : 0);
+			SilkGl.Context.ProgramUniform1(Handle, UniformLayout.AlphaToCoverage, enabled ? 1 : 0);
 
 		}
 
@@ -918,7 +904,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform1(Handle, uShadowEnabledLocation, enabled ? 1 : 0);
+			SilkGl.Context.ProgramUniform1(Handle, uShadowEnabledLocation, enabled ? 1 : 0);
 
 		}
 
@@ -948,7 +934,7 @@ namespace LibRender2.Shaders
 
 			Matrix4 silkMatrix = ConvertToMatrix4(matrix);
 
-			GL.ProgramUniformMatrix4(Handle, loc, false, ref silkMatrix);
+			SilkGl.Context.ProgramUniformMatrix4(Handle, loc, false, ref silkMatrix);
 
 		}
 
@@ -962,7 +948,7 @@ namespace LibRender2.Shaders
 
 			if (loc == -1) return;
 
-			GL.ProgramUniform1(Handle, loc, textureUnit);
+			SilkGl.Context.ProgramUniform1(Handle, loc, textureUnit);
 
 		}
 
@@ -976,7 +962,7 @@ namespace LibRender2.Shaders
 
 			if (loc == -1) return;
 
-			GL.ProgramUniform1(Handle, loc, distance);
+			SilkGl.Context.ProgramUniform1(Handle, loc, distance);
 
 		}
 
@@ -990,7 +976,7 @@ namespace LibRender2.Shaders
 
 			if (loc == -1) return;
 
-			GL.ProgramUniform1(Handle, loc, bias);
+			SilkGl.Context.ProgramUniform1(Handle, loc, bias);
 
 		}
 
@@ -1004,7 +990,7 @@ namespace LibRender2.Shaders
 
 			if (loc == -1) return;
 
-			GL.ProgramUniform1(Handle, loc, bias);
+			SilkGl.Context.ProgramUniform1(Handle, loc, bias);
 
 		}
 
@@ -1018,7 +1004,7 @@ namespace LibRender2.Shaders
 
 			int loc = CascadeLocation(uShadowTexelWorldSizeLocations, cascade);
 
-			if (loc != -1) GL.ProgramUniform1(Handle, loc, worldSize);
+			if (loc != -1) SilkGl.Context.ProgramUniform1(Handle, loc, worldSize);
 
 		}
 
@@ -1028,7 +1014,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform1(Handle, uShadowCascadeCountLocation, count);
+			SilkGl.Context.ProgramUniform1(Handle, uShadowCascadeCountLocation, count);
 
 		}
 
@@ -1038,7 +1024,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			GL.ProgramUniform1(Handle, uShadowStrengthLocation, strength);
+			SilkGl.Context.ProgramUniform1(Handle, uShadowStrengthLocation, strength);
 
 		}
 
@@ -1048,7 +1034,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			if (uShadowSmoothLocation != -1) GL.ProgramUniform1(Handle, uShadowSmoothLocation, smooth ? 1 : 0);
+			if (uShadowSmoothLocation != -1) SilkGl.Context.ProgramUniform1(Handle, uShadowSmoothLocation, smooth ? 1 : 0);
 
 		}
 
@@ -1058,7 +1044,7 @@ namespace LibRender2.Shaders
 
 		{
 
-			if (uShadowFilterRadiusLocation != -1) GL.ProgramUniform1(Handle, uShadowFilterRadiusLocation, radius);
+			if (uShadowFilterRadiusLocation != -1) SilkGl.Context.ProgramUniform1(Handle, uShadowFilterRadiusLocation, radius);
 
 		}
 
@@ -1070,7 +1056,7 @@ namespace LibRender2.Shaders
 
 			Matrix4 matrix = ConvertToMatrix4(viewMatrix);
 
-			GL.ProgramUniformMatrix4(Handle, uCurrentViewMatrixLocation, false, ref matrix);
+			SilkGl.Context.ProgramUniformMatrix4(Handle, uCurrentViewMatrixLocation, false, ref matrix);
 
 		}
 
@@ -1086,7 +1072,7 @@ namespace LibRender2.Shaders
 
 			{
 
-				GL.ProgramUniform1(Handle, uInstancedLocation, enabled ? 1 : 0);
+				SilkGl.Context.ProgramUniform1(Handle, uInstancedLocation, enabled ? 1 : 0);
 
 			}
 

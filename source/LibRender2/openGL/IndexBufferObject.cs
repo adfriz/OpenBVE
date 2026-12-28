@@ -1,6 +1,6 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
-using System;
-using Silk.NET.OpenGL.Legacy;
+﻿using System;
+using LibRender2.SilkNet;
+using Silk.NET.OpenGL;
 
 namespace LibRender2
 {
@@ -20,7 +20,7 @@ namespace LibRender2
 		/// <param name="DrawType">The hint representing how the object is to be used and therefore guides OpenGL's optimization of the object</param>
 		protected IndexBufferObject(BufferUsageARB DrawType)
 		{
-			GL.GenBuffers(1, out handle);
+			SilkGl.Context.GenBuffers(1, out handle);
 			drawType = DrawType;
 		}
 
@@ -29,7 +29,7 @@ namespace LibRender2
 		/// </summary>
 		internal void Bind()
 		{
-			GL.BindBuffer(BufferTargetARB.ElementArrayBuffer, handle);
+			SilkGl.Context.BindBuffer(BufferTargetARB.ElementArrayBuffer, handle);
 		}
 
 		/// <summary>Copies the Indices into the IBO/EBO</summary>
@@ -69,7 +69,7 @@ namespace LibRender2
 				return;
 			}
 
-			GL.DeleteBuffer(handle);
+			SilkGl.Context.DeleteBuffer(handle);
 			GC.SuppressFinalize(this);
 			disposed = true;
 		}
@@ -111,22 +111,22 @@ namespace LibRender2
 
 		internal override void BufferData()
 		{
-			GL.BufferData(BufferTargetARB.ElementArrayBuffer, indexData.Length * sizeof(ushort), indexData, drawType);
+			SilkGl.Context.BufferData(BufferTargetARB.ElementArrayBuffer, indexData.Length * sizeof(ushort), indexData, drawType);
 		}
 
 		internal override void Draw(PrimitiveType DrawMode)
 		{
-			GL.DrawElements(DrawMode, indexData.Length, DrawElementsType.UnsignedShort, 0);
+			SilkGl.Context.DrawElements(DrawMode, indexData.Length, DrawElementsType.UnsignedShort, 0);
 		}
 
 		internal override void Draw(PrimitiveType DrawMode, int Start, int Count)
 		{
-			GL.DrawElements(DrawMode, Count, DrawElementsType.UnsignedShort, Start * sizeof(ushort));
+			SilkGl.Context.DrawElements(DrawMode, Count, DrawElementsType.UnsignedShort, Start * sizeof(ushort));
 		}
 
 		internal override void DrawInstanced(PrimitiveType DrawMode, int Start, int Count, int InstanceCount)
 		{
-			GL.DrawElementsInstanced(DrawMode, Count, DrawElementsType.UnsignedShort, new IntPtr(Start * sizeof(ushort)), InstanceCount);
+			SilkGl.Context.DrawElementsInstanced(DrawMode, Count, DrawElementsType.UnsignedShort, new IntPtr(Start * sizeof(ushort)), InstanceCount);
 		}
 	}
 
@@ -138,22 +138,22 @@ namespace LibRender2
 
 		internal override void BufferData()
 		{
-			GL.BufferData(BufferTargetARB.ElementArrayBuffer, indexData.Length * sizeof(uint), indexData, drawType);
+			SilkGl.Context.BufferData(BufferTargetARB.ElementArrayBuffer, indexData.Length * sizeof(uint), indexData, drawType);
 		}
 
 		internal override void Draw(PrimitiveType DrawMode)
 		{
-			GL.DrawElements(DrawMode, indexData.Length, DrawElementsType.UnsignedInt, 0);
+			SilkGl.Context.DrawElements(DrawMode, indexData.Length, DrawElementsType.UnsignedInt, 0);
 		}
 
 		internal override void Draw(PrimitiveType DrawMode, int Start, int Count)
 		{
-			GL.DrawElements(DrawMode, Count, DrawElementsType.UnsignedInt, Start * sizeof(uint));
+			SilkGl.Context.DrawElements(DrawMode, Count, DrawElementsType.UnsignedInt, Start * sizeof(uint));
 		}
 
 		internal override void DrawInstanced(PrimitiveType DrawMode, int Start, int Count, int InstanceCount)
 		{
-			GL.DrawElementsInstanced(DrawMode, Count, DrawElementsType.UnsignedInt, new IntPtr(Start * sizeof(uint)), InstanceCount);
+			SilkGl.Context.DrawElementsInstanced(DrawMode, Count, DrawElementsType.UnsignedInt, new IntPtr(Start * sizeof(uint)), InstanceCount);
 		}
 	}
 }

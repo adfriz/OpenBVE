@@ -1,8 +1,8 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
+﻿using LibRender2.SilkNet;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using Silk.NET.OpenGL.Legacy;
+using Silk.NET.OpenGL;
 using Texture = OpenBveApi.Textures.Texture;
 
 namespace LibRender2.Primitives
@@ -27,7 +27,7 @@ namespace LibRender2.Primitives
 				return;
 			}
 			
-			GL.DepthMask(true);
+			SilkGl.Context.DepthMask(true);
 			Vector2 newSize;
 			switch (SizeMode)
 			{

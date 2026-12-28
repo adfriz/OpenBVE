@@ -6,6 +6,7 @@ using System.Drawing;
 using System.Linq;
 using System.Text;
 using LibRender2.Screens;
+using LibRender2.SilkNet;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
@@ -13,9 +14,8 @@ using TrainEditor2.Extensions;
 using TrainEditor2.Models.Dialogs;
 using TrainEditor2.Models.Others;
 using TrainEditor2.Systems;
-using LibRender2.SilkNet;
+using PrimitiveType = Silk.NET.OpenGL.PrimitiveType;
 using Vector2 = OpenBveApi.Math.Vector2;
-using PrimitiveType = Silk.NET.OpenGL.Legacy.PrimitiveType;
 using Vector3 = OpenBveApi.Math.Vector3;
 
 namespace TrainEditor2.Models.Trains

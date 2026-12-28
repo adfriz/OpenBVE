@@ -1,13 +1,13 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using LibRender2;
 using LibRender2.Trains;
 using OpenBveApi.Interface;
 using OpenBveApi.Objects;
 using OpenBveApi.Runtime;
+using Silk.NET.OpenGL;
 using TrainManager.Car;
 using Vector2 = OpenBveApi.Math.Vector2;
-using Silk.NET.OpenGL.Legacy;
 
 namespace OpenBve.Graphics.Renderers
 {

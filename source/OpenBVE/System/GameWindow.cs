@@ -34,7 +34,7 @@ using TrainManager.Car;
 using TrainManager.Trains;
 using Path = System.IO.Path;
 using Control = OpenBveApi.Interface.Control;
-using MatrixMode = Silk.NET.OpenGL.Legacy.MatrixMode;
+using MatrixMode = LibRender2.MatrixMode;
 using MouseCursor = LibRender2.MouseCursor;
 
 namespace OpenBve

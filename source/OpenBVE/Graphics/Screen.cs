@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows.Forms;
 using LibRender2;
 using LibRender2.Viewports;
@@ -8,7 +8,7 @@ using Silk.NET.Windowing;
 using OpenBveApi.Interface;
 using OpenBveApi.Math;
 using OpenBveApi.Runtime;
-using MatrixMode = Silk.NET.OpenGL.Legacy.MatrixMode;
+using MatrixMode = LibRender2.MatrixMode;
 
 namespace OpenBve
 {

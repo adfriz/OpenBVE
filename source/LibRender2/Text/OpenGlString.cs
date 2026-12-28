@@ -1,11 +1,10 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
-using LibRender2.Shaders;
+﻿using LibRender2.Shaders;
 using LibRender2.SilkNet;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using Silk.NET.OpenGL.Legacy;
+using Silk.NET.OpenGL;
 using Shader = LibRender2.Shaders.Shader;
 using Texture = OpenBveApi.Textures.Texture;
 
@@ -151,7 +150,7 @@ namespace LibRender2.Text
 			renderer.CurrentShader = Shader;
 
 			/*
-			 * In order to call GL.DrawArrays with procedural data within the shader,
+			 * In order to call SilkGl.Context.DrawArrays with procedural data within the shader,
 			 * we first need to bind a dummy VAO
 			 * If this is not done, it will generate an InvalidOperation error code
 			 */
@@ -164,7 +163,7 @@ namespace LibRender2.Text
 				{
 					if (renderer.LastBoundTexture != texture.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp])
 					{
-						GL.BindTexture(TextureTarget.Texture2D, texture.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
+						SilkGl.Context.BindTexture(TextureTarget.Texture2D, texture.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
 						renderer.LastBoundTexture = texture.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp];
 					}
 					
@@ -175,15 +174,15 @@ namespace LibRender2.Text
 					/*
 					 * In the first pass, mask off the background with pure black.
 					 */
-					GL.BlendFunc(BlendingFactor.Zero, BlendingFactor.OneMinusSrcColor);
+					SilkGl.Context.BlendFunc(BlendingFactor.Zero, BlendingFactor.OneMinusSrcColor);
 					Shader.SetColor(new Color128(color.A, color.A, color.A, 1.0f));
 					Shader.SetPoint(new Vector2(x, y));
 					Shader.SetSize(data.PhysicalSize);
 					
-					GL.DrawArrays(PrimitiveType.TriangleStrip, 0, 6);
-					GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.One);
+					SilkGl.Context.DrawArrays(PrimitiveType.TriangleStrip, 0, 6);
+					SilkGl.Context.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.One);
 					Shader.SetColor(color);
-					GL.DrawArrays(PrimitiveType.TriangleStrip, 0, 6);
+					SilkGl.Context.DrawArrays(PrimitiveType.TriangleStrip, 0, 6);
 				}
 				left += data.TypographicSize.X;
 			}

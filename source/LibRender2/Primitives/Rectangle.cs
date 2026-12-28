@@ -1,5 +1,4 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
-//Simplified BSD License (BSD-2-Clause)
+﻿//Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2022, The OpenBVE Project
 //
@@ -28,7 +27,7 @@ using LibRender2.SilkNet;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
 using OpenBveApi.Textures;
-using Silk.NET.OpenGL.Legacy;
+using Silk.NET.OpenGL;
 using Shader = LibRender2.Shaders.Shader;
 using Texture = OpenBveApi.Textures.Texture;
 
@@ -98,11 +97,11 @@ namespace LibRender2.Primitives
 		{
 			renderer.UnsetBlendFunc();
 			renderer.SetAlphaFunc(AlphaFunction.Equal, 1.0f);
-			GL.DepthMask(true);
+			SilkGl.Context.DepthMask(true);
 			Draw(texture, point, size, color, textureCoordinates, wrapMode);
 			renderer.SetBlendFunc();
 			renderer.SetAlphaFunc(AlphaFunction.Less, 1.0f);
-			GL.DepthMask(false);
+			SilkGl.Context.DepthMask(false);
 			Draw(texture, point, size, color, textureCoordinates, wrapMode);
 			renderer.SetAlphaFunc(AlphaFunction.Equal, 1.0f);
 		}
@@ -120,11 +119,11 @@ namespace LibRender2.Primitives
 			}
 			renderer.UnsetBlendFunc();
 			renderer.SetAlphaFunc(AlphaFunction.Equal, 1.0f);
-			GL.DepthMask(true);
+			SilkGl.Context.DepthMask(true);
 			Draw(texture, point, texture.Size, color, textureCoordinates);
 			renderer.SetBlendFunc();
 			renderer.SetAlphaFunc(AlphaFunction.Less, 1.0f);
-			GL.DepthMask(false);
+			SilkGl.Context.DepthMask(false);
 			Draw(texture, point, texture.Size, color, textureCoordinates);
 			renderer.SetAlphaFunc(AlphaFunction.Equal, 1.0f);
 		}
@@ -190,7 +189,7 @@ namespace LibRender2.Primitives
 			{
 				if (renderer.LastBoundTexture != texture.OpenGlTextures[(int)wrapMode])
 				{
-					GL.BindTexture(TextureTarget.Texture2D, texture.OpenGlTextures[(int)wrapMode].Name);
+					SilkGl.Context.BindTexture(TextureTarget.Texture2D, texture.OpenGlTextures[(int)wrapMode].Name);
 					renderer.LastBoundTexture = texture.OpenGlTextures[(int)wrapMode];
 				}
 			}
@@ -204,12 +203,12 @@ namespace LibRender2.Primitives
 			Shader.SetSize(size);
 			Shader.SetCoordinates(coordinates);
 			/*
-			 * In order to call GL.DrawArrays with procedural data within the shader,
+			 * In order to call SilkGl.Context.DrawArrays with procedural data within the shader,
 			 * we first need to bind a dummy VAO
 			 * If this is not done, it will generate an InvalidOperation error code
 			 */
 			renderer.dummyVao.Bind();
-			GL.DrawArrays(PrimitiveType.TriangleStrip, 0, 6);
+			SilkGl.Context.DrawArrays(PrimitiveType.TriangleStrip, 0, 6);
 		}
 	}
 }

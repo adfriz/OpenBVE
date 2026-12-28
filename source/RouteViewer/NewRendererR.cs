@@ -1,5 +1,4 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -7,6 +6,7 @@ using System.Windows.Forms;
 using LibRender2;
 using LibRender2.Objects;
 using LibRender2.Screens;
+using LibRender2.SilkNet;
 using OpenBveApi;
 using OpenBveApi.Colors;
 using OpenBveApi.FileSystem;
@@ -18,11 +18,12 @@ using OpenBveApi.Objects;
 using OpenBveApi.Routes;
 using OpenBveApi.Runtime;
 using OpenBveApi.Textures;
-using Silk.NET.OpenGL.Legacy;
-using Texture = OpenBveApi.Textures.Texture;
 using RouteManager2.Events;
 using RouteManager2.SignalManager;
 using RouteManager2.Tracks;
+using Silk.NET.OpenGL;
+using MatrixMode = LibRender2.MatrixMode;
+using Texture = OpenBveApi.Textures.Texture;
 using Vector2 = OpenBveApi.Math.Vector2;
 using Vector3 = OpenBveApi.Math.Vector3;
 
@@ -94,19 +95,19 @@ namespace RouteViewer
 					float cr = n * inv255 * Program.CurrentRoute.CurrentFog.Color.R;
 					float cg = n * inv255 * Program.CurrentRoute.CurrentFog.Color.G;
 					float cb = n * inv255 * Program.CurrentRoute.CurrentFog.Color.B;
-					GL.ClearColor(cr, cg, cb, 1.0f);
+					SilkGl.Context.ClearColor(cr, cg, cb, 1.0f);
 				}
 				else
 				{
-					GL.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+					SilkGl.Context.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 				}
 			}
 			else
 			{
-				GL.ClearColor(Interface.CurrentOptions.ClearColor.R * inv255, Interface.CurrentOptions.ClearColor.G * inv255, Interface.CurrentOptions.ClearColor.B * inv255, 1.0f);
+				SilkGl.Context.ClearColor(Interface.CurrentOptions.ClearColor.R * inv255, Interface.CurrentOptions.ClearColor.G * inv255, Interface.CurrentOptions.ClearColor.B * inv255, 1.0f);
 			}
 
-			GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+			SilkGl.Context.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
 
 			// set up camera and lighting
 			CurrentViewMatrix = Matrix4D.LookAt(Vector3.Zero, new Vector3(Camera.AbsoluteDirection.X, Camera.AbsoluteDirection.Y, -Camera.AbsoluteDirection.Z), new Vector3(Camera.AbsoluteUp.X, Camera.AbsoluteUp.Y, -Camera.AbsoluteUp.Z));
@@ -152,7 +153,7 @@ namespace RouteViewer
 			BindCSMToDefaultShader();
 
             // render background
-            GL.Disable(EnableCap.DepthTest);
+            SilkGl.Context.Disable(EnableCap.DepthTest);
 			DefaultShader.SetShadowEnabled(false);
 			Program.CurrentRoute.UpdateBackground(timeElapsed, false);
 			DefaultShader.SetShadowEnabled(ShadowsEnabled);
@@ -212,7 +213,7 @@ namespace RouteViewer
 			{
 				SetBlendFunc();
 				SetAlphaFunc(AlphaFunction.Greater, 0.0f);
-				GL.DepthMask(false);
+				SilkGl.Context.DepthMask(false);
 
 				RenderAlphaFaces(alphaFaces);
 			}
@@ -220,13 +221,13 @@ namespace RouteViewer
 			{
 				UnsetBlendFunc();
 				SetAlphaFunc(AlphaFunction.Equal, 1.0f);
-				GL.DepthMask(true);
+				SilkGl.Context.DepthMask(true);
 
 				RenderAlphaFaces(alphaFaces, true);
 
 				SetBlendFunc();
 				SetAlphaFunc(AlphaFunction.Less, 1.0f);
-				GL.DepthMask(false);
+				SilkGl.Context.DepthMask(false);
 				RenderAlphaFaces(alphaFaces, qualityBlendPass: true);
 			}
 
@@ -289,7 +290,7 @@ namespace RouteViewer
 			OptionLighting = false;
 			Fog.Enabled = false;
 			UnsetAlphaFunc();
-			GL.Disable(EnableCap.DepthTest);
+			SilkGl.Context.Disable(EnableCap.DepthTest);
 			// Overlays use this as the ambient blend state, which they restore after drawing
 			SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
 			RenderOverlays(timeElapsed);
@@ -321,9 +322,9 @@ namespace RouteViewer
 				return;
 			}
 
-			GL.Enable(EnableCap.CullFace);
-			GL.Enable(EnableCap.DepthTest);
-			GL.DepthMask(true);
+			SilkGl.Context.Enable(EnableCap.CullFace);
+			SilkGl.Context.Enable(EnableCap.DepthTest);
+			SilkGl.Context.DepthMask(true);
 			OptionLighting = false;
 
 			double markerDistance = EventMarkerDistance;

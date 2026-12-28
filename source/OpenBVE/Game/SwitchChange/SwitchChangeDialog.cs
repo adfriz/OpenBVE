@@ -1,4 +1,4 @@
-//Simplified BSD License (BSD-2-Clause)
+﻿//Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2023, Christopher Lees, The OpenBVE Project
 //
@@ -37,11 +37,12 @@ using OpenBveApi.Math;
 using OpenBveApi.Routes;
 using OpenBveApi.Runtime;
 using OpenBveApi.Textures;
-using Silk.NET.OpenGL.Legacy;
-using Texture = OpenBveApi.Textures.Texture;
 using RouteManager2;
+using Silk.NET.OpenGL;
 using TrainManager;
+using MatrixMode = LibRender2.MatrixMode;
 using MouseCursor = LibRender2.CursorImage;
+using Texture = OpenBveApi.Textures.Texture;
 using Vector2 = OpenBveApi.Math.Vector2;
 
 namespace OpenBve

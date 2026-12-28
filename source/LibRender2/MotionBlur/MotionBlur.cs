@@ -1,9 +1,9 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
-using System;
+﻿using System;
 using LibRender2.Shaders;
+using LibRender2.SilkNet;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
-using Silk.NET.OpenGL.Legacy;
+using Silk.NET.OpenGL;
 using Shader = LibRender2.Shaders.Shader;
 
 namespace LibRender2.MotionBlurs
@@ -42,19 +42,19 @@ namespace LibRender2.MotionBlurs
 			renderer.LastBoundTexture = null;
 			if (PixelBufferOpenGlTextureIndex != 0)
 			{
-				GL.DeleteTextures(1, new[] { PixelBufferOpenGlTextureIndex });
+				SilkGl.Context.DeleteTextures(1, new[] { PixelBufferOpenGlTextureIndex });
 				PixelBufferOpenGlTextureIndex = 0;
 			}
 
 			PixelBuffer = new byte[4 * renderer.Screen.Width * renderer.Screen.Height];
 			int[] a = new int[1];
 
-			GL.GenTextures(1, a);
-			GL.BindTexture(TextureTarget.Texture2D, a[0]);
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMagFilter.Linear);
-			GL.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgb, renderer.Screen.Width, renderer.Screen.Height, 0, PixelFormat.Rgb, PixelType.UnsignedByte, PixelBuffer);
+			SilkGl.Context.GenTextures(1, a);
+			SilkGl.Context.BindTexture(TextureTarget.Texture2D, a[0]);
+			SilkGl.Context.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMagFilter.Linear);
+			SilkGl.Context.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgb, renderer.Screen.Width, renderer.Screen.Height, 0, PixelFormat.Rgb, PixelType.UnsignedByte, PixelBuffer);
 			PixelBufferOpenGlTextureIndex = a[0];
-			GL.CopyTexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgb, 0, 0, renderer.Screen.Width, renderer.Screen.Height, 0);
+			SilkGl.Context.CopyTexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgb, 0, 0, renderer.Screen.Width, renderer.Screen.Height, 0);
 		}
 
 		/// <summary>This function renderers full-screen motion blur if selected</summary>
@@ -109,17 +109,17 @@ namespace LibRender2.MotionBlurs
 					blurShader.SetPoint(new Vector2(0.0f, 0.0f));
 					blurShader.SetSize(new Vector2(renderer.Screen.Width, renderer.Screen.Height));
 					blurShader.SetCoordinates(Vector2.One);
-					GL.ActiveTexture(TextureUnit.Texture0);
-					GL.BindTexture(TextureTarget.Texture2D, PixelBufferOpenGlTextureIndex);
+					SilkGl.Context.ActiveTexture(TextureUnit.Texture0);
+					SilkGl.Context.BindTexture(TextureTarget.Texture2D, PixelBufferOpenGlTextureIndex);
 					renderer.dummyVao.Bind();
-					GL.DrawArrays(PrimitiveType.TriangleStrip, 0, 6);
+					SilkGl.Context.DrawArrays(PrimitiveType.TriangleStrip, 0, 6);
 				}
 			}
 
 			// retrieve buffer
 			{
-				GL.BindTexture(TextureTarget.Texture2D, PixelBufferOpenGlTextureIndex);
-				GL.CopyTexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgb8, 0, 0, renderer.Screen.Width, renderer.Screen.Height, 0);
+				SilkGl.Context.BindTexture(TextureTarget.Texture2D, PixelBufferOpenGlTextureIndex);
+				SilkGl.Context.CopyTexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgb8, 0, 0, renderer.Screen.Width, renderer.Screen.Height, 0);
 			}
 		}
 	}

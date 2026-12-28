@@ -1,8 +1,8 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
-using System;
+﻿using System;
 using DavyKager;
 using LibRender2.Overlays;
 using LibRender2.Screens;
+using LibRender2.SilkNet;
 using OpenBveApi;
 using OpenBveApi.Colors;
 using OpenBveApi.Graphics;
@@ -12,7 +12,8 @@ using OpenBveApi.Math;
 using OpenBveApi.Runtime;
 using OpenBveApi.Textures;
 using OpenBveApi.Trains;
-using Silk.NET.OpenGL.Legacy;
+using Silk.NET.OpenGL;
+using MatrixMode = LibRender2.MatrixMode;
 using Vector2 = OpenBveApi.Math.Vector2;
 
 namespace OpenBve.Graphics.Renderers
@@ -45,7 +46,7 @@ namespace OpenBve.Graphics.Renderers
 			}
 			//Initialize openGL
 			renderer.SetBlendFunc();
-			GL.Enable(EnableCap.Blend);
+			SilkGl.Context.Enable(EnableCap.Blend);
 			renderer.PushMatrix(MatrixMode.Projection);
 			Matrix4D.CreateOrthographicOffCenter(0.0f, renderer.Screen.Width, renderer.Screen.Height, 0.0f, -1.0f, 1.0f, out renderer.CurrentProjectionMatrix);
 			renderer.PushMatrix(MatrixMode.Modelview);

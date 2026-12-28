@@ -1,5 +1,4 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
-//Simplified BSD License (BSD-2-Clause)
+﻿//Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2025, The OpenBVE Project
 //
@@ -23,15 +22,15 @@ using GL = LibRender2.SilkNet.SilkGlFacade;
 //(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 //SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-
-using OpenBveApi.Math;
-using OpenBveApi.Colors;
 using System.Linq;
+using LibRender2.SilkNet;
+using OpenBveApi.Colors;
+using OpenBveApi.Math;
 using OpenBveApi.Objects;
 using OpenBveApi.Textures;
-using Silk.NET.OpenGL.Legacy;
-using Texture = OpenBveApi.Textures.Texture;
 using OpenBveApi.World;
+using Silk.NET.OpenGL;
+using Texture = OpenBveApi.Textures.Texture;
 
 namespace LibRender2.Primitives
 {
@@ -100,11 +99,11 @@ namespace LibRender2.Primitives
 		{
 			renderer.UnsetBlendFunc();
 			renderer.SetAlphaFunc(AlphaFunction.Equal, 1.0f);
-			GL.DepthMask(true);
+			SilkGl.Context.DepthMask(true);
 			DrawRetained(particleIndex, worldPosition, worldDirection, worldUp, worldSide, size, texture, opacity);
 			renderer.SetBlendFunc();
 			renderer.SetAlphaFunc(AlphaFunction.Less, 1.0f);
-			GL.DepthMask(false);
+			SilkGl.Context.DepthMask(false);
 			DrawRetained(particleIndex, worldPosition, worldDirection, worldUp, worldSide, size, texture, opacity);
         }
 
@@ -124,7 +123,7 @@ namespace LibRender2.Primitives
 			// texture
 			if (texture != null && renderer.currentHost.LoadTexture(ref texture, OpenGlTextureWrapMode.ClampClamp))
 			{
-				GL.BindTexture(TextureTarget.Texture2D, texture.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
+				SilkGl.Context.BindTexture(TextureTarget.Texture2D, texture.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
 			}
 			else
 			{

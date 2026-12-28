@@ -1,6 +1,6 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
-using System;
-using Silk.NET.OpenGL.Legacy;
+﻿using System;
+using LibRender2.SilkNet;
+using Silk.NET.OpenGL;
 
 namespace LibRender2
 {
@@ -22,7 +22,7 @@ namespace LibRender2
 		/// <param name="DrawType">The hint representing how the object is to be used and therefore guides OpenGL's optimization of the object</param>
 		public VertexBufferObject(LibRenderVertex[] VertexData, BufferUsageARB DrawType)
 		{
-			GL.GenBuffers(1, out handle);
+			SilkGl.Context.GenBuffers(1, out handle);
 			vertexData = VertexData;
 			drawType = DrawType;
 			/*
@@ -37,20 +37,20 @@ namespace LibRender2
 		/// </summary>
 		internal void Bind()
 		{
-			GL.BindBuffer(BufferTargetARB.ArrayBuffer, handle);
+			SilkGl.Context.BindBuffer(BufferTargetARB.ArrayBuffer, handle);
 		}
 
 		/// <summary>Copies the VertexData into the the VBO</summary>
 		/// <remarks>This method must be called before attempting to use the VBO</remarks>
 		internal void BufferData()
 		{
-			GL.BufferData(BufferTargetARB.ArrayBuffer, new IntPtr(vertexData.Length * vertexSize), vertexData, drawType);
+			SilkGl.Context.BufferData(BufferTargetARB.ArrayBuffer, new IntPtr(vertexData.Length * vertexSize), vertexData, drawType);
 		}
 
 		/// <summary>Updates the VertexData contained within the VBO</summary>
 		internal void BufferSubData(LibRenderVertex[] VertexData, int Offset = 0)
 		{
-			GL.BufferSubData(BufferTargetARB.ArrayBuffer, new IntPtr(Offset * vertexSize), new IntPtr(VertexData.Length * vertexSize), VertexData);
+			SilkGl.Context.BufferSubData(BufferTargetARB.ArrayBuffer, new IntPtr(Offset * vertexSize), new IntPtr(VertexData.Length * vertexSize), VertexData);
 		}
 
 		/// <summary>Enables a specific vertex attribute array</summary>
@@ -58,27 +58,27 @@ namespace LibRender2
 		{
 			if (VertexLayout.Position >= 0)
 			{
-				GL.EnableVertexAttribArray(VertexLayout.Position);
+				SilkGl.Context.EnableVertexAttribArray(VertexLayout.Position);
 			}
 
 			if (VertexLayout.Normal >= 0)
 			{
-				GL.EnableVertexAttribArray(VertexLayout.Normal);
+				SilkGl.Context.EnableVertexAttribArray(VertexLayout.Normal);
 			}
 
 			if (VertexLayout.UV >= 0)
 			{
-				GL.EnableVertexAttribArray(VertexLayout.UV);
+				SilkGl.Context.EnableVertexAttribArray(VertexLayout.UV);
 			}
 
 			if (VertexLayout.Color >= 0)
 			{
-				GL.EnableVertexAttribArray(VertexLayout.Color);
+				SilkGl.Context.EnableVertexAttribArray(VertexLayout.Color);
 			}
 
 			if (VertexLayout.MatrixChain >= 0)
 			{
-				GL.EnableVertexAttribArray(VertexLayout.MatrixChain);
+				SilkGl.Context.EnableVertexAttribArray(VertexLayout.MatrixChain);
 			}
 		}
 
@@ -90,32 +90,32 @@ namespace LibRender2
 			int offset = 0;
 			if (VertexLayout.Position >= 0)
 			{
-				GL.VertexAttribPointer(VertexLayout.Position, 3, VertexAttribPointerType.Float, false, vertexSize, offset);
+				SilkGl.Context.VertexAttribPointer(VertexLayout.Position, 3, VertexAttribPointerType.Float, false, vertexSize, offset);
 				offset += sizeof(float) * 3;
 			}
 
 			if (VertexLayout.Normal >= 0)
 			{
-				GL.VertexAttribPointer(VertexLayout.Normal, 3, VertexAttribPointerType.Float, false, vertexSize, offset);
+				SilkGl.Context.VertexAttribPointer(VertexLayout.Normal, 3, VertexAttribPointerType.Float, false, vertexSize, offset);
 				offset += sizeof(float) * 3;
 			}
 
 			if (VertexLayout.UV >= 0)
 			{
-				GL.VertexAttribPointer(VertexLayout.UV, 2, VertexAttribPointerType.Float, false, vertexSize, offset);
+				SilkGl.Context.VertexAttribPointer(VertexLayout.UV, 2, VertexAttribPointerType.Float, false, vertexSize, offset);
 				offset += sizeof(float) * 2;
 			}
 
 			if (VertexLayout.Color >= 0)
 			{
-				GL.VertexAttribPointer(VertexLayout.Color, 4, VertexAttribPointerType.Float, false, vertexSize, offset);
+				SilkGl.Context.VertexAttribPointer(VertexLayout.Color, 4, VertexAttribPointerType.Float, false, vertexSize, offset);
 				offset += sizeof(float) * 4;
 			}
 
 			if (VertexLayout.MatrixChain >= 0)
 			{
 				// NOTE: Must use VertexAttribIPointer here, as VertexAttribPointer actually converts to float and normalizes.....
-				GL.VertexAttribIPointer(VertexLayout.MatrixChain, 3, VertexAttribIType.Int, vertexSize, (IntPtr)offset);
+				SilkGl.Context.VertexAttribIPointer(VertexLayout.MatrixChain, 3, VertexAttribIType.Int, vertexSize, (IntPtr)offset);
 			}
 		}
 
@@ -126,27 +126,27 @@ namespace LibRender2
 		{
 			if (VertexLayout.Position >= 0)
 			{
-				GL.DisableVertexAttribArray(VertexLayout.Position);
+				SilkGl.Context.DisableVertexAttribArray(VertexLayout.Position);
 			}
 
 			if (VertexLayout.Normal >= 0)
 			{
-				GL.DisableVertexAttribArray(VertexLayout.Normal);
+				SilkGl.Context.DisableVertexAttribArray(VertexLayout.Normal);
 			}
 
 			if (VertexLayout.UV >= 0)
 			{
-				GL.DisableVertexAttribArray(VertexLayout.UV);
+				SilkGl.Context.DisableVertexAttribArray(VertexLayout.UV);
 			}
 
 			if (VertexLayout.Color >= 0)
 			{
-				GL.DisableVertexAttribArray(VertexLayout.Color);
+				SilkGl.Context.DisableVertexAttribArray(VertexLayout.Color);
 			}
 
 			if (VertexLayout.MatrixChain >= 0)
 			{
-				GL.DisableVertexAttribArray(VertexLayout.MatrixChain);
+				SilkGl.Context.DisableVertexAttribArray(VertexLayout.MatrixChain);
 			}
 		}
 
@@ -160,7 +160,7 @@ namespace LibRender2
 				return;
 			}
 
-			GL.DeleteBuffer(handle);
+			SilkGl.Context.DeleteBuffer(handle);
 			GC.SuppressFinalize(this);
 			disposed = true;
 		}

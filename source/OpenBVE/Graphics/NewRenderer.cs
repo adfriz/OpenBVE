@@ -1,10 +1,13 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using LibRender2;
 using LibRender2.MotionBlurs;
 using LibRender2.Objects;
 using LibRender2.Overlays;
 using LibRender2.Screens;
 using LibRender2.Shaders;
+using LibRender2.SilkNet;
 using LibRender2.Viewports;
 using OpenBve.Graphics.Renderers;
 using OpenBveApi;
@@ -15,13 +18,10 @@ using OpenBveApi.Hosts;
 using OpenBveApi.Math;
 using OpenBveApi.Routes;
 using OpenBveApi.Textures;
-using Silk.NET.OpenGL.Legacy;
+using Silk.NET.OpenGL;
+using TrainManager.Trains;
 using Shader = LibRender2.Shaders.Shader;
 using Texture = OpenBveApi.Textures.Texture;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using TrainManager.Trains;
 using Vector3 = OpenBveApi.Math.Vector3;
 
 namespace OpenBve.Graphics
@@ -66,7 +66,7 @@ namespace OpenBve.Graphics
 		{
 			Screen.Width = width;
 			Screen.Height = height;
-			GL.Viewport(0, 0, Screen.Width, Screen.Height);
+			SilkGl.Context.Viewport(0, 0, Screen.Width, Screen.Height);
 
 			Screen.AspectRatio = Screen.Width / (double)Screen.Height;
 			Camera.HorizontalViewingAngle = 2.0 * Math.Atan(Math.Tan(0.5 * Camera.VerticalViewingAngle) * Screen.AspectRatio);
@@ -102,19 +102,19 @@ namespace OpenBve.Graphics
 					float cr = n * inv255 * Program.CurrentRoute.CurrentFog.Color.R;
 					float cg = n * inv255 * Program.CurrentRoute.CurrentFog.Color.G;
 					float cb = n * inv255 * Program.CurrentRoute.CurrentFog.Color.B;
-					GL.ClearColor(cr, cg, cb, 1.0f);
+					SilkGl.Context.ClearColor(cr, cg, cb, 1.0f);
 				}
 				else
 				{
-					GL.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+					SilkGl.Context.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 				}
 			}
 			else
 			{
-				GL.ClearColor(Interface.CurrentOptions.ClearColor.R * inv255, Interface.CurrentOptions.ClearColor.G * inv255, Interface.CurrentOptions.ClearColor.B * inv255, 1.0f);
+				SilkGl.Context.ClearColor(Interface.CurrentOptions.ClearColor.R * inv255, Interface.CurrentOptions.ClearColor.G * inv255, Interface.CurrentOptions.ClearColor.B * inv255, 1.0f);
 			}
 
-			GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+			SilkGl.Context.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
 			
 			// set up camera and lighting early for shadows
 			CurrentViewMatrix = Matrix4D.LookAt(Vector3.Zero, new Vector3(Camera.AbsoluteDirection.X, Camera.AbsoluteDirection.Y, -Camera.AbsoluteDirection.Z), new Vector3(Camera.AbsoluteUp.X, Camera.AbsoluteUp.Y, -Camera.AbsoluteUp.Z));
@@ -164,7 +164,7 @@ namespace OpenBve.Graphics
 
             // render background
             // n.b. must disable shadows
-            GL.Disable(EnableCap.DepthTest);
+            SilkGl.Context.Disable(EnableCap.DepthTest);
 			DefaultShader.SetShadowEnabled(false);
 			Program.CurrentRoute.UpdateBackground(TimeElapsed, Program.Renderer.CurrentInterface != InterfaceType.Normal);
 			DefaultShader.SetShadowEnabled(ShadowsEnabled);
@@ -228,7 +228,7 @@ namespace OpenBve.Graphics
 			{
 				SetBlendFunc();
 				SetAlphaFunc(AlphaFunction.Greater, 0.0f);
-				GL.DepthMask(false);
+				SilkGl.Context.DepthMask(false);
 
 				RenderAlphaFaces(alphaFaces);
 			}
@@ -236,13 +236,13 @@ namespace OpenBve.Graphics
 			{
 				UnsetBlendFunc();
 				SetAlphaFunc(AlphaFunction.Equal, 1.0f);
-				GL.DepthMask(true);
+				SilkGl.Context.DepthMask(true);
 
 				RenderAlphaFaces(alphaFaces, true);
 
 				SetBlendFunc();
 				SetAlphaFunc(AlphaFunction.Less, 1.0f);
-				GL.DepthMask(false);
+				SilkGl.Context.DepthMask(false);
 
 				RenderAlphaFaces(alphaFaces, qualityBlendPass: true);
 			}
@@ -250,8 +250,8 @@ namespace OpenBve.Graphics
 			// motion blur
 			ResetOpenGlState();
 			SetAlphaFunc(AlphaFunction.Greater, 0.0f);
-			GL.Disable(EnableCap.DepthTest);
-			GL.DepthMask(false);
+			SilkGl.Context.Disable(EnableCap.DepthTest);
+			SilkGl.Context.DepthMask(false);
 			OptionLighting = false;
 
 			if (Interface.CurrentOptions.MotionBlur != MotionBlurMode.None)
@@ -321,7 +321,7 @@ namespace OpenBve.Graphics
 			if (Camera.CurrentRestriction == CameraRestrictionMode.NotAvailable || Camera.CurrentRestriction == CameraRestrictionMode.Restricted3D)
 			{
 				ResetOpenGlState(); // TODO: inserted
-				GL.Clear(ClearBufferMask.DepthBufferBit);
+				SilkGl.Context.Clear(ClearBufferMask.DepthBufferBit);
 				OptionLighting = true;
 				Color24 prevOptionAmbientColor = Lighting.OptionAmbientColor;
 				Color24 prevOptionDiffuseColor = Lighting.OptionDiffuseColor;
@@ -347,7 +347,7 @@ namespace OpenBve.Graphics
 				{
 					SetBlendFunc();
 					SetAlphaFunc(AlphaFunction.Greater, 0.0f);
-					GL.DepthMask(false);
+					SilkGl.Context.DepthMask(false);
 
 					RenderAlphaFaces(overlayAlphaFaces);
 				}
@@ -355,13 +355,13 @@ namespace OpenBve.Graphics
 				{
 					UnsetBlendFunc();
 					SetAlphaFunc(AlphaFunction.Equal, 1.0f);
-					GL.DepthMask(true);
+					SilkGl.Context.DepthMask(true);
 
 					RenderAlphaFaces(overlayAlphaFaces, true);
 
 					SetBlendFunc();
 					SetAlphaFunc(AlphaFunction.Less, 1.0f);
-					GL.DepthMask(false);
+					SilkGl.Context.DepthMask(false);
 
 					RenderAlphaFaces(overlayAlphaFaces, qualityBlendPass: true);
 				}
@@ -382,8 +382,8 @@ namespace OpenBve.Graphics
 
                 SetBlendFunc();
 				UnsetAlphaFunc();
-				GL.Disable(EnableCap.DepthTest);
-				GL.DepthMask(false);
+				SilkGl.Context.Disable(EnableCap.DepthTest);
+				SilkGl.Context.DepthMask(false);
 				RenderAlphaFaces(overlayAlphaFaces);
 			}
 			// render touch
@@ -394,7 +394,7 @@ namespace OpenBve.Graphics
 			ResetOpenGlState();
 			UnsetAlphaFunc();
 			SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha); //FIXME: Remove when text switches between two renderer types
-			GL.Disable(EnableCap.DepthTest);
+			SilkGl.Context.Disable(EnableCap.DepthTest);
 			overlays.Render(RealTimeElapsed);
 			switch (CurrentInterface)
 			{

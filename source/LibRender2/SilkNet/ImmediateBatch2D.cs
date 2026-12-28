@@ -1,7 +1,7 @@
 ﻿using System;
-using GL = LibRender2.SilkNet.SilkGlFacade;
+using LibRender2.SilkNet;
 using OpenBveApi.Math;
-using Silk.NET.OpenGL.Legacy;
+using Silk.NET.OpenGL;
 
 namespace LibRender2.SilkNet
 {
@@ -54,45 +54,45 @@ void main()
 		public ImmediateBatch2D(BaseRenderer renderer = null)
 		{
 			this.renderer = renderer;
-			program = GL.CreateProgram();
+			program = (int)SilkGl.Context.CreateProgram();
 			int vs = CompileShader(ShaderType.VertexShader, VertexShaderSource);
 			int fs = CompileShader(ShaderType.FragmentShader, FragmentShaderSource);
-			GL.AttachShader(program, vs);
-			GL.AttachShader(program, fs);
-			GL.LinkProgram(program);
-			GL.GetProgram(program, ProgramPropertyARB.LinkStatus, out int linked);
+			SilkGl.Context.AttachShader(program, vs);
+			SilkGl.Context.AttachShader(program, fs);
+			SilkGl.Context.LinkProgram(program);
+			SilkGl.Context.GetProgram(program, ProgramPropertyARB.LinkStatus, out int linked);
 			if (linked == 0)
 			{
-				throw new InvalidOperationException("ImmediateBatch2D shader link failed: " + GL.GetProgramInfoLog(program));
+				throw new InvalidOperationException("ImmediateBatch2D shader link failed: " + SilkGl.Context.GetProgramInfoLog(program));
 			}
-			GL.DeleteShader(vs);
-			GL.DeleteShader(fs);
+			SilkGl.Context.DeleteShader(vs);
+			SilkGl.Context.DeleteShader(fs);
 
-			uProjection = GL.GetUniformLocation(program, "uProjection");
-			uModelView = GL.GetUniformLocation(program, "uModelView");
-			uPointSize = GL.GetUniformLocation(program, "uPointSize");
+			uProjection = SilkGl.Context.GetUniformLocation(program, "uProjection");
+			uModelView = SilkGl.Context.GetUniformLocation(program, "uModelView");
+			uPointSize = SilkGl.Context.GetUniformLocation(program, "uPointSize");
 
-			GL.GenVertexArrays(1, out vao);
-			GL.GenBuffers(1, out vbo);
-			GL.BindVertexArray(vao);
-			GL.BindBuffer(BufferTargetARB.ArrayBuffer, vbo);
-			GL.EnableVertexAttribArray(0);
-			GL.EnableVertexAttribArray(1);
-			GL.VertexAttribPointer(0, 2, VertexAttribPointerType.Float, false, FloatsPerVertex * sizeof(float), 0);
-			GL.VertexAttribPointer(1, 4, VertexAttribPointerType.Float, false, FloatsPerVertex * sizeof(float), 2 * sizeof(float));
-			GL.BindVertexArray(0);
-			GL.BindBuffer(BufferTargetARB.ArrayBuffer, 0);
+			SilkGl.Context.GenVertexArrays(1, out vao);
+			SilkGl.Context.GenBuffers(1, out vbo);
+			SilkGl.Context.BindVertexArray(vao);
+			SilkGl.Context.BindBuffer(BufferTargetARB.ArrayBuffer, vbo);
+			SilkGl.Context.EnableVertexAttribArray(0);
+			SilkGl.Context.EnableVertexAttribArray(1);
+			SilkGl.Context.VertexAttribPointer(0, 2, VertexAttribPointerType.Float, false, FloatsPerVertex * sizeof(float), 0);
+			SilkGl.Context.VertexAttribPointer(1, 4, VertexAttribPointerType.Float, false, FloatsPerVertex * sizeof(float), 2 * sizeof(float));
+			SilkGl.Context.BindVertexArray(0);
+			SilkGl.Context.BindBuffer(BufferTargetARB.ArrayBuffer, 0);
 		}
 
 		private static int CompileShader(ShaderType type, string source)
 		{
-			int shader = GL.CreateShader(type);
-			GL.ShaderSource(shader, source);
-			GL.CompileShader(shader);
-			GL.GetShader(shader, ShaderParameterName.CompileStatus, out int status);
+			int shader = (int)SilkGl.Context.CreateShader(type);
+			SilkGl.Context.ShaderSource(shader, source);
+			SilkGl.Context.CompileShader(shader);
+			SilkGl.Context.GetShader(shader, ShaderParameterName.CompileStatus, out int status);
 			if (status == 0)
 			{
-				throw new InvalidOperationException("ImmediateBatch2D shader compile failed: " + GL.GetShaderInfoLog(shader));
+				throw new InvalidOperationException("ImmediateBatch2D shader compile failed: " + SilkGl.Context.GetShaderInfoLog(shader));
 			}
 			return shader;
 		}
@@ -151,31 +151,31 @@ void main()
 			{
 				return;
 			}
-			GL.BindVertexArray(vao);
-			GL.BindBuffer(BufferTargetARB.ArrayBuffer, vbo);
+			SilkGl.Context.BindVertexArray(vao);
+			SilkGl.Context.BindBuffer(BufferTargetARB.ArrayBuffer, vbo);
 			unsafe
 			{
 				fixed (float* p = data)
 				{
-					GL.BufferData(BufferTargetARB.ArrayBuffer, vertexCount * FloatsPerVertex * sizeof(float), new IntPtr(p), BufferUsageARB.StreamDraw);
+					SilkGl.Context.BufferData(BufferTargetARB.ArrayBuffer, vertexCount * FloatsPerVertex * sizeof(float), new IntPtr(p), BufferUsageARB.StreamDraw);
 				}
 			}
-			GL.UseProgram(program);
-			GL.UniformMatrix4(uProjection, 1, false, projectionMatrix);
-			GL.UniformMatrix4(uModelView, 1, false, modelViewMatrix);
-			GL.Uniform1(uPointSize, pointSize);
+			SilkGl.Context.UseProgram(program);
+			SilkGl.Context.UniformMatrix4(uProjection, 1, false, projectionMatrix);
+			SilkGl.Context.UniformMatrix4(uModelView, 1, false, modelViewMatrix);
+			SilkGl.Context.Uniform1(uPointSize, pointSize);
 			bool points = mode == PrimitiveType.Points;
 			if (points)
 			{
-				GL.Enable(EnableCap.ProgramPointSize);
+				SilkGl.Context.Enable(EnableCap.ProgramPointSize);
 			}
-			GL.DrawArrays(mode, 0, vertexCount);
+			SilkGl.Context.DrawArrays(mode, 0, vertexCount);
 			if (points)
 			{
-				GL.Disable(EnableCap.ProgramPointSize);
+				SilkGl.Context.Disable(EnableCap.ProgramPointSize);
 			}
-			GL.BindVertexArray(0);
-			GL.BindBuffer(BufferTargetARB.ArrayBuffer, 0);
+			SilkGl.Context.BindVertexArray(0);
+			SilkGl.Context.BindBuffer(BufferTargetARB.ArrayBuffer, 0);
 			vertexCount = 0;
 		}
 
@@ -196,9 +196,9 @@ void main()
 			{
 				return;
 			}
-			GL.DeleteProgram(program);
-			GL.DeleteVertexArray(vao);
-			GL.DeleteBuffer(vbo);
+			SilkGl.Context.DeleteProgram(program);
+			SilkGl.Context.DeleteVertexArray(vao);
+			SilkGl.Context.DeleteBuffer(vbo);
 			disposed = true;
 		}
 	}

@@ -1,5 +1,4 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
-//Simplified BSD License (BSD-2-Clause)
+﻿//Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2022, The OpenBVE Project
 //
@@ -23,15 +22,15 @@ using GL = LibRender2.SilkNet.SilkGlFacade;
 //(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 //SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-
 using System.Linq;
 using LibRender2.Shaders;
+using LibRender2.SilkNet;
 using OpenBveApi.Colors;
 using OpenBveApi.Math;
 using OpenBveApi.Objects;
 using OpenBveApi.Textures;
 using OpenBveApi.World;
-using Silk.NET.OpenGL.Legacy;
+using Silk.NET.OpenGL;
 using Shader = LibRender2.Shaders.Shader;
 using Texture = OpenBveApi.Textures.Texture;
 
@@ -434,7 +433,7 @@ namespace LibRender2.Primitives
 			// texture
 			if (TextureIndex != null && renderer.currentHost.LoadTexture(ref TextureIndex, OpenGlTextureWrapMode.ClampClamp))
 			{
-				GL.BindTexture(TextureTarget.Texture2D, TextureIndex.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
+				SilkGl.Context.BindTexture(TextureTarget.Texture2D, TextureIndex.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
 			}
 			else
 			{

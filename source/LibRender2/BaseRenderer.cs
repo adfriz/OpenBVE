@@ -1,87 +1,49 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
-
-using System;
-
+﻿using System;
 using System.Collections.Concurrent;
-
 using System.Collections.Generic;
-
 using System.Diagnostics;
-
 using System.IO;
-
 using System.Linq;
-
 using System.Reflection;
-
 using System.Runtime.ExceptionServices;
-
 using System.Threading;
 
 using LibRender2.Backgrounds;
-
 using LibRender2.Cameras;
-
 using LibRender2.Fogs;
-
 using LibRender2.Lightings;
-
 using LibRender2.Loadings;
-
 using LibRender2.MotionBlurs;
-
 using LibRender2.Objects;
-
 using LibRender2.Overlays;
-
 using LibRender2.Primitives;
-
 using LibRender2.Screens;
-
 using LibRender2.Shaders;
-
 using LibRender2.ShadowMapping;
-
+using LibRender2.SilkNet;
 using LibRender2.Text;
-
 using LibRender2.Textures;
-
 using LibRender2.Viewports;
 
 using OpenBveApi;
-
 using OpenBveApi.Colors;
-
 using OpenBveApi.FileSystem;
-
 using OpenBveApi.Hosts;
-
 using OpenBveApi.Interface;
-
 using OpenBveApi.Math;
-
 using OpenBveApi.Objects;
-
 using OpenBveApi.Routes;
-
 using OpenBveApi.Textures;
-
 using OpenBveApi.World;
 
-using Silk.NET.OpenGL.Legacy;
-using GLPixelFormat = Silk.NET.OpenGL.Legacy.PixelFormat;
+using Silk.NET.OpenGL;
+using GLPixelFormat = Silk.NET.OpenGL.PixelFormat;
+using Path = OpenBveApi.Path;
+using PixelFormat = OpenBveApi.Textures.PixelFormat;
 using Shader = LibRender2.Shaders.Shader;
 using Texture = OpenBveApi.Textures.Texture;
-
-using Path = OpenBveApi.Path;
-
-using PixelFormat = OpenBveApi.Textures.PixelFormat;
-
 using Vector2 = OpenBveApi.Math.Vector2;
-
 using Vector3 = OpenBveApi.Math.Vector3;
-
-
 
 namespace LibRender2
 
@@ -95,13 +57,9 @@ namespace LibRender2
 
 		protected const float inv255 = 1.0f / 255.0f;
 
-
-
 		/// <summary>Holds the lock for GDI Plus functions</summary>
 
 		public static readonly object GdiPlusLock = new object();
-
-
 
 		/// <summary>The callback to the host application</summary>
 
@@ -111,30 +69,21 @@ namespace LibRender2
 
 		internal FileSystem fileSystem;
 
-
-
 		/// <summary>Holds a reference to the current options</summary>
 
 		internal BaseOptions currentOptions;
 
 
-
 		public List<ObjectState> StaticObjectStates;
-
 		public List<ObjectState> DynamicObjectStates;
-
 		public VisibleObjectLibrary VisibleObjects;
 
 
 
 		protected int[] ObjectsSortedByStart;
-
 		protected int[] ObjectsSortedByEnd;
-
 		protected int ObjectsSortedByStartPointer;
-
 		protected int ObjectsSortedByEndPointer;
-
 		protected internal double LastUpdatedTrackPosition;
 
 		/// <summary>Whether ReShade is in use</summary>
@@ -147,40 +96,26 @@ namespace LibRender2
 
 		public VertexArrayObject dummyVao;
 
-
-
 		public Screen Screen;
-
-
 
 		/// <summary>The track follower for the main camera</summary>
 
 		public TrackFollower CameraTrackFollower;
-
-
-
 		public bool RenderThreadJobWaiting;
-
 
 
 		/// <summary>Holds a reference to the current interface type of the game (Used by the renderer)</summary>
 
 		public InterfaceType CurrentInterface
-
 		{
-
 			get => currentInterface;
 
 			set
 
 			{
-
 				previousInterface = currentInterface;
-
 				currentInterface = value;
-
 			}
-
 		}
 
 
@@ -188,29 +123,18 @@ namespace LibRender2
 		/// <summary>Gets the scale factor for the current display</summary>
 
 		public Vector2 ScaleFactor
-
 		{
-
 			get
-
 			{
-
 				if (currentHost.Application == HostApplication.TrainEditor || currentHost.Application == HostApplication.TrainEditor2)
-
 				{
-
 					// accessing display device under SDL2 GLControl fails, scale not supported here anyways
-
 					return Vector2.One;
-
 				}
 
 				if (_scaleFactor.X > 0)
-
 				{
-
 					return _scaleFactor;
-
 				}
 
 				// guard against the fact that some systems return a scale factor of zero
@@ -225,10 +149,7 @@ namespace LibRender2
 
 		}
 
-
-
 		private static Vector2 _scaleFactor = new Vector2(-1, -1);
-
 
 
 		/// <summary>Holds a reference to the previous interface type of the game</summary>
@@ -242,8 +163,6 @@ namespace LibRender2
 		private InterfaceType currentInterface = InterfaceType.Normal;
 
 		private InterfaceType previousInterface = InterfaceType.Normal;
-
-
 
 		public CameraProperties Camera;
 
@@ -871,7 +790,7 @@ namespace LibRender2
 
 				currentHost.AddMessage(MessageType.Error, false, "Initializing the default shaders failed.");
 
-				GL.GetError();
+				SilkGl.Context.GetError();
 
 				try
 
@@ -897,7 +816,7 @@ namespace LibRender2
 
 					// ignored
 
-					GL.GetError();
+					SilkGl.Context.GetError();
 
 				}
 
@@ -949,35 +868,35 @@ namespace LibRender2
 
 			whitePixel = new Texture(new Texture(1, 1, PixelFormat.RGBAlpha, new byte[] {255, 255, 255, 255}, (Color24[])null));
 
-			nullDepthMap = GL.GenTexture();
+			nullDepthMap = (int)SilkGl.Context.GenTexture();
 
-			GL.BindTexture(TextureTarget.Texture2D, nullDepthMap);
+			SilkGl.Context.BindTexture(TextureTarget.Texture2D, nullDepthMap);
 
-			GL.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.DepthComponent16, 1, 1, 0, GLPixelFormat.DepthComponent, PixelType.UnsignedShort, IntPtr.Zero);
+			SilkGl.Context.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.DepthComponent16, 1, 1, 0, GLPixelFormat.DepthComponent, PixelType.UnsignedShort, IntPtr.Zero);
 
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareMode, (int)TextureCompareMode.CompareRefToTexture);
+			SilkGl.Context.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareMode, (int)TextureCompareMode.CompareRefToTexture);
 
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
+			SilkGl.Context.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
 
-			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
+			SilkGl.Context.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
 
-			GL.BindTexture(TextureTarget.Texture2D, 0);
+			SilkGl.Context.BindTexture(TextureTarget.Texture2D, 0);
 
-			GL.ClearColor(currentOptions.ClearColor.R * inv255, currentOptions.ClearColor.G * inv255, currentOptions.ClearColor.B * inv255, 1.0f);
+			SilkGl.Context.ClearColor(currentOptions.ClearColor.R * inv255, currentOptions.ClearColor.G * inv255, currentOptions.ClearColor.B * inv255, 1.0f);
 
-			GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+			SilkGl.Context.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
 
-			GL.Enable(EnableCap.DepthTest);
+			SilkGl.Context.Enable(EnableCap.DepthTest);
 
-			GL.DepthFunc(DepthFunction.Lequal);
+			SilkGl.Context.DepthFunc(DepthFunction.Lequal);
 
 			SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
 
-			GL.Enable(EnableCap.CullFace);
+			SilkGl.Context.Enable(EnableCap.CullFace);
 
-			GL.CullFace(TriangleFace.Front);
+			SilkGl.Context.CullFace(TriangleFace.Front);
 
-			GL.Disable(EnableCap.Dither);
+			SilkGl.Context.Disable(EnableCap.Dither);
 
 
 
@@ -1105,7 +1024,7 @@ namespace LibRender2
 
 			{
 
-				GL.DeleteTexture(nullDepthMap);
+				SilkGl.Context.DeleteTexture(nullDepthMap);
 
 				nullDepthMap = 0;
 
@@ -1115,7 +1034,7 @@ namespace LibRender2
 
 			{
 
-				GL.DeleteBuffer(identityMatrixBuffer);
+				SilkGl.Context.DeleteBuffer(identityMatrixBuffer);
 
 				identityMatrixBuffer = 0;
 
@@ -1181,7 +1100,7 @@ namespace LibRender2
 
 				{
 
-					GL.DeleteVertexArray(VAO);
+					SilkGl.Context.DeleteVertexArray(VAO);
 
 				}
 
@@ -1199,7 +1118,7 @@ namespace LibRender2
 
 				{
 
-					GL.DeleteBuffer(VBO);
+					SilkGl.Context.DeleteBuffer(VBO);
 
 				}
 
@@ -1217,7 +1136,7 @@ namespace LibRender2
 
 				{
 
-					GL.DeleteBuffer(IBO);
+					SilkGl.Context.DeleteBuffer(IBO);
 
 				}
 
@@ -1239,21 +1158,21 @@ namespace LibRender2
 
 		{
 
-			GL.Enable(EnableCap.CullFace);
+			SilkGl.Context.Enable(EnableCap.CullFace);
 
-			GL.CullFace(TriangleFace.Front);
+			SilkGl.Context.CullFace(TriangleFace.Front);
 
 			SetBlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
 
 			UnsetBlendFunc();
 
-			GL.Enable(EnableCap.DepthTest);
+			SilkGl.Context.Enable(EnableCap.DepthTest);
 
-			GL.DepthFunc(DepthFunction.Lequal);
+			SilkGl.Context.DepthFunc(DepthFunction.Lequal);
 
-			GL.Disable(EnableCap.DepthClamp);
+			SilkGl.Context.Disable(EnableCap.DepthClamp);
 
-			GL.DepthMask(true);
+			SilkGl.Context.DepthMask(true);
 
 			SetAlphaFunc(AlphaFunction.Greater, 0.9f);
 
@@ -2149,7 +2068,7 @@ namespace LibRender2
 
 			{
 
-				// Calling GL.GetString in this manner seems to be crashing the OS-X driver
+				// Calling SilkGl.Context.GetString in this manner seems to be crashing the OS-X driver
 
 				// As we only support newer Intel Macs, 16x AF is safe
 
@@ -2167,9 +2086,9 @@ namespace LibRender2
 
 			{
 
-				Extensions = GL.GetExtensions();
+				Extensions = SilkGl.Context.GetExtensions();
 
-				GLEnum error = GL.GetError();
+				GLEnum error = SilkGl.Context.GetError();
 
 				if (error == GLEnum.InvalidEnum)
 
@@ -2209,7 +2128,7 @@ namespace LibRender2
 
 				{
 
-					float n = GL.GetFloat((GetPName)GLEnum.MaxTextureMaxAnisotropy);
+					float n = SilkGl.Context.GetFloat((GetPName)GLEnum.MaxTextureMaxAnisotropy);
 
 					int MaxAF = (int)Math.Round(n);
 
@@ -2303,7 +2222,7 @@ namespace LibRender2
 
 			Screen.Height = Height;
 
-			GL.Viewport(0, 0, Screen.Width, Screen.Height);
+			SilkGl.Context.Viewport(0, 0, Screen.Width, Screen.Height);
 
 
 
@@ -2329,7 +2248,7 @@ namespace LibRender2
 
 			{
 
-				lastError = GL.GetError();
+				lastError = SilkGl.Context.GetError();
 
 
 
@@ -2443,9 +2362,9 @@ namespace LibRender2
 
 			blendDestFactor = destFactor;
 
-			GL.Enable(EnableCap.Blend);
+			SilkGl.Context.Enable(EnableCap.Blend);
 
-			GL.BlendFunc(srcFactor, destFactor);
+			SilkGl.Context.BlendFunc(srcFactor, destFactor);
 
 		}
 
@@ -2457,7 +2376,7 @@ namespace LibRender2
 
 			blendEnabled = false;
 
-			GL.Disable(EnableCap.Blend);
+			SilkGl.Context.Disable(EnableCap.Blend);
 
 		}
 
@@ -2471,9 +2390,9 @@ namespace LibRender2
 
 			{
 
-				GL.Enable(EnableCap.Blend);
+				SilkGl.Context.Enable(EnableCap.Blend);
 
-				GL.BlendFunc(blendSrcFactor, blendDestFactor);
+				SilkGl.Context.BlendFunc(blendSrcFactor, blendDestFactor);
 
 			}
 
@@ -2481,7 +2400,7 @@ namespace LibRender2
 
 			{
 
-				GL.Disable(EnableCap.Blend);
+				SilkGl.Context.Disable(EnableCap.Blend);
 
 			}
 
@@ -2605,7 +2524,7 @@ namespace LibRender2
 
 					// value would permanently enable or disable alpha-to-coverage.
 
-					samples = GL.GetInteger(GetPName.Samples);
+					samples = SilkGl.Context.GetInteger(GetPName.Samples);
 
 				}
 
@@ -2661,7 +2580,7 @@ namespace LibRender2
 
 
 
-			GL.Enable(EnableCap.SampleAlphaToCoverage);
+			SilkGl.Context.Enable(EnableCap.SampleAlphaToCoverage);
 
 			alphaToCoverageActive = true;
 
@@ -2703,7 +2622,7 @@ namespace LibRender2
 
 
 
-			GL.Disable(EnableCap.SampleAlphaToCoverage);
+			SilkGl.Context.Disable(EnableCap.SampleAlphaToCoverage);
 
 			alphaToCoverageActive = false;
 
@@ -2757,7 +2676,7 @@ namespace LibRender2
 
 
 
-			GL.Disable(EnableCap.SampleAlphaToCoverage);
+			SilkGl.Context.Disable(EnableCap.SampleAlphaToCoverage);
 
 			alphaToCoverageActive = false;
 
@@ -2775,7 +2694,7 @@ namespace LibRender2
 
 		{
 
-			GL.Enable(EnableCap.SampleAlphaToCoverage);
+			SilkGl.Context.Enable(EnableCap.SampleAlphaToCoverage);
 
 			alphaToCoverageActive = true;
 
@@ -3209,7 +3128,7 @@ namespace LibRender2
 
 			{
 
-				GL.Disable(EnableCap.CullFace);
+				SilkGl.Context.Disable(EnableCap.CullFace);
 
 			}
 
@@ -3221,7 +3140,7 @@ namespace LibRender2
 
 				{
 
-					GL.Enable(EnableCap.CullFace);
+					SilkGl.Context.Enable(EnableCap.CullFace);
 
 				}
 
@@ -3241,7 +3160,7 @@ namespace LibRender2
 
 #pragma warning disable CS0618
 
-				GL.BindBufferBase(BufferTargetARB.UniformBuffer, 0, state.MatrixBufferIndex);
+				SilkGl.Context.BindBufferBase(BufferTargetARB.UniformBuffer, 0, state.MatrixBufferIndex);
 
 #pragma warning restore CS0618
 
@@ -3269,7 +3188,7 @@ namespace LibRender2
 
 			{
 
-				GL.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Line);
+				SilkGl.Context.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Line);
 
 			}
 
@@ -3381,7 +3300,7 @@ namespace LibRender2
 
 					{
 
-						GL.BindTexture(TextureTarget.Texture2D,
+						SilkGl.Context.BindTexture(TextureTarget.Texture2D,
 
 							material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
 
@@ -3411,9 +3330,9 @@ namespace LibRender2
 
 					factor = 1.0f;
 
-					GL.Enable(EnableCap.Blend);
+					SilkGl.Context.Enable(EnableCap.Blend);
 
-					GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.One);
+					SilkGl.Context.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.One);
 
 					shader.SetFog(false);
 
@@ -3533,7 +3452,7 @@ namespace LibRender2
 
 				{
 
-					GL.BindTexture(TextureTarget.Texture2D, material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
+					SilkGl.Context.BindTexture(TextureTarget.Texture2D, material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
 
 					LastBoundTexture = material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode];
 
@@ -3543,7 +3462,7 @@ namespace LibRender2
 
 
 
-				GL.Enable(EnableCap.Blend);
+				SilkGl.Context.Enable(EnableCap.Blend);
 
 
 
@@ -3677,7 +3596,7 @@ namespace LibRender2
 
 			{
 
-				GL.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Fill);
+				SilkGl.Context.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Fill);
 
 			}
 
@@ -4529,7 +4448,7 @@ namespace LibRender2
 
 								{
 
-									GL.Disable(EnableCap.CullFace);
+									SilkGl.Context.Disable(EnableCap.CullFace);
 
 								}
 
@@ -4537,7 +4456,7 @@ namespace LibRender2
 
 								{
 
-									GL.Enable(EnableCap.CullFace);
+									SilkGl.Context.Enable(EnableCap.CullFace);
 
 								}
 
@@ -4549,9 +4468,9 @@ namespace LibRender2
 
 							{
 
-								GL.ActiveTexture(TextureUnit.Texture0);
+								SilkGl.Context.ActiveTexture(TextureUnit.Texture0);
 
-								GL.BindTexture(TextureTarget.Texture2D, material.DaytimeTexture.OpenGlTextures[(int)(material.WrapMode ?? OpenGlTextureWrapMode.ClampClamp)].Name);
+								SilkGl.Context.BindTexture(TextureTarget.Texture2D, material.DaytimeTexture.OpenGlTextures[(int)(material.WrapMode ?? OpenGlTextureWrapMode.ClampClamp)].Name);
 
 								shader.SetHasTexture(true);
 
@@ -4711,7 +4630,7 @@ namespace LibRender2
 
 					shader.SetCurrentAnimationMatricies(st);
 
-					GL.BindBufferBase(BufferTargetARB.UniformBuffer, 0, st.MatrixBufferIndex);
+					SilkGl.Context.BindBufferBase(BufferTargetARB.UniformBuffer, 0, st.MatrixBufferIndex);
 
 				}
 
@@ -4745,9 +4664,9 @@ namespace LibRender2
 
 					{
 
-						GL.ActiveTexture(TextureUnit.Texture0);
+						SilkGl.Context.ActiveTexture(TextureUnit.Texture0);
 
-						GL.BindTexture(TextureTarget.Texture2D, material.DaytimeTexture.OpenGlTextures[(int)(material.WrapMode ?? OpenGlTextureWrapMode.ClampClamp)].Name);
+						SilkGl.Context.BindTexture(TextureTarget.Texture2D, material.DaytimeTexture.OpenGlTextures[(int)(material.WrapMode ?? OpenGlTextureWrapMode.ClampClamp)].Name);
 
 						shader.SetHasTexture(true);
 
@@ -4779,7 +4698,7 @@ namespace LibRender2
 
 						{
 
-							GL.Disable(EnableCap.CullFace);
+							SilkGl.Context.Disable(EnableCap.CullFace);
 
 						}
 
@@ -4787,7 +4706,7 @@ namespace LibRender2
 
 						{
 
-							GL.Enable(EnableCap.CullFace);
+							SilkGl.Context.Enable(EnableCap.CullFace);
 
 						}
 
@@ -4861,11 +4780,11 @@ namespace LibRender2
 
 
 
-			GL.BindBuffer(BufferTargetARB.UniformBuffer, instanceMatrixBuffer);
+			SilkGl.Context.BindBuffer(BufferTargetARB.UniformBuffer, instanceMatrixBuffer);
 
-			GL.BufferSubData(BufferTargetARB.UniformBuffer, IntPtr.Zero, new IntPtr(count * 16 * sizeof(float)), instanceMatrixData);
+			SilkGl.Context.BufferSubData(BufferTargetARB.UniformBuffer, IntPtr.Zero, new IntPtr(count * 16 * sizeof(float)), instanceMatrixData);
 
-			GL.BindBufferBase(BufferTargetARB.UniformBuffer, 1, instanceMatrixBuffer);
+			SilkGl.Context.BindBufferBase(BufferTargetARB.UniformBuffer, 1, instanceMatrixBuffer);
 
 		}
 
@@ -4917,21 +4836,21 @@ namespace LibRender2
 
 				}
 
-				identityMatrixBuffer = GL.GenBuffer();
+				identityMatrixBuffer = (int)SilkGl.Context.GenBuffer();
 
-				GL.BindBuffer(BufferTargetARB.UniformBuffer, identityMatrixBuffer);
+				SilkGl.Context.BindBuffer(BufferTargetARB.UniformBuffer, identityMatrixBuffer);
 
 				unsafe
 
 				{
 
-					GL.BufferData(BufferTargetARB.UniformBuffer, sizeof(Silk.NET.Maths.Matrix4X4<float>) * identity.Length, identity, BufferUsageARB.StaticDraw);
+					SilkGl.Context.BufferData(BufferTargetARB.UniformBuffer, sizeof(Silk.NET.Maths.Matrix4X4<float>) * identity.Length, identity, BufferUsageARB.StaticDraw);
 
 				}
 
 			}
 
-			GL.BindBufferBase(BufferTargetARB.UniformBuffer, 0, identityMatrixBuffer);
+			SilkGl.Context.BindBufferBase(BufferTargetARB.UniformBuffer, 0, identityMatrixBuffer);
 
 		}
 
@@ -4997,13 +4916,13 @@ namespace LibRender2
 
 
 
-			instanceMatrixBuffer = GL.GenBuffer();
+			instanceMatrixBuffer = (int)SilkGl.Context.GenBuffer();
 
-			GL.BindBuffer(BufferTargetARB.UniformBuffer, instanceMatrixBuffer);
+			SilkGl.Context.BindBuffer(BufferTargetARB.UniformBuffer, instanceMatrixBuffer);
 
-			GL.BufferData(BufferTargetARB.UniformBuffer, new IntPtr(MaxInstancesPerBatch * 16 * sizeof(float)), IntPtr.Zero, BufferUsageARB.DynamicDraw);
+			SilkGl.Context.BufferData(BufferTargetARB.UniformBuffer, new IntPtr(MaxInstancesPerBatch * 16 * sizeof(float)), IntPtr.Zero, BufferUsageARB.DynamicDraw);
 
-			GL.BindBuffer(BufferTargetARB.UniformBuffer, 0);
+			SilkGl.Context.BindBuffer(BufferTargetARB.UniformBuffer, 0);
 
 		}
 
@@ -5075,13 +4994,13 @@ namespace LibRender2
 
 		{
 
-			GL.BindBuffer(BufferTargetARB.UniformBuffer, instanceMatrixBuffer);
+			SilkGl.Context.BindBuffer(BufferTargetARB.UniformBuffer, instanceMatrixBuffer);
 
-			GL.BufferSubData(BufferTargetARB.UniformBuffer, IntPtr.Zero, new IntPtr(count * 16 * sizeof(float)), instanceMatrixData);
+			SilkGl.Context.BufferSubData(BufferTargetARB.UniformBuffer, IntPtr.Zero, new IntPtr(count * 16 * sizeof(float)), instanceMatrixData);
 
 #pragma warning disable CS0618
 
-			GL.BindBufferBase(BufferTargetARB.UniformBuffer, 1, instanceMatrixBuffer);
+			SilkGl.Context.BindBufferBase(BufferTargetARB.UniformBuffer, 1, instanceMatrixBuffer);
 
 #pragma warning restore CS0618
 
@@ -5137,7 +5056,7 @@ namespace LibRender2
 
 			{
 
-				GL.BindTexture(TextureTarget.Texture2D, texture.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
+				SilkGl.Context.BindTexture(TextureTarget.Texture2D, texture.OpenGlTextures[(int)OpenGlTextureWrapMode.ClampClamp].Name);
 
 			}
 
@@ -5291,7 +5210,7 @@ namespace LibRender2
 
 			{
 
-				GL.Disable(EnableCap.CullFace);
+				SilkGl.Context.Disable(EnableCap.CullFace);
 
 			}
 
@@ -5299,7 +5218,7 @@ namespace LibRender2
 
 			{
 
-				GL.Enable(EnableCap.CullFace);
+				SilkGl.Context.Enable(EnableCap.CullFace);
 
 			}
 
@@ -5391,7 +5310,7 @@ namespace LibRender2
 
 					{
 
-						GL.BindTexture(TextureTarget.Texture2D, material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
+						SilkGl.Context.BindTexture(TextureTarget.Texture2D, material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
 
 						LastBoundTexture = material.DaytimeTexture.OpenGlTextures[(int)material.WrapMode];
 
@@ -5419,9 +5338,9 @@ namespace LibRender2
 
 					factor = 1.0f;
 
-					GL.Enable(EnableCap.Blend);
+					SilkGl.Context.Enable(EnableCap.Blend);
 
-					GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.One);
+					SilkGl.Context.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.One);
 
 					shader.SetFog(false);
 
@@ -5479,7 +5398,7 @@ namespace LibRender2
 
 				{
 
-					GL.BindTexture(TextureTarget.Texture2D, material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
+					SilkGl.Context.BindTexture(TextureTarget.Texture2D, material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode].Name);
 
 					LastBoundTexture = material.NighttimeTexture.OpenGlTextures[(int)material.WrapMode];
 
@@ -5487,7 +5406,7 @@ namespace LibRender2
 
 
 
-				GL.Enable(EnableCap.Blend);
+				SilkGl.Context.Enable(EnableCap.Blend);
 
 				shader.SetAlphaTest(true);
 

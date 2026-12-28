@@ -92,9 +92,9 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="SilkNet\ImmediateBatch2D.cs" />
+    <Compile Include="SilkNet\SilkGlExtensions.cs" />
+    <Compile Include="MatrixMode.cs" />
     <Compile Include="SilkNet\SilkGl.cs" />
-    <Compile Include="SilkNet\SilkGlFacade.g.cs" />
-    <Compile Include="SilkNet\SilkGlFacade.Manual.cs" />
     <Compile Include="SilkNet\DisplayMode.cs" />
     <Compile Include="SilkNet\SilkKeyMap.cs" />
     <Compile Include="SilkNet\SilkMathConversions.cs" />

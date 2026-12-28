@@ -1,25 +1,14 @@
-﻿using GL = LibRender2.SilkNet.SilkGlFacade;
-
-using OpenBveApi.Colors;
-
-using OpenBveApi.Interface;
-
-using OpenBveApi.Math;
-
-using OpenBveApi.Objects;
-
-using OpenBveApi.Routes;
-
-using Silk.NET.OpenGL.Legacy;
-using Texture = OpenBveApi.Textures.Texture;
-
-using System;
-
+﻿using System;
 using System.Collections.Generic;
-
 using System.Linq;
-
-
+using LibRender2.SilkNet;
+using OpenBveApi.Colors;
+using OpenBveApi.Interface;
+using OpenBveApi.Math;
+using OpenBveApi.Objects;
+using OpenBveApi.Routes;
+using Silk.NET.OpenGL;
+using Texture = OpenBveApi.Textures.Texture;
 
 namespace LibRender2
 
@@ -55,7 +44,7 @@ namespace LibRender2
 
 		{
 
-			GL.GenVertexArrays(1, out handle);
+			SilkGl.Context.GenVertexArrays(1, out handle);
 
 			if (handle == 0)
 
@@ -79,7 +68,7 @@ namespace LibRender2
 
 		{
 
-			GL.BindVertexArray(handle);
+			SilkGl.Context.BindVertexArray(handle);
 
 		}
 
@@ -287,7 +276,7 @@ namespace LibRender2
 
 		{
 
-			GL.DrawArrays(DrawMode, Start, Count);
+			SilkGl.Context.DrawArrays(DrawMode, Start, Count);
 
 		}
 
@@ -299,7 +288,7 @@ namespace LibRender2
 
 		{
 
-			GL.DrawArraysInstanced(DrawMode, Start, Count, InstanceCount);
+			SilkGl.Context.DrawArraysInstanced(DrawMode, Start, Count, InstanceCount);
 
 		}
 
@@ -315,11 +304,11 @@ namespace LibRender2
 
 		{
 
-			GL.BindVertexArray(0);
+			SilkGl.Context.BindVertexArray(0);
 
-			GL.BindBuffer(BufferTargetARB.ArrayBuffer, 0);
+			SilkGl.Context.BindBuffer(BufferTargetARB.ArrayBuffer, 0);
 
-			GL.BindBuffer(BufferTargetARB.ElementArrayBuffer, 0);
+			SilkGl.Context.BindBuffer(BufferTargetARB.ElementArrayBuffer, 0);
 
 		}
 
@@ -351,7 +340,7 @@ namespace LibRender2
 
 
 
-			GL.DeleteVertexArray(handle);
+			SilkGl.Context.DeleteVertexArray(handle);
 
 			GC.SuppressFinalize(this);
 

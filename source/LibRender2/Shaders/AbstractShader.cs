@@ -1,5 +1,4 @@
-using GL = LibRender2.SilkNet.SilkGlFacade;
-//Simplified BSD License (BSD-2-Clause)
+﻿//Simplified BSD License (BSD-2-Clause)
 //
 //Copyright (c) 2024, Christopher Lees, S520, Aditiya Afrizal, The OpenBVE Project
 //
@@ -23,13 +22,14 @@ using GL = LibRender2.SilkNet.SilkGlFacade;
 //(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 //SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-using LibRender2.Fogs;
-using Silk.NET.OpenGL.Legacy;
-using Shader = LibRender2.Shaders.Shader;
 using System;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using LibRender2.Fogs;
+using LibRender2.SilkNet;
+using Silk.NET.OpenGL;
+using Shader = LibRender2.Shaders.Shader;
 
 namespace LibRender2.Shaders
 {
@@ -47,7 +47,7 @@ namespace LibRender2.Shaders
 		internal bool IsActive;
 		public AbstractShader(BaseRenderer renderer, string vertexShaderName, string fragmentShaderName, bool isFromStream, bool fragColor)
 		{
-			Handle = GL.CreateProgram();
+			Handle = (int)SilkGl.Context.CreateProgram();
 			Renderer = renderer;
 			if (isFromStream)
 			{
@@ -78,21 +78,21 @@ namespace LibRender2.Shaders
 				LoadShader(File.ReadAllText(vertexShaderName, Encoding.UTF8), ShaderType.VertexShader);
 				LoadShader(File.ReadAllText(fragmentShaderName, Encoding.UTF8), ShaderType.FragmentShader);
 			}
-			GL.AttachShader(Handle, VertexShader);
-			GL.AttachShader(Handle, FragmentShader);
+			SilkGl.Context.AttachShader(Handle, VertexShader);
+			SilkGl.Context.AttachShader(Handle, FragmentShader);
 
-			GL.DeleteShader(VertexShader);
-			GL.DeleteShader(FragmentShader);
+			SilkGl.Context.DeleteShader(VertexShader);
+			SilkGl.Context.DeleteShader(FragmentShader);
 			if (fragColor)
 			{
-				GL.BindFragDataLocation(Handle, 0, "fragColor");
+				SilkGl.Context.BindFragDataLocation(Handle, 0, "fragColor");
 			}
-			GL.LinkProgram(Handle);
+			SilkGl.Context.LinkProgram(Handle);
 
-			GL.GetProgram(Handle, ProgramPropertyARB.LinkStatus, out int success);
+			SilkGl.Context.GetProgram(Handle, ProgramPropertyARB.LinkStatus, out int success);
 			if (success == 0)
 			{
-				string infoLog = GL.GetProgramInfoLog(Handle);
+				string infoLog = SilkGl.Context.GetProgramInfoLog(Handle);
 				throw new Exception($"Shader Link error: {infoLog}");
 			}
 		}
@@ -107,25 +107,25 @@ namespace LibRender2.Shaders
 			switch (shaderType)
 			{
 				case ShaderType.VertexShader:
-					VertexShader = GL.CreateShader(shaderType);
-					GL.ShaderSource(VertexShader, shaderSource);
-					GL.CompileShader(VertexShader);
-					GL.GetShader(VertexShader, ShaderParameterName.CompileStatus, out status);
+					VertexShader = (int)SilkGl.Context.CreateShader(shaderType);
+					SilkGl.Context.ShaderSource(VertexShader, shaderSource);
+					SilkGl.Context.CompileShader(VertexShader);
+					SilkGl.Context.GetShader(VertexShader, ShaderParameterName.CompileStatus, out status);
 					if (status == 0)
 					{
-						throw new ApplicationException(GL.GetShaderInfoLog(VertexShader));
+						throw new ApplicationException(SilkGl.Context.GetShaderInfoLog(VertexShader));
 					}
 					break;
 				case ShaderType.FragmentShader:
 
-					FragmentShader = GL.CreateShader(shaderType);
-					GL.ShaderSource(FragmentShader, shaderSource);
-					GL.CompileShader(FragmentShader);
-					GL.GetShader(FragmentShader, ShaderParameterName.CompileStatus, out status);
+					FragmentShader = (int)SilkGl.Context.CreateShader(shaderType);
+					SilkGl.Context.ShaderSource(FragmentShader, shaderSource);
+					SilkGl.Context.CompileShader(FragmentShader);
+					SilkGl.Context.GetShader(FragmentShader, ShaderParameterName.CompileStatus, out status);
 
 					if (status == 0)
 					{
-						throw new ApplicationException(GL.GetShaderInfoLog(FragmentShader));
+						throw new ApplicationException(SilkGl.Context.GetShaderInfoLog(FragmentShader));
 					}
 					break;
 				default:
@@ -146,7 +146,7 @@ namespace LibRender2.Shaders
 			{
 				Renderer.CurrentShader.IsActive = false;
 			}
-			GL.UseProgram(Handle);
+			SilkGl.Context.UseProgram(Handle);
 			IsActive = true;
 			Renderer.lastVAO = -1;
 			Renderer.CurrentShader = this;
@@ -161,7 +161,7 @@ namespace LibRender2.Shaders
 				return;
 			}
 			IsActive = false;
-			GL.UseProgram(0);
+			SilkGl.Context.UseProgram(0);
 			Renderer.lastVAO = -1;
 		}
 
@@ -202,7 +202,7 @@ namespace LibRender2.Shaders
 		{
 			if (!disposed)
 			{
-				GL.DeleteProgram(Handle);
+				SilkGl.Context.DeleteProgram(Handle);
 				GC.SuppressFinalize(this);
 				disposed = true;
 			}
